@@ -100,7 +100,16 @@ android {
             applicationIdSuffix = ".debug"
         }
         getByName("release") {
-            isMinifyEnabled = false
+            // R8 shrink + optimize + obfuscate, plus resource shrinking. What must survive is in
+            // proguard-rules.pro (each rule explains itself); the optimize defaults already pin
+            // native-method classes/names for the JNI emulators. CI publishes the resulting
+            // mapping.txt with the release (scripts/ci/rename-release-apk.sh); see README.
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro",
+            )
             // Release-signed with chipbox.jks when the CHIPBOX_* env vars are present (CI); falls back
             // to debug signing otherwise. isNullOrBlank (not != null) to match the signingConfig above:
             // GitHub Actions maps an undefined secret to an empty string, and selecting the "release"

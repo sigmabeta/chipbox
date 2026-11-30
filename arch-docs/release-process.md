@@ -146,6 +146,9 @@ For a tag `X` the Release carries (raw files, no zip wrapper):
 
 - `chipbox-X-amd64.deb`, `chipbox-X-x86_64.rpm`, `chipbox-X-x64.msi`, `chipbox-X-arm64.dmg`
 - `chipbox-X.<commits>-universal.apk`, `-arm64-v8a.apk`, `-x86_64.apk`
+- `chipbox-X.<commits>-mapping.txt.gz` — the Android R8 mapping for that build. It is not
+  a download for users (the download page ignores it); keep it to de-obfuscate crash
+  reports with `retrace` (see `apps/android/README.md`).
 
 The macOS `.dmg` is **Apple Silicon (arm64) only** — `macos-latest` is arm64, so
 Intel Macs aren't covered (a universal build via `lipo`, or an `x86_64` runner, is

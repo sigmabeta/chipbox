@@ -248,6 +248,11 @@ jobs:
           name: release-apks
           compression-level: 0 # APKs (zip-based) are already compressed
           path: apps/android/build/outputs/apk/release/chipbox-*.apk
+      # R8 mapping: needed to retrace obfuscated crash reports from this build.
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-mapping
+          path: apps/android/build/outputs/apk/release/chipbox-*-mapping.txt.gz
 
   # macOS .dmg. Unlike Windows, this builds natively on macos-latest: the emulator cores compile to
   # .dylib with the runner's clang, and jpackage packages the .dmg. macos-latest is Apple Silicon, so
@@ -435,7 +440,8 @@ jobs:
       - name: Collect assets
         run: |
           mkdir -p upload
-          find dist -type f \( -name '*.deb' -o -name '*.rpm' -o -name '*.msi' -o -name '*.dmg' -o -name '*.apk' \) \
+          find dist -type f \( -name '*.deb' -o -name '*.rpm' -o -name '*.msi' -o -name '*.dmg' -o -name '*.apk' \
+            -o -name '*-mapping.txt.gz' \) \
             -exec cp {} upload/ \;
           echo "Assets to publish:"; ls -la upload
           [ -n "$(ls -A upload)" ] || { echo "ERROR: no staged artifacts"; exit 1; }

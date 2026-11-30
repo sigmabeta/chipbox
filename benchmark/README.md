@@ -84,6 +84,13 @@ adb shell settings put system user_rotation 0
   debuggable, which made every audio-axis RTF 2–6× too low (libgme SPC on a
   Pixel 7: about 40× debuggable, 235× not). Audio and cache results from before
   that change can't be compared with later ones.
+- **R8:** the app's `benchmark` variant inherits `release`, so it is now **minified
+  and resource-shrunk** (R8 shrink/optimize/obfuscate) like the shipped APK. That's
+  deliberate — it measures what ships — but **baselines recorded before R8 was
+  enabled (2026-11) aren't comparable** for the `ui` and `startup` axes (different
+  dex, code layout and baseline-profile matching); re-record them. The `audio` and
+  `cache` axes run in this module's own, unminified process, so they're unaffected.
+  Trace-section names are string literals and survive obfuscation.
 - **Run:** `./gradlew :benchmark:connectedBenchmarkAndroidTest` on a **physical
   device** — numbers aren't representative on an emulator
   (`androidx.benchmark.suppressErrors = EMULATOR` lets it run there anyway, but
