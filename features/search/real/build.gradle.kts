@@ -23,6 +23,7 @@ kotlin {
                 implementation(libs.sage.common.appcomm)
                 implementation(libs.sage.common.images)
                 implementation(libs.sage.common.ui.components)
+                implementation(libs.sage.common.ui.listScreens)
                 implementation(libs.sage.common.ui.strings)
                 implementation(libs.jetbrains.compose.material.icons.extended)
             }

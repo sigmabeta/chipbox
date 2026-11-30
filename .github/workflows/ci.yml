@@ -336,3 +336,8 @@ jobs:
         with:
           name: release-apks
           path: apps/android/build/outputs/apk/release/chipbox-*.apk
+      # R8 mapping: needed to retrace obfuscated crash reports from this build.
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-mapping
+          path: apps/android/build/outputs/apk/release/chipbox-*-mapping.txt.gz

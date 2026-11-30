@@ -10,11 +10,17 @@
 # for the version: the plugin applies the name via a versionNameOverride that AGP does not write back
 # into output-metadata.json (its versionName field stays null there). The output file names themselves
 # are unaffected by the override, so they're still read from the metadata.
+#
+# R8 (isMinifyEnabled) also writes mapping.txt, the only way to de-obfuscate a crash report from a
+# shipped build. It's gzipped next to the APKs as chipbox-<versionName>-mapping.txt.gz so it's named
+# by the same version and can be published with the release assets (see arch-docs/release-process.md
+# and apps/android/README.md for retracing). A missing mapping is an error: it means R8 didn't run.
 set -euo pipefail
 
 DIR="apps/android/build/outputs/apk/release"
 META="$DIR/output-metadata.json"
 VERSION_FILE="apps/android/build/outputs/app_versioning/release/version_name.txt"
+MAPPING="apps/android/build/outputs/mapping/release/mapping.txt"
 
 if [ ! -f "$VERSION_FILE" ]; then
   echo "No version name at $VERSION_FILE — was :apps:android:assembleRelease run first?" >&2
@@ -45,3 +51,10 @@ jq -r '.elements[]
       mv "$DIR/$OUTPUT_FILE" "$DIR/chipbox-$VERSION_NAME-$ABI.apk"
       echo "Renamed $OUTPUT_FILE -> chipbox-$VERSION_NAME-$ABI.apk"
     done
+
+if [ ! -f "$MAPPING" ]; then
+  echo "No R8 mapping at $MAPPING — was the release build minified?" >&2
+  exit 1
+fi
+gzip -9 -c "$MAPPING" > "$DIR/chipbox-$VERSION_NAME-mapping.txt.gz"
+echo "Packed $MAPPING -> chipbox-$VERSION_NAME-mapping.txt.gz"

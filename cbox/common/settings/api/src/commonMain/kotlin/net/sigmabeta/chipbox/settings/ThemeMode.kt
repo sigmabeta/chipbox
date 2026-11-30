@@ -10,6 +10,13 @@ enum class ThemeMode {
     SYSTEM,
     ;
 
+    /** The `darkTheme` override this choice maps to: true dark, false light, null follows the system. */
+    fun toDarkTheme(): Boolean? = when (this) {
+        LIGHT -> false
+        DARK -> true
+        SYSTEM -> null
+    }
+
     companion object {
         val DEFAULT: ThemeMode = SYSTEM
 

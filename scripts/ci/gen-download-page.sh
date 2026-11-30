@@ -37,7 +37,8 @@ render_channel() {
   local tag="$1" base="$RELEASES/download/$1" assets
   assets=$(gh release view "$tag" --repo "$REPO" --json assets --jq '.assets[].name' | sort)
 
-  # First asset name matching a regex (empty if none).
+  # First asset name matching a regex (empty if none). Every pattern is anchored on the file type, so
+  # the chipbox-<version>-mapping.txt.gz R8 mapping published beside the APKs is never picked.
   pick() { grep -E "$1" <<<"$assets" | head -1 || true; }
   # button <label> <filename> [extra-classes]
   button() { printf '[%s](%s/%s){ .md-button%s }\n' "$1" "$base" "$2" "${3:-}"; }
