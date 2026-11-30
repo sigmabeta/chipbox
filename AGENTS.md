@@ -71,7 +71,9 @@ it when a load-bearing fact stops being true.
   moves**; hoist to `commonMain` incrementally.
 - **Module suffixes**: `:api` (interfaces/types/route keys, KMP), `:real`
   (impl), `:di` (Metro bindings), `:fake` (test doubles), `:native`
-  (Android-only CMake companion for a JNI core), `:screenshot` (Paparazzi).
+  (Android-only CMake companion for a JNI core), `:screenshot` (Paparazzi),
+  `:route` (a route key alone, where the feature's `:api` reaches Coil; see
+  `:cbox:common:webroutes`).
 - **Scanning is pure Kotlin; playback is native.** A library scan parses
   chiptune and in-scope streamed headers in `:cbox:common:readers:api` and never
   loads `libvgmstream`; playback (GUI/Android/JS) still does. Unknown streamed

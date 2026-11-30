@@ -397,7 +397,9 @@ saved snapshot, and reloading a tab restores that snapshot.
   disable their Node tests centrally in `settings.gradle.kts`: Compose's JS
   distribution ships Skiko only for browsers/WASM, so a Node import fails before
   a test can run. Pure modules (models, feature route keys, browser state, the
-  `:cbox:common:webroutes` codec) keep their `jsNodeTest`.
+  `:cbox:common:webroutes` codec) keep their `jsNodeTest`. Coil on such a module's
+  graph breaks it the same way (its eager initialiser imports Skiko), which is why
+  some features split their key into a `:route` module.
 - The `/api/health` contract (`HealthStatus`, `ScanRetryPolicy`,
   `readListAwaitingScan`) lives in `cbox/common/models/api` with `commonTest`
   coverage, so the browser's retry behaviour is tested without a browser or a

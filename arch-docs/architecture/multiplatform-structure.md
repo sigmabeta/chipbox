@@ -37,6 +37,8 @@ A logical module splits into variants by suffix:
 - `:fake` — test doubles, KMP, consumed from `commonTest`.
 - `:native` — Android-only companion that runs CMake via `externalNativeBuild`
   and packs the `.so` into the APK. Lives under `cbox/android/player/emulators/<emu>/native`.
+- `:route` — just the route key, where a feature's `:api` reaches Coil and a Node-tested module
+  (`:cbox:common:webroutes`) needs the key. `:api` re-exports it.
 - `:screenshot` — Paparazzi snapshot tests (Android-only). Lives under `features/<x>/screenshot`.
 
 ## Source sets — where code physically lives

@@ -11,7 +11,7 @@ implementation.
 
 | File | What it is |
 | --- | --- |
-| `PlaylistDetail.kt` | `@Serializable data class PlaylistDetail(val id: Long)` — the route key. The `id` is the playlist to open. |
+| `PlaylistDetail.kt` (in `:features:playlist-detail:route`, re-exported) | `@Serializable data class PlaylistDetail(val id: Long)` — the route key. The `id` is the playlist to open. |
 | `PlaylistDetailState.kt` | `ListState` subclass: the LCE-wrapped playlist/tracks plus edit/rename/delete flags, and the `toListItems` reducer that builds the row models for each mode. |
 | `PlaylistDetailAction.kt` | `sealed class PlaylistDetailAction : ChipboxAction()` — Play All, Shuffle, TrackClicked, Edit/Done, Rename, Delete, TrackRemoved. |
 
