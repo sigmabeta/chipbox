@@ -1,7 +1,6 @@
 package net.sigmabeta.chipbox.features.search.real
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
@@ -23,12 +22,14 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlinx.collections.immutable.ImmutableList
@@ -109,12 +110,15 @@ fun SearchContent(
                 .height(topPaddingForSearchBar.times(2))
                 .background(
                     brush = Brush.verticalGradient(
-                        colors = scrimColors(isSystemInDarkTheme()),
+                        colors = scrimColors(MaterialTheme.colorScheme.background.luminance() < DARK_LUMINANCE_THRESHOLD),
                     ),
                 ),
         )
     }
 }
+
+// The app's own theme setting decides the scrim, not the system's: judge the scheme on screen.
+private const val DARK_LUMINANCE_THRESHOLD = 0.5f
 
 @Suppress("MagicNumber")
 private fun scrimColors(isDarkTheme: Boolean) = if (isDarkTheme) {
