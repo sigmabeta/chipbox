@@ -17,10 +17,13 @@ import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -73,6 +76,7 @@ import net.sigmabeta.chipbox.common.ui.chrome.api.LocalTitleBarController
 import net.sigmabeta.sage.ui.composables.CrossfadeText
 import net.sigmabeta.chipbox.webroutes.allowsNavigation
 import net.sigmabeta.sage.ui.list.LocalListBottomInset
+import net.sigmabeta.sage.ui.list.LocalListSideInsets
 
 private val NAV_RAIL_MIN_WIDTH = 552.dp
 
@@ -404,8 +408,18 @@ internal object ChipboxTabsScreen : Screen {
                                 scrollBehavior.nestedScrollConnection,
                             ),
                         ) { padding ->
+                            // Lists read raw window insets, not the ones this scaffold consumes, so
+                            // they're told which sides still need clearing for cutouts and a
+                            // landscape navigation bar. While the rail is showing at the start edge
+                            // it (and the TopAppBar, via the insets NavigationSuiteScaffold
+                            // consumes) already clears Start, so only End is left.
+                            val railShowing = chrome.showNavBar && layoutType == NavigationSuiteType.NavigationRail
+                            val sideInsets = WindowInsets.safeDrawing.only(
+                                if (railShowing) WindowInsetsSides.End else WindowInsetsSides.Horizontal,
+                            )
                             CompositionLocalProvider(
                                 LocalListBottomInset provides navHostBottomInset,
+                                LocalListSideInsets provides sideInsets,
                             ) {
                                 Box(
                                     modifier = Modifier
@@ -419,8 +433,13 @@ internal object ChipboxTabsScreen : Screen {
                                         exit = slideOutVertically(targetOffsetY = { it }),
                                         modifier = Modifier
                                             .align(Alignment.BottomCenter)
+                                            // Clears the bottom bar and any side cutout or
+                                            // landscape nav bar. Beside a rail, the Start inset the
+                                            // scaffold already consumed isn't applied twice.
                                             .windowInsetsPadding(
-                                                WindowInsets.navigationBars,
+                                                WindowInsets.safeDrawing.only(
+                                                    WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom,
+                                                ),
                                             ),
                                     ) {
                                         PlayerStatus(
