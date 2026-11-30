@@ -6,8 +6,6 @@
          splash color avoids the old light-theme flash. -->
     <style name="Theme.Chipbox" parent="@android:style/Theme.Material.NoActionBar">
         <item name="android:windowBackground">@color/splash_background</item>
-        <item name="android:statusBarColor">@android:color/transparent</item>
-        <item name="android:navigationBarColor">@android:color/transparent</item>
     </style>
 
     <!-- Launch theme applied by the manifest. installSplashScreen() in MainActivity

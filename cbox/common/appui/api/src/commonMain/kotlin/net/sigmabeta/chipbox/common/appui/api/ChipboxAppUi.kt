@@ -25,7 +25,6 @@ import net.sigmabeta.chipbox.common.ui.chrome.api.LocalTitleBarController
 import net.sigmabeta.chipbox.common.ui.chrome.api.TitleBarController
 import net.sigmabeta.sage.ui.composables.subs.LocalForceFakeImages
 import net.sigmabeta.chipbox.common.ui.list.api.LocalScreenLifecycleOwner
-import net.sigmabeta.chipbox.settings.ThemeMode
 import net.sigmabeta.chipbox.strings.api.ChipboxStringId
 import net.sigmabeta.chipbox.strings.api.LocalChipboxStringProvider
 import net.sigmabeta.chipbox.ui.theme.api.AppTheme
@@ -91,11 +90,7 @@ fun ChipboxAppUi(
     AppTheme(
         brand = brand,
         plain = plain,
-        darkTheme = when (themeMode) {
-            ThemeMode.LIGHT -> false
-            ThemeMode.DARK -> true
-            ThemeMode.SYSTEM -> null
-        },
+        darkTheme = themeMode.toDarkTheme(),
         // Debug builds swap primary/secondary so they're unmistakable next to a release build.
         swapPrimaryAndSecondary = appUiViewModel.isDebugBuild,
     ) {
