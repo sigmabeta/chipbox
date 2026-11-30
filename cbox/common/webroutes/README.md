@@ -91,7 +91,10 @@ them would pull Compose into this pure module, so only do it if the layers genui
   `:api` modules whose route keys appear in the table (home, library, search, settings, error-log,
   favorites, playlists, playlist-detail, browse-by-*, game/artist-detail, games-for-platform,
   tracks-for-artist, now-playing). Admin/debug `:api` modules are present only so `encode` can
-  refuse their keys explicitly.
+  refuse their keys explicitly. `playlist-detail` and `component-library` come in as `:route`
+  (key only), because their `:api` reaches Coil.
+- **Keep Coil off the graph:** `coil-core-js` initialises eagerly and imports Skiko's browser-only
+  runtime, so a Node test fails with `Cannot find module './js-reexport-symbols.mjs'`.
 - **Do not apply `sage.compose.kmp`:** Compose's JS distribution ships Skiko only for browsers/WASM,
   so a Node test would fail at import. That is why the codec is a standalone module instead of
   living in `cbox/common/appui/api` (whose JS tests are disabled).

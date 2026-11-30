@@ -7,6 +7,8 @@ kotlin {
     sourceSets {
         named("commonMain") {
             dependencies {
+                // The route key, re-exported; split out for Node-testable consumers (see its README).
+                api(projects.features.playlistDetail.route)
                 api(projects.cbox.common.models.api)
                 api(projects.cbox.common.strings.api)
                 api(projects.cbox.common.appcomm.api)
