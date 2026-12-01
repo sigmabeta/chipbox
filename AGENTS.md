@@ -108,13 +108,9 @@ scripts/ci/verify.sh --web                    # opt-in web suite (WASM bundle + 
 - Gradle prints thousands of task lines: redirect a long run to a file and grep it
   (`./gradlew … > /tmp/build.log 2>&1`) rather than pulling them into context.
 - **Always verify screenshots via `scripts/dev/paparazzi-diff.sh`**, never by invoking
-  the Gradle tasks directly: it re-renders, ranks the most-divergent snapshots,
-  writes `golden | new | diff` montages under `build/paparazzi-review/`, and
-  reverts the goldens afterward (non-destructive). After running it, **report a
-  summary back**: how many goldens diverged, the worst AE% offenders, and whether
-  the change is expected — note that `--top N` only ranks the loudest N, so cross-
-  check the full set with `git status` rather than trusting the ranked list as the
-  total.
+  the Gradle tasks directly. **Presenting screenshots to the user for review:** use
+  its montages, following "Presenting screenshots for review" in
+  [`sage/CODING_STANDARDS.md`](sage/CODING_STANDARDS.md#presenting-screenshots-for-review).
 - Under the hood `verifyPaparazziDebug` *checks* goldens and `testDebugUnitTest`
   *records* (overwrites) them (git-LFS) — only re-record (`--keep`, or the record
   task) when a visual change is intentional.
