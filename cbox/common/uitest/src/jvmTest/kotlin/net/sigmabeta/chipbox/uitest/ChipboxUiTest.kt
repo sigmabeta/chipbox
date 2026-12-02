@@ -5,6 +5,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ComposeUiTest
+import androidx.compose.ui.test.ComposeTimeoutException
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
@@ -340,6 +341,27 @@ class ChipboxUiTest internal constructor(private val compose: ComposeUiTest) {
     fun emitSetlist(trackIds: List<Long>, activeIndex: Int? = null) {
         runBlocking { graph.fakeDirector.emitSetlist(trackIds, activeIndex) }
         compose.waitForIdle()
+    }
+
+    /**
+     * Poll (pumping the clock) until the setlist shows at least [count] rows. The queue reaches the
+     * screen asynchronously — the director's emission, then the view model resolving each slot's
+     * track through the repository — so [waitForIdle][ComposeUiTest.waitForIdle] alone can return
+     * before any row exists. Fails with a clear message if the rows never come.
+     */
+    fun waitForSetlistRows(count: Int) {
+        fun rows() = compose
+            .onAllNodes(hasContentDescription(SETLIST_DRAG_HANDLE_DESCRIPTION))
+            .fetchSemanticsNodes()
+            .size
+        try {
+            compose.waitUntil(timeoutMillis = LOAD_TIMEOUT_MS) { rows() >= count }
+        } catch (timeout: ComposeTimeoutException) {
+            throw AssertionError(
+                "Expected the setlist to show $count rows within ${LOAD_TIMEOUT_MS}ms, but only ${rows()} appeared",
+                timeout,
+            )
+        }
     }
 
     /**

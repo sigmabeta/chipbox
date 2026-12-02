@@ -30,6 +30,7 @@ class NowPlayingSetlistReorderTest {
         )
         startAtScreen(net.sigmabeta.chipbox.features.nowplaying.NowPlaying)
         emitSetlist(queue.map { it.id }, activeIndex = 0)
+        waitForSetlistRows(QUEUE_SIZE)
 
         dragSetlistRow(fromRow = 0, rows = QUEUE_SIZE - 1)
 
