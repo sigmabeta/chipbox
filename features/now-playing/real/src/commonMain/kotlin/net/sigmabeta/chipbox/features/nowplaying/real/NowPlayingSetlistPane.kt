@@ -77,8 +77,13 @@ internal fun NowPlayingSetlist(
     val items = remember(model.setlist) { model.setlist.toMutableStateList() }
     var dragStart by remember { mutableStateOf<Pair<Long, Int>?>(null) }
     // listState is hoisted by the caller so scroll position survives the pane moving between layouts.
+    // The reorderable callback reports LazyColumn item indices, which the optional add-to-playlist
+    // header shifts by one relative to the setlist rows in [items].
+    val headerCount = if (model.canAddSetlistToPlaylist) 1 else 0
     val reorderState = rememberReorderableLazyListState(listState) { from, to ->
-        items.add(to.index, items.removeAt(from.index))
+        setlistMove(from.index, to.index, headerCount, items.size)?.let { move ->
+            items.add(move.to, items.removeAt(move.from))
+        }
     }
     val haptic = LocalHapticFeedback.current
 

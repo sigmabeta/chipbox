@@ -1,9 +1,11 @@
 package net.sigmabeta.chipbox.uitest
 
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ComposeUiTest
+import androidx.compose.ui.test.ComposeTimeoutException
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
@@ -19,6 +21,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onParent
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.runComposeUiTest
@@ -332,6 +335,63 @@ class ChipboxUiTest internal constructor(private val compose: ComposeUiTest) {
             graph.fakeDirector.emitMetadata(track)
             graph.fakeDirector.emitSession(session)
         }
+    }
+
+    /** Seed the Now Playing setlist (queue) from library [trackIds]; [activeIndex] marks the playing slot. */
+    fun emitSetlist(trackIds: List<Long>, activeIndex: Int? = null) {
+        runBlocking { graph.fakeDirector.emitSetlist(trackIds, activeIndex) }
+        compose.waitForIdle()
+    }
+
+    /**
+     * Poll (pumping the clock) until the setlist shows at least [count] rows. The queue reaches the
+     * screen asynchronously — the director's emission, then the view model resolving each slot's
+     * track through the repository — so [waitForIdle][ComposeUiTest.waitForIdle] alone can return
+     * before any row exists. Fails with a clear message if the rows never come.
+     */
+    fun waitForSetlistRows(count: Int) {
+        fun rows() = compose
+            .onAllNodes(hasContentDescription(SETLIST_DRAG_HANDLE_DESCRIPTION))
+            .fetchSemanticsNodes()
+            .size
+        try {
+            compose.waitUntil(timeoutMillis = LOAD_TIMEOUT_MS) { rows() >= count }
+        } catch (timeout: ComposeTimeoutException) {
+            throw AssertionError(
+                "Expected the setlist to show $count rows within ${LOAD_TIMEOUT_MS}ms, but only ${rows()} appeared",
+                timeout,
+            )
+        }
+    }
+
+    /**
+     * Drag the Now Playing setlist row at [fromRow] (0-based among the rows, not counting any header)
+     * down by [rows] rows (negative drags up) with real touch input on its drag handle.
+     */
+    fun dragSetlistRow(fromRow: Int, rows: Int) {
+        pauseForObservation()
+        val handles = compose.onAllNodes(hasContentDescription(SETLIST_DRAG_HANDLE_DESCRIPTION))
+        val handle = handles[fromRow]
+        // Row pitch = distance between neighbouring handles (a handle is shorter than its row).
+        val neighbour = handles[if (fromRow == 0) 1 else fromRow - 1]
+        val rowPitch = kotlin.math.abs(
+            neighbour.fetchSemanticsNode().positionInRoot.y - handle.fetchSemanticsNode().positionInRoot.y,
+        )
+        handle.performTouchInput {
+            down(center)
+            // Move in steps so the reorderable list sees each row boundary being crossed; overshoot
+            // half a row so the dragged row's centre lands inside the target slot.
+            val total = rowPitch * (rows + if (rows > 0) 0.5f else -0.5f)
+            repeat(DRAG_STEPS) { moveBy(Offset(0f, total / DRAG_STEPS)) }
+            up()
+        }
+        compose.waitForIdle()
+    }
+
+    /** The (from, to) pairs of every [SessionRequest.Reorder] the fake director received, in order. */
+    fun directorReorders(): List<Pair<Int, Int>> {
+        compose.waitForIdle()
+        return graph.fakeDirector.reorderCalls
     }
 
     /** Drive the fake scanner into the "scanning" state — the scan-status Home card reacts to it. */
@@ -668,6 +728,10 @@ class ChipboxUiTest internal constructor(private val compose: ComposeUiTest) {
 
     private companion object {
         const val LOAD_TIMEOUT_MS = 10_000L
+
+        /** Kept in sync with DRAG_HANDLE_DESCRIPTION in SAGE's DraggableListItem. */
+        const val SETLIST_DRAG_HANDLE_DESCRIPTION = "Drag to reorder"
+        const val DRAG_STEPS = 10
 
         /** Gradle `-P` flag, system property, and instrumentation-arg key for the observe delay (ms). */
         const val ACTION_DELAY_KEY = "chipbox.uitest.actionDelayMs"
