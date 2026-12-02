@@ -6,6 +6,7 @@ import dev.zacsweers.metrox.viewmodel.metroViewModel
 import net.sigmabeta.chipbox.appcomm.ChipboxEvent
 import net.sigmabeta.chipbox.common.ui.list.api.ChipboxListEntry
 import net.sigmabeta.chipbox.features.folderpicker.FolderPicker
+import net.sigmabeta.sage.appcomm.SageEvent
 
 /**
  * Android actual — intercepts [ChipboxEvent.PickFolder] and pushes the in-app [FolderPicker]
@@ -15,12 +16,12 @@ import net.sigmabeta.chipbox.features.folderpicker.FolderPicker
  */
 @Composable
 actual fun SettingsRoute(
-    onEvent: (ChipboxEvent) -> Unit,
+    onEvent: (SageEvent) -> Unit,
     modifier: Modifier,
 ) {
     val viewModel: SettingsViewModel = metroViewModel()
 
-    val routedOnEvent: (ChipboxEvent) -> Unit = { event ->
+    val routedOnEvent: (SageEvent) -> Unit = { event ->
         when (event) {
             ChipboxEvent.PickFolder -> onEvent(ChipboxEvent.NavigateTo(FolderPicker))
             else -> onEvent(event)

@@ -131,7 +131,7 @@ All durable browser state is in `localStorage`; the server stores none of it.
 
 | State | Storage | Notes |
 | --- | --- | --- |
-| Settings / debug settings | existing `LocalStorageStorage` | cross-tab via `storage` events |
+| Settings / debug settings | SAGE's `LocalStorageStorage` | cross-tab via `storage` events |
 | Favorites | `chipbox.favorites` | versioned JSON; ids + timestamps, newest first |
 | Playlists | `chipbox.playlists` | versioned JSON; persisted next-id, ordered track ids |
 | Play history | `chipbox.playback_history` | versioned JSON; newest 500 plays; legacy raw array read as v0 |
@@ -252,7 +252,8 @@ saved snapshot, and reloading a tab restores that snapshot.
   Crash Log, Component Library) do not encode, and their paths decode as unknown.
   Picker-mode `Playlists` is never encoded; it maps to `/library/playlists`.
   `/settings/errors` is the Error Log and is gated by `showErrorLog`.
-- `apps/js`'s `BrowserHistoryNavigation` owns the `window.history` side. Every
+- `chipboxBrowserNavigation` (`:cbox:common:appui:api`, SAGE's `BrowserHistoryBridge` over
+  `WindowHistory` in `apps/js`) owns the `window.history` side. Every
   in-app deep push and tab switch pushes an entry; an in-app pop that the browser
   did not drive (no app entry behind the current one — a fresh deep link or
   refresh) replaces the current entry. `popstate` decodes the new URL and either

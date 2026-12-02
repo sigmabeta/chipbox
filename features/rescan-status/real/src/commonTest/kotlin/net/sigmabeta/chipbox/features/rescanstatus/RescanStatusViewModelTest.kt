@@ -22,11 +22,11 @@ import net.sigmabeta.chipbox.scanner.state.ScanFailureKind
 import net.sigmabeta.chipbox.scanner.state.ScannerEvent
 import net.sigmabeta.chipbox.scanner.state.ScannerState
 import net.sigmabeta.chipbox.strings.api.ChipboxStringId
+import net.sigmabeta.sage.appcomm.SageEvent
 import net.sigmabeta.sage.components.ImageNameCaptionListModel
 import net.sigmabeta.sage.components.LabelValueListModel
 import net.sigmabeta.sage.logging.BluntHatchet
-import net.sigmabeta.sage.ui.SageStringId
-import net.sigmabeta.sage.ui.StringProvider
+import net.sigmabeta.sage.testing.FakeStringProvider
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
@@ -264,7 +264,7 @@ class RescanStatusViewModelTest {
         val state = RescanStatusState(phase = ScanPhase.SCANNING, currentFile = "chrono.spc")
         // The only image rows would be Changes entries; there are none, and the file shows as a
         // plain label/value row instead.
-        val items = state.toListItems(stubStringProvider())
+        val items = state.toListItems(FakeStringProvider.ids())
         assertTrue(items.none { it is ImageNameCaptionListModel })
         val scanningRow = items.filterIsInstance<LabelValueListModel>()
             .single { it.value == "chrono.spc" }
@@ -274,7 +274,7 @@ class RescanStatusViewModelTest {
     @Test
     fun `a file failure still renders the failed path row`() {
         val state = RescanStatusState(phase = ScanPhase.FAILED, failedPath = "bad-folder/track.spc")
-        val failedRow = state.toListItems(stubStringProvider())
+        val failedRow = state.toListItems(FakeStringProvider.ids())
             .filterIsInstance<LabelValueListModel>()
             .single { it.label == ChipboxStringId.RESCAN_STATUS_LABEL_FAILED_PATH.toString() }
         assertEquals("bad-folder/track.spc", failedRow.value)
@@ -286,7 +286,7 @@ class RescanStatusViewModelTest {
             phase = ScanPhase.FAILED,
             failureKind = ScanFailureKind.CONFIGURATION,
         )
-        val rows = state.toListItems(stubStringProvider()).filterIsInstance<LabelValueListModel>()
+        val rows = state.toListItems(FakeStringProvider.ids()).filterIsInstance<LabelValueListModel>()
 
         assertTrue(rows.none { it.label == ChipboxStringId.RESCAN_STATUS_LABEL_FAILED_PATH.toString() })
         val configRow = rows.single {
@@ -298,7 +298,7 @@ class RescanStatusViewModelTest {
     @Test
     fun `current file is hidden once scanning completes`() {
         val state = RescanStatusState(phase = ScanPhase.COMPLETE, currentFile = "stale.spc")
-        assertTrue(state.toListItems(stubStringProvider()).none { it is LabelValueListModel && it.value == "stale.spc" })
+        assertTrue(state.toListItems(FakeStringProvider.ids()).none { it is LabelValueListModel && it.value == "stale.spc" })
     }
 
     @Test
@@ -316,7 +316,7 @@ class RescanStatusViewModelTest {
         val scanner = CountingScanner()
         val vm = RescanStatusViewModel(
             scanner = scanner,
-            stringProvider = stubStringProvider(),
+            stringProvider = FakeStringProvider.ids(),
             hatchet = BluntHatchet(),
         )
         try {
@@ -329,16 +329,9 @@ class RescanStatusViewModelTest {
     private suspend fun CoroutineScope.collectAndDispatch(
         vm: RescanStatusViewModel,
         action: RescanStatusAction,
-    ): ChipboxEvent = async(start = CoroutineStart.UNDISPATCHED) { vm.events.first() }
+    ): SageEvent = async(start = CoroutineStart.UNDISPATCHED) { vm.events.first() }
         .also { vm.sendAction(action) }
         .await()
-
-    private fun stubStringProvider() = object : StringProvider {
-        override fun getString(string: SageStringId): String = string.toString()
-        override fun getStringOneArg(string: SageStringId, arg: String): String = string.toString()
-        override fun getStringOneInt(string: SageStringId, arg: Int): String = string.toString()
-        override fun getStringTwoArgs(string: SageStringId, first: String, second: String): String = string.toString()
-    }
 
     private companion object {
         /** Mirrors the VM's private BATCH_INTERVAL_MS. One full tick triggers exactly one flush. */

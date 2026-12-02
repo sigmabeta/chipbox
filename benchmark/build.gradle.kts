@@ -1,22 +1,12 @@
 plugins {
-    alias(libs.plugins.android.test)
-    // The SAGE base plugins (sage.android/jvm/kmp) apply ktlint + detekt per module, but
-    // `com.android.test` isn't one of them — so this module applies them itself, with the same
-    // root config, or its Kotlin would never be linted (in CI or locally).
-    alias(libs.plugins.ktlint)
-    alias(libs.plugins.detekt)
+    // com.android.test with SDK levels, Java/Kotlin 17, detekt + ktlint, the AndroidX runner (emulator
+    // errors suppressed), self-instrumentation and a non-debuggable `benchmark` build type matching the
+    // app's: the audio and cache axes run their Kotlin inside this APK's process, and ART runs a
+    // debuggable app's code several times slower.
+    alias(libs.plugins.sage.android.benchmark)
     // Build identity (chipbox + sage commits) from `.git` files instead of a configuration-time git
     // process; both stamp "unknown" when the build context has no `.git` (a source tarball).
     id("chipbox.build.identity")
-}
-
-detekt {
-    config.setFrom("${rootDir.absolutePath}/detekt-config.yml")
-    baseline = file("detekt-baseline.xml")
-}
-
-ktlint {
-    version.set(libs.versions.ktlintTool.get())
 }
 
 // The Chipbox + sage commits are stamped into the device results fingerprint at build time (the
@@ -25,33 +15,13 @@ ktlint {
 
 android {
     namespace = "net.sigmabeta.chipbox.benchmark"
-    compileSdk = 37
 
     defaultConfig {
-        minSdk = 26
-        targetSdk = 36
-        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-        // Numbers are not representative on an emulator — flip this off when
-        // benchmarking on physical hardware.
-        testInstrumentationRunnerArguments["androidx.benchmark.suppressErrors"] = "EMULATOR"
         testInstrumentationRunnerArguments["chipboxCommit"] = buildIdentity.shortCommit(rootDir)
         testInstrumentationRunnerArguments["sageCommit"] = buildIdentity.shortCommit(File(rootDir, "sage"))
     }
 
     targetProjectPath = ":apps:android"
-    @Suppress("UnstableApiUsage")
-    experimentalProperties["android.experimental.self-instrumenting"] = true
-
-    buildTypes {
-        // Match the :app benchmark variant by name. Not debuggable: the audio and cache axes run
-        // their Kotlin code (JNI wrappers, WAV writing, signal analysis, pure-Kotlin cores) inside
-        // this APK's own process, and ART runs a debuggable app's code several times slower.
-        create("benchmark") {
-            isDebuggable = false
-            signingConfig = signingConfigs.getByName("debug")
-            matchingFallbacks += listOf("release")
-        }
-    }
 
     packaging {
         jniLibs {
@@ -63,17 +33,6 @@ android {
             excludes += setOf("**/armeabi-v7a/**", "**/armeabi/**", "**/x86/**")
             useLegacyPackaging = true
         }
-    }
-
-    compileOptions {
-        sourceCompatibility = JavaVersion.VERSION_17
-        targetCompatibility = JavaVersion.VERSION_17
-    }
-}
-
-kotlin {
-    compilerOptions {
-        jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17)
     }
 }
 

@@ -6,14 +6,15 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import net.sigmabeta.chipbox.appcomm.ChipboxEvent
 import net.sigmabeta.chipbox.common.ui.chrome.api.LocalTitleBarController
+import net.sigmabeta.sage.appcomm.SageEvent
 import net.sigmabeta.sage.ui.composables.Content
 import net.sigmabeta.sage.ui.composables.DismissibleListModel
 import net.sigmabeta.sage.ui.composables.DraggableListItem
 import net.sigmabeta.sage.ui.composables.DraggableListModel
 import net.sigmabeta.sage.ui.composables.SwipeToRemoveBox
 import net.sigmabeta.sage.ui.list.ReorderableScreen
+import net.sigmabeta.sage.ui.voyager.ScreenLifecycleEffect
 
 /**
  * Reorderable sibling of [ChipboxListEntry] for screens whose rows can be dragged to reorder
@@ -28,7 +29,7 @@ import net.sigmabeta.sage.ui.list.ReorderableScreen
 @Composable
 fun ChipboxReorderableEntry(
     viewModel: ChipboxListViewModel<*>,
-    onEvent: (ChipboxEvent) -> Unit,
+    onEvent: (SageEvent) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     LaunchedEffect(viewModel) {

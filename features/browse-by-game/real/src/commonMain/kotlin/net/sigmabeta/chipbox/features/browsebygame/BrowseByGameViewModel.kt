@@ -6,22 +6,22 @@ import dev.zacsweers.metro.ContributesIntoMap
 import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.binding
 import dev.zacsweers.metrox.viewmodel.ViewModelKey
-import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.launchIn
+import kotlinx.coroutines.flow.onEach
 import net.sigmabeta.chipbox.appcomm.ChipboxEvent.NavigateTo
+import net.sigmabeta.chipbox.common.ui.list.api.ChipboxListViewModel
 import net.sigmabeta.chipbox.features.gamedetail.GameDetail
 import net.sigmabeta.chipbox.models.Game
 import net.sigmabeta.chipbox.repository.Data
 import net.sigmabeta.chipbox.repository.Repository
-import net.sigmabeta.chipbox.common.ui.list.api.ChipboxListViewModel
 import net.sigmabeta.sage.appcomm.LCE
 import net.sigmabeta.sage.appcomm.SageAction
 import net.sigmabeta.sage.di.AppScope
-import net.sigmabeta.sage.list.PaginationType
+import net.sigmabeta.sage.list.PagedWindowController
 import net.sigmabeta.sage.logging.Hatchet
 import net.sigmabeta.sage.ui.StringProvider
-import kotlin.math.max
 
 @ContributesIntoMap(AppScope::class, binding = binding<ViewModel>())
 @ViewModelKey
@@ -35,143 +35,48 @@ class BrowseByGameViewModel @Inject constructor(
     hatchet,
 ) {
 
-    // Only one page request runs at a time: append and prepend both mutate the window list, and the
-    // active check coalesces the burst of scroll signals the grid emits while a page is in flight.
-    private var pageJob: Job? = null
-
-    private val pageSize: Int
-        get() = (state.value.paginationType as? PaginationType.Paginating)?.pageSize
-            ?: PaginationType.DEFAULT_PAGE_SIZE
+    // Pages the title-ordered catalog: one request at a time, rows distinct by id, rows kept when a
+    // later page fails, and paging stops at a short or empty page.
+    private val pages = PagedWindowController(
+        scope = viewModelScope,
+        operationName = LOAD_OP,
+        pageSize = state.value.paginationType.pageSize,
+        idOf = Game::id,
+    ) { offset, limit ->
+        repository.getAllGames(limit = limit, offset = offset).firstPage(LOAD_OP)
+    }
 
     init {
-        loadInitial(startOffset = 0)
+        pages.windows.onEach { window -> updateState { it.copy(window = window) } }.launchIn(viewModelScope)
+        pages.open()
     }
 
     override fun handleAction(action: SageAction) {
         when (action) {
             is BrowseByGameAction.GameClicked -> emit(NavigateTo(GameDetail(action.id)))
 
-            SageAction.LoadMoreRequested -> loadNextPage()
+            SageAction.LoadMoreRequested -> pages.loadMore()
 
-            SageAction.LoadPreviousRequested -> loadPreviousPage()
+            SageAction.LoadPreviousRequested -> pages.loadPrevious()
 
             // Entry-at-offset seam: open the window around a target page. No route sends this yet;
             // it's the hook for a future "jump-to" entry, and the tests use it to exercise prepend.
-            is SageAction.InitWithPageNumber -> loadInitial((action.pageNumber * pageSize).toInt())
+            is SageAction.InitWithPageNumber -> pages.openPage(action.pageNumber)
 
             else -> Unit
         }
-    }
-
-    /** (Re)open the window at [startOffset], discarding anything previously loaded. */
-    private fun loadInitial(startOffset: Int) {
-        pageJob?.cancel()
-        updateState {
-            it.copy(
-                games = LCE.Loading(LOAD_OP),
-                windowStart = startOffset,
-                hasMoreBefore = startOffset > 0,
-                hasMoreAfter = true,
-                loadingPrevious = false,
-                loadingMore = false,
-            )
-        }
-        pageJob = viewModelScope.launch {
-            val data = fetchPage(offset = startOffset, limit = pageSize)
-            updateState { reduceInitial(it, data) }
-        }
-    }
-
-    /** Append the next page below the current window. */
-    private fun loadNextPage() {
-        if (pageJob?.isActive == true) return
-        val current = state.value
-        val loaded = (current.games as? LCE.Content)?.data ?: return
-        if (!current.hasMoreAfter) return
-        val offset = current.windowStart + loaded.size
-        updateState { it.copy(loadingMore = true) }
-        pageJob = viewModelScope.launch {
-            val data = fetchPage(offset = offset, limit = pageSize)
-            updateState { reduceAppend(it, data) }
-        }
-    }
-
-    /** Prepend the previous page above the current window (only meaningful when [windowStart] > 0). */
-    private fun loadPreviousPage() {
-        if (pageJob?.isActive == true) return
-        val current = state.value
-        if (current.games !is LCE.Content || !current.hasMoreBefore) return
-        val newStart = max(0, current.windowStart - pageSize)
-        val count = current.windowStart - newStart
-        if (count <= 0) return
-        updateState { it.copy(loadingPrevious = true) }
-        pageJob = viewModelScope.launch {
-            val data = fetchPage(offset = newStart, limit = count)
-            updateState { reducePrepend(it, data, newStart) }
-        }
-    }
-
-    private suspend fun fetchPage(offset: Int, limit: Int): Data<List<Game>> = repository
-        .getAllGames(limit = limit, offset = offset)
-        .first { it !is Data.Loading }
-
-    private fun reduceInitial(state: BrowseByGameState, data: Data<List<Game>>) = when (data) {
-        is Data.Succeeded -> state.copy(
-            games = LCE.Content(data.data),
-            loadingPrevious = false,
-            loadingMore = false,
-            hasMoreAfter = data.data.size >= pageSize,
-        )
-
-        Data.Empty -> state.copy(
-            games = LCE.Content(emptyList()),
-            loadingPrevious = false,
-            loadingMore = false,
-            hasMoreAfter = false,
-        )
-
-        is Data.Failed -> state.copy(games = LCE.Error(LOAD_OP, IllegalStateException(data.message)))
-
-        Data.Loading -> state
-    }
-
-    private fun reduceAppend(state: BrowseByGameState, data: Data<List<Game>>) = when (data) {
-        is Data.Succeeded -> {
-            val current = (state.games as? LCE.Content)?.data.orEmpty()
-            state.copy(
-                games = LCE.Content(current + data.data),
-                loadingMore = false,
-                hasMoreAfter = data.data.size >= pageSize,
-            )
-        }
-
-        Data.Empty -> state.copy(loadingMore = false, hasMoreAfter = false)
-
-        // Keep what's already shown; just drop the footer spinner.
-        is Data.Failed -> state.copy(loadingMore = false)
-
-        Data.Loading -> state
-    }
-
-    private fun reducePrepend(state: BrowseByGameState, data: Data<List<Game>>, newStart: Int) = when (data) {
-        is Data.Succeeded -> {
-            val current = (state.games as? LCE.Content)?.data.orEmpty()
-            state.copy(
-                games = LCE.Content(data.data + current),
-                windowStart = newStart,
-                loadingPrevious = false,
-                hasMoreBefore = newStart > 0,
-            )
-        }
-
-        Data.Empty -> state.copy(loadingPrevious = false, hasMoreBefore = false)
-
-        is Data.Failed -> state.copy(loadingPrevious = false)
-
-        Data.Loading -> state
     }
 
     private companion object {
         const val LOAD_OP = "browse_by_game.load"
     }
 }
+
+/** The repository's first settled answer for one page, as the [LCE] a [PagedWindowController] takes. */
+private suspend fun <T> Flow<Data<List<T>>>.firstPage(operation: String): LCE<List<T>> =
+    when (val data = first { it !is Data.Loading }) {
+        is Data.Succeeded -> LCE.Content(data.data)
+        Data.Empty -> LCE.Content(emptyList())
+        is Data.Failed -> LCE.Error(operation, IllegalStateException(data.message))
+        Data.Loading -> error("unreachable: Loading is filtered out")
+    }

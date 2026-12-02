@@ -14,6 +14,7 @@ import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import net.sigmabeta.chipbox.appcomm.ChipboxEvent
+import net.sigmabeta.chipbox.favorites.fake.FakeFavoritesRepository
 import net.sigmabeta.chipbox.features.gamedetail.GameDetail
 import net.sigmabeta.chipbox.features.playlists.Playlists
 import net.sigmabeta.chipbox.features.tracksforartist.TracksForArtist
@@ -21,14 +22,14 @@ import net.sigmabeta.chipbox.models.Artist
 import net.sigmabeta.chipbox.models.Game
 import net.sigmabeta.chipbox.models.Platform
 import net.sigmabeta.chipbox.models.Track
-import net.sigmabeta.chipbox.favorites.fake.FakeFavoritesRepository
 import net.sigmabeta.chipbox.player.director.fake.FakeDirector
 import net.sigmabeta.chipbox.repository.Data
 import net.sigmabeta.chipbox.repository.Repository
 import net.sigmabeta.chipbox.repository.fake.FakeRepository
 import net.sigmabeta.sage.appcomm.LCE
+import net.sigmabeta.sage.appcomm.SageEvent
 import net.sigmabeta.sage.logging.BluntHatchet
-import net.sigmabeta.sage.ui.SageStringId
+import net.sigmabeta.sage.testing.FakeStringProvider
 import net.sigmabeta.sage.ui.StringProvider
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
@@ -182,7 +183,7 @@ class ArtistDetailViewModelTest {
         repository = repository,
         director = director,
         favorites = FakeFavoritesRepository(),
-        stringProvider = stubStringProvider(),
+        stringProvider = FakeStringProvider.ids(),
         hatchet = BluntHatchet(),
     )
 
@@ -200,7 +201,7 @@ class ArtistDetailViewModelTest {
     private suspend fun CoroutineScope.collectAndDispatch(
         vm: ArtistDetailViewModel,
         action: ArtistDetailAction,
-    ): ChipboxEvent = async(start = CoroutineStart.UNDISPATCHED) { vm.events.first() }
+    ): SageEvent = async(start = CoroutineStart.UNDISPATCHED) { vm.events.first() }
         .also { vm.sendAction(action) }
         .await()
 
@@ -222,11 +223,4 @@ class ArtistDetailViewModelTest {
         artists = null,
         platform = Platform.OTHER,
     )
-
-    private fun stubStringProvider() = object : StringProvider {
-        override fun getString(string: SageStringId): String = string.toString()
-        override fun getStringOneArg(string: SageStringId, arg: String): String = string.toString()
-        override fun getStringOneInt(string: SageStringId, arg: Int): String = string.toString()
-        override fun getStringTwoArgs(string: SageStringId, first: String, second: String): String = string.toString()
-    }
 }

@@ -10,7 +10,7 @@ import net.sigmabeta.chipbox.features.nowplaying.real.NowPlayingModel
 import net.sigmabeta.chipbox.features.nowplaying.real.NowPlayingTag
 import net.sigmabeta.chipbox.features.nowplaying.real.NowPlayingTagKind
 import net.sigmabeta.chipbox.player.common.RepeatMode
-import net.sigmabeta.chipbox.ui.previews.DevicePreviews
+import net.sigmabeta.sage.testing.screenshot.DevicePreviews
 import net.sigmabeta.chipbox.ui.previews.ScreenPreview
 import net.sigmabeta.chipbox.ui.previews.previewWidthClass
 import net.sigmabeta.sage.appcomm.ActionSink
@@ -197,7 +197,6 @@ private fun NowPlayingScreenshot(
     ScreenPreview(
         darkTheme = darkTheme,
         syntheticWidthClass = syntheticWidthClass,
-        screenName = "NowPlaying",
     ) {
         NowPlayingContent(model = model, actionSink = NoOpSink)
     }

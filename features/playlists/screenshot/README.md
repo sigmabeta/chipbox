@@ -11,7 +11,7 @@ and pins the result as Paparazzi snapshots, so unintended UI changes fail CI.
 | File | What it is |
 | --- | --- |
 | `preview/Playlists.kt` | Three `@DevicePreviews` composables — `Playlists` (populated list), `PlaylistsEmpty` (empty `PlaylistsState`), `PlaylistsPicker` (`isPicker = true`) — each calling `ListScreenPreview(screenState = …)` with a fixed sample of three `Playlist`s. |
-| `preview/PlaylistsScreenshots.kt` | `@RunWith(Parameterized)` Paparazzi test: `playlistsScreen`, `playlistsScreenEmpty`, and `playlistsScreenPicker` snapshot each preview across `INTERESTING_DEVICES` (light/dark × phone/tablet form factors). |
+| `preview/PlaylistsScreenshots.kt` | `ScreenshotTest` subclass (Paparazzi): `playlistsScreen`, `playlistsScreenEmpty`, and `playlistsScreenPicker` snapshot each preview across `ScreenshotDevices.matrix` (light/dark × phone/tablet form factors). |
 | `src/test/snapshots/images/` | Recorded golden PNGs (git-LFS), one per test × device × theme. |
 
 ## Why depend on this module
@@ -34,7 +34,7 @@ Use `scripts/dev/paparazzi-diff.sh` rather than invoking the Gradle task directl
 
 ## Module facts
 
-- **Plugin:** `chipbox.plugins.screenshot`
+- **Plugin:** `sage.screenshot`
 - **Targets:** Android only
 - **Source set:** `src/main/java` (previews), `src/test/java` (Paparazzi test)
 - **SAGE/module dependencies:** `:features:playlists:api`

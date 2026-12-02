@@ -12,7 +12,7 @@ across a range of devices so unintended UI changes are caught in CI.
 | File | What it is |
 | --- | --- |
 | `preview/BrowseByGame.kt` | `@DevicePreviews` `BrowseByGame` and `BrowseByGameLoading` composables, each calling `ListScreenPreview(screenState = ...)`. Loaded content comes from `FakeModelGenerator().randomGames()`; the loading variant uses `LCE.Loading`. |
-| `preview/BrowseByGameScreenshots.kt` | `@RunWith(Parameterized::class)` test snapshotting `browseByGameScreen` and `browseByGameScreenLoading` across `INTERESTING_DEVICES`. |
+| `preview/BrowseByGameScreenshots.kt` | `ScreenshotTest` subclass snapshotting `browseByGameScreen` and `browseByGameScreenLoading` across `ScreenshotDevices.matrix`. |
 
 ## Why depend on this module
 
@@ -30,7 +30,7 @@ deliberate, separate step (see below).
 
 ## Module facts
 
-- **Plugin:** `chipbox.plugins.screenshot`
+- **Plugin:** `sage.screenshot`
 - **Targets:** Android only
 - **Source set:** `src/main/java` (previews) + `src/test/java` (Paparazzi tests)
 - **SAGE/module dependencies:** `implementation` → `:features:browse-by-game:api`

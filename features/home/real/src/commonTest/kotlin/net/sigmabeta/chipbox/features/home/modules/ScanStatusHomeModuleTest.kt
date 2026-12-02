@@ -24,8 +24,7 @@ import net.sigmabeta.chipbox.strings.api.ChipboxStringId
 import net.sigmabeta.sage.appcomm.LCE
 import net.sigmabeta.sage.components.ImageNameCaptionListModel
 import net.sigmabeta.sage.components.LabelValueListModel
-import net.sigmabeta.sage.ui.SageStringId
-import net.sigmabeta.sage.ui.StringProvider
+import net.sigmabeta.sage.testing.FakeStringProvider
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
@@ -163,7 +162,7 @@ class ScanStatusHomeModuleTest {
         block: suspend TestScope.(CountingScanner, List<LCE<HomeModuleSection>>) -> Unit,
     ) = runTest(dispatcher) {
         val scanner = CountingScanner()
-        val module = ScanStatusHomeModule(scanner, stubStringProvider(), ScanRefreshInterval(SAMPLE_MS))
+        val module = ScanStatusHomeModule(scanner, FakeStringProvider.prefixed(), ScanRefreshInterval(SAMPLE_MS))
         val lces = mutableListOf<LCE<HomeModuleSection>>()
         val job: Job = launch { module.state().collect { lces.add(it) } }
         runCurrent()
@@ -180,15 +179,6 @@ class ScanStatusHomeModuleTest {
     }
 
     private fun ScanStatusCardListModel.rows() = (detail as ScanStatusDetail.Rows).items
-
-    private fun stubStringProvider() = object : StringProvider {
-        override fun getString(string: SageStringId): String = string.toString()
-
-        // Keep the arg visible so the prefixed status title ("…TITLE" + status word) is assertable.
-        override fun getStringOneArg(string: SageStringId, arg: String): String = "$string:$arg"
-        override fun getStringOneInt(string: SageStringId, arg: Int): String = string.toString()
-        override fun getStringTwoArgs(string: SageStringId, first: String, second: String): String = string.toString()
-    }
 
     private companion object {
         /** The sample cadence the card is throttled to in these tests. */

@@ -451,7 +451,8 @@ records none, and its metrics list omits them rather than reporting a zero.
 
 ## Module facts
 
-- **Plugin:** `android.test`.
+- **Plugin:** `sage.android.benchmark` (`com.android.test` with the runner, self-instrumentation,
+  detekt + ktlint and the non-debuggable `benchmark` build type).
 - **Targets:** Android only (instrumentation test, `minSdk 26` / `targetSdk 36`).
 - **Source set:** `src/main/java`.
 - **Packaging:** the audio axis's arm64/x86_64 emulator `.so`s are packaged into

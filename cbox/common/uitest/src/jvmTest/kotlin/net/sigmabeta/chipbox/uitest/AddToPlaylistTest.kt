@@ -3,6 +3,7 @@ package net.sigmabeta.chipbox.uitest
 import net.sigmabeta.chipbox.features.artistdetail.ArtistDetail
 import net.sigmabeta.chipbox.features.gamedetail.GameDetail
 import net.sigmabeta.chipbox.features.playlists.Playlists
+import net.sigmabeta.sage.components.CtaListModel
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
@@ -19,6 +20,8 @@ class AddToPlaylistTest {
     fun gameDetailAddToPlaylistOpensThePickerWithTheGamesTracks() = runChipboxUiTest {
         startAtScreen(GameDetail(gameId("Iron Quest")))
         waitForContent("Add to Playlist")
+        // On a short phone the CTA sits under the bottom navigation bar.
+        scrollToItem<CtaListModel>("Add to Playlist")
 
         clickCta("Add to Playlist")
 
@@ -32,6 +35,8 @@ class AddToPlaylistTest {
     fun artistDetailAddToPlaylistOpensThePickerWithASuggestedName() = runChipboxUiTest {
         startAtScreen(ArtistDetail(artistId("Jake Shimomura")))
         waitForContent("Add to Playlist")
+        // On a short phone the CTA sits under the bottom navigation bar.
+        scrollToItem<CtaListModel>("Add to Playlist")
 
         clickCta("Add to Playlist")
 

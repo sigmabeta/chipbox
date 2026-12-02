@@ -10,8 +10,6 @@ import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.serialization.kotlinx.json.json
 import kotlinx.browser.window
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.first
 import kotlinx.serialization.json.Json
 import net.sigmabeta.chipbox.browserstate.BrowserStateEvents
@@ -55,11 +53,10 @@ import net.sigmabeta.chipbox.js.inert.NoopScanner
 import net.sigmabeta.chipbox.notif.NotifManager
 import net.sigmabeta.chipbox.notif.ScanFailureNotifRecorder
 import net.sigmabeta.chipbox.notif.real.InsecureOriginNotifRecorder
-import net.sigmabeta.chipbox.notif.real.RealNotifManager
 import net.sigmabeta.chipbox.notif.real.RealScanFailureNotifRecorder
+import net.sigmabeta.chipbox.notif.real.chipboxNotifManager
 import net.sigmabeta.chipbox.js.repository.RemoteRepository
 import net.sigmabeta.chipbox.js.speaker.WebAudioSpeaker
-import net.sigmabeta.chipbox.js.storage.LocalStorageStorage
 import net.sigmabeta.chipbox.player.buffer.BufferDebugSource
 import net.sigmabeta.chipbox.player.buffer.ConsumerBufferManager
 import net.sigmabeta.chipbox.player.buffer.ProducerBufferManager
@@ -87,6 +84,7 @@ import net.sigmabeta.chipbox.settings.real.RealChipboxSettingsManager
 import net.sigmabeta.sage.appinfo.AppInfo
 import net.sigmabeta.sage.di.AppScope
 import net.sigmabeta.sage.logging.Hatchet
+import net.sigmabeta.sage.storage.common.LocalStorageStorage
 import net.sigmabeta.sage.storage.common.Storage
 import net.sigmabeta.sage.ui.StringProvider
 import okio.FileSystem
@@ -511,7 +509,7 @@ object WebDebugInfoModule {
 object WebSettingsModule {
     // Browser settings persist via `window.localStorage` — the commonMain `RealChipboxSettingsManager`
     // / `RealDebugSettingsManager` work against any `Storage` impl; the JS-specific piece is
-    // just the [LocalStorageStorage] adapter.
+    // just SAGE's [LocalStorageStorage] (no key prefix, so the keys are the ones already in users' browsers).
     @Provides @SingleIn(AppScope::class)
     fun provideStorage(): Storage = LocalStorageStorage()
 
@@ -535,7 +533,7 @@ object WebSettingsModule {
 @BindingContainer
 @ContributesTo(AppScope::class)
 object WebNotifModule {
-    // Home's notification row reads the shared RealNotifManager over localStorage; the scanner
+    // Home's notification row reads the shared notification manager over localStorage; the scanner
     // failure recorder is inert here because the browser uses CountingScanner (server-side scans),
     // but wiring it keeps the graph shape identical across targets.
     @Provides @SingleIn(AppScope::class)
@@ -543,7 +541,7 @@ object WebNotifModule {
         storage: Storage,
         scope: CoroutineScope,
         hatchet: Hatchet,
-    ): NotifManager = RealNotifManager(storage, scope, hatchet)
+    ): NotifManager = chipboxNotifManager(storage, scope, hatchet)
 
     @Provides @SingleIn(AppScope::class)
     fun provideScanFailureNotifRecorder(
@@ -598,15 +596,6 @@ object WebFileSystemModule {
         allowDeletingOpenFiles = true
         allowClobberingEmptyDirectories = true
     }
-}
-
-@BindingContainer
-@ContributesTo(AppScope::class)
-object WebCoroutinesModule {
-    // Mirrors JvmCoroutinesModule — RealDebugInfoManager and a few other singletons take a
-    // CoroutineScope. SupervisorJob keeps one failing child from cancelling siblings.
-    @Provides @SingleIn(AppScope::class)
-    fun provideCoroutineScope(): CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 }
 
 @BindingContainer

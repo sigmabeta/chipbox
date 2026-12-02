@@ -3,6 +3,7 @@ package net.sigmabeta.chipbox.features.managelibrary
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import net.sigmabeta.chipbox.appcomm.ChipboxEvent
+import net.sigmabeta.sage.appcomm.SageEvent
 
 /**
  * `expect`/`actual` for the same reason [net.sigmabeta.chipbox.features.settings.SettingsRoute] is:
@@ -13,6 +14,6 @@ import net.sigmabeta.chipbox.appcomm.ChipboxEvent
  */
 @Composable
 expect fun ManageLibraryRoute(
-    onEvent: (ChipboxEvent) -> Unit,
+    onEvent: (SageEvent) -> Unit,
     modifier: Modifier = Modifier,
 )

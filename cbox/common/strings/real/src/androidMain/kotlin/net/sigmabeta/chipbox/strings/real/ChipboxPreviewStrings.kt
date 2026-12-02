@@ -2,13 +2,13 @@ package net.sigmabeta.chipbox.strings.real
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.remember
 import net.sigmabeta.chipbox.common.strings.real.generated.resources.Res
 import net.sigmabeta.chipbox.common.strings.real.generated.resources.allStringResources
 import net.sigmabeta.chipbox.strings.api.ChipboxStringId
 import net.sigmabeta.sage.ui.SageComponentStringId
 import net.sigmabeta.sage.ui.SageStringId
 import net.sigmabeta.sage.ui.StringProvider
+import net.sigmabeta.sage.ui.previewStringProvider
 import org.jetbrains.compose.resources.ExperimentalResourceApi
 import org.jetbrains.compose.resources.LocalResourceReader
 import org.jetbrains.compose.resources.MissingResourceException
@@ -17,7 +17,7 @@ import org.jetbrains.compose.resources.stringResource
 import java.io.InputStream
 
 /**
- * Compose-side [ChipboxStringProvider] for `@Preview` / Paparazzi (Android only). Reads each string
+ * Compose-side preview [StringProvider] for `@Preview` / Paparazzi (Android only). Reads each string
  * through the `@Composable` `stringResource` API — the same Compose-resource source the apps use —
  * so previews resolve real text without a `suspend`/`runBlocking` preload, and the recorded goldens
  * stay byte-identical (the values are unchanged).
@@ -35,37 +35,26 @@ fun rememberChipboxStringProvider(): StringProvider {
     // Android Studio's Compose Preview renders under Layoutlib, whose classloader doesn't
     // expose the strings:real AAR's java-resources to `ClassLoader.getResourceAsStream` — so a
     // .cvr lookup throws `MissingResourceException` mid-composition. Compose forbids
-    // try/catch around composable invocations, so we probe the classpath ONCE here and skip the
-    // real-string path entirely when the resources aren't reachable. Paparazzi's JVM test
-    // classpath does expose the .cvr files, so its snapshots still resolve real text; runtime
-    // apps preload via [loadChipboxStrings] and never reach this function.
-    val resourcesReachable = remember { hasComposeStringsOnClasspath() }
-    if (!resourcesReachable) {
-        return remember {
-            val placeholders = mutableMapOf<SageStringId, String>()
-            for (id in ChipboxStringId.entries) {
-                placeholders[id] = id.name
-            }
-            for (id in SageComponentStringId.entries) {
-                placeholders[id] = id.name
-            }
-            ChipboxStringProvider(placeholders)
-        }
-    }
-
+    // try/catch around composable invocations, so `previewStringProvider` probes the classpath
+    // ONCE and skips the real-string path entirely (each id renders as its own name) when the
+    // resources aren't reachable. Paparazzi's JVM test classpath does expose the .cvr files, so
+    // its snapshots still resolve real text; runtime apps preload via [loadChipboxStrings] and
+    // never reach this function.
     lateinit var provider: StringProvider
     CompositionLocalProvider(LocalResourceReader provides ClasspathResourceReader) {
-        val strings = mutableMapOf<SageStringId, String>()
-        for (id in ChipboxStringId.entries) {
-            strings[id] = stringResource(Res.allStringResources.getValue(id.name.lowercase()))
-        }
-        for (id in SageComponentStringId.entries) {
-            strings[id] = stringResource(Res.allStringResources.getValue(id.name.lowercase()))
-        }
-        provider = ChipboxStringProvider(strings)
+        provider = previewStringProvider(
+            probePath = SENTINEL_RESOURCE_PATH,
+            ids = buildList<SageStringId> {
+                addAll(ChipboxStringId.entries)
+                addAll(SageComponentStringId.entries)
+            },
+            classLoader = ClasspathResourceReader::class.java.classLoader,
+        ) { id -> stringResource(Res.allStringResources.getValue(id.resourceKey())) }
     }
     return provider
 }
+
+private fun SageStringId.resourceKey(): String = (this as Enum<*>).name.lowercase()
 
 /** Single .cvr we probe before composition decides which provider to install. If this one isn't
  *  reachable via the classloader, none of the others are either — pick a stable file that has
@@ -73,10 +62,6 @@ fun rememberChipboxStringProvider(): StringProvider {
 private const val SENTINEL_RESOURCE_PATH =
     "composeResources/net.sigmabeta.chipbox.common.strings.real.generated.resources/" +
         "values/strings-accessibility.commonMain.cvr"
-
-private fun hasComposeStringsOnClasspath(): Boolean =
-    ClasspathResourceReader::class.java.classLoader
-        ?.getResource(SENTINEL_RESOURCE_PATH) != null
 
 /**
  * A [ResourceReader] that reads Compose resources purely from the JVM classpath, with no Android

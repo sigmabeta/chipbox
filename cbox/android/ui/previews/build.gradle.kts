@@ -20,14 +20,12 @@ dependencies {
     implementation(libs.sage.common.ui.strings)
     implementation(libs.sage.common.ui.components)
     implementation(libs.sage.common.logging)
+    // SAGE's screenshot harness: device matrix, ScreenshotTest, list previews, DevicePreviews. It is
+    // `api` because the screenshot modules write their tests against it and reach it through here.
+    api(libs.sage.testing.screenshotHarness)
     implementation(libs.sage.common.ui.perfCompose)
 
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.compose.material3)
     implementation(libs.androidx.compose.ui.tooling.preview)
-
-    // PreviewTestUtils references Paparazzi's DeviceConfig. Only leaf :features:<x>:screenshot
-    // modules consume this module and nothing depends on them, so the Paparazzi runtime has no
-    // path into the shipped app — a plain implementation dependency is sufficient.
-    implementation(libs.paparazzi.runtime)
 }

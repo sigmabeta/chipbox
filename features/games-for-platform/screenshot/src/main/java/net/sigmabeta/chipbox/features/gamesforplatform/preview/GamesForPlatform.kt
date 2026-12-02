@@ -4,7 +4,7 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.Composable
 import net.sigmabeta.chipbox.features.gamesforplatform.GamesForPlatformState
 import net.sigmabeta.chipbox.models.Platform
-import net.sigmabeta.chipbox.ui.previews.DevicePreviews
+import net.sigmabeta.sage.testing.screenshot.DevicePreviews
 import net.sigmabeta.chipbox.ui.previews.ListScreenPreview
 import net.sigmabeta.chipbox.ui.previews.fake.FakeModelGenerator
 import net.sigmabeta.chipbox.ui.previews.previewWidthClass

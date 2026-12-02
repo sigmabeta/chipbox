@@ -1,12 +1,11 @@
 package net.sigmabeta.chipbox.features.playlistdetail
 
-import net.sigmabeta.sage.ui.composables.DismissibleListModel
-import net.sigmabeta.sage.ui.composables.DraggableListModel
 import net.sigmabeta.chipbox.models.Playlist
 import net.sigmabeta.chipbox.models.Track
 import net.sigmabeta.chipbox.strings.api.ChipboxStringId
 import net.sigmabeta.sage.appcomm.LCE
 import net.sigmabeta.sage.appcomm.SageAction
+import net.sigmabeta.sage.appcomm.hasContent
 import net.sigmabeta.sage.components.ConfirmationListModel
 import net.sigmabeta.sage.components.CtaListModel
 import net.sigmabeta.sage.components.EditTextListModel
@@ -17,8 +16,13 @@ import net.sigmabeta.sage.components.NameCaptionValueListModel
 import net.sigmabeta.sage.components.TitleBarModel
 import net.sigmabeta.sage.list.ColumnType
 import net.sigmabeta.sage.list.ListState
+import net.sigmabeta.sage.time.ClockHours
+import net.sigmabeta.sage.time.formatClock
 import net.sigmabeta.sage.ui.Icon
 import net.sigmabeta.sage.ui.StringProvider
+import net.sigmabeta.sage.ui.composables.DismissibleListModel
+import net.sigmabeta.sage.ui.composables.DraggableListModel
+import kotlin.time.Duration.Companion.milliseconds
 
 /**
  * The number of fixed (non-draggable) CTA rows the edit-mode list shows *above* the track rows
@@ -66,7 +70,7 @@ data class PlaylistDetailState(
     // View mode: Play All / Shuffle (once there are tracks) + an "Edit playlist" CTA (once loaded).
     private fun viewHeader(stringProvider: StringProvider): List<ListModel> {
         if (playlist !is LCE.Content) return emptyList()
-        val hasTracks = (tracks as? LCE.Content)?.data?.isNotEmpty() == true
+        val hasTracks = tracks.hasContent()
         return buildList {
             if (hasTracks) {
                 add(
@@ -178,7 +182,7 @@ data class PlaylistDetailState(
         dataId = track.id,
         name = track.title,
         caption = track.game?.title.orEmpty(),
-        value = formatTrackLength(track.trackLengthMs),
+        value = formatClock(track.trackLengthMs.milliseconds, ClockHours.Never),
         clickAction = PlaylistDetailAction.TrackClicked(position),
         active = track.id == playingTrackId,
     )
@@ -192,25 +196,15 @@ data class PlaylistDetailState(
                 dataId = track.id,
                 name = track.title,
                 caption = track.game?.title.orEmpty(),
-                value = formatTrackLength(track.trackLengthMs),
+                value = formatClock(track.trackLengthMs.milliseconds, ClockHours.Never),
                 clickAction = SageAction.Noop,
             ),
         ),
         dismissAction = PlaylistDetailAction.TrackRemoved(track.id),
     )
 
-    private fun formatTrackLength(millis: Long): String {
-        val totalSeconds = millis / MILLIS_PER_SECOND
-        val minutes = totalSeconds / SECONDS_PER_MINUTE
-        val seconds = totalSeconds % SECONDS_PER_MINUTE
-        return "$minutes:${seconds.toString().padStart(2, '0')}"
-    }
-
     private companion object {
         const val TRACKS_LOADING_COUNT = 8
-
-        const val MILLIS_PER_SECOND = 1_000L
-        const val SECONDS_PER_MINUTE = 60L
 
         // dataId for the inline rename row — a sentinel that can't collide with a track id
         // (positive) or a CtaListModel's name-hash dataId. The VM ignores the action's id (it

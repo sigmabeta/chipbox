@@ -12,7 +12,7 @@ producing golden images that guard the rendered UI against regressions.
 | File | What it is |
 | --- | --- |
 | `preview/BrowseByPlatform.kt` | `@DevicePreviews` `BrowseByPlatform` and `BrowseByPlatformLoading` composables calling `ListScreenPreview(screenState = ...)`. Content uses `Platform.entries` minus `OTHER`; loading uses `LCE.Loading`. |
-| `preview/BrowseByPlatformScreenshots.kt` | `@RunWith(Parameterized::class)` Paparazzi test snapshotting `browseByPlatformScreen` + `browseByPlatformScreenLoading` across `INTERESTING_DEVICES`. |
+| `preview/BrowseByPlatformScreenshots.kt` | `ScreenshotTest` subclass (Paparazzi) snapshotting `browseByPlatformScreen` + `browseByPlatformScreenLoading` across `ScreenshotDevices.matrix`. |
 
 ## Why depend on this module
 
@@ -33,7 +33,7 @@ Use `verifyPaparazziDebug` unless you intend to re-record.
 
 ## Module facts
 
-- **Plugin:** `chipbox.plugins.screenshot`
+- **Plugin:** `sage.screenshot`
 - **Targets:** Android only
 - **Source set:** `src/main/java` + `src/test/java`
 - **SAGE/module dependencies:** `implementation` `:features:browse-by-platform:api`

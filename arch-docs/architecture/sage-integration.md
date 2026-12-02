@@ -12,12 +12,21 @@ It is **not** a Maven publication — it's pulled in as Gradle composite builds 
 `settings.gradle.kts`:
 
 ```kotlin
+pluginManagement {
+    includeBuild("sage/sage-build-logic/sage-settings") // the sage.settings settings plugin
+}
+plugins { id("sage.settings") }   // repos, the `libs` catalog, sage/local.properties copy
+sageSettings {
+    publishBuildScansOnCi()
+    remoteBuildCache("https://gradle.sebacloud.org/cache/")
+}
 includeBuild("build-logic")
 includeBuild("sage/sage-build-logic")   // the sage.* convention plugins
 includeBuild("sage")                     // the sage library modules
-// …
-versionCatalogs { create("libs") { from(files("$settingsDir/sage/gradle/libs.versions.toml")) } }
 ```
+
+`sage.settings` creates the `libs` catalog from `sage/gradle/libs.versions.toml`;
+chipbox adds only its own `chipbox` catalog (`gradle/chipbox.versions.toml`).
 
 So: the **single version catalog** for the whole project is
 `sage/gradle/libs.versions.toml`. Bumping a dependency happens there. Changes to
@@ -67,10 +76,10 @@ JVM classpath.
   through to SAGE's built-in renderers for the rest).
   See `feature-screens.md`.
 - **Strings**: chipbox defines `ChipboxStringId` (enum) and injects sage's
-  `StringProvider`. Android impl reads compiled Compose Multiplatform
-  `Res.string.*`; the JVM impl (`apps/jvm/.../JvmStringProvider`) is a
-  `Map<SageStringId,String>` generated from the Android `strings-*.xml` by
-  `scripts/gen_jvm_strings.py`.
+  `StringProvider`. Android, JVM and web all build a
+  `MapStringProvider(loadChipboxStrings())` from the compiled Compose Multiplatform
+  `Res.string.*` (`:cbox:common:strings:real`); the CLI reads the same strings
+  from the classpath (`CliStringLoader`).
 - **Icons**: feature rows pass `Icon.*` (sage `icons-api`) into `IconNameListModel`.
 - **DI scope**: everything is scoped to sage's `AppScope`.
 
@@ -99,8 +108,7 @@ JVM classpath.
   `ArtworkProvider`) cast `application` to `ChipboxApplication` and read graph
   accessors directly (`app.appGraph.director`, etc.). `MainActivity` provides the
   ViewModel factory into composition via `LocalMetroViewModelFactory`.
-- `apps/jvm` has its own Metro graph + JVM-side bindings (`JvmStorage`,
-  `JvmStringProvider`, `JvmAppInfoModule`, …) since it can't use the Android-only
+- `apps/jvm` has its own Metro graph + JVM-side bindings (`JvmModules`, `JvmAppInfoModule`, …) since it can't use the Android-only
   pieces.
 
 ## The boundary in one table

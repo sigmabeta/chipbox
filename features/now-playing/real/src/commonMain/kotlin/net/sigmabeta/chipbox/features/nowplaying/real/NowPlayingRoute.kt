@@ -6,10 +6,11 @@ import androidx.compose.ui.Modifier
 import dev.zacsweers.metrox.viewmodel.metroViewModel
 import net.sigmabeta.chipbox.appcomm.ChipboxEvent
 import net.sigmabeta.chipbox.common.ui.freeform.api.ChipboxFreeformEntry
+import net.sigmabeta.sage.appcomm.SageEvent
 
 @Composable
 fun NowPlayingRoute(
-    onEvent: (ChipboxEvent) -> Unit,
+    onEvent: (SageEvent) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     // Ask the host to hide the top bar (the swipe-down chevron is the screen's own header)

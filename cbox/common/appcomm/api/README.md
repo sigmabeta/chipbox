@@ -5,16 +5,18 @@
 The `:api` module for app-wide communication: it specializes SAGE's app-comm
 layer for Chipbox. `ChipboxAction` extends SAGE's `SageAction` (the inbound
 vocabulary a screen's reducer consumes — init/resume/back/search/reorder/etc.),
-and `ChipboxEvent` is the outbound vocabulary a ViewModel emits for the host shell
-to act on (navigation, snackbars, clipboard, chrome visibility). Pure types — no
-`:real`/`:di`/`:fake`.
+and `ChipboxEvent` extends SAGE's `SageEvent` with the outbound effects only chipbox
+has (typed navigation, URLs, clipboard, the folder picker, chrome visibility). Back
+navigation and snackbars are SAGE's own `SageEvent.NavigateBack` and
+`SageEvent.ShowSnackbar`, so a screen's event stream is typed `SageEvent`. Pure
+types — no `:real`/`:di`/`:fake`.
 
 ## Contents
 
 | File | What it is |
 | --- | --- |
 | `ChipboxAction.kt` | `open class ChipboxAction : SageAction()` — the Chipbox-side base for inbound actions, inheriting SAGE's full `SageAction` set so feature reducers can subclass with their own actions. |
-| `ChipboxEvent.kt` | `sealed class` of outbound one-shot events: `NavigateTo`/`NavigateBack`, `OpenUrl`, `ShowSnackbar`, `PickFolder`, `CopyToClipboard`, and the host-chrome *requests* `RequestMiniPlayerVisibility` / `RequestTopBarVisibility` (requests, not commands — the collector decides whether to honour them). |
+| `ChipboxEvent.kt` | `sealed class ChipboxEvent : SageEvent()` of chipbox-only one-shot events: `NavigateTo` (a typed route key), `OpenUrl`, `PickFolder`, `CopyToClipboard`, and the host-chrome *requests* `RequestMiniPlayerVisibility` / `RequestTopBarVisibility` (requests, not commands — the collector decides whether to honour them). |
 
 ## Why depend on this module
 
@@ -27,12 +29,18 @@ host-level events (navigate, snackbar, toggle chrome) or that subclasses
 
 ```kotlin
 // ViewModel emits an outbound event; user-facing text resolves through the string resources:
-events.emit(ChipboxEvent.ShowSnackbar(stringProvider.getString(ChipboxStringId.PLAYLIST_DETAIL_DELETED)))
-events.emit(ChipboxEvent.RequestTopBarVisibility(visible = false))
+emit(
+    SageEvent.ShowSnackbar(
+        stringProvider.getString(ChipboxStringId.PLAYLIST_DETAIL_DELETED),
+        withDismissAction = true,
+        source = "PlaylistDetail",
+    ),
+)
+emit(ChipboxEvent.RequestTopBarVisibility(visible = false))
 
-// the host shell collects and reacts:
+// the host shell collects SageEvents and reacts (SageEvent is open, so log what it doesn't know):
 when (event) {
-    is ChipboxEvent.NavigateBack -> navigator.pop()
+    is SageEvent.NavigateBack -> navigator.pop()
     is ChipboxEvent.OpenUrl -> openInBrowser(event.url)
     else -> { /* ... */ }
 }

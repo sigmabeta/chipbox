@@ -12,7 +12,6 @@ import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import kotlinx.coroutines.withTimeoutOrNull
-import net.sigmabeta.chipbox.appcomm.ChipboxEvent
 import net.sigmabeta.chipbox.capabilities.AppCapabilities
 import net.sigmabeta.chipbox.contentsource.LibrarySource
 import net.sigmabeta.chipbox.contentsource.fake.FakeLibrarySource
@@ -23,11 +22,11 @@ import net.sigmabeta.chipbox.repository.fake.FakeRepository
 import net.sigmabeta.chipbox.scanner.fake.CountingScanner
 import net.sigmabeta.chipbox.settings.fake.FakeChipboxSettingsManager
 import net.sigmabeta.sage.appcomm.SageAction
+import net.sigmabeta.sage.appcomm.SageEvent
 import net.sigmabeta.sage.appinfo.AppInfo
 import net.sigmabeta.sage.components.NameCaptionListModel
 import net.sigmabeta.sage.logging.BluntHatchet
-import net.sigmabeta.sage.ui.SageStringId
-import net.sigmabeta.sage.ui.StringProvider
+import net.sigmabeta.sage.testing.FakeStringProvider
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
@@ -81,7 +80,7 @@ class SettingsCapabilitiesTest {
             showErrorLog = true,
             // The persisted five-tap flag must not be able to reveal the rest of the debug surface.
             shouldShowDebug = true,
-        ).toListItems(stubStringProvider())
+        ).toListItems(FakeStringProvider.ids())
 
         val actions = items.filterIsInstance<NameCaptionListModel>().map { it.clickAction }
         assertTrue(SettingsAction.ErrorLogClicked in actions)
@@ -174,7 +173,7 @@ class SettingsCapabilitiesTest {
 
         val event = collectAndDispatch(vm, SettingsAction.ClearPlaybackHistoryClicked)
 
-        assertTrue(event is ChipboxEvent.ShowSnackbar)
+        assertTrue(event is SageEvent.ShowSnackbar)
         assertEquals(1, history.clearCalls)
     }
 
@@ -214,18 +213,18 @@ class SettingsCapabilitiesTest {
             buildTimeMs = null,
             buildBranch = "test",
         ),
-        stringProvider = stubStringProvider(),
+        stringProvider = FakeStringProvider.ids(),
         hatchet = BluntHatchet(),
     )
 
     private suspend fun CoroutineScope.collectAndDispatch(
         vm: SettingsViewModel,
         action: SageAction,
-    ): ChipboxEvent = async(start = CoroutineStart.UNDISPATCHED) { vm.events.first() }
+    ): SageEvent = async(start = CoroutineStart.UNDISPATCHED) { vm.events.first() }
         .also { vm.sendAction(action) }
         .await()
 
-    private suspend fun collectOrNull(vm: SettingsViewModel, action: SageAction): ChipboxEvent? =
+    private suspend fun collectOrNull(vm: SettingsViewModel, action: SageAction): SageEvent? =
         withTimeoutOrNull(50) {
             coroutineScope {
                 async(start = CoroutineStart.UNDISPATCHED) { vm.events.first() }
@@ -235,14 +234,7 @@ class SettingsCapabilitiesTest {
         }
 
     private fun clickActions(state: SettingsState): List<Any?> = state
-        .toListItems(stubStringProvider())
+        .toListItems(FakeStringProvider.ids())
         .filterIsInstance<NameCaptionListModel>()
         .map { it.clickAction }
-
-    private fun stubStringProvider() = object : StringProvider {
-        override fun getString(string: SageStringId): String = string.toString()
-        override fun getStringOneArg(string: SageStringId, arg: String): String = string.toString()
-        override fun getStringOneInt(string: SageStringId, arg: Int): String = string.toString()
-        override fun getStringTwoArgs(string: SageStringId, first: String, second: String): String = string.toString()
-    }
 }

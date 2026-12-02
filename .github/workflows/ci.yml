@@ -21,35 +21,30 @@ env:
 
 jobs:
   static-analysis:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          submodules: recursive
-          fetch-depth: 0
-      - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: '21'
-      - name: Validate the multi-arch Dockerfile + release wiring
-        run: scripts/ci/verify-docker-release.sh
-      - name: User-facing strings (no hardcoded ShowSnackbar literals)
-        run: scripts/ci/check-user-facing-strings.sh
-      - uses: gradle/actions/setup-gradle@v4
-      - name: ktlint + detekt
-        run: ./gradlew ktlintCheck detekt --continue --build-cache --no-daemon --max-workers=2 -Pchipbox.skipNative
+    # SAGE's reusable workflow (setup, Gradle, report upload) at the pinned tag; the checks that are
+    # chipbox's own run around Gradle as pre/post scripts. Secrets are listed one by one, never inherited.
+    permissions:
+      contents: read
+    uses: sigmabeta/sage/.github/workflows/static-analysis.yml@ci-v1
+    with:
+      submodules: recursive
+      fetch-depth: '0'
+      tasks: ktlintCheck detekt
+      gradle-args: --continue --build-cache --no-daemon --max-workers=2 -Pchipbox.skipNative
+      pre-script: |
+        scripts/ci/verify-docker-release.sh
+        scripts/ci/check-user-facing-strings.sh
       # The build identity reads `.git` files instead of launching a git process at configuration
       # time (build-logic/git, ticket 21). That fix only had a manual proof; this step is the gate:
       # a fake `git` first on PATH records any invocation while Gradle configures :apps:android and
       # :benchmark, cold then configuration-cache-reused. Two config-only `help` runs — no SDK/NDK
       # (-Pchipbox.skipNative, like the lint step above), no device, no browser.
-      - name: No git processes at configuration time
-        run: scripts/ci/verify-no-config-git.sh
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: static-analysis-reports
-          path: '**/build/reports/**'
+      post-script: scripts/ci/verify-no-config-git.sh
+      report-name: static-analysis-reports
+      report-path: '**/build/reports/**'
+    secrets:
+      cache-user: ${{ secrets.GRADLE_CACHE_USER || 'ci' }}
+      cache-password: ${{ secrets.GRADLE_CACHE_PASSWORD }}
 
   web:
     # The browser app has its own toolchain: Kotlin/JS + webpack need Node/Yarn, the nine emulator
@@ -59,14 +54,12 @@ jobs:
     needs: static-analysis
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: sigmabeta/sage/.github/actions/setup@ci-v1
         with:
           submodules: recursive
-          fetch-depth: 0
-      - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: '21'
+          fetch-depth: '0'
+          cache-user: ${{ secrets.GRADLE_CACHE_USER || 'ci' }}
+          cache-password: ${{ secrets.GRADLE_CACHE_PASSWORD }}
       # node-version-file: docker/node-version is the same pin the Dockerfile installs.
       - uses: actions/setup-node@v4
         with:
@@ -93,7 +86,6 @@ jobs:
           fi
           "$HOME/emsdk/emsdk" activate "$(cat docker/emsdk-version)"
           echo "EMSDK=$HOME/emsdk" >> "$GITHUB_ENV"
-      - uses: gradle/actions/setup-gradle@v4
       # Isolated Projects is incompatible with the Kotlin/JS + webpack toolchain, and JS requires
       # configure-on-demand OFF; --no-parallel avoids the cross-project npm configuration lock.
       - name: Build WASM + web bundle + server distribution
@@ -165,15 +157,12 @@ jobs:
     needs: static-analysis
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: sigmabeta/sage/.github/actions/setup@ci-v1
         with:
           submodules: recursive
-          fetch-depth: 0
-      - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: '21'
-      - uses: gradle/actions/setup-gradle@v4
+          fetch-depth: '0'
+          cache-user: ${{ secrets.GRADLE_CACHE_USER || 'ci' }}
+          cache-password: ${{ secrets.GRADLE_CACHE_PASSWORD }}
       - name: Compile shared JVM code
         run: ./gradlew :apps:jvm:classes --build-cache --no-daemon --max-workers=4
 
@@ -184,15 +173,12 @@ jobs:
     needs: static-analysis
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: sigmabeta/sage/.github/actions/setup@ci-v1
         with:
           submodules: recursive
-          fetch-depth: 0
-      - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: '21'
-      - uses: gradle/actions/setup-gradle@v4
+          fetch-depth: '0'
+          cache-user: ${{ secrets.GRADLE_CACHE_USER || 'ci' }}
+          cache-password: ${{ secrets.GRADLE_CACHE_PASSWORD }}
       - name: Compile the device-benchmark module
         run: ./gradlew :benchmark:compileBenchmarkKotlin --build-cache --no-daemon --max-workers=2 -Pchipbox.skipNative
 
@@ -202,15 +188,12 @@ jobs:
     needs: static-analysis
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: sigmabeta/sage/.github/actions/setup@ci-v1
         with:
           submodules: recursive
-          fetch-depth: 0
-      - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: '21'
-      - uses: gradle/actions/setup-gradle@v4
+          fetch-depth: '0'
+          cache-user: ${{ secrets.GRADLE_CACHE_USER || 'ci' }}
+          cache-password: ${{ secrets.GRADLE_CACHE_PASSWORD }}
       # jvmTest spins up Compose Desktop windows, so it needs an X display — same xvfb wrapper CI used.
       - name: jvmTest (commonTest JVM target)
         run: xvfb-run -a ./gradlew jvmTest --continue --build-cache --no-daemon --max-workers=2
@@ -223,16 +206,13 @@ jobs:
   screenshot:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: sigmabeta/sage/.github/actions/setup@ci-v1
         with:
           submodules: recursive
-          fetch-depth: 0
-          lfs: true # Paparazzi golden snapshots are the only LFS-tracked files
-      - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: '21'
-      - uses: gradle/actions/setup-gradle@v4
+          fetch-depth: '0'
+          lfs: 'true' # Paparazzi golden snapshots are the only LFS-tracked files
+          cache-user: ${{ secrets.GRADLE_CACHE_USER || 'ci' }}
+          cache-password: ${{ secrets.GRADLE_CACHE_PASSWORD }}
       - name: Verify Paparazzi snapshots
         run: ./gradlew verifyPaparazziDebug --continue --build-cache --no-daemon --max-workers=2
       - uses: actions/upload-artifact@v4
@@ -248,15 +228,12 @@ jobs:
     needs: shared-build
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: sigmabeta/sage/.github/actions/setup@ci-v1
         with:
           submodules: recursive
-          fetch-depth: 0
-      - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: '21'
-      - uses: gradle/actions/setup-gradle@v4
+          fetch-depth: '0'
+          cache-user: ${{ secrets.GRADLE_CACHE_USER || 'ci' }}
+          cache-password: ${{ secrets.GRADLE_CACHE_PASSWORD }}
       - name: Android lint (release)
         run: ./gradlew :apps:android:lintRelease --build-cache --no-daemon --max-workers=4 -Pchipbox.skipNative
       - uses: actions/upload-artifact@v4
@@ -271,15 +248,12 @@ jobs:
     needs: shared-build
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: sigmabeta/sage/.github/actions/setup@ci-v1
         with:
           submodules: recursive
-          fetch-depth: 0
-      - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: '21'
-      - uses: gradle/actions/setup-gradle@v4
+          fetch-depth: '0'
+          cache-user: ${{ secrets.GRADLE_CACHE_USER || 'ci' }}
+          cache-password: ${{ secrets.GRADLE_CACHE_PASSWORD }}
       # Builds the jpackage app image (host emulator natives via the image's gcc/g++/make + jlink
       # runtime) — the desktop packaging path after the move to compose.desktop.application. The
       # OS-specific installers (.deb/.rpm) are release-only; this just proves the app assembles.
@@ -298,21 +272,15 @@ jobs:
       CHIPBOX_KEYSTORE_PASSWORD: ${{ secrets.CHIPBOX_KEYSTORE_PASSWORD }}
       CHIPBOX_KEY_PASSWORD: ${{ secrets.CHIPBOX_KEY_PASSWORD }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: sigmabeta/sage/.github/actions/setup@ci-v1
         with:
           submodules: recursive
-          fetch-depth: 0 # full history + tags for appVersioning's git describe
-      - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: '21'
-      # Puts sdkmanager on PATH and accepts SDK licenses (it isn't on PATH by default on ubuntu-latest).
-      # `packages` is overridden because the action's default ('tools platform-tools') requests the
-      # legacy `tools` package, which Google removed from the SDK repo — installing it now fails the
-      # step with "Failed to find package 'tools'". platform-tools alone is all we need.
-      - uses: android-actions/setup-android@v3
-        with:
-          packages: 'platform-tools'
+          fetch-depth: '0'
+          # `platform-tools` alone: the installer's default ('tools platform-tools') requests the legacy
+          # `tools` package, which Google removed from the SDK repo. sdkmanager is on PATH afterwards.
+          android-packages: 'platform-tools'
+          cache-user: ${{ secrets.GRADLE_CACHE_USER || 'ci' }}
+          cache-password: ${{ secrets.GRADLE_CACHE_PASSWORD }}
       # Cache the ~1GB NDK (+ CMake) so only the first run pays the download. Path is the stable
       # ubuntu-latest SDK location; a miss just re-installs.
       - name: Cache NDK + CMake
@@ -327,7 +295,6 @@ jobs:
       - name: Install NDK + CMake
         if: steps.cache-ndk.outputs.cache-hit != 'true'
         run: sdkmanager "ndk;29.0.14206865" "cmake;3.22.1"
-      - uses: gradle/actions/setup-gradle@v4
       - name: Assemble release (split APKs)
         run: ./gradlew :apps:android:assembleRelease -PdisablePreDex --build-cache --no-daemon --max-workers=4
       - name: Name APKs by version + ABI

@@ -5,14 +5,14 @@
 The `:screenshot` module for the Favorites feature: an Android-only Paparazzi
 test harness that snapshots the screen. It builds the UI from
 `FavoritesState` objects (not the VM, so no runtime/DI), wraps them in
-`ListScreenPreview`, and snapshots each across `INTERESTING_DEVICES`.
+`ListScreenPreview`, and snapshots each across `ScreenshotDevices.matrix`.
 
 ## Contents
 
 | File | What it is |
 | --- | --- |
 | `preview/Favorites.kt` | `@DevicePreviews` composables `Favorites`/`FavoritesLoading`/`FavoritesEmpty`, each calling `ListScreenPreview(screenState = …)`. Populated, loading, and empty `FavoritesState`s are built from `FakeModelGenerator` data. |
-| `preview/FavoritesScreenshots.kt` | `@RunWith(Parameterized::class)` Paparazzi test; `favoritesScreen`/`favoritesScreenLoading`/`favoritesScreenEmpty` snapshot the three previews over `INTERESTING_DEVICES`. |
+| `preview/FavoritesScreenshots.kt` | `ScreenshotTest` subclass (Paparazzi); `favoritesScreen`/`favoritesScreenLoading`/`favoritesScreenEmpty` snapshot the three previews over `ScreenshotDevices.matrix`. |
 
 ## Why depend on this module
 
@@ -31,13 +31,13 @@ internal fun Favorites(/* … */) {
     ListScreenPreview(screenState = favoritesState(), /* … */)
 }
 
-// The Parameterized test snapshots it per device config:
-paparazzi.snapshot { Favorites(syntheticWidthClass = deviceConfig.toWidthClass()) }
+// The ScreenshotTest subclass snapshots it per device config:
+snapshot { Favorites(syntheticWidthClass = widthClass) }
 ```
 
 ## Module facts
 
-- **Plugin:** `chipbox.screenshot`
+- **Plugin:** `sage.screenshot`
 - **Targets:** Android only (Paparazzi runs on the JVM unit-test classpath)
 - **Source set:** `src/main/java` (previews) + `src/test/java` (Paparazzi tests)
 - **SAGE/module dependencies:** `implementation` → `:features:favorites:api`

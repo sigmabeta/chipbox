@@ -3,6 +3,8 @@ package net.sigmabeta.chipbox.repository.database
 import kotlinx.coroutines.test.runTest
 import net.sigmabeta.sage.logging.BluntHatchet
 import net.sigmabeta.sage.logging.Hatchet
+import net.sigmabeta.sage.logging.Severity
+import net.sigmabeta.sage.testing.RecordingHatchet
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -118,21 +120,10 @@ class LruCacheTest {
         cache.getOrLoad(1L) { "one" } // hit → silent
         cache.getOrLoad(2L) { "two" } // miss → logs, rate reflects the prior hit
 
-        assertEquals(2, logger.verbose.size)
-        assertTrue(logger.verbose[0].contains("miss key=1"), logger.verbose[0])
-        assertTrue(logger.verbose[1].contains("miss key=2"), logger.verbose[1])
-        assertTrue(logger.verbose[1].contains("1/3 (33% hit)"), logger.verbose[1])
-    }
-
-    private class RecordingHatchet : Hatchet {
-        val verbose = mutableListOf<String>()
-        override fun v(message: String) {
-            verbose += message
-        }
-        override fun d(message: String) = Unit
-        override fun i(message: String) = Unit
-        override fun w(message: String) = Unit
-        override fun e(message: String) = Unit
-        override fun log(severity: Int, message: String) = Unit
+        val verbose = logger.messagesAt(Severity.VERBOSE)
+        assertEquals(2, verbose.size)
+        assertTrue(verbose[0].contains("miss key=1"), verbose[0])
+        assertTrue(verbose[1].contains("miss key=2"), verbose[1])
+        assertTrue(verbose[1].contains("1/3 (33% hit)"), verbose[1])
     }
 }

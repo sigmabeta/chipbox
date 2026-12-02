@@ -30,6 +30,8 @@ class NowPlayingSetlistReorderTest {
         )
         startAtScreen(net.sigmabeta.chipbox.features.nowplaying.NowPlaying)
         emitSetlist(queue.map { it.id }, activeIndex = 0)
+        // Pinned already on a wide screen; on a phone it opens from the transport's setlist toggle.
+        showSetlist()
         waitForSetlistRows(QUEUE_SIZE)
 
         dragSetlistRow(fromRow = 0, rows = QUEUE_SIZE - 1)

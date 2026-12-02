@@ -8,7 +8,6 @@ import dev.zacsweers.metro.ContributesIntoMap
 import dev.zacsweers.metrox.viewmodel.ManualViewModelAssistedFactory
 import dev.zacsweers.metrox.viewmodel.ManualViewModelAssistedFactoryKey
 import kotlinx.coroutines.launch
-import net.sigmabeta.chipbox.appcomm.ChipboxEvent
 import net.sigmabeta.chipbox.common.ui.list.api.ChipboxListViewModel
 import net.sigmabeta.chipbox.models.Track
 import net.sigmabeta.chipbox.player.common.Session
@@ -19,7 +18,9 @@ import net.sigmabeta.chipbox.playlists.PlaylistsRepository
 import net.sigmabeta.chipbox.repository.Repository
 import net.sigmabeta.chipbox.strings.api.ChipboxStringId
 import net.sigmabeta.sage.appcomm.LCE
+import net.sigmabeta.sage.appcomm.hasContent
 import net.sigmabeta.sage.appcomm.SageAction
+import net.sigmabeta.sage.appcomm.SageEvent
 import net.sigmabeta.sage.di.AppScope
 import net.sigmabeta.sage.logging.Hatchet
 import net.sigmabeta.sage.ui.StringProvider
@@ -32,7 +33,7 @@ class PlaylistDetailViewModel(
     private val repository: Repository,
     private val playlists: PlaylistsRepository,
     private val director: Director,
-    private val stringProvider: StringProvider,
+    stringProvider: StringProvider,
     hatchet: Hatchet,
 ) : ChipboxListViewModel<PlaylistDetailState>(
     PlaylistDetailState(),
@@ -127,7 +128,7 @@ class PlaylistDetailViewModel(
     // A PLAYLIST session is resolved by the Director from the playlist id (contentId), like GAME; the
     // playlist name rides along as sourceName for the now-playing header. No tracks → nothing to play.
     private fun startSession(startingPosition: Int, shuffled: Boolean = false) {
-        if ((state.value.tracks as? LCE.Content)?.data.isNullOrEmpty()) return
+        if (!state.value.tracks.hasContent()) return
         director.request(
             SessionRequest.Start(
                 Session(
@@ -149,8 +150,8 @@ class PlaylistDetailViewModel(
     private fun deletePlaylist() {
         viewModelScope.launch {
             playlists.deletePlaylist(playlistId)
-            emit(ChipboxEvent.ShowSnackbar(stringProvider.getString(ChipboxStringId.PLAYLIST_DETAIL_DELETED)))
-            emit(ChipboxEvent.NavigateBack)
+            emit(SageEvent.ShowSnackbar(stringProvider.getString(ChipboxStringId.PLAYLIST_DETAIL_DELETED), withDismissAction = true, source = "PlaylistDetail"))
+            emit(SageEvent.NavigateBack(source = "PlaylistDetail"))
         }
     }
 

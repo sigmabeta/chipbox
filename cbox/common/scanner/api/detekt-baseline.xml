@@ -2,6 +2,6 @@
 <SmellBaseline>
   <ManuallySuppressedIssues/>
   <CurrentIssues>
-    <ID>TooGenericExceptionCaught:Scanner.kt$Scanner$ex: Exception</ID>
+    <ID>TooGenericExceptionCaught:Scanner.kt$Scanner$error: Throwable</ID>
   </CurrentIssues>
 </SmellBaseline>

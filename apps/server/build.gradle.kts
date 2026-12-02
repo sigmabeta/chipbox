@@ -1,5 +1,7 @@
 plugins {
     alias(libs.plugins.sage.jvm)
+    // Copies the apps/js web bundle into the server's static resources (see sageServerWeb below).
+    alias(libs.plugins.sage.server.web)
     alias(libs.plugins.kotlin.serialization)
     alias(libs.plugins.metro)
     application
@@ -16,96 +18,24 @@ application {
 // playback on the server (that's a future WASM project for the browser), and scanning needs no
 // native lib: pure Kotlin readers parse every in-scope format.
 
-// Bundle copy is opt-in. By default `:apps:server:run` skips webpack entirely — Ktor's
-// `staticResources("/", "static")` just 404s on `/`, which is fine when you're running the
-// webpack-dev-server separately on :8081 (RemoteRepository auto-routes API calls to :8080).
-// Opt in with `-Pchipbox.server.bundleJs` to have the server host the bundle itself; pair with
-// `-Pchipbox.server.productionBundle` for the minified bundle (deployment).
+// The apps/js bundle reaches the server through sage.server.web: apps/js exposes its production and
+// development bundles as variants, and this project resolves them through a project dependency, so
+// it holds no reference to apps/js's tasks or build directory (isolated-projects safe). Both copies
+// land in `build/generated/static/static/`, a resource root, which StaticRoutes serves at `/`.
 //
-// `installDist` / `distZip` / `distTar` always force the production bundle below — those are
-// for shipping, where you can't skip it.
-// Resolve both `-P` flags at config time. `dependsOn` is also config-time, so we omit the
-// webpack-task dependency entirely when `bundleJs` is false — that's what keeps the default
-// `:apps:server:run` webpack-free. (An `onlyIf` on the Copy task alone wouldn't help: its
-// upstream `dependsOn` still fires before Gradle checks `onlyIf`.)
-// apps/js is gated behind -Psage.js (see settings.gradle.kts); without the flag it isn't in the
-// build, so every reference to it below must be gated too — otherwise configuring apps:server (an
-// IDE sync, a plain `:apps:server:run`) fails with "Project ':apps:js' could not be found".
-// Consequence: bundling the web app — including the shippable installDist/distZip/distTar
-// artifacts — now requires -Psage.js=true.
-val jsModuleAvailable = providers.gradleProperty("sage.js")
-    .map { it.toBoolean() }.getOrElse(false)
-val bundleJsEnabled = providers.gradleProperty("chipbox.server.bundleJs")
-    .map { it.toBoolean() }.getOrElse(false)
-val productionBundle = providers.gradleProperty("chipbox.server.productionBundle")
-    .map { it.toBoolean() }.getOrElse(false)
-val bundleDir = if (productionBundle) "dist/js/productionExecutable" else "dist/js/developmentExecutable"
-val bundleTask = if (productionBundle) {
-    ":apps:js:jsBrowserDistribution"
-} else {
-    ":apps:js:jsBrowserDevelopmentExecutableDistribution"
-}
-
-val copyJsBundle = tasks.register<Copy>("copyJsBundle") {
-    description = "Copies the apps/js webpack bundle into apps/server's static resources " +
-        "(opt-in via -Pchipbox.server.bundleJs)."
-    group = "build"
-    if (bundleJsEnabled && jsModuleAvailable) {
-        dependsOn(bundleTask)
-        from(project(":apps:js").layout.buildDirectory.dir(bundleDir))
-        into(layout.buildDirectory.dir("generated/static/static"))
-    }
-    // Skip-condition via a Provider rather than a captured Boolean — config cache rejects
-    // closures that capture script-local primitives, but Providers are explicitly cache-safe.
-    val enabled = providers.gradleProperty("chipbox.server.bundleJs")
-        .map { it.toBoolean() }.orElse(false)
-    onlyIf("chipbox.server.bundleJs is true") { enabled.get() }
-}
-
-sourceSets {
-    main {
-        resources.srcDir(layout.buildDirectory.dir("generated/static"))
-    }
-}
-tasks.named("processResources") {
-    dependsOn(copyJsBundle)
-    // installProdBundle (declared below) writes into the same `generated/static/static`
-    // directory. Gradle 9 wants the relationship declared explicitly even though
-    // installProdBundle is only in the graph for installDist/distZip/distTar. mustRunAfter
-    // gives the ordering without forcing installProdBundle into every `:apps:server:run`.
-    mustRunAfter(installProdBundle)
-}
-
-// Always-on production bundle copy used by installDist/distZip/distTar (separate from the
-// opt-in `copyJsBundle` above so default `:apps:server:run` stays webpack-free).
-val installProdBundle = tasks.register<Copy>("installProductionJsBundle") {
-    description = "Copies the production apps/js bundle into the server's static resources " +
-        "(used by installDist/distZip/distTar)."
-    group = "build"
-    if (jsModuleAvailable) {
-        dependsOn(":apps:js:jsBrowserDistribution")
-        from(project(":apps:js").layout.buildDirectory.dir("dist/js/productionExecutable"))
-        into(layout.buildDirectory.dir("generated/static/static"))
-    } else {
-        // apps:js is gated out without -Psage.js, so there's no web bundle to copy. The dist
-        // tasks still depend on this task (the "always bundle JS when shipping" contract), so fail
-        // loudly here rather than silently shipping a server with no UI. `run` never reaches this —
-        // it doesn't depend on installProductionJsBundle.
-        doFirst {
-            error(
-                "Cannot assemble a shippable apps:server distribution without the web bundle. " +
-                    "Re-run with -Psage.js=true (apps:js is gated behind that flag).",
-            )
-        }
-    }
-}
-
-listOf("installDist", "distZip", "distTar").forEach { taskName ->
-    tasks.named(taskName) {
-        // Shippable artifacts must include the production JS bundle regardless of -P flags;
-        // wiring an explicit Copy that doesn't respect `onlyIf` keeps that contract.
-        dependsOn(installProdBundle)
-    }
+// Bundle copy for `run` is opt-in. By default `:apps:server:run` skips webpack entirely: the SPA
+// fallback answers 404 "Web bundle not installed", which is fine when you're running the
+// webpack-dev-server separately on :8081 (RemoteRepository auto-routes API calls to :8080). Opt in
+// with `-Pchipbox.server.bundleJs` to have the server host the development bundle itself; add
+// `-Pchipbox.server.productionBundle` for the minified one (deployment).
+//
+// `installDist` / `distZip` / `distTar` always copy the production bundle (`installProductionJsBundle`):
+// those are for shipping. apps/js only exists under -Psage.js=true (see settings.gradle.kts), so
+// bundling the web app, including the shippable distributions, requires that flag; without it the
+// bundle copies are empty.
+sageServerWeb {
+    runBundleProperty.set("chipbox.server.bundleJs")
+    runProductionBundleProperty.set("chipbox.server.productionBundle")
 }
 
 dependencies {
@@ -129,6 +59,8 @@ dependencies {
 
     // Ktor server + content negotiation + plugins for status pages, CORS, partial content
     // (Range requests), call logging.
+    // Env reads, loopback check, single-page bundle serving and the JSON API 404.
+    implementation(libs.sage.common.server.support)
     implementation(libs.ktor.server.core)
     implementation(libs.ktor.server.netty)
     implementation(libs.ktor.server.content.negotiation)
@@ -146,6 +78,7 @@ dependencies {
     // Metro DI — ServerChipboxGraph is the runtime DI root, same shape as JvmChipboxGraph in
     // apps/jvm. AppScope lives in sage/common/di.
     implementation(libs.sage.common.di)
+    implementation(libs.sage.common.coroutines.bindings)
     // okio.FileSystem — RealScanner's path machinery uses okio (multiplatform). Same dep as
     // apps/jvm and apps/cli; pull it in directly so JvmFileSystem-style provides can return
     // FileSystem.SYSTEM if needed by anything we wire later.
@@ -160,6 +93,8 @@ dependencies {
     testImplementation(libs.junit4)
     testImplementation("io.ktor:ktor-server-test-host:${libs.versions.ktor.get()}")
     testImplementation(projects.cbox.common.database.fake)
+    // RecordingHatchet for the scan and RSN refusal assertions.
+    testImplementation(libs.sage.testing.testSupport)
 }
 
 // The SPA shell's asset-loading contract (deep links need `<base href="/">`) is asserted against

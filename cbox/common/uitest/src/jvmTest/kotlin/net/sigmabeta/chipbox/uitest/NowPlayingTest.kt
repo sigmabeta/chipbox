@@ -12,6 +12,7 @@ import net.sigmabeta.chipbox.player.common.Session
 import net.sigmabeta.chipbox.player.common.SessionType
 import net.sigmabeta.chipbox.player.director.SessionRequest
 import kotlin.test.Test
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 /**
@@ -109,13 +110,31 @@ class NowPlayingTest {
     }
 
     @Test
-    fun favoritesButtonTogglesCurrentTrackFavorite() = runChipboxUiTest {
+    fun wideLayoutFavoritesButtonTogglesCurrentTrackFavorite() = runChipboxUiTest {
+        assumeWideNowPlayingLayout()
         val track = singleArtistTrack()
         startNowPlaying(track = track, session = allTracksSession())
 
-        // In the wide two-panel layout (what the desktop harness renders) the transport's leftmost
-        // button duplicates the CONTROLS favorite toggle, so tapping it favorites the current track.
+        // The wide two-panel layout pins the setlist, so the transport's leftmost button is the
+        // current track's favorite toggle (a duplicate of the CONTROLS row).
+        assertTrue(hasTag(FAVORITES_BUTTON_TAG), "the wide layout's transport has the favorites button")
         clickTag(FAVORITES_BUTTON_TAG)
+
+        assertTrue(isTrackFavorited(track.id))
+    }
+
+    @Test
+    fun phoneLayoutMenuFavoriteRowTogglesCurrentTrackFavorite() = runChipboxUiTest {
+        assumePhoneNowPlayingLayout()
+        val track = singleArtistTrack()
+        startNowPlaying(track = track, session = allTracksSession())
+
+        // A phone's narrow layout has the setlist toggle in the transport's leftmost slot, so the
+        // track is favorited the way a phone user does it: through the CONTROLS favorite row.
+        assertTrue(hasTag(SETLIST_BUTTON_TAG), "the phone layout's transport has the setlist toggle")
+        assertFalse(hasTag(FAVORITES_BUTTON_TAG), "the phone layout's transport has no favorites button")
+        clickTag(MENU_BUTTON_TAG)
+        clickTag(CTX_FAVORITES_TAG)
 
         assertTrue(isTrackFavorited(track.id))
     }
@@ -231,11 +250,13 @@ class NowPlayingTest {
         const val TRACK_INFO_TAG = "NowPlayingTrackInfo"
         const val MENU_BUTTON_TAG = "NowPlayingMenuButton"
         const val FAVORITES_BUTTON_TAG = "NowPlayingFavoritesButton"
+        const val SETLIST_BUTTON_TAG = "NowPlayingSetlistButton"
         const val CTX_BACK_TAG = "NowPlayingCtxBack"
         const val CTX_GAME_TAG = "NowPlayingCtxGame"
         const val CTX_ARTISTS_TAG = "NowPlayingCtxArtists"
         const val CTX_REPEAT_TAG = "NowPlayingCtxRepeat"
         const val CTX_SHUFFLE_TAG = "NowPlayingCtxShuffle"
+        const val CTX_FAVORITES_TAG = "NowPlayingCtxFavorites"
         const val CTX_COMMENT_TAG = "NowPlayingCtxComment"
         const val CTX_DUMPER_TAG = "NowPlayingCtxDumper"
     }

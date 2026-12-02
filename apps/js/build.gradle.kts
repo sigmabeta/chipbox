@@ -1,8 +1,8 @@
 plugins {
-    // Kotlin Multiplatform plugin is on the classpath via includeBuild("sage-build-logic"), so
-    // apply it without a version (a versioned alias fails with "already on the classpath with an
-    // unknown version"). Compose plugins do come from this project's catalog and work via alias.
-    kotlin("multiplatform")
+    // The browser app module: the raw Kotlin Multiplatform plugin with one browser executable target
+    // (bundle `chipbox.js`), ktlint + detekt over jsMain with the root configs, the generated
+    // `WebBuildInfo` object and the bundle variants `sage.server.web` consumes in apps/server.
+    alias(libs.plugins.sage.js.app)
     alias(libs.plugins.compose.compiler)
     alias(libs.plugins.compose.multiplatform)
     alias(libs.plugins.metro)
@@ -10,25 +10,25 @@ plugins {
     // The models themselves are already @Serializable (cbox/common/models/api); this plugin just
     // pulls the codegen into apps/js so the Ktor JS client can call `body<List<Game>>()`.
     alias(libs.plugins.kotlin.serialization)
-    // apps/js applies the raw KMP plugin (not sage.kmp), so the SAGE base plugins' per-module
-    // ktlint/detekt wiring is absent. Apply both here with the same root configs.
-    alias(libs.plugins.ktlint)
-    alias(libs.plugins.detekt)
 }
 
-detekt {
-    config.setFrom("${rootDir.absolutePath}/detekt-config.yml")
-    source.setFrom(files("src/jsMain/kotlin"))
-}
-
-ktlint {
-    version.set(libs.versions.ktlintTool.get())
+// Build identity for the browser app. The Settings/About rows read `AppInfo`, which on JS comes from
+// the generated `WebBuildInfo` object (the twin of Android's BuildConfig fields), regenerated on every
+// build from git describe/commit count/branch/short commit/commit time. A checkout without `.git` (the
+// Docker build context, a source tarball) passes the identity in instead: CHIPBOX_BUILD_VERSION,
+// _VERSION_CODE, _BRANCH, _COMMIT, _TIME_MS, else -Pchipbox.build.version, .versionCode, .branch,
+// .commit, .timeMs; without either it falls back to 0.0.0-web / 0 / unknown / unknown.
+sageJsApp {
+    outputFileName.set("chipbox.js")
+    buildInfoPackage.set("net.sigmabeta.chipbox.js")
+    overrideEnvironmentPrefix.set("CHIPBOX_BUILD")
+    overridePropertyPrefix.set("chipbox.build")
 }
 
 // Sister to apps/jvm + apps/android, but browser-only. sage.kmp / sage.compose.kmp aren't applied
 // because they force `jvm()` + an Android library target and `jvmSharedMain` `dependsOn` edges
-// that don't belong in a single-target executable. The Kotlin Multiplatform + Compose plugins
-// above are what sage.compose.kmp adds on top of sage.kmp anyway — minus the Android pieces.
+// that don't belong in a single-target executable; sage.js.app applies the raw Kotlin Multiplatform
+// plugin instead, and the Compose plugins above are what sage.compose.kmp adds on top of it.
 //
 // REQUIRES `-Psage.js=true`. The shared modules this app depends on only expose a Kotlin/JS
 // variant when that property is set (see `sage.kmp.js`); the gate keeps non-web Android/JVM builds
@@ -262,112 +262,19 @@ tasks.register("verifyWebBundle") {
     }
 }
 
-// ---------------------------------------------------------------------------------------------
-// Build identity for the browser app. The Settings/About rows read `AppInfo`, which on JS comes
-// from the generated `WebBuildInfo` object — the twin of Android's BuildConfig fields. `git
-// describe` is evaluated when this task runs, so a rebuild after a commit reports the new version
-// without a stale configuration-cache entry; a checkout without git (a source tarball, a stripped
-// image) falls back to a neutral dev version instead of failing.
-val repoRootPath: String = isolated.rootProject.projectDirectory.asFile.absolutePath
-val webBuildInfoDir = layout.buildDirectory.dir("generated/webBuildInfo").get().asFile.absolutePath
-
-val generateWebBuildInfo = tasks.register("generateWebBuildInfo") {
-    description = "Generates WebBuildInfo.kt from deterministic inputs or git describe/branch/commit time for AppInfo."
-    group = "build"
-    val outputDir = webBuildInfoDir
-    val repoRoot = repoRootPath
-    // Deterministic build-info inputs, resolved at execution. Local values (not script fields) so
-    // the task action stays configuration-cache compatible.
-    val buildVersionEnv = providers.environmentVariable("CHIPBOX_BUILD_VERSION")
-    val buildVersionProp = providers.gradleProperty("chipbox.build.version")
-    val buildVersionCodeEnv = providers.environmentVariable("CHIPBOX_BUILD_VERSION_CODE")
-    val buildVersionCodeProp = providers.gradleProperty("chipbox.build.versionCode")
-    val buildBranchEnv = providers.environmentVariable("CHIPBOX_BUILD_BRANCH")
-    val buildBranchProp = providers.gradleProperty("chipbox.build.branch")
-    val buildCommitEnv = providers.environmentVariable("CHIPBOX_BUILD_COMMIT")
-    val buildCommitProp = providers.gradleProperty("chipbox.build.commit")
-    val buildTimeEnv = providers.environmentVariable("CHIPBOX_BUILD_TIME_MS")
-    val buildTimeProp = providers.gradleProperty("chipbox.build.timeMs")
-    outputs.dir(outputDir)
-    // Cheap (a few git invocations) and always re-evaluated so a new commit is reflected; if the
-    // content is byte-identical the downstream Kotlin compile stays up to date.
-    outputs.upToDateWhen { false }
-    doLast {
-        fun git(vararg args: String): String? = try {
-            val process = ProcessBuilder(listOf("git") + args)
-                .directory(File(repoRoot))
-                .redirectErrorStream(true)
-                .start()
-            val output = process.inputStream.bufferedReader().use { it.readText() }.trim()
-            if (process.waitFor() == 0) output.ifBlank { null } else null
-        } catch (error: Exception) {
-            null
-        }
-
-        // Deterministic inputs first: container/source-tarball builds have no `.git` (the Docker
-        // build context excludes it), so CI and the Dockerfile pass the checkout identity in.
-        // Local builds fall back to git, then to a neutral dev version.
-        fun input(primary: org.gradle.api.provider.Provider<String>, secondary: org.gradle.api.provider.Provider<String>): String? =
-            primary.orNull?.takeIf { it.isNotBlank() } ?: secondary.orNull?.takeIf { it.isNotBlank() }
-
-        val versionName = input(buildVersionEnv, buildVersionProp)
-            ?: git("describe", "--tags", "--always", "--dirty")
-            ?: "0.0.0-web"
-        val versionCode = input(buildVersionCodeEnv, buildVersionCodeProp)?.toIntOrNull()
-            ?: git("rev-list", "--count", "HEAD")?.toIntOrNull()
-            ?: 0
-        val branch = input(buildBranchEnv, buildBranchProp)
-            ?: git("rev-parse", "--abbrev-ref", "HEAD")
-            ?: "unknown"
-        val commit = input(buildCommitEnv, buildCommitProp)
-            ?: git("rev-parse", "--short", "HEAD")
-            ?: "unknown"
-        val buildTimeMs = input(buildTimeEnv, buildTimeProp)?.toLongOrNull()
-            ?: git("log", "-1", "--format=%ct")?.toLongOrNull()?.times(1000L)
-
-        fun kotlinString(value: String): String = value
-            .replace("\\", "\\\\")
-            .replace("\"", "\\\"")
-            .replace("$", "\\$")
-
-        val source = buildString {
-            appendLine("package net.sigmabeta.chipbox.js")
-            appendLine()
-            appendLine("/** Generated by :apps:js:generateWebBuildInfo — do not edit. */")
-            appendLine("internal object WebBuildInfo {")
-            appendLine("    const val VERSION_NAME: String = \"${kotlinString(versionName)}\"")
-            appendLine("    const val VERSION_CODE: Int = $versionCode")
-            appendLine("    val BUILD_TIME_MS: Long? = ${buildTimeMs?.let { "${it}L" } ?: "null"}")
-            appendLine("    const val BUILD_BRANCH: String = \"${kotlinString(branch)}\"")
-            appendLine("    const val BUILD_COMMIT: String = \"${kotlinString(commit)}\"")
-            appendLine("}")
-        }
-        val target = File(outputDir, "net/sigmabeta/chipbox/js/WebBuildInfo.kt")
-        target.parentFile.mkdirs()
-        target.writeText(source)
-    }
-}
-
 kotlin {
-    js(IR) {
-        browser {
-            commonWebpackConfig {
-                outputFileName = "chipbox.js"
-            }
-        }
-        binaries.executable()
-    }
-
     sourceSets {
         named("jsMain") {
-            kotlin.srcDir(generateWebBuildInfo)
             dependencies {
                 implementation(projects.cbox.common.appui.api)
-                // Pure route<->URL codec (and the shared allowsNavigation policy): maps Voyager
-                // route keys to the paths the browser mirrors into history.
-                implementation(projects.cbox.common.webroutes)
+                // SAGE's browser shell helpers: the window.history adapter, the Escape listener and
+                // splash removal (the history bridge itself is wired in :cbox:common:appui:api).
+                implementation(libs.sage.common.web.shell)
+                // HttpException: the typed non-2xx error RemoteRepository throws.
+                implementation(libs.sage.common.connectivity)
                 implementation(projects.cbox.common.strings.real)
                 implementation(projects.cbox.common.strings.api)
+                implementation(libs.sage.common.ui.strings)
 
                 // Library data comes from the chipbox-server JSON API via RemoteRepository (see
                 // jsMain/.../repository/RemoteRepository.kt). The other fakes stay because the
@@ -417,7 +324,7 @@ kotlin {
                 implementation(projects.cbox.common.crash.api)
                 implementation(projects.cbox.common.debug.api)
                 implementation(projects.cbox.common.debug.real)
-                // sage's `Storage` interface — `LocalStorageStorage` implements it for the
+                // sage's `Storage` interface — SAGE's `LocalStorageStorage` implements it for the
                 // browser so the commonMain `RealChipboxSettingsManager` / `RealDebugSettingsManager`
                 // drop in unchanged. Persistence is `window.localStorage`.
                 implementation(libs.sage.common.storage.common)
@@ -430,7 +337,6 @@ kotlin {
                 // supertype". The compiler still works without these (they're transitive), but
                 // declaring direct deps for every type WebGraph constructs keeps incremental
                 // builds clean.
-                implementation(projects.cbox.common.ui.vm.api)
                 implementation(projects.cbox.common.ui.list.api)
                 implementation(projects.cbox.common.ui.components.api)
                 implementation(projects.cbox.common.ui.freeform.api)
@@ -439,7 +345,7 @@ kotlin {
                 implementation(libs.sage.common.freeform)
                 implementation(libs.sage.common.list)
 
-                // Every feature :real module that has a non-assisted VM the WebMetroViewModelFactory
+                // Every feature :real module that has a non-assisted VM SAGE's Metro ViewModel factory
                 // can construct directly. Detail screens (game/artist/games-for-platform) and the
                 // folder picker use @Assisted constructors — those would need ViewModelAssistedFactory
                 // wiring; clicking into them on JS will currently throw "Unknown model class".
@@ -458,6 +364,9 @@ kotlin {
                 implementation(projects.features.playbackStatus.real)
 
                 implementation(libs.sage.common.di)
+                implementation(libs.sage.common.viewmodel.factory)
+                implementation(libs.sage.common.coroutines.bindings)
+                implementation(libs.sage.common.analytics)
                 implementation(libs.sage.common.logging)
                 implementation(libs.sage.common.appinfo)
                 implementation(libs.sage.common.ui.perfCompose)
@@ -491,14 +400,13 @@ kotlin {
                 // Configured in `WebImageLoader.kt` together with a Mapper that rewrites the
                 // server-side local file paths the scanner stored into `/api/files/by-path`.
                 // The `coil` meta artifact carries `SingletonImageLoader` which `JsMain.kt`
-                // installs the configured loader into. `cbox.android.images.api` is now a KMP
-                // module — its commonMain holds `HatchetCoilLogger` which we route Coil's
-                // diagnostics through so image-load failures land in the same console stream
-                // as the rest of the app's logging.
+                // installs the configured loader into. SAGE's `images-coil` supplies the
+                // `HatchetCoilLogger` we route Coil's diagnostics through so image-load failures
+                // land in the same console stream as the rest of the app's logging.
                 implementation(libs.coil.kt.core)
                 implementation(libs.coil.kt.meta)
                 implementation(libs.coil.kt.ktor3)
-                implementation(projects.cbox.android.images.api)
+                implementation(libs.sage.common.images.coil)
                 // GridImageSize bucket enum — the WebImageLoader Mapper appends ?size=<bucket>
                 // to image URLs so the server can serve a pre-resized thumbnail rather than
                 // the full-res cover.

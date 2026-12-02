@@ -19,8 +19,11 @@ import net.sigmabeta.sage.components.WideItemListModel
 import net.sigmabeta.sage.images.SourceInfo
 import net.sigmabeta.sage.list.ColumnType
 import net.sigmabeta.sage.list.ListState
+import net.sigmabeta.sage.time.ClockHours
+import net.sigmabeta.sage.time.formatClock
 import net.sigmabeta.sage.ui.Icon
 import net.sigmabeta.sage.ui.StringProvider
+import kotlin.time.Duration.Companion.milliseconds
 
 data class ArtistDetailState(
     val artist: LCE<Artist> = LCE.Uninitialized,
@@ -147,7 +150,7 @@ data class ArtistDetailState(
             dataId = track.id + ID_PREFIX_SONGS,
             name = track.title,
             caption = track.game?.title.orEmpty(),
-            value = formatTrackLength(track.trackLengthMs),
+            value = formatClock(track.trackLengthMs.milliseconds, ClockHours.Never),
             clickAction = ArtistDetailAction.TrackClicked(index),
             active = track.id == playingTrackId,
         )
@@ -177,13 +180,6 @@ data class ArtistDetailState(
             )
         }
 
-    private fun formatTrackLength(millis: Long): String {
-        val totalSeconds = millis / MILLIS_PER_SECOND
-        val minutes = totalSeconds / SECONDS_PER_MINUTE
-        val seconds = totalSeconds % SECONDS_PER_MINUTE
-        return "$minutes:${seconds.toString().padStart(2, '0')}"
-    }
-
     companion object {
         private const val SECTION_NAME_HERO = "section.hero"
         private const val SECTION_NAME_CTA = "section.cta"
@@ -196,9 +192,6 @@ data class ArtistDetailState(
         // Upper bound on the tracks rendered inline in the (non-lazy) song section. Beyond this the
         // "view all songs" CTA takes over; see songSection().
         private const val SONGS_PREVIEW_COUNT = 50
-
-        private const val MILLIS_PER_SECOND = 1_000L
-        private const val SECONDS_PER_MINUTE = 60L
 
         private const val ID_PREFIX_SONGS = 1_000_000L
         private const val ID_PREFIX_GAMES = 1_000_000_000L

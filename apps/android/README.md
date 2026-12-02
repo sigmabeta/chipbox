@@ -16,8 +16,9 @@ produces the installable app.
   from the applicationId at runtime so the two installs don't collide.
 - **Build:** `./gradlew :apps:android:assembleDebug` (the debug APK; `release`
   and a profiling `benchmark` variant are also configured). Release version
-  code/name are derived from the latest git tag via the `git.version` plugin
-  (release builds only; debug uses the `versionCode = 1` / `0.1.0` fallbacks).
+  code/name are derived from the latest git tag via the `git.version` plugin and
+  `ChipboxVersioning` (`build-logic/versioning`) — release builds only, and only in a
+  checkout whose `.git` is a directory (the plugin rejects a linked worktree); debug uses the `versionCode = 1` / `0.1.0` fallbacks.
 - The **`benchmark` variant** also seeds its library from a snapshot pushed to
   shared external storage (`/sdcard/Music/chipbox-test/`) at startup — see
   [`BenchmarkLibrarySeed`](src/main/kotlin/net/sigmabeta/chipbox/BenchmarkLibrarySeed.kt)
@@ -69,7 +70,7 @@ accessors the entry points read (`repository`, `director`, `libraryBrowser`,
 `crashReporter`, etc.), and binds `Context` from `Application`. `AndroidAppModule`
 is the `@ContributesTo(AppScope::class)` `@BindingContainer` supplying the
 Android-specific bindings (`AndroidHatchet`, `NoopAnalytics`, `AppInfo` from
-`BuildConfig`, crash dir/reporter/store, `ChipboxStringProvider`,
+`BuildConfig`, crash dir/reporter/store, the `MapStringProvider`-backed `StringProvider`,
 `LocalFileContentSource` as `LibrarySource`, `FileSystem.SYSTEM`). Every other
 binding comes from the contributed `:di` modules listed in `dependencies {}`.
 
@@ -82,13 +83,13 @@ binding comes from the contributed `:di` modules listed in `dependencies {}`.
 | `MainActivity.kt` | Single `ComponentActivity`; mounts `ChipboxAppUi`, binds the media service. |
 | `di/ChipboxAppGraph.kt` | `@DependencyGraph(AppScope)` root extending `ViewModelGraph`. |
 | `di/AndroidAppModule.kt` | `@ContributesTo(AppScope)` `@BindingContainer` with Android-specific bindings. |
-| `di/ChipboxMetroViewModelFactory.kt` | Metro-backed `ViewModelProvider.Factory` for `metroViewModel<T>()`. |
 | `src/main/AndroidManifest.xml` | Permissions (storage, foreground-service media playback), the launcher activity, Android Auto descriptor. |
 | `src/main/res/`, `src/debug/res/` | Launcher icons, themes, colors, splash theme, strings. |
 
 ## Module facts
 
-- **Plugin:** `android.application` + `compose.compiler` + `metro` + `detekt` +
+- **Plugin:** `sage.compose.android.app` (AGP application + Compose, SDK levels,
+  Java/Kotlin 17, detekt + ktlint, `<variant>PrintTestApk`) + `metro` +
   `git.version`. Metro runs `interop.includeDagger()` so the Dagger-shaped
   `@Inject`/`@Provides`/`@Module` annotations on contributed modules keep working.
 - **Targets:** Android only.

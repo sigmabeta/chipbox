@@ -165,7 +165,7 @@ topology + the `withDeviceTest` wiring belong in the `sage.compose.uitest` conve
 
 Step 1 (DONE, JVM, 2026-06-14): the hard machinery proven on a single real screen.
 `TestAppGraph` (a `@DependencyGraph(AppScope::class)` extending `ViewModelGraph`, with
-`TestMetroViewModelFactory`) compiles and instantiates *in the test source set* — confirming
+SAGE's `ViewModelFactoryBindings`) compiles and instantiates *in the test source set* — confirming
 Metro processes test compilations. It binds fakes (`MemoryRepository` exposed for seeding,
 `FakeDirector`, stub `StringProvider`/`Hatchet`). `GameDetailHarnessTest` seeds a game via
 `upsertGame`, hosts the real `GameDetailRoute` in `runComposeUiTest` (providing
@@ -252,15 +252,14 @@ chipbox-specific). Verified: `jvmTest` green, `assembleAndroidDeviceTest` builds
 
 On-failure diagnostics. **DONE.** `runChipboxUiTest` wraps the spec body in a try/catch that, on any
 failure (AssertionError included), dumps two artifacts from the live scene before rethrowing
-(`harness/FailureArtifacts.kt`): a **semantics-tree dump** (`onRoot().printToString()` — the most
+(now SAGE's `:testing:uitest-harness`, `FailureArtifacts`): a **semantics-tree dump** (`onRoot().printToString()` — the most
 useful, since the usual failure is "a matcher found nothing") and a **PNG screenshot** of the root.
 Both are best-effort (wrapped so a capture problem can't mask the real failure) and logged through the
 graph's real `BasicHatchet` (replaced the no-op `StubHatchet`). The PNG encoder is pure
 `java.util.zip` over `ImageBitmap.toPixelMap()` — no `toAwtImage`/`asAndroidBitmap` — so the *same*
 code runs on desktop (`jvmTest`) and on-device (`androidDeviceTest`). The artifact location is the one
-place that *is* per-target (a small `platformArtifactDir()` seam — desktop impl in `src/jvmTestPlatform`,
-device impl in `src/androidDeviceTest`, encoding stays shared): desktop writes to the module's
-`build/uitest-failures` (the `jvmTest` task sets `chipbox.uitest.artifactDir` there); on-device it writes
+place that *is* per-target (a platform seam inside SAGE's harness module, encoding shared): desktop writes to the module's
+`build/uitest-failures` (the SAGE UI-test plugin sets `sage.uitest.artifactDir` there); on-device it writes
 to AGP's `additionalTestOutputDir`, which `connectedAndroidDeviceTest` pulls back to the host's
 `build/outputs/connected_android_test_additional_output/.../<device>/` (verified on a connected device),
 falling back to the app's external files dir if AGP doesn't supply it. So both rails leave artifacts under
@@ -274,12 +273,11 @@ ends, so a device run can be watched action-by-action (the device UI thread keep
 flag reaches both targets: the build sets it as a system property on `jvmTest` and as an
 instrumentation runner argument on `androidDeviceTest` (the device test is a separate process that
 never sees host system properties) via `compilations.withType(KotlinMultiplatformAndroidDeviceTestCompilation)`
-— `withDeviceTest` can't be called twice. The harness reads it through the same `platformTestArgument`
-seam (`PlatformSeam.kt`) that resolves the artifact dir. Verified +3.0s for two pauses on both desktop
+— `withDeviceTest` can't be called twice. SAGE's harness reads it (`sageComposeUiTest { propertyPrefix("chipbox.uitest") }` keeps the chipbox name working). Verified +3.0s for two pauses on both desktop
 and device.
 
 Real strings + section-header assertions. **DONE.** The harness now binds the real
-composeResources-backed `ChipboxStringProvider` (preloaded via `runBlocking { loadChipboxStrings() }`
+composeResources-backed `MapStringProvider` (preloaded via `runBlocking { loadChipboxStrings() }`
 in `TestAppGraph`, exactly like the production apps — the preload happens outside composition, so
 `runComposeUiTest` never resolves a composeResource mid-render, which is what the old empty-string stub
 existed to avoid). Screens now render real text, so `assertSectionHeader(text)` can check the detail

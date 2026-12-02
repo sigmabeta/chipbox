@@ -15,8 +15,5 @@ enum class SpeakerSource {
 
     companion object {
         val DEFAULT: SpeakerSource = REAL
-
-        fun fromStorageValue(value: String?): SpeakerSource =
-            entries.firstOrNull { it.name == value } ?: DEFAULT
     }
 }

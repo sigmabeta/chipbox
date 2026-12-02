@@ -12,7 +12,7 @@ purely to guard the screen's rendering with golden images.
 | File | What it is |
 | --- | --- |
 | `preview/TracksForArtist.kt` | `@DevicePreviews` `TracksForArtist` and `TracksForArtistLoading` composables. Each calls `ListScreenPreview(screenState = ...)`, wrapping a `TracksForArtistState` directly (content uses `FakeModelGenerator` tracks; loading uses `LCE.Loading`) — the state object, not the live VM. |
-| `preview/TracksForArtistScreenshots.kt` | `@RunWith(Parameterized::class)` test snapshotting `tracksForArtistScreen` + `tracksForArtistScreenLoading` across `INTERESTING_DEVICES`. |
+| `preview/TracksForArtistScreenshots.kt` | `ScreenshotTest` subclass snapshotting `tracksForArtistScreen` + `tracksForArtistScreenLoading` across `ScreenshotDevices.matrix`. |
 
 ## Why depend on this module
 
@@ -28,7 +28,7 @@ scripts/dev/paparazzi-diff.sh   # check goldens (preferred entry point)
 
 ## Module facts
 
-- **Plugin:** `chipbox.plugins.screenshot`
+- **Plugin:** `sage.screenshot`
 - **Targets:** Android only
 - **Source set:** `src/main/java` (previews) + `src/test/java` (Paparazzi test)
 - **SAGE/module dependencies:** `:features:tracks-for-artist:api`

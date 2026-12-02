@@ -5,7 +5,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import net.sigmabeta.chipbox.settings.ChipboxSettingsManager
 import net.sigmabeta.chipbox.settings.ResamplerMode
-import net.sigmabeta.chipbox.settings.ThemeMode
+import net.sigmabeta.sage.settings.ThemeMode
 
 /**
  * Test [ChipboxSettingsManager] backed by a [MutableStateFlow] per setting. Each getX() returns

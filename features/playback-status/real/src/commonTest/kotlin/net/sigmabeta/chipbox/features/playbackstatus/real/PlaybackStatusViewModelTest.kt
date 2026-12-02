@@ -15,8 +15,7 @@ import net.sigmabeta.chipbox.debuginfo.fake.FakeDebugInfoManager
 import net.sigmabeta.chipbox.player.director.ChipboxPlaybackState
 import net.sigmabeta.chipbox.player.director.PlayerState
 import net.sigmabeta.sage.logging.BluntHatchet
-import net.sigmabeta.sage.ui.SageStringId
-import net.sigmabeta.sage.ui.StringProvider
+import net.sigmabeta.sage.testing.FakeStringProvider
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
@@ -52,7 +51,7 @@ class PlaybackStatusViewModelTest {
         // and lands before state.first() returns. Result: state.debug is *always* non-null in
         // practice (the LCE-style "no data yet" sentinel is the empty PlaybackDebugInfo).
         val manager = FakeDebugInfoManager()
-        val vm = PlaybackStatusViewModel(manager, stubStringProvider(), BluntHatchet())
+        val vm = PlaybackStatusViewModel(manager, FakeStringProvider.ids(), BluntHatchet())
         val initial = vm.state.first().debug
         assertEquals(PlaybackDebugInfo(), initial)
     }
@@ -62,7 +61,7 @@ class PlaybackStatusViewModelTest {
         // The init collector picks up every emission; this is the contract the debug screen
         // depends on for live diagnostics.
         val manager = FakeDebugInfoManager()
-        val vm = PlaybackStatusViewModel(manager, stubStringProvider(), BluntHatchet())
+        val vm = PlaybackStatusViewModel(manager, FakeStringProvider.ids(), BluntHatchet())
 
         val snapshot1 = PlaybackDebugInfo(playback = playbackState(PlayerState.PLAYING))
         manager.emit(snapshot1)
@@ -76,7 +75,7 @@ class PlaybackStatusViewModelTest {
     @Test
     fun `CopyDebugInfoClicked emits a CopyToClipboard event`() = runTest {
         val manager = FakeDebugInfoManager()
-        val vm = PlaybackStatusViewModel(manager, stubStringProvider(), BluntHatchet())
+        val vm = PlaybackStatusViewModel(manager, FakeStringProvider.ids(), BluntHatchet())
 
         val collector = async(start = CoroutineStart.UNDISPATCHED) {
             vm.events.first { it is ChipboxEvent.CopyToClipboard } as ChipboxEvent.CopyToClipboard
@@ -96,7 +95,7 @@ class PlaybackStatusViewModelTest {
         // practice. Verify the seed snapshot's toString lands instead, which is what users
         // actually see when they tap "Copy debug info" on a fresh debug screen.
         val manager = FakeDebugInfoManager()
-        val vm = PlaybackStatusViewModel(manager, stubStringProvider(), BluntHatchet())
+        val vm = PlaybackStatusViewModel(manager, FakeStringProvider.ids(), BluntHatchet())
 
         val collector = async(start = CoroutineStart.UNDISPATCHED) {
             vm.events.first { it is ChipboxEvent.CopyToClipboard } as ChipboxEvent.CopyToClipboard
@@ -112,7 +111,7 @@ class PlaybackStatusViewModelTest {
         // The VM dumps `state.value.debug?.toString()` — verify it's the actual data-class
         // toString of the captured snapshot, not some derived string.
         val manager = FakeDebugInfoManager()
-        val vm = PlaybackStatusViewModel(manager, stubStringProvider(), BluntHatchet())
+        val vm = PlaybackStatusViewModel(manager, FakeStringProvider.ids(), BluntHatchet())
 
         val snapshot = PlaybackDebugInfo(playback = playbackState(PlayerState.PLAYING))
         manager.emit(snapshot)
@@ -137,11 +136,4 @@ class PlaybackStatusViewModelTest {
         skipForwardAllowed = false,
         errorMessage = null,
     )
-
-    private fun stubStringProvider() = object : StringProvider {
-        override fun getString(string: SageStringId): String = string.toString()
-        override fun getStringOneArg(string: SageStringId, arg: String): String = string.toString()
-        override fun getStringOneInt(string: SageStringId, arg: Int): String = string.toString()
-        override fun getStringTwoArgs(string: SageStringId, first: String, second: String): String = string.toString()
-    }
 }

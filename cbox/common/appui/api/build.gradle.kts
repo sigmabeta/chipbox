@@ -6,6 +6,8 @@ plugins {
     alias(libs.plugins.sage.compose.kmp)
     alias(libs.plugins.metro)
     alias(chipbox.plugins.kmp.test)
+    // Only for `compose.uiTest` and `compose.desktop.currentOs`: jvmTest renders the shell's top bar.
+    alias(libs.plugins.compose.multiplatform)
 }
 
 // Promoted from sage.android → sage.kmp so the same `ChipboxAppUi()` composable drives the
@@ -29,6 +31,9 @@ kotlin {
                 // the app module. Promoting to `api` re-exposes them. Discovered when
                 // LibraryViewModel started crashing at runtime with `Unknown model class`.
                 api(projects.cbox.common.playerStatus.api)
+                // The browser-history seam (BrowserNavigation / ShellNavigation) is SAGE's; both appear in
+                // ChipboxAppUi's signature.
+                api(libs.sage.common.web.shell)
                 implementation(projects.cbox.common.ui.chrome.api)
                 implementation(projects.cbox.common.ui.components.api)
                 implementation(projects.cbox.common.ui.list.api)
@@ -100,6 +105,8 @@ kotlin {
                 // `@ContributesIntoMap(AppScope::class)`.
                 implementation(libs.sage.common.di)
                 implementation(libs.sage.common.ui.listScreens)
+                // showSageSnackbar: the outer sink shows SageEvent.ShowSnackbar through it.
+                implementation(libs.sage.common.ui.composables)
                 implementation(libs.sage.common.ui.iconsReal)
                 implementation(libs.jetbrains.compose.material3.adaptive.navigation.suite)
 
@@ -107,13 +114,14 @@ kotlin {
                 // Replaces androidx.navigation:navigation-compose (the AndroidX CMP fork
                 // publishes JVM stubs only). Four artifacts: navigator (per-stack push/pop),
                 // tab-navigator (per-tab back stacks for Home/Library/Search —
-                // saveState + restoreState equivalent), transitions (SlideTransition),
-                // screenmodel (a back-stack-scoped holder used on JVM/JS to keep each Screen's
-                // ViewModelStore alive across navigation — see PerScreenViewModelStore.jvm.kt).
+                // saveState + restoreState equivalent), transitions (SlideTransition).
                 implementation(libs.voyager.navigator)
                 implementation(libs.voyager.tab.navigator)
                 implementation(libs.voyager.transitions)
-                implementation(libs.voyager.screenmodel)
+                // SAGE's Voyager plumbing: WithPerScreenViewModelStore (one ViewModelStore per
+                // Screen on JVM/JS, kept for the Screen's back-stack lifetime) and
+                // LocalScreenLifecycleOwner, which the shell provides for ScreenLifecycleEffect.
+                implementation(libs.sage.common.ui.voyager)
                 implementation(libs.metrox.viewmodel)
                 implementation(libs.metrox.viewmodel.compose)
             }
@@ -121,8 +129,24 @@ kotlin {
 
         named("commonTest") {
             dependencies {
+                implementation(libs.sage.testing.testSupport)
                 implementation(projects.cbox.common.settings.fake)
                 implementation(projects.cbox.common.debug.fake)
+            }
+        }
+        // The mouse back button's desktop actual is SAGE's; Android and JS have their own.
+        named("jvmMain") {
+            dependencies {
+                implementation(libs.sage.common.ui.desktopWindow)
+            }
+        }
+        // OuterSinkTest checks its event table against ChipboxEvent's sealed subclasses.
+        named("jvmTest") {
+            dependencies {
+                implementation(libs.kotlin.reflect)
+                @OptIn(org.jetbrains.compose.ExperimentalComposeLibrary::class)
+                implementation(compose.uiTest)
+                implementation(compose.desktop.currentOs)
             }
         }
     }

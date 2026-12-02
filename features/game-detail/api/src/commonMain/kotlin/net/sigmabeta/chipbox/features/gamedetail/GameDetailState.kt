@@ -21,8 +21,11 @@ import net.sigmabeta.sage.components.WideItemListModel
 import net.sigmabeta.sage.images.SourceInfo
 import net.sigmabeta.sage.list.ColumnType
 import net.sigmabeta.sage.list.ListState
+import net.sigmabeta.sage.time.ClockHours
+import net.sigmabeta.sage.time.formatClock
 import net.sigmabeta.sage.ui.Icon
 import net.sigmabeta.sage.ui.StringProvider
+import kotlin.time.Duration.Companion.milliseconds
 
 data class GameDetailState(
     val game: LCE<Game> = LCE.Uninitialized,
@@ -179,7 +182,7 @@ data class GameDetailState(
         captionPerTrack: Boolean,
     ): ListModel {
         val dataId = track.id + ID_PREFIX_SONGS
-        val length = formatTrackLength(track.trackLengthMs)
+        val length = formatClock(track.trackLengthMs.milliseconds, ClockHours.Never)
         val clickAction = GameDetailAction.TrackClicked(index)
 
         val active = track.id == playingTrackId
@@ -229,13 +232,6 @@ data class GameDetailState(
             )
         }
 
-    private fun formatTrackLength(millis: Long): String {
-        val totalSeconds = millis / MILLIS_PER_SECOND
-        val minutes = totalSeconds / SECONDS_PER_MINUTE
-        val seconds = totalSeconds % SECONDS_PER_MINUTE
-        return "$minutes:${seconds.toString().padStart(2, '0')}"
-    }
-
     companion object {
         private const val SECTION_NAME_HERO = "section.hero"
         private const val SECTION_NAME_CTA = "section.cta"
@@ -251,9 +247,6 @@ data class GameDetailState(
 
         private const val STAGGERED_WIDTH_DP = 320
         private const val SONGS_LOADING_COUNT = 8
-
-        private const val MILLIS_PER_SECOND = 1_000L
-        private const val SECONDS_PER_MINUTE = 60L
 
         private const val ID_PREFIX_SONGS = 1_000_000L
         private const val ID_PREFIX_ARTISTS = 1_000_000_000L

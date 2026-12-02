@@ -14,8 +14,5 @@ enum class HistorySource {
 
     companion object {
         val DEFAULT: HistorySource = REAL
-
-        fun fromStorageValue(value: String?): HistorySource =
-            entries.firstOrNull { it.name == value } ?: DEFAULT
     }
 }

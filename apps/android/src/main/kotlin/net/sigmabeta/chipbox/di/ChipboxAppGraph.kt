@@ -18,6 +18,7 @@ import net.sigmabeta.sage.appinfo.AppInfo
 import net.sigmabeta.sage.di.AppScope
 import net.sigmabeta.sage.logging.Hatchet
 import net.sigmabeta.sage.ui.StringProvider
+import net.sigmabeta.sage.viewmodel.factory.ViewModelFactoryBindings
 
 /**
  * Application-wide Metro dependency graph (see arch-docs/architecture/sage-integration.md). Owns every
@@ -29,7 +30,7 @@ import net.sigmabeta.sage.ui.StringProvider
  * `@EntryPoint` machinery removed in M6.
  */
 @SingleIn(AppScope::class)
-@DependencyGraph(AppScope::class)
+@DependencyGraph(AppScope::class, bindingContainers = [ViewModelFactoryBindings::class])
 interface ChipboxAppGraph : ViewModelGraph {
     val appInfo: AppInfo
     val hatchet: Hatchet

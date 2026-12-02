@@ -42,5 +42,11 @@ kotlin {
                 implementation(projects.testing.abrenderCore)
             }
         }
+
+        named("commonTest") {
+            dependencies {
+                implementation(libs.sage.testing.testSupport)
+            }
+        }
     }
 }

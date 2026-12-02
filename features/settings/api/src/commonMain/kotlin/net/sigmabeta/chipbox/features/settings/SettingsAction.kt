@@ -9,8 +9,8 @@ import net.sigmabeta.chipbox.debug.PlaylistsSource
 import net.sigmabeta.chipbox.debug.RepositorySource
 import net.sigmabeta.chipbox.debug.SpeakerSource
 import net.sigmabeta.chipbox.settings.ResamplerMode
-import net.sigmabeta.chipbox.settings.ThemeMode
 import net.sigmabeta.chipbox.ui.fonts.ChipboxFont
+import net.sigmabeta.sage.settings.ThemeMode
 
 sealed class SettingsAction : ChipboxAction() {
     data class DropdownExpandClicked(val settingId: String) : SettingsAction()

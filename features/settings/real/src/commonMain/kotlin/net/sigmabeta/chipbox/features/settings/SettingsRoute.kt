@@ -3,6 +3,7 @@ package net.sigmabeta.chipbox.features.settings
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import net.sigmabeta.chipbox.appcomm.ChipboxEvent
+import net.sigmabeta.sage.appcomm.SageEvent
 
 /**
  * `expect`/`actual` split because the folder picker for `ChipboxEvent.PickFolder` is
@@ -19,6 +20,6 @@ import net.sigmabeta.chipbox.appcomm.ChipboxEvent
  */
 @Composable
 expect fun SettingsRoute(
-    onEvent: (ChipboxEvent) -> Unit,
+    onEvent: (SageEvent) -> Unit,
     modifier: Modifier = Modifier,
 )

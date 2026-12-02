@@ -13,8 +13,7 @@ import net.sigmabeta.chipbox.repository.fake.FakeRepository
 import net.sigmabeta.chipbox.scanner.fake.CountingScanner
 import net.sigmabeta.chipbox.scanner.state.ScannerState
 import net.sigmabeta.sage.appcomm.LCE
-import net.sigmabeta.sage.ui.SageStringId
-import net.sigmabeta.sage.ui.StringProvider
+import net.sigmabeta.sage.testing.FakeStringProvider
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -48,13 +47,13 @@ class RngTakeTheWheelHomeModuleTest {
         val module = RngTakeTheWheelHomeModule(
             repoWithTracks(flowOf(Data.Succeeded(listOf(trackOf(1L))))),
             scanner,
-            stubStringProvider(),
+            FakeStringProvider.ids(),
         )
         assertEquals(LCE.Uninitialized, module.state().first())
     }
 
     private fun moduleWith(flow: Flow<Data<List<Track>>>) =
-        RngTakeTheWheelHomeModule(repoWithTracks(flow), CountingScanner(UnconfinedTestDispatcher()), stubStringProvider())
+        RngTakeTheWheelHomeModule(repoWithTracks(flow), CountingScanner(UnconfinedTestDispatcher()), FakeStringProvider.ids())
 
     private fun repoWithTracks(flow: Flow<Data<List<Track>>>): Repository =
         object : Repository by FakeRepository(emptyMap()) {
@@ -73,11 +72,4 @@ class RngTakeTheWheelHomeModuleTest {
         artists = null,
         platform = Platform.OTHER,
     )
-
-    private fun stubStringProvider() = object : StringProvider {
-        override fun getString(string: SageStringId): String = string.toString()
-        override fun getStringOneArg(string: SageStringId, arg: String): String = string.toString()
-        override fun getStringOneInt(string: SageStringId, arg: Int): String = string.toString()
-        override fun getStringTwoArgs(string: SageStringId, first: String, second: String): String = string.toString()
-    }
 }

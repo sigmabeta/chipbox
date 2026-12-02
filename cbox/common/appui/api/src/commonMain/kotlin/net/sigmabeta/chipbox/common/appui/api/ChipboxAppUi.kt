@@ -16,7 +16,6 @@ import cafe.adriel.voyager.transitions.SlideTransition
 import dev.zacsweers.metrox.viewmodel.metroViewModel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.collect
-import net.sigmabeta.chipbox.appcomm.ChipboxEvent
 import net.sigmabeta.chipbox.capabilities.AppCapabilities
 import net.sigmabeta.chipbox.common.ui.chrome.api.ChromeController
 import net.sigmabeta.chipbox.common.ui.chrome.api.LocalChipboxEventSink
@@ -24,10 +23,11 @@ import net.sigmabeta.chipbox.common.ui.chrome.api.LocalChromeController
 import net.sigmabeta.chipbox.common.ui.chrome.api.LocalTitleBarController
 import net.sigmabeta.chipbox.common.ui.chrome.api.TitleBarController
 import net.sigmabeta.sage.ui.composables.subs.LocalForceFakeImages
-import net.sigmabeta.chipbox.common.ui.list.api.LocalScreenLifecycleOwner
 import net.sigmabeta.chipbox.strings.api.ChipboxStringId
 import net.sigmabeta.chipbox.strings.api.LocalChipboxStringProvider
 import net.sigmabeta.chipbox.ui.theme.api.AppTheme
+import net.sigmabeta.sage.appcomm.SageEvent
+import net.sigmabeta.sage.ui.voyager.LocalScreenLifecycleOwner
 
 /**
  * Cross-platform entry point for the Chipbox Compose UI. Owns the outer Voyager [Navigator]
@@ -90,7 +90,7 @@ fun ChipboxAppUi(
     AppTheme(
         brand = brand,
         plain = plain,
-        darkTheme = themeMode.toDarkTheme(),
+        darkTheme = themeMode.darkOverride,
         // Debug builds swap primary/secondary so they're unmistakable next to a release build.
         swapPrimaryAndSecondary = appUiViewModel.isDebugBuild,
     ) {
@@ -157,6 +157,7 @@ fun ChipboxAppUi(
                                 chromeController.state.copy(showTopBar = visible),
                             )
                         },
+                        onUnhandled = appUiViewModel::logUnhandledEvent,
                     )
                 }
 
@@ -183,7 +184,7 @@ fun ChipboxAppUi(
                 // Screens emit events into this sink — which is just a method call on the
                 // VM. The VM decides whether to forward (or alter) each event by re-emitting
                 // it on [effects].
-                val outerSink: (ChipboxEvent) -> Unit =
+                val outerSink: (SageEvent) -> Unit =
                     remember(appUiViewModel) { appUiViewModel::handleEvent }
                 CompositionLocalProvider(LocalChipboxEventSink provides outerSink) {
                     SlideTransition(navigator, modifier = modifier)

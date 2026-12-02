@@ -20,9 +20,9 @@ import net.sigmabeta.chipbox.repository.Data
 import net.sigmabeta.chipbox.repository.Repository
 import net.sigmabeta.chipbox.repository.fake.FakeRepository
 import net.sigmabeta.sage.appcomm.LCE
+import net.sigmabeta.sage.appcomm.SageEvent
 import net.sigmabeta.sage.logging.BluntHatchet
-import net.sigmabeta.sage.ui.SageStringId
-import net.sigmabeta.sage.ui.StringProvider
+import net.sigmabeta.sage.testing.FakeStringProvider
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
@@ -43,7 +43,7 @@ class BrowseByPlatformViewModelTest {
     @Test
     fun `Data Empty maps to LCE Content with an empty list`() = runTest {
         val source = sharedFlowOf<Data<List<Platform>>>().also { it.tryEmit(Data.Empty) }
-        val vm = BrowseByPlatformViewModel(repoWithPlatforms(source), stubStringProvider(), BluntHatchet())
+        val vm = BrowseByPlatformViewModel(repoWithPlatforms(source), FakeStringProvider.ids(), BluntHatchet())
         val state = vm.state.first { it.platforms is LCE.Content }
         assertEquals(LCE.Content(emptyList<Platform>()), state.platforms)
     }
@@ -52,7 +52,7 @@ class BrowseByPlatformViewModelTest {
     fun `Data Succeeded maps to LCE Content with the list`() = runTest {
         val platforms = listOf(Platform.SNES, Platform.NES, Platform.PSX)
         val source = sharedFlowOf<Data<List<Platform>>>().also { it.tryEmit(Data.Succeeded(platforms)) }
-        val vm = BrowseByPlatformViewModel(repoWithPlatforms(source), stubStringProvider(), BluntHatchet())
+        val vm = BrowseByPlatformViewModel(repoWithPlatforms(source), FakeStringProvider.ids(), BluntHatchet())
         val state = vm.state.first { (it.platforms as? LCE.Content)?.data?.isNotEmpty() == true }
         assertEquals(LCE.Content(platforms), state.platforms)
     }
@@ -60,7 +60,7 @@ class BrowseByPlatformViewModelTest {
     @Test
     fun `Data Loading maps to LCE Loading with the documented operation tag`() = runTest {
         val source = sharedFlowOf<Data<List<Platform>>>().also { it.tryEmit(Data.Loading) }
-        val vm = BrowseByPlatformViewModel(repoWithPlatforms(source), stubStringProvider(), BluntHatchet())
+        val vm = BrowseByPlatformViewModel(repoWithPlatforms(source), FakeStringProvider.ids(), BluntHatchet())
         val state = vm.state.first { it.platforms is LCE.Loading }
         assertEquals("browse_by_platform.load", (state.platforms as LCE.Loading).operationName)
     }
@@ -68,7 +68,7 @@ class BrowseByPlatformViewModelTest {
     @Test
     fun `Data Failed maps to LCE Error wrapping the message`() = runTest {
         val source = sharedFlowOf<Data<List<Platform>>>().also { it.tryEmit(Data.Failed("oops")) }
-        val vm = BrowseByPlatformViewModel(repoWithPlatforms(source), stubStringProvider(), BluntHatchet())
+        val vm = BrowseByPlatformViewModel(repoWithPlatforms(source), FakeStringProvider.ids(), BluntHatchet())
         val state = vm.state.first { it.platforms is LCE.Error }
         val error = state.platforms as LCE.Error
         assertEquals("browse_by_platform.load", error.operationName)
@@ -77,7 +77,7 @@ class BrowseByPlatformViewModelTest {
 
     @Test
     fun `PlatformClicked emits NavigateTo GamesForPlatform with the right platform`() = runTest {
-        val vm = BrowseByPlatformViewModel(FakeRepository(emptyMap()), stubStringProvider(), BluntHatchet())
+        val vm = BrowseByPlatformViewModel(FakeRepository(emptyMap()), FakeStringProvider.ids(), BluntHatchet())
         val event = collectAndDispatch(vm, BrowseByPlatformAction.PlatformClicked(Platform.NES))
         assertTrue(event is ChipboxEvent.NavigateTo)
         assertEquals(GamesForPlatform(Platform.NES), event.destination)
@@ -99,14 +99,7 @@ class BrowseByPlatformViewModelTest {
     private suspend fun CoroutineScope.collectAndDispatch(
         vm: BrowseByPlatformViewModel,
         action: BrowseByPlatformAction,
-    ): ChipboxEvent = async(start = CoroutineStart.UNDISPATCHED) { vm.events.first() }
+    ): SageEvent = async(start = CoroutineStart.UNDISPATCHED) { vm.events.first() }
         .also { vm.sendAction(action) }
         .await()
-
-    private fun stubStringProvider() = object : StringProvider {
-        override fun getString(string: SageStringId): String = string.toString()
-        override fun getStringOneArg(string: SageStringId, arg: String): String = string.toString()
-        override fun getStringOneInt(string: SageStringId, arg: Int): String = string.toString()
-        override fun getStringTwoArgs(string: SageStringId, first: String, second: String): String = string.toString()
-    }
 }

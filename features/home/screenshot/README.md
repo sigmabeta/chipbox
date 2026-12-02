@@ -13,7 +13,7 @@ scanner — every section is a hand-built `HomeState` fixture.
 | File | What it is |
 | --- | --- |
 | `src/main/java/.../preview/Home.kt` | `@DevicePreviews` composables wrapping `HomeState` fixtures in `ListScreenPreview`: a fully-populated home (`Home`), `HomeLoading`, the two empty states (`HomeEmptyNoFolders` / `HomeEmptyFoldersPresent`), and the three scan-status cards (`HomeScanStatusScanning` / `Complete` / `Failed`). Builds the section `ListModel`s inline (game/song/artist tiles, now-playing card, scan-status card) from `FakeModelGenerator` data. |
-| `src/test/java/.../preview/HomeScreenshots.kt` | `@RunWith(Parameterized::class)` Paparazzi test; one `@Test` per preview, snapshotting each `INTERESTING_DEVICES` config (light/dark × phone/tablet sizes). |
+| `src/test/java/.../preview/HomeScreenshots.kt` | `ScreenshotTest` subclass (Paparazzi); one `@Test` per preview, snapshotting each `ScreenshotDevices.matrix` config (light/dark × phone/tablet sizes). |
 
 ## Why depend on this module
 
@@ -39,7 +39,7 @@ fixture in `ListScreenPreview`) and a matching `@Test` in `HomeScreenshots.kt`.
 
 ## Module facts
 
-- **Plugin:** `chipbox.screenshot` (Paparazzi)
+- **Plugin:** `sage.screenshot` (Paparazzi)
 - **Targets:** Android only.
 - **Source set:** `src/main/java` (previews) + `src/test/java` (Paparazzi tests).
 - **SAGE/module dependencies:** `:features:home:api`,

@@ -12,7 +12,6 @@ import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import kotlinx.coroutines.withTimeoutOrNull
-import net.sigmabeta.chipbox.appcomm.ChipboxEvent
 import net.sigmabeta.chipbox.capabilities.AppCapabilities
 import net.sigmabeta.chipbox.contentsource.LibrarySource
 import net.sigmabeta.chipbox.contentsource.fake.FakeLibrarySource
@@ -25,12 +24,12 @@ import net.sigmabeta.chipbox.scanner.Scanner
 import net.sigmabeta.chipbox.scanner.fake.CountingScanner
 import net.sigmabeta.chipbox.strings.api.ChipboxStringId
 import net.sigmabeta.sage.appcomm.SageAction
+import net.sigmabeta.sage.appcomm.SageEvent
 import net.sigmabeta.sage.components.CtaListModel
 import net.sigmabeta.sage.components.EmptyStateListModel
 import net.sigmabeta.sage.components.SectionListModel
 import net.sigmabeta.sage.logging.BluntHatchet
-import net.sigmabeta.sage.ui.SageStringId
-import net.sigmabeta.sage.ui.StringProvider
+import net.sigmabeta.sage.testing.FakeStringProvider
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
@@ -59,7 +58,7 @@ class HomeCapabilitiesTest {
         val vm = newVm(capabilities = AppCapabilities(canManageLibrary = false))
         val state = vm.state.first { it.hasTracks == false }
 
-        val container = state.toListItems(stubStringProvider()).filterIsInstance<SectionListModel>().single()
+        val container = state.toListItems(FakeStringProvider.ids()).filterIsInstance<SectionListModel>().single()
         val emptyState = container.sectionItems.filterIsInstance<EmptyStateListModel>().single()
         assertEquals(ChipboxStringId.HOME_EMPTY_SERVER_MANAGED.toString(), emptyState.explanation)
         assertTrue(container.sectionItems.filterIsInstance<CtaListModel>().isEmpty())
@@ -102,11 +101,11 @@ class HomeCapabilitiesTest {
         librarySource = librarySource,
         scanner = scanner,
         notifManager = notifManager,
-        stringProvider = stubStringProvider(),
+        stringProvider = FakeStringProvider.ids(),
         hatchet = BluntHatchet(),
     )
 
-    private suspend fun CoroutineScope.collectOrNull(vm: HomeViewModel, action: SageAction): ChipboxEvent? =
+    private suspend fun CoroutineScope.collectOrNull(vm: HomeViewModel, action: SageAction): SageEvent? =
         withTimeoutOrNull(50) {
             coroutineScope {
                 async(start = CoroutineStart.UNDISPATCHED) { vm.events.first() }
@@ -114,11 +113,4 @@ class HomeCapabilitiesTest {
                     .await()
             }
         }
-
-    private fun stubStringProvider() = object : StringProvider {
-        override fun getString(string: SageStringId): String = string.toString()
-        override fun getStringOneArg(string: SageStringId, arg: String): String = string.toString()
-        override fun getStringOneInt(string: SageStringId, arg: Int): String = string.toString()
-        override fun getStringTwoArgs(string: SageStringId, first: String, second: String): String = string.toString()
-    }
 }

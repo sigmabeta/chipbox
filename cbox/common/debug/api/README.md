@@ -22,8 +22,8 @@ These drive the in-app debug menu. Depend on this for the types; the app wires
 | `HistorySource.kt` | `REAL` / `FAKE` playback-history repo, read at DI-graph build (default `REAL`). |
 | `PlaylistsSource.kt` | `REAL` / `FAKE` playlists repo, read at DI-graph build (default `REAL`). |
 
-Every enum carries a `DEFAULT` and a `fromStorageValue(String?)` that falls back
-to it.
+Every enum carries a `DEFAULT`; the settings manager reads it with `enumFlow`, which falls back to
+the default for a missing or unknown stored name.
 
 ## Why depend on this module
 

@@ -3,7 +3,7 @@
 > Metro wiring for notifications — manager + scanner-failure producer into `AppScope`.
 
 The `:di` module for notifications. Its `@BindingContainer` provides the `NotifManager`
-(`RealNotifManager`) and the `ScanFailureNotifRecorder` (`RealScanFailureNotifRecorder`) as app-scope
+(`chipboxNotifManager`, SAGE's `StorageNotifManager`) and the `ScanFailureNotifRecorder` (`RealScanFailureNotifRecorder`) as app-scope
 singletons. Android and JVM include it directly; the browser wires the same implementations in
 `WebModules`.
 

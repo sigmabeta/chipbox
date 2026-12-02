@@ -19,10 +19,13 @@ import net.sigmabeta.chipbox.player.generator.real.RealGenerator
 import net.sigmabeta.chipbox.repository.Repository
 import net.sigmabeta.chipbox.scanner.real.RealScanner
 import net.sigmabeta.sage.appinfo.AppInfo
+import net.sigmabeta.sage.coroutines.bindings.AppScopeBindings
+import net.sigmabeta.sage.coroutines.bindings.JvmDispatcherBindings
 import net.sigmabeta.sage.di.AppScope
 import net.sigmabeta.sage.logging.Hatchet
 import net.sigmabeta.sage.storage.common.Storage
 import net.sigmabeta.sage.ui.StringProvider
+import net.sigmabeta.sage.viewmodel.factory.ViewModelFactoryBindings
 
 /**
  * Metro graph for the JVM/desktop target — the JVM equivalent of
@@ -35,7 +38,14 @@ import net.sigmabeta.sage.ui.StringProvider
  * params.
  */
 @SingleIn(AppScope::class)
-@DependencyGraph(AppScope::class)
+@DependencyGraph(
+    AppScope::class,
+    bindingContainers = [
+        JvmDispatcherBindings::class,
+        AppScopeBindings::class,
+        ViewModelFactoryBindings::class,
+    ],
+)
 interface JvmChipboxGraph : ViewModelGraph {
     val hatchet: Hatchet
     val stringProvider: StringProvider
@@ -65,7 +75,7 @@ interface JvmChipboxGraph : ViewModelGraph {
     /** Turns scanner failures into persisted Home notifications; observed for the process's life. */
     val scanFailureNotifRecorder: ScanFailureNotifRecorder
 
-    /** App-lifetime scope (Default dispatcher, SupervisorJob) from `JvmCoroutinesModule`; the
+    /** App-lifetime scope (Default dispatcher, SupervisorJob) from SAGE's `AppScopeBindings`; the
      *  media-control bridge collects the Director's flows on it. */
     val appScope: CoroutineScope
 

@@ -5,7 +5,7 @@ import androidx.compose.runtime.Composable
 import net.sigmabeta.chipbox.features.search.real.SearchContent
 import net.sigmabeta.chipbox.features.search.real.SearchState
 import net.sigmabeta.chipbox.models.SearchHistory
-import net.sigmabeta.chipbox.ui.previews.DevicePreviews
+import net.sigmabeta.sage.testing.screenshot.DevicePreviews
 import net.sigmabeta.chipbox.ui.previews.ScreenPreview
 import net.sigmabeta.chipbox.ui.previews.fake.FakeModelGenerator
 import net.sigmabeta.chipbox.ui.previews.previewWidthClass
@@ -25,7 +25,6 @@ internal fun Search(
     ScreenPreview(
         darkTheme = darkTheme,
         syntheticWidthClass = syntheticWidthClass,
-        screenName = "Search",
     ) { stringProvider ->
         SearchContent(
             listItems = state.toActual(stringProvider).listItems,
@@ -46,7 +45,6 @@ internal fun SearchHistoryAndPrompt(
     ScreenPreview(
         darkTheme = darkTheme,
         syntheticWidthClass = syntheticWidthClass,
-        screenName = "Search",
     ) { stringProvider ->
         SearchContent(
             listItems = state.toActual(stringProvider).listItems,

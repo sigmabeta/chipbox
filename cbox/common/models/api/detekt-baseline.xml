@@ -1,0 +1,9 @@
+<?xml version="1.0" ?>
+<SmellBaseline>
+  <ManuallySuppressedIssues/>
+  <CurrentIssues>
+    <ID>MagicNumber:ErrorResponse.kt$200</ID>
+    <ID>MagicNumber:ErrorResponse.kt$299</ID>
+    <ID>ReturnCount:ErrorResponse.kt$fun apiErrorMessage(status: Int, contentType: String?, body: String?): String?</ID>
+  </CurrentIssues>
+</SmellBaseline>

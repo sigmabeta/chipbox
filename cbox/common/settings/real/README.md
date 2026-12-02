@@ -11,7 +11,7 @@ writes. This is the production implementation the app runs against.
 
 | File | What it is |
 | --- | --- |
-| `RealChipboxSettingsManager.kt` | Implements `ChipboxSettingsManager` over `Storage`. Enum settings persist by `.name` and parse back via `fromStorageValue`; the boolean toggles (`shuffleSkipsShortTracks`, `volumeNormalizationEnabled`, `fadeInEnabled`) default to `true` when unset. Storage keys are `const`s in its companion (`setting.*`). |
+| `RealChipboxSettingsManager.kt` | Implements `ChipboxSettingsManager` over `Storage`. Enum settings persist by `.name` through SAGE's `saveEnum`/`enumFlow` (an unknown name reads as the default); the boolean toggles (`shuffleSkipsShortTracks`, `volumeNormalizationEnabled`, `fadeInEnabled`) default to `true` when unset. Storage keys are `const`s in its companion (`setting.*`). |
 
 ## Why depend on this module
 
@@ -33,4 +33,4 @@ settings.setResamplerMode(ResamplerMode.LINEAR)
 - **Plugin:** `sage.kmp` + `sage.kmp.js`
 - **Targets:** Android + JVM; JS (Node) when built with `-Psage.js`
 - **Source set:** `commonMain`
-- **SAGE/module dependencies:** `:cbox:common:settings:api` (api), `sage.common.storage.common` (impl)
+- **SAGE/module dependencies:** `:cbox:common:settings:api` (api), `sage.common.storage.common` (impl); tests use `sage.testing.testSupport` `FakeStorage`

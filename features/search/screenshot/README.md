@@ -14,7 +14,7 @@ Because search renders its own custom screen rather than the standard
 | File | What it is |
 | --- | --- |
 | `src/main/java/.../preview/Search.kt` | Two `@DevicePreviews @Composable`s — `Search` (a populated results state from `FakeModelGenerator`) and `SearchHistoryAndPrompt` (a recent-searches state) — each wrapping `SearchContent(...)` in `ScreenPreview`. |
-| `src/test/java/.../preview/SearchScreenshots.kt` | `@RunWith(Parameterized::class)` Paparazzi test with `searchResults`/`searchHistory` snapshot tests, parameterized over `INTERESTING_DEVICES`. |
+| `src/test/java/.../preview/SearchScreenshots.kt` | `ScreenshotTest` subclass (Paparazzi) with `searchResults`/`searchHistory` snapshot tests, parameterized over `ScreenshotDevices.matrix`. |
 | `src/test/snapshots/images/` | The committed golden PNGs (git-LFS), one per preview × device × theme. |
 
 ## Why depend on this module
@@ -41,7 +41,7 @@ directly, and report the diff results back.
 
 ## Module facts
 
-- **Plugin:** `chipbox.screenshot`
+- **Plugin:** `sage.screenshot`
 - **Targets:** Android only (Paparazzi runs on the JVM unit-test classpath).
 - **Source set:** `src/main/java` (previews) + `src/test/java` (Paparazzi tests), with goldens in `src/test/snapshots/images`.
 - **SAGE/module dependencies:** `:features:search:real`; SAGE `ui-components` (for the `ListModel` type in `SearchContent`'s signature).

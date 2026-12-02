@@ -39,18 +39,19 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import net.sigmabeta.sage.ui.composables.CrossfadeText
 import net.sigmabeta.chipbox.strings.api.playPauseContentDescription
 import net.sigmabeta.sage.appcomm.ActionSink
+import net.sigmabeta.sage.time.ClockHours
+import net.sigmabeta.sage.time.formatClock
 import net.sigmabeta.sage.ui.Icon
+import net.sigmabeta.sage.ui.composables.CrossfadeText
 import net.sigmabeta.sage.ui.vector
+import kotlin.time.Duration.Companion.milliseconds
 
 private val TransportPlayPauseSize = 80.dp
 private val TransportSkipSize = 64.dp
 private val TransportToggleSize = 48.dp
 private val CacheBarHeight = 15.dp
-private const val MS_PER_SECOND = 1000L
-private const val SECONDS_PER_MINUTE = 60L
 
 @Composable
 internal fun ColumnScope.TopBar(model: NowPlayingModel, actionSink: ActionSink) {
@@ -325,9 +326,4 @@ private fun TransportIconButton(
     }
 }
 
-private fun formatMs(ms: Long): String {
-    val totalSeconds = (ms.coerceAtLeast(0L) / MS_PER_SECOND)
-    val minutes = totalSeconds / SECONDS_PER_MINUTE
-    val seconds = totalSeconds % SECONDS_PER_MINUTE
-    return "$minutes:${seconds.toString().padStart(2, '0')}"
-}
+private fun formatMs(ms: Long): String = formatClock(ms.milliseconds, ClockHours.Never)

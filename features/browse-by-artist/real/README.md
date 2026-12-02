@@ -15,7 +15,7 @@ artist's detail page. The app includes `:real` to actually show the screen;
 
 | File | What it is |
 | --- | --- |
-| `BrowseByArtistViewModel.kt` | `@Inject @ContributesIntoMap(AppScope, binding<ViewModel>()) @ViewModelKey` VM extending `ChipboxListViewModel<BrowseByArtistState>`. Constructor takes `Repository` + `StringProvider` + `Hatchet` — no route args, no `Director`. Windowed pagination via `repository.getAllArtists(limit, offset)` with a single in-flight `pageJob` and `loadInitial`/`loadNextPage`/`loadPreviousPage` reducers; `handleAction` navigates to `ArtistDetail` on tap and handles `LoadMoreRequested`/`LoadPreviousRequested` plus a test-only `InitWithPageNumber` seam. |
+| `BrowseByArtistViewModel.kt` | `@Inject @ContributesIntoMap(AppScope, binding<ViewModel>()) @ViewModelKey` VM extending `ChipboxListViewModel<BrowseByArtistState>`. Constructor takes `Repository` + `StringProvider` + `Hatchet` — no route args, no `Director`. Windowed pagination via `repository.getAllArtists(limit, offset)` through SAGE's `PagedWindowController` (one request at a time, rows distinct by id, rows kept when a page fails, stops at a short or empty page, page numbers clamped to the `Int` range), mirrored into `state.window`; `handleAction` navigates to `ArtistDetail` on tap and handles `LoadMoreRequested`/`LoadPreviousRequested` plus a test-only `InitWithPageNumber` seam. |
 | `BrowseByArtistRoute.kt` | `@Composable BrowseByArtistRoute(onEvent, modifier)` → `metroViewModel<BrowseByArtistViewModel>()` → `ChipboxListEntry`. |
 | `BrowseByArtistViewModelTest.kt` (commonTest) | Covers `Data` → `LCE` folding, click → `NavigateTo(ArtistDetail)`, and the forward/backward paging window, backed by `repository.fake`. |
 

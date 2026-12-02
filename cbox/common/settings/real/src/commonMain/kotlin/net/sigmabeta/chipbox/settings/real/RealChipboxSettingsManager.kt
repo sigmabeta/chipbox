@@ -1,11 +1,14 @@
 package net.sigmabeta.chipbox.settings.real
 
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.map
 import net.sigmabeta.chipbox.settings.ChipboxSettingsManager
 import net.sigmabeta.chipbox.settings.ResamplerMode
-import net.sigmabeta.chipbox.settings.ThemeMode
+import net.sigmabeta.sage.settings.ThemeMode
 import net.sigmabeta.sage.storage.common.Storage
+import net.sigmabeta.sage.storage.common.booleanFlow
+import net.sigmabeta.sage.storage.common.enumFlow
+import net.sigmabeta.sage.storage.common.saveBoolean
+import net.sigmabeta.sage.storage.common.saveEnum
 
 class RealChipboxSettingsManager(private val storage: Storage) : ChipboxSettingsManager {
     override fun getBrandFont(): Flow<String?> = storage.savedStringFlow(KEY_BRAND_FONT)
@@ -14,44 +17,34 @@ class RealChipboxSettingsManager(private val storage: Storage) : ChipboxSettings
     override fun getPlainFont(): Flow<String?> = storage.savedStringFlow(KEY_PLAIN_FONT)
     override fun setPlainFont(fontName: String) = storage.saveString(KEY_PLAIN_FONT, fontName)
 
-    override fun getThemeMode(): Flow<ThemeMode> = storage
-        .savedStringFlow(KEY_THEME_MODE)
-        .map { ThemeMode.fromStorageValue(it) }
+    override fun getThemeMode(): Flow<ThemeMode> = storage.enumFlow(KEY_THEME_MODE, ThemeMode.DEFAULT)
 
-    override fun setThemeMode(mode: ThemeMode) = storage.saveString(KEY_THEME_MODE, mode.name)
+    override fun setThemeMode(mode: ThemeMode) = storage.saveEnum(KEY_THEME_MODE, mode)
 
-    override fun getResamplerMode(): Flow<ResamplerMode> = storage
-        .savedStringFlow(KEY_RESAMPLER_MODE)
-        .map { ResamplerMode.fromStorageValue(it) }
+    override fun getResamplerMode(): Flow<ResamplerMode> = storage.enumFlow(KEY_RESAMPLER_MODE, ResamplerMode.DEFAULT)
 
-    override fun setResamplerMode(mode: ResamplerMode) = storage.saveString(KEY_RESAMPLER_MODE, mode.name)
+    override fun setResamplerMode(mode: ResamplerMode) = storage.saveEnum(KEY_RESAMPLER_MODE, mode)
 
     // Defaults to on (no stored value → true): most listeners would rather not get ambushed by a
     // 2-second jingle mid-shuffle, so we opt them in until they say otherwise.
-    override fun getShuffleSkipsShortTracks(): Flow<Boolean> = storage
-        .savedStringFlow(KEY_SHUFFLE_SKIP_SHORT)
-        .map { it?.toBooleanStrictOrNull() ?: true }
+    override fun getShuffleSkipsShortTracks(): Flow<Boolean> = storage.booleanFlow(KEY_SHUFFLE_SKIP_SHORT, default = true)
 
     override fun setShuffleSkipsShortTracks(value: Boolean) =
-        storage.saveString(KEY_SHUFFLE_SKIP_SHORT, value.toString())
+        storage.saveBoolean(KEY_SHUFFLE_SKIP_SHORT, value)
 
     // Defaults to on (no stored value → true): loudness normalization is the expected default so
     // tracks don't lurch in volume across a varied library.
-    override fun getVolumeNormalizationEnabled(): Flow<Boolean> = storage
-        .savedStringFlow(KEY_VOLUME_NORMALIZATION)
-        .map { it?.toBooleanStrictOrNull() ?: true }
+    override fun getVolumeNormalizationEnabled(): Flow<Boolean> = storage.booleanFlow(KEY_VOLUME_NORMALIZATION, default = true)
 
     override fun setVolumeNormalizationEnabled(value: Boolean) =
-        storage.saveString(KEY_VOLUME_NORMALIZATION, value.toString())
+        storage.saveBoolean(KEY_VOLUME_NORMALIZATION, value)
 
     // Defaults to on (no stored value → true): the short fade-in muffles the loud glitchy noises
     // some emulators emit on a track's first frames, so it's on unless the user opts out.
-    override fun getFadeInEnabled(): Flow<Boolean> = storage
-        .savedStringFlow(KEY_FADE_IN)
-        .map { it?.toBooleanStrictOrNull() ?: true }
+    override fun getFadeInEnabled(): Flow<Boolean> = storage.booleanFlow(KEY_FADE_IN, default = true)
 
     override fun setFadeInEnabled(value: Boolean) =
-        storage.saveString(KEY_FADE_IN, value.toString())
+        storage.saveBoolean(KEY_FADE_IN, value)
 
     companion object {
         const val KEY_BRAND_FONT = "setting.font.brand"

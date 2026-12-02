@@ -23,6 +23,7 @@ kotlin {
 
         named("commonTest") {
             dependencies {
+                implementation(libs.sage.testing.testSupport)
                 implementation(projects.cbox.common.repository.fake)
                 implementation(projects.cbox.common.playlists.fake)
                 implementation(projects.cbox.common.player.director.fake)

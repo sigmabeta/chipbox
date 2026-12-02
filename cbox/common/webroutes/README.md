@@ -65,13 +65,13 @@ val target = RouteUrl.decode("/game/42", capabilities)              // ChipboxTa
 val fallback = RouteUrl.decode("/nope", capabilities) ?: ChipboxTarget.Tab(ChipboxTab.HOME)
 ```
 
-`apps/js`'s `BrowserHistoryNavigation` is the only production caller. It translates between these
+`chipboxBrowserNavigation` (`:cbox:common:appui:api`) is the only production caller. It translates between these
 targets and the shell's `BrowserNavigation` seam (`pushState` / `replaceState` / `popstate`).
 
 **Two mapping layers, deliberately separate.** This module's `ChipboxTab`/`ChipboxTarget` is the
 browser-facing vocabulary (pure, Compose-free, Node-testable). The shell's
 `ShellTab`/`ShellTarget` in `:cbox:common:appui:api` is the navigation vocabulary it drives
-(Voyager tabs). `BrowserHistoryNavigation` converts between them with two small exhaustive `when`s.
+(Voyager tabs). `chipboxBrowserNavigation` converts between them with two small exhaustive `when`s.
 Keeping them separate means the URL table can be tested without the Compose/Voyager graph; merging
 them would pull Compose into this pure module, so only do it if the layers genuinely need to merge.
 
