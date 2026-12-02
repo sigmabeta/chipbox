@@ -18,7 +18,7 @@ updates:
     labels:
       - "dependencies"
       - "javascript"
-  # Keeps the pinned SAGE CI references (sigmabeta/sage/.github/...@ci-vN) and the other actions current.
+  # Keeps the pinned SAGE CI references (sigmabeta/sage/.github/...@vN) and the other actions current.
   - package-ecosystem: "github-actions"
     directory: "/"
     schedule:
