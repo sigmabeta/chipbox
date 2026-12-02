@@ -189,6 +189,7 @@ dependencies {
     implementation(projects.cbox.common.contentsource.api)
     implementation(projects.cbox.common.contentsource.file.real)
     implementation(projects.cbox.common.strings.real)
+    implementation(libs.sage.common.ui.strings)
     implementation(projects.cbox.common.debug.api)
     implementation(projects.cbox.common.debug.real)
     implementation(projects.cbox.common.notif.di)
@@ -218,7 +219,7 @@ dependencies {
     // that take a Director fail to resolve.
     implementation(projects.cbox.common.player.director.di)
     // PlaybackSessionModule binds the session store + persister (save/restore last session) into
-    // the graph; Main.kt restores on launch and snapshots on shutdown. Storage is JvmStorage.
+    // the graph; Main.kt restores on launch and snapshots on shutdown. Storage is sage's PropertiesFileStorage.
     implementation(projects.cbox.common.player.persistence.di)
     // SourceDataLineSpeaker (the JVM/desktop Speaker) now lives in the shared player:speaker:real
     // module's jvmMain alongside the Android AudioTrack impl in androidMain.
@@ -233,7 +234,7 @@ dependencies {
     implementation(projects.cbox.common.repository.api)
     implementation(projects.cbox.common.models.api)
     // appDataDir() — resolves the standardized per-OS data directory under the user's home.
-    implementation(projects.cbox.common.utils.api)
+    implementation(libs.sage.common.app.dirs)
     // DebugInfoModule's `@ContributesTo(AppScope) @Provides` binds DebugInfoManager →
     // RealDebugInfoManager(director, generator, speaker, bufferDebugSource, scope), reached by
     // the PlaybackStatusViewModel now wired into the shared shell. `:di` is sage.di.jvm (the
@@ -274,6 +275,8 @@ dependencies {
     // JvmChipboxComponent dropped at M6). AppScope lives in sage/common/di;
     // metrox-viewmodel(-compose) backs metroViewModel<T>() on the desktop UI.
     implementation(libs.sage.common.di)
+    implementation(libs.sage.common.viewmodel.factory)
+    implementation(libs.sage.common.coroutines.bindings)
     implementation(libs.metrox.viewmodel)
     implementation(libs.metrox.viewmodel.compose)
 
@@ -282,6 +285,8 @@ dependencies {
     implementation(libs.sage.common.ui.perfCompose)
     implementation(libs.sage.common.appinfo)
     implementation(libs.sage.common.storage.common)
+    // Persisted window size, Back from keyboard and mouse, opening links.
+    implementation(libs.sage.common.ui.desktopWindow)
     implementation(libs.kotlinx.coroutines.core)
     // Dispatchers.Main on the JVM target = AWT event queue. SettingsViewModel and any other
     // ChipboxListViewModel scheduling onto viewModelScope (default = Main) needs this runtime.
@@ -305,8 +310,7 @@ dependencies {
     implementation(projects.cbox.common.ui.theme.api)
 
     // androidx.lifecycle.ViewModel for HelloViewModel (Metro VMs extend ViewModel directly
-    // post-M6 — the old ChipboxViewModel marker class in cbox/common/ui/vm/api was for the
-    // pre-Metro chipboxViewModel<T>() multiplatform machinery, now deleted).
+    // post-M6; list screens extend SAGE's ListViewModel through ChipboxListViewModel).
     implementation(libs.androidx.lifecycle.viewmodel)
 
     // Voyager — Compose Multiplatform navigation. Replaces what would otherwise be
@@ -331,6 +335,10 @@ dependencies {
     // the action methods are exercised directly without a live bus.
     testImplementation(kotlin("test"))
     testImplementation(libs.junit4)
+    testImplementation(libs.sage.testing.testSupport)
+    // DesktopWindowTest drives the window-state helper with Compose's UI test rule on the desktop runtime.
+    @OptIn(org.jetbrains.compose.ExperimentalComposeLibrary::class)
+    testImplementation(compose.uiTest)
     testImplementation(projects.cbox.common.player.director.fake)
 }
 

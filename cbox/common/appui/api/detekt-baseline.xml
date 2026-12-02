@@ -1,0 +1,9 @@
+<?xml version="1.0" ?>
+<SmellBaseline>
+  <ManuallySuppressedIssues/>
+  <CurrentIssues>
+    <ID>ComplexCondition:ChipboxNavHost.kt$ChipboxTabsScreen$!shellAnnounced &amp;&amp; browserNavigation != null &amp;&amp; activeNavigator != null &amp;&amp; tabNavigator != null</ID>
+    <ID>LongMethod:ChipboxScreens.kt$@Composable private fun TabNavigatorContent(root: Screen, shellTab: ShellTab)</ID>
+    <ID>MaxLineLength:ChipboxAppUiViewModelTest.kt$ChipboxAppUiViewModelTest$val vm = ChipboxAppUiViewModel(FakeChipboxSettingsManager(), FakeDebugSettingsManager(), testAppInfo, BluntHatchet())</ID>
+  </CurrentIssues>
+</SmellBaseline>

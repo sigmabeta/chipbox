@@ -16,21 +16,25 @@ Metro DI, and Voyager navigation. Learn one feature and you know them all.
     ViewModel, Route and anything platform- or runtime-specific in `:real`.
 - `features/<name>/real` (`chipbox.feature.real`, KMP) — the ViewModel and the
   Route composable (the impl).
-- `features/<name>/screenshot` (`chipbox.screenshot`, Android) — Paparazzi tests.
+- `features/<name>/screenshot` (`sage.screenshot`, Android) — Paparazzi tests.
 
 ## The ViewModel
 
 Base class: `ChipboxListViewModel<S : ListState>`
 (`cbox/common/ui/list/api/src/commonMain/kotlin/.../ChipboxListViewModel.kt`).
-It extends `androidx.lifecycle.ViewModel` (multiplatform lifecycle artifact) and
+It extends SAGE's `ListViewModel` (itself an `androidx.lifecycle.ViewModel`) and
 exposes:
 
 - `state: StateFlow<S>` — raw typed state (used by tests).
 - `uiStateActual: StateFlow<ListStateActual>` — rendered form, derived via
   `S.toActual(stringProvider)` (calls `title()` + `toListItems()`).
-- `events: SharedFlow<ChipboxEvent>` — one-shot effects (navigation, snackbar…).
+- `events: SharedFlow<SageEvent>` — one-shot effects: `ChipboxEvent`s (typed
+  navigation, URLs, chrome requests…) plus SAGE's `SageEvent.NavigateBack` and
+  `SageEvent.ShowSnackbar`.
 - `protected updateState { it.copy(...) }`, `protected emit(event)`,
   `final sendAction(action)` → dispatches to your `abstract handleAction(SageAction)`.
+  A `Resume` or `Pause` that doesn't change whether the screen is in the
+  foreground is dropped, so resume side effects run once per foreground entry.
 
 Constructor params are always `StringProvider` + `Hatchet` plus your
 dependencies. Injection is Metro:
@@ -102,14 +106,14 @@ SAGE's are in `sage/common/ui/components`; chipbox-specific ones in
 
 ## The Route composable
 
-`<Name>Route(onEvent: (ChipboxEvent) -> Unit, modifier)` resolves the VM with
+`<Name>Route(onEvent: (SageEvent) -> Unit, modifier)` resolves the VM with
 `metroViewModel<VM>()` and hands it to `ChipboxListEntry`, which collects
 `uiStateActual`, measures width → column count, and renders via SAGE's
 `ListScreen` (1 col) or `GridScreen` (>1):
 
 ```kotlin
 @Composable
-fun LibraryRoute(onEvent: (ChipboxEvent) -> Unit, modifier: Modifier = Modifier) {
+fun LibraryRoute(onEvent: (SageEvent) -> Unit, modifier: Modifier = Modifier) {
     val viewModel: LibraryViewModel = metroViewModel()
     ChipboxListEntry(viewModel, onEvent, modifier)
 }
@@ -134,14 +138,14 @@ All wiring is in
   Voyager `Screen`. Add a `when` arm here for a new screen; it `error()`s on
   unknown destinations (no silent drops).
 - Each `Screen` wraps its `Route` in `ScreenScaffold { … }` (resets `ScreenChrome`,
-  applies `WithPerScreenViewModelStore`) and pulls `LocalChipboxEventSink.current`
+  applies SAGE's `WithPerScreenViewModelStore`) and pulls `LocalChipboxEventSink.current`
   as the `onEvent` sink.
 - Three root tabs (`Home`, `Library`, `Search`) each own a Voyager `Navigator`,
   so per-tab back stacks survive tab switches. VMs emit `ChipboxEvent.NavigateTo`/
-  `NavigateBack` → the tab's local sink push/pops the local Navigator; system
+  `SageEvent.NavigateBack` → the tab's local sink push/pops the local Navigator; system
   events (snackbar, openUrl, clipboard, picker) bubble to the app-level sink.
 - **Parameterized `Screen`s must give a distinct `key`** (e.g. `GameDetail:$id`),
-  and on JVM `WithPerScreenViewModelStore` gives each Screen its own
+  and on JVM/JS SAGE's `WithPerScreenViewModelStore` gives each Screen its own
   `ViewModelStore` — otherwise `metroViewModel<VM>()` returns the same cached
   instance across different args (e.g. `GamesForPlatform(GENESIS)` reusing the
   Dreamcast VM).
@@ -151,8 +155,8 @@ All wiring is in
 `features/<name>/screenshot` holds:
 - a `@DevicePreviews @Composable` that calls `ListScreenPreview(screenState = <Name>State)`
   (wraps the **state object**, not the VM, to avoid runtime/DI deps);
-- a `@RunWith(Parameterized::class)` Paparazzi test snapshotting each
-  `INTERESTING_DEVICES` config.
+- a `ScreenshotTest` subclass (Paparazzi) snapshotting each
+  `ScreenshotDevices.matrix` config.
 
 Check with `./gradlew verifyPaparazziDebug`; re-record (overwrites LFS goldens)
 with `testDebugUnitTest`.

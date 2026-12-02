@@ -13,7 +13,7 @@ can target the destination without depending on the (much heavier) screen code.
 | --- | --- |
 | `BrowseByGame.kt` | `@Serializable data object BrowseByGame` — the parameterless route key for the screen. |
 | `BrowseByGameAction.kt` | `sealed BrowseByGameAction : ChipboxAction()` with one case, `GameClicked(id: Long)` — the only user action. |
-| `BrowseByGameState.kt` | `BrowseByGameState : ListState()`. A 160dp `ColumnType.Regular` cover grid with `PaginationType.Standard()`. Holds `LCE<List<Game>>` plus a sliding paging window (`windowStart`, `hasMoreBefore`/`hasMoreAfter`, `loadingPrevious`/`loadingMore`); renders inline header/footer paging spinners and `GridImageListModel` covers at 3:4 aspect ratio, with an empty state when loaded-empty. |
+| `BrowseByGameState.kt` | `BrowseByGameState : ListState()`. A 160dp `ColumnType.Regular` cover grid with `PaginationType.Standard()`. Holds one SAGE `PagedWindow<Game>` (`window`; `games` reads its content), produced by the ViewModel's `PagedWindowController`; renders the window through SAGE's `PagedWindow.toListItems` (inline header/footer paging spinners) as `GridImageListModel` covers at 3:4 aspect ratio, with an empty state when loaded-empty. |
 
 ## Why depend on this module
 

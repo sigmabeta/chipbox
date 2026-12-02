@@ -41,7 +41,7 @@ ANDROID_PLUGINS = {
     "sage.android",
     "sage.compose.android",
     "sage.di.worker.android",
-    "chipbox.screenshot",
+    "sage.screenshot",
     "chipbox.emulator.native",
     "android.application",
     "android.library",

@@ -1,7 +1,6 @@
 package net.sigmabeta.chipbox.debug.real
 
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.map
 import net.sigmabeta.chipbox.debug.DebugSettingsManager
 import net.sigmabeta.chipbox.debug.FavoritesSource
 import net.sigmabeta.chipbox.debug.GeneratorSource
@@ -11,62 +10,50 @@ import net.sigmabeta.chipbox.debug.PlaylistsSource
 import net.sigmabeta.chipbox.debug.RepositorySource
 import net.sigmabeta.chipbox.debug.SpeakerSource
 import net.sigmabeta.sage.storage.common.Storage
+import net.sigmabeta.sage.storage.common.booleanFlow
+import net.sigmabeta.sage.storage.common.enumFlow
+import net.sigmabeta.sage.storage.common.saveBoolean
+import net.sigmabeta.sage.storage.common.saveEnum
 
 class RealDebugSettingsManager(private val storage: Storage) : DebugSettingsManager {
-    override fun getShouldShowDebug(): Flow<Boolean> = storage
-        .savedStringFlow(KEY_DEBUG_ENABLED)
-        .map { it?.toBooleanStrictOrNull() ?: false }
+    override fun getShouldShowDebug(): Flow<Boolean> = storage.booleanFlow(KEY_DEBUG_ENABLED, default = false)
 
-    override fun setShouldShowDebug(value: Boolean) = storage.saveString(KEY_DEBUG_ENABLED, value.toString())
+    override fun setShouldShowDebug(value: Boolean) = storage.saveBoolean(KEY_DEBUG_ENABLED, value)
 
-    override fun getRepositorySource(): Flow<RepositorySource> = storage
-        .savedStringFlow(KEY_REPOSITORY_SOURCE)
-        .map { RepositorySource.fromStorageValue(it) }
+    override fun getRepositorySource(): Flow<RepositorySource> = storage.enumFlow(KEY_REPOSITORY_SOURCE, RepositorySource.DEFAULT)
 
     override fun setRepositorySource(source: RepositorySource) =
-        storage.saveString(KEY_REPOSITORY_SOURCE, source.name)
+        storage.saveEnum(KEY_REPOSITORY_SOURCE, source)
 
-    override fun getGeneratorSource(): Flow<GeneratorSource> = storage
-        .savedStringFlow(KEY_GENERATOR_SOURCE)
-        .map { GeneratorSource.fromStorageValue(it) }
+    override fun getGeneratorSource(): Flow<GeneratorSource> = storage.enumFlow(KEY_GENERATOR_SOURCE, GeneratorSource.DEFAULT)
 
     override fun setGeneratorSource(source: GeneratorSource) =
-        storage.saveString(KEY_GENERATOR_SOURCE, source.name)
+        storage.saveEnum(KEY_GENERATOR_SOURCE, source)
 
-    override fun getSpeakerSource(): Flow<SpeakerSource> = storage
-        .savedStringFlow(KEY_SPEAKER_SOURCE)
-        .map { SpeakerSource.fromStorageValue(it) }
+    override fun getSpeakerSource(): Flow<SpeakerSource> = storage.enumFlow(KEY_SPEAKER_SOURCE, SpeakerSource.DEFAULT)
 
     override fun setSpeakerSource(source: SpeakerSource) =
-        storage.saveString(KEY_SPEAKER_SOURCE, source.name)
+        storage.saveEnum(KEY_SPEAKER_SOURCE, source)
 
-    override fun getImageLoaderSource(): Flow<ImageLoaderSource> = storage
-        .savedStringFlow(KEY_IMAGE_LOADER_SOURCE)
-        .map { ImageLoaderSource.fromStorageValue(it) }
+    override fun getImageLoaderSource(): Flow<ImageLoaderSource> = storage.enumFlow(KEY_IMAGE_LOADER_SOURCE, ImageLoaderSource.DEFAULT)
 
     override fun setImageLoaderSource(source: ImageLoaderSource) =
-        storage.saveString(KEY_IMAGE_LOADER_SOURCE, source.name)
+        storage.saveEnum(KEY_IMAGE_LOADER_SOURCE, source)
 
-    override fun getFavoritesSource(): Flow<FavoritesSource> = storage
-        .savedStringFlow(KEY_FAVORITES_SOURCE)
-        .map { FavoritesSource.fromStorageValue(it) }
+    override fun getFavoritesSource(): Flow<FavoritesSource> = storage.enumFlow(KEY_FAVORITES_SOURCE, FavoritesSource.DEFAULT)
 
     override fun setFavoritesSource(source: FavoritesSource) =
-        storage.saveString(KEY_FAVORITES_SOURCE, source.name)
+        storage.saveEnum(KEY_FAVORITES_SOURCE, source)
 
-    override fun getHistorySource(): Flow<HistorySource> = storage
-        .savedStringFlow(KEY_HISTORY_SOURCE)
-        .map { HistorySource.fromStorageValue(it) }
+    override fun getHistorySource(): Flow<HistorySource> = storage.enumFlow(KEY_HISTORY_SOURCE, HistorySource.DEFAULT)
 
     override fun setHistorySource(source: HistorySource) =
-        storage.saveString(KEY_HISTORY_SOURCE, source.name)
+        storage.saveEnum(KEY_HISTORY_SOURCE, source)
 
-    override fun getPlaylistsSource(): Flow<PlaylistsSource> = storage
-        .savedStringFlow(KEY_PLAYLISTS_SOURCE)
-        .map { PlaylistsSource.fromStorageValue(it) }
+    override fun getPlaylistsSource(): Flow<PlaylistsSource> = storage.enumFlow(KEY_PLAYLISTS_SOURCE, PlaylistsSource.DEFAULT)
 
     override fun setPlaylistsSource(source: PlaylistsSource) =
-        storage.saveString(KEY_PLAYLISTS_SOURCE, source.name)
+        storage.saveEnum(KEY_PLAYLISTS_SOURCE, source)
 
     companion object {
         const val KEY_DEBUG_ENABLED = "setting.debug.enabled"

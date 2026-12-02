@@ -14,8 +14,5 @@ enum class FavoritesSource {
 
     companion object {
         val DEFAULT: FavoritesSource = REAL
-
-        fun fromStorageValue(value: String?): FavoritesSource =
-            entries.firstOrNull { it.name == value } ?: DEFAULT
     }
 }

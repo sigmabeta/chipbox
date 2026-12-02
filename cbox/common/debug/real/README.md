@@ -4,8 +4,8 @@
 
 The `:real` module for Chipbox debug settings: `RealDebugSettingsManager` backs
 each toggle and `*Source` from `:cbox:common:debug:api` with a key/value entry in
-the shared SAGE `Storage`. Enum sources persist by `.name` and parse back via
-`fromStorageValue`; `shouldShowDebug` defaults to `false`.
+the shared SAGE `Storage`. Enum sources persist by `.name` and parse back through SAGE's
+`enumFlow`/`saveEnum`, the toggle through `booleanFlow`/`saveBoolean`; `shouldShowDebug` defaults to `false`.
 
 ## Contents
 
@@ -32,4 +32,4 @@ debug.setShouldShowDebug(true)
 - **Plugin:** `sage.kmp` + `sage.kmp.js`
 - **Targets:** Android + JVM; JS (Node) when built with `-Psage.js`
 - **Source set:** `commonMain`
-- **SAGE/module dependencies:** `:cbox:common:debug:api` (api), `sage.common.storage.common` (impl)
+- **SAGE/module dependencies:** `:cbox:common:debug:api` (api), `sage.common.storage.common` (impl); tests use `sage.testing.testSupport` `FakeStorage`

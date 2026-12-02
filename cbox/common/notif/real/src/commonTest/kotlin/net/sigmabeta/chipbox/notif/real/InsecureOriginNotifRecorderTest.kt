@@ -4,8 +4,7 @@ import net.sigmabeta.chipbox.notif.NotifCategory
 import net.sigmabeta.chipbox.notif.fake.FakeNotifManager
 import net.sigmabeta.chipbox.strings.api.ChipboxStringId
 import net.sigmabeta.sage.logging.BluntHatchet
-import net.sigmabeta.sage.ui.SageStringId
-import net.sigmabeta.sage.ui.StringProvider
+import net.sigmabeta.sage.testing.FakeStringProvider
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -18,7 +17,7 @@ class InsecureOriginNotifRecorderTest {
 
         val recorder = InsecureOriginNotifRecorder(
             notifManager = notifManager,
-            stringProvider = stubStringProvider(),
+            stringProvider = FakeStringProvider.prefixed(),
             hatchet = BluntHatchet(),
             isSecureContext = { false },
         )
@@ -39,18 +38,11 @@ class InsecureOriginNotifRecorderTest {
 
         InsecureOriginNotifRecorder(
             notifManager = notifManager,
-            stringProvider = stubStringProvider(),
+            stringProvider = FakeStringProvider.prefixed(),
             hatchet = BluntHatchet(),
             isSecureContext = { true },
         ).observe()
 
         assertTrue(notifManager.notifState.value.notifs.isEmpty())
-    }
-
-    private fun stubStringProvider() = object : StringProvider {
-        override fun getString(string: SageStringId): String = string.toString()
-        override fun getStringOneArg(string: SageStringId, arg: String): String = "$string:$arg"
-        override fun getStringOneInt(string: SageStringId, arg: Int): String = string.toString()
-        override fun getStringTwoArgs(string: SageStringId, first: String, second: String): String = string.toString()
     }
 }

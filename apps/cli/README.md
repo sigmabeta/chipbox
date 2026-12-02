@@ -27,7 +27,7 @@ the graph: nothing depends on it.
 ## Entry point
 
 `Main.kt`'s `main()` opens a Mordant `Terminal`, resolves the per-OS
-`appDataDir("chipbox-cli")`, constructs `ChipboxLibrary(workDir)`, and runs
+SAGE's `appDataDir("chipbox-cli")`, constructs `ChipboxLibrary(workDir)`, and runs
 `MainMenu`. `MainMenu` loops over the actions that currently apply (View needs a
 scanned DB, Rescan needs a saved location, Organize/cover-art need both; Add /
 Remove / Exit are always offered).

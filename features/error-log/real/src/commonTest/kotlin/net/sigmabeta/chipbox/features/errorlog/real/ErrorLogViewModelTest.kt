@@ -8,8 +8,7 @@ import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import net.sigmabeta.sage.logging.BluntHatchet
-import net.sigmabeta.sage.ui.SageStringId
-import net.sigmabeta.sage.ui.StringProvider
+import net.sigmabeta.sage.testing.FakeStringProvider
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
@@ -37,7 +36,7 @@ class ErrorLogViewModelTest {
 
     @Test
     fun `state errors is empty when the hatchet has recorded nothing`() = runTest {
-        val vm = ErrorLogViewModel(stubStringProvider(), BluntHatchet())
+        val vm = ErrorLogViewModel(FakeStringProvider.ids(), BluntHatchet())
         assertTrue(vm.state.first().errors.isEmpty())
     }
 
@@ -48,7 +47,7 @@ class ErrorLogViewModelTest {
         hatchet.e("second")
         hatchet.e("third")
 
-        val vm = ErrorLogViewModel(stubStringProvider(), hatchet)
+        val vm = ErrorLogViewModel(FakeStringProvider.ids(), hatchet)
 
         val messages = vm.state.first().errors.map { it.message }
         assertEquals(listOf("third", "second", "first"), messages)
@@ -59,18 +58,11 @@ class ErrorLogViewModelTest {
         val hatchet = BluntHatchet()
         hatchet.e("before")
 
-        val vm = ErrorLogViewModel(stubStringProvider(), hatchet)
+        val vm = ErrorLogViewModel(FakeStringProvider.ids(), hatchet)
         // Errors logged after the VM is built aren't reflected — recentErrors is read once in init.
         hatchet.e("after")
 
         val messages = vm.state.first().errors.map { it.message }
         assertEquals(listOf("before"), messages)
-    }
-
-    private fun stubStringProvider() = object : StringProvider {
-        override fun getString(string: SageStringId): String = string.toString()
-        override fun getStringOneArg(string: SageStringId, arg: String): String = string.toString()
-        override fun getStringOneInt(string: SageStringId, arg: Int): String = string.toString()
-        override fun getStringTwoArgs(string: SageStringId, first: String, second: String): String = string.toString()
     }
 }

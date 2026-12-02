@@ -6,22 +6,19 @@ import dev.zacsweers.metro.ContributesIntoMap
 import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.binding
 import dev.zacsweers.metrox.viewmodel.ViewModelKey
-import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.FlowPreview
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.collect
-import kotlinx.coroutines.flow.debounce
-import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.flatMapLatest
-import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.launch
 import net.sigmabeta.chipbox.appcomm.ChipboxEvent
 import net.sigmabeta.chipbox.features.artistdetail.ArtistDetail
 import net.sigmabeta.chipbox.features.gamedetail.GameDetail
+import net.sigmabeta.chipbox.models.Artist
+import net.sigmabeta.chipbox.models.Game
+import net.sigmabeta.chipbox.models.Track
 import net.sigmabeta.chipbox.player.director.Director
 import net.sigmabeta.chipbox.player.director.SessionRequest
 import net.sigmabeta.chipbox.repository.Data
@@ -29,14 +26,14 @@ import net.sigmabeta.chipbox.repository.Repository
 import net.sigmabeta.chipbox.common.ui.list.api.ChipboxListViewModel
 import net.sigmabeta.sage.appcomm.LCE
 import net.sigmabeta.sage.appcomm.SageAction
+import net.sigmabeta.sage.appcomm.SageEvent
 import net.sigmabeta.sage.di.AppScope
 import net.sigmabeta.sage.logging.Hatchet
+import net.sigmabeta.sage.search.SearchPipeline
+import net.sigmabeta.sage.search.SearchTimings
+import net.sigmabeta.sage.search.allSettled
+import net.sigmabeta.sage.search.anyHasContent
 import net.sigmabeta.sage.ui.StringProvider
-
-// Mirrors VGLS's search timings.
-internal const val MIN_QUERY_LENGTH = 3
-private const val DEBOUNCE_MS = 300L
-private const val HISTORY_RECORD_DELAY_MS = 3_000L
 
 private const val OP_HISTORY = "search.history"
 private const val OP_GAMES = "search.games"
@@ -55,30 +52,30 @@ class SearchViewModel @Inject constructor(
     stringProvider,
     hatchet,
 ) {
-    // Cancelled/restarted on every settled query, so only the query the user lingers on
-    // is considered for recording (VGLS's startHistoryTimer behaviour).
-    private var historyTimer: Job? = null
+    // Debounce, minimum length, superseded-search cancellation and the settled-results history
+    // gate (SAGE's defaults: 3 characters, 300 ms, 3 s).
+    private val pipeline = SearchPipeline(
+        scope = viewModelScope,
+        search = { query -> searchAll(query) },
+        failure = { _, cause -> SearchResults.failed(cause) },
+        isSettled = { allSettled(it.games, it.songs, it.artists) },
+        hasContent = { anyHasContent(it.games, it.songs, it.artists) },
+        record = { query -> repository.addSearchHistory(query) },
+        timings = SearchTimings(),
+    )
 
     init {
         observeSearchHistory()
-        observeQueryForSubmit()
-        observeGameResults()
-        observeSongResults()
-        observeArtistResults()
+        observeSubmission()
     }
 
     override fun handleAction(action: SageAction) {
         when (action) {
             // Clearing the box returns to the history view (drop the submitted query).
-            is SearchAction.QueryChanged -> updateState {
-                it.copy(
-                    query = action.query,
-                    submittedQuery = if (action.query.isBlank()) "" else it.submittedQuery,
-                )
-            }
+            is SearchAction.QueryChanged -> setQuery(action.query)
 
-            // Refill the box; the debounce observer submits it from here.
-            is SearchAction.HistoryClicked -> updateState { it.copy(query = action.query) }
+            // Refill the box; the pipeline's debounce submits it from here.
+            is SearchAction.HistoryClicked -> setQuery(action.query)
 
             is SearchAction.HistoryRemoved -> viewModelScope.launch {
                 repository.removeSearchHistory(action.id)
@@ -109,7 +106,7 @@ class SearchViewModel @Inject constructor(
                 ChipboxEvent.NavigateTo(ArtistDetail(action.artistId))
             )
 
-            SearchAction.BackClicked -> emit(ChipboxEvent.NavigateBack)
+            SearchAction.BackClicked -> emit(SageEvent.NavigateBack(source = "Search"))
         }
     }
 
@@ -121,60 +118,60 @@ class SearchViewModel @Inject constructor(
         }
     }
 
-    @OptIn(ExperimentalCoroutinesApi::class)
-    private fun observeGameResults() {
-        searchResults({ repository.searchGames(it) }, OP_GAMES)
-            .onEach { lce -> updateState { it.copy(gameResults = lce) } }
-            .launchIn(viewModelScope)
+    private fun setQuery(text: String) {
+        // Blank text leaves the submission at once (the pipeline does the same), back to the history view.
+        updateState { it.copy(query = text) }
+        pipeline.setQuery(text)
     }
 
-    @OptIn(ExperimentalCoroutinesApi::class)
-    private fun observeSongResults() {
-        searchResults({ repository.searchSongs(it) }, OP_SONGS)
-            .onEach { lce -> updateState { it.copy(songResults = lce) } }
-            .launchIn(viewModelScope)
-    }
-
-    @OptIn(ExperimentalCoroutinesApi::class)
-    private fun observeArtistResults() {
-        searchResults({ repository.searchArtists(it) }, OP_ARTISTS)
-            .onEach { lce -> updateState { it.copy(artistResults = lce) } }
-            .launchIn(viewModelScope)
-    }
-
-    @OptIn(ExperimentalCoroutinesApi::class)
-    private fun <T> searchResults(
-        query: (String) -> kotlinx.coroutines.flow.Flow<Data<List<T>>>,
-        operation: String,
-    ) = state
-        .map { it.submittedQuery }
-        .distinctUntilChanged()
-        .flatMapLatest { q -> if (q.isBlank()) flowOf(Data.Empty) else query(q) }
-        .map { it.toLce(operation) }
-
-    @OptIn(FlowPreview::class)
-    private fun observeQueryForSubmit() {
-        state
-            .map { it.query.trim() }
-            .distinctUntilChanged()
-            .debounce(DEBOUNCE_MS)
-            .onEach { query ->
-                historyTimer?.cancel()
-                if (query.length >= MIN_QUERY_LENGTH) {
-                    // Run the search now (the result observers key off submittedQuery).
-                    updateState { it.copy(submittedQuery = query) }
-                    // Record to history only after the linger window, and only if the
-                    // search actually found something — matches VGLS.
-                    historyTimer = viewModelScope.launch {
-                        delay(HISTORY_RECORD_DELAY_MS)
-                        val s = state.value
-                        if (s.submittedQuery == query && s.hasAnyResults()) {
-                            repository.addSearchHistory(query)
-                        }
-                    }
+    private fun observeSubmission() {
+        pipeline.submission
+            .onEach { submission ->
+                // Results not in yet: show every section loading rather than a flash of "no results".
+                val results = submission?.results ?: SearchResults.loading()
+                updateState {
+                    it.copy(
+                        submittedQuery = submission?.query.orEmpty(),
+                        gameResults = if (submission == null) LCE.Uninitialized else results.games,
+                        songResults = if (submission == null) LCE.Uninitialized else results.songs,
+                        artistResults = if (submission == null) LCE.Uninitialized else results.artists,
+                    )
                 }
             }
             .launchIn(viewModelScope)
+    }
+
+    private fun searchAll(query: String): Flow<SearchResults> = combine(
+        repository.searchGames(query).asSection(OP_GAMES),
+        repository.searchSongs(query).asSection(OP_SONGS),
+        repository.searchArtists(query).asSection(OP_ARTISTS),
+        ::SearchResults,
+    )
+
+    // Loading until the repository says otherwise, so a section that is slow to emit doesn't hold
+    // back the others.
+    private fun <T> Flow<Data<List<T>>>.asSection(operation: String): Flow<LCE<List<T>>> =
+        map { it.toLce(operation) }.onStart { emit(LCE.Loading(operation)) }
+}
+
+/** What a search found, section by section; each section settles on its own. */
+private data class SearchResults(
+    val games: LCE<List<Game>>,
+    val songs: LCE<List<Track>>,
+    val artists: LCE<List<Artist>>,
+) {
+    companion object {
+        fun loading() = SearchResults(
+            LCE.Loading(OP_GAMES),
+            LCE.Loading(OP_SONGS),
+            LCE.Loading(OP_ARTISTS),
+        )
+
+        fun failed(cause: Throwable) = SearchResults(
+            LCE.Error(OP_GAMES, cause),
+            LCE.Error(OP_SONGS, cause),
+            LCE.Error(OP_ARTISTS, cause),
+        )
     }
 }
 
@@ -184,8 +181,3 @@ private fun <T> Data<List<T>>.toLce(operation: String): LCE<List<T>> = when (thi
     is Data.Succeeded -> LCE.Content(data)
     is Data.Failed -> LCE.Error(operation, IllegalStateException(message))
 }
-
-private fun LCE<List<*>>.hasContent(): Boolean = this is LCE.Content && data.isNotEmpty()
-
-private fun SearchState.hasAnyResults(): Boolean =
-    gameResults.hasContent() || songResults.hasContent() || artistResults.hasContent()

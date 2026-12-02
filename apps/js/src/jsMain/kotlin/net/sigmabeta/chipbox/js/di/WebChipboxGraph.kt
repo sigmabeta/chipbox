@@ -13,9 +13,12 @@ import net.sigmabeta.chipbox.notif.real.InsecureOriginNotifRecorder
 import net.sigmabeta.chipbox.player.director.Director
 import net.sigmabeta.chipbox.player.persistence.PlaybackSessionPersister
 import net.sigmabeta.sage.appinfo.AppInfo
+import net.sigmabeta.sage.coroutines.bindings.AllDefaultDispatcherBindings
+import net.sigmabeta.sage.coroutines.bindings.AppScopeBindings
 import net.sigmabeta.sage.di.AppScope
 import net.sigmabeta.sage.logging.Hatchet
 import net.sigmabeta.sage.ui.StringProvider
+import net.sigmabeta.sage.viewmodel.factory.ViewModelFactoryBindings
 
 /**
  * Metro graph for the JS/browser target — the JS twin of
@@ -31,7 +34,14 @@ import net.sigmabeta.sage.ui.StringProvider
  * in `ChipboxFeatureRealPlugin` — JS klibs now ship the same hints JVM/Android do.
  */
 @SingleIn(AppScope::class)
-@DependencyGraph(AppScope::class)
+@DependencyGraph(
+    AppScope::class,
+    bindingContainers = [
+        AllDefaultDispatcherBindings::class,
+        AppScopeBindings::class,
+        ViewModelFactoryBindings::class,
+    ],
+)
 interface WebChipboxGraph : ViewModelGraph {
     val hatchet: Hatchet
     val stringProvider: StringProvider

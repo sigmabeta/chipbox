@@ -1,0 +1,9 @@
+<?xml version="1.0" ?>
+<SmellBaseline>
+  <ManuallySuppressedIssues/>
+  <CurrentIssues>
+    <ID>MaxLineLength:PlaylistDetailViewModel.kt$PlaylistDetailViewModel$emit(SageEvent.ShowSnackbar(stringProvider.getString(ChipboxStringId.PLAYLIST_DETAIL_DELETED), withDismissAction = true, source = "PlaylistDetail"))</ID>
+    <ID>MaxLineLength:PlaylistDetailViewModelTest.kt$PlaylistDetailViewModelTest$val vm = PlaylistDetailViewModel(id, repository, playlists, FakeDirector(), FakeStringProvider.ids(), BluntHatchet())</ID>
+    <ID>ReturnCount:PlaylistDetailViewModel.kt$PlaylistDetailViewModel$private fun reorderTracks(fromIndex: Int, toIndex: Int)</ID>
+  </CurrentIssues>
+</SmellBaseline>

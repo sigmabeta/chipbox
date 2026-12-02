@@ -14,11 +14,12 @@ import kotlinx.coroutines.test.setMain
 import net.sigmabeta.chipbox.appcomm.ChipboxEvent
 import net.sigmabeta.chipbox.debug.ImageLoaderSource
 import net.sigmabeta.chipbox.debug.fake.FakeDebugSettingsManager
-import net.sigmabeta.chipbox.settings.ThemeMode
 import net.sigmabeta.chipbox.settings.fake.FakeChipboxSettingsManager
 import net.sigmabeta.chipbox.ui.fonts.ChipboxFont
+import net.sigmabeta.sage.appcomm.SageEvent
 import net.sigmabeta.sage.appinfo.AppInfo
 import net.sigmabeta.sage.logging.BluntHatchet
+import net.sigmabeta.sage.settings.ThemeMode
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
@@ -158,8 +159,8 @@ class ChipboxAppUiViewModelTest {
     @Test
     fun `handleEvent passes every event type through verbatim today`() = runTest {
         val vm = ChipboxAppUiViewModel(FakeChipboxSettingsManager(), FakeDebugSettingsManager(), testAppInfo, BluntHatchet())
-        val ordered = listOf<ChipboxEvent>(
-            ChipboxEvent.NavigateBack,
+        val ordered = listOf<SageEvent>(
+            SageEvent.NavigateBack(source = "Test"),
             ChipboxEvent.OpenUrl("https://example.com"),
             ChipboxEvent.RequestTopBarVisibility(visible = false),
             ChipboxEvent.RequestMiniPlayerVisibility(visible = true),

@@ -31,6 +31,8 @@ import net.sigmabeta.chipbox.strings.api.ChipboxStringId
 import net.sigmabeta.chipbox.common.ui.list.api.ChipboxListViewModel
 import net.sigmabeta.sage.appcomm.LCE
 import net.sigmabeta.sage.appcomm.SageAction
+import net.sigmabeta.sage.appcomm.SageEvent
+import net.sigmabeta.sage.components.toggleExpandedDropdown
 import net.sigmabeta.sage.appinfo.AppInfo
 import net.sigmabeta.sage.di.AppScope
 import net.sigmabeta.sage.logging.Hatchet
@@ -47,7 +49,7 @@ class SettingsViewModel @Inject constructor(
     private val scanner: Scanner,
     private val librarySource: LibrarySource,
     private val appInfo: AppInfo,
-    private val stringProvider: StringProvider,
+    stringProvider: StringProvider,
     private val hatchet: Hatchet,
 ) : ChipboxListViewModel<SettingsState>(
     SettingsState(),
@@ -167,11 +169,10 @@ class SettingsViewModel @Inject constructor(
         if (!capabilities.showDebugSection && action.requiresDebugSection()) return
 
         when (action) {
+            // At most one dropdown open at a time: re-tapping the open one closes it; tapping
+            // any other replaces it as the single expanded dropdown.
             is SettingsAction.DropdownExpandClicked -> updateState {
-                // At most one dropdown open at a time: re-tapping the open one closes it; tapping
-                // any other replaces it as the single expanded dropdown.
-                val next = if (it.expandedDropdownId == action.settingId) null else action.settingId
-                it.copy(expandedDropdownId = next)
+                it.copy(expandedDropdownId = toggleExpandedDropdown(it.expandedDropdownId, action.settingId))
             }
 
             is SettingsAction.ThemeModeSelected -> {
@@ -253,8 +254,10 @@ class SettingsViewModel @Inject constructor(
             SettingsAction.ClearPlaybackHistoryClicked -> onClearPlaybackHistoryClicked()
 
             SettingsAction.LicensesClicked -> emit(
-                ChipboxEvent.ShowSnackbar(
-                    stringProvider.getString(ChipboxStringId.SETTINGS_SNACKBAR_LICENSES_COMING_SOON)
+                SageEvent.ShowSnackbar(
+                    stringProvider.getString(ChipboxStringId.SETTINGS_SNACKBAR_LICENSES_COMING_SOON),
+                    withDismissAction = true,
+                    source = "Settings",
                 )
             )
 
@@ -310,16 +313,20 @@ class SettingsViewModel @Inject constructor(
                 repository.clearLibrary()
                 updateState { it.copy(clearLibraryStatus = LCE.Content(Unit)) }
                 emit(
-                    ChipboxEvent.ShowSnackbar(
-                        stringProvider.getString(ChipboxStringId.SETTINGS_SNACKBAR_LIBRARY_CLEARED)
+                    SageEvent.ShowSnackbar(
+                        stringProvider.getString(ChipboxStringId.SETTINGS_SNACKBAR_LIBRARY_CLEARED),
+                        withDismissAction = true,
+                        source = "Settings",
                     )
                 )
             } catch (ex: Throwable) {
                 hatchet.e("Clear library failed: ${ex.message}")
                 updateState { it.copy(clearLibraryStatus = LCE.Error(LOAD_OP_CLEAR, ex)) }
                 emit(
-                    ChipboxEvent.ShowSnackbar(
-                        stringProvider.getString(ChipboxStringId.SETTINGS_SNACKBAR_LIBRARY_CLEAR_FAILED)
+                    SageEvent.ShowSnackbar(
+                        stringProvider.getString(ChipboxStringId.SETTINGS_SNACKBAR_LIBRARY_CLEAR_FAILED),
+                        withDismissAction = true,
+                        source = "Settings",
                     )
                 )
             }
@@ -334,16 +341,20 @@ class SettingsViewModel @Inject constructor(
                 playbackHistoryRepository.clearHistory()
                 updateState { it.copy(clearPlaybackHistoryStatus = LCE.Content(Unit)) }
                 emit(
-                    ChipboxEvent.ShowSnackbar(
-                        stringProvider.getString(ChipboxStringId.SETTINGS_SNACKBAR_HISTORY_CLEARED)
+                    SageEvent.ShowSnackbar(
+                        stringProvider.getString(ChipboxStringId.SETTINGS_SNACKBAR_HISTORY_CLEARED),
+                        withDismissAction = true,
+                        source = "Settings",
                     )
                 )
             } catch (ex: Throwable) {
                 hatchet.e("Clear playback history failed: ${ex.message}")
                 updateState { it.copy(clearPlaybackHistoryStatus = LCE.Error(LOAD_OP_CLEAR_HISTORY, ex)) }
                 emit(
-                    ChipboxEvent.ShowSnackbar(
-                        stringProvider.getString(ChipboxStringId.SETTINGS_SNACKBAR_HISTORY_CLEAR_FAILED)
+                    SageEvent.ShowSnackbar(
+                        stringProvider.getString(ChipboxStringId.SETTINGS_SNACKBAR_HISTORY_CLEAR_FAILED),
+                        withDismissAction = true,
+                        source = "Settings",
                     )
                 )
             }
@@ -362,11 +373,13 @@ class SettingsViewModel @Inject constructor(
                 val bytes = librarySource.openBytes(path)
                 if (bytes == null) {
                     emit(
-                        ChipboxEvent.ShowSnackbar(
+                        SageEvent.ShowSnackbar(
                             stringProvider.getStringOneArg(
                                 ChipboxStringId.SETTINGS_SNACKBAR_SNAPSHOT_NOT_FOUND,
                                 path,
-                            )
+                            ),
+                            withDismissAction = true,
+                            source = "Settings",
                         )
                     )
                     return@launch
@@ -386,15 +399,17 @@ class SettingsViewModel @Inject constructor(
                     result.added.toString(),
                     result.updated.toString(),
                 )
-                emit(ChipboxEvent.ShowSnackbar(summary))
+                emit(SageEvent.ShowSnackbar(summary, withDismissAction = true, source = "Settings"))
             } catch (ex: Throwable) {
                 hatchet.e("Snapshot import failed: ${ex.message}")
                 emit(
-                    ChipboxEvent.ShowSnackbar(
+                    SageEvent.ShowSnackbar(
                         stringProvider.getStringOneArg(
                             ChipboxStringId.SETTINGS_SNACKBAR_SNAPSHOT_IMPORT_FAILED,
                             ex.message.toString(),
-                        )
+                        ),
+                        withDismissAction = true,
+                        source = "Settings",
                     )
                 )
             }

@@ -1,7 +1,7 @@
 package net.sigmabeta.chipbox.cli
 
 import net.sigmabeta.chipbox.strings.api.ChipboxStringId
-import net.sigmabeta.chipbox.strings.real.ChipboxStringProvider
+import net.sigmabeta.sage.ui.MapStringProvider
 import net.sigmabeta.sage.ui.SageComponentStringId
 import net.sigmabeta.sage.ui.SageStringId
 import net.sigmabeta.sage.ui.StringProvider
@@ -31,7 +31,7 @@ import java.util.jar.JarFile
  * `string` rows — no plurals, arrays, or qualifier variants — so a line parser is sufficient.
  */
 fun cliClasspathStringProvider(): StringProvider =
-    ChipboxStringProvider(loadChipboxStringsFromCvr())
+    MapStringProvider(loadChipboxStringsFromCvr())
 
 private const val VALUES_DIR =
     "composeResources/net.sigmabeta.chipbox.common.strings.real.generated.resources/values"

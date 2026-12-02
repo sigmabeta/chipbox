@@ -4,6 +4,10 @@ plugins {
     alias(libs.plugins.sage.kmp)
     alias(libs.plugins.sage.kmp.js)
     alias(libs.plugins.sage.compose.kmp)
+    alias(chipbox.plugins.kmp.test)
+    // Only for `compose.uiTest` and `compose.desktop.currentOs`: jvmTest renders ChipboxListEntry
+    // on the desktop host.
+    alias(libs.plugins.compose.multiplatform)
 }
 
 // ChipboxListViewModel + ChipboxListEntry both live in commonMain — ChipboxListEntry is the
@@ -22,14 +26,28 @@ kotlin {
                 api(libs.sage.common.ui.components)
                 api(libs.sage.common.logging)
                 api(libs.androidx.lifecycle.viewmodel)
-                // ScreenLifecycleEffect centralizes the lifecycle → active-VM Resume/Pause dispatch.
-                implementation(libs.androidx.lifecycle.runtimeCompose)
+                // SAGE's ScreenLifecycleEffect feeds the lifecycle → active-VM Resume/Pause dispatch.
+                implementation(libs.sage.common.ui.voyager)
                 api(projects.cbox.common.appcomm.api)
-                api(projects.cbox.common.ui.vm.api)
 
                 implementation(libs.sage.common.ui.listScreens)
                 implementation(projects.cbox.common.ui.chrome.api)
                 implementation(projects.cbox.common.ui.components.api)
+            }
+        }
+        // Not commonTest: Compose UI tests need Skiko, which the Node test runner cannot load.
+        named("jvmTest") {
+            dependencies {
+                @OptIn(org.jetbrains.compose.ExperimentalComposeLibrary::class)
+                implementation(compose.uiTest)
+                implementation(compose.desktop.currentOs)
+                implementation(projects.cbox.common.ui.chrome.api)
+            }
+        }
+
+        named("commonTest") {
+            dependencies {
+                implementation(libs.sage.testing.testSupport)
             }
         }
     }

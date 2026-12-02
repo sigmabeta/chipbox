@@ -2,7 +2,6 @@ package net.sigmabeta.chipbox.features.settings
 
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.persistentListOf
-import kotlinx.collections.immutable.toImmutableList
 import net.sigmabeta.chipbox.debug.FavoritesSource
 import net.sigmabeta.chipbox.debug.GeneratorSource
 import net.sigmabeta.chipbox.debug.HistorySource
@@ -11,7 +10,6 @@ import net.sigmabeta.chipbox.debug.PlaylistsSource
 import net.sigmabeta.chipbox.debug.RepositorySource
 import net.sigmabeta.chipbox.debug.SpeakerSource
 import net.sigmabeta.chipbox.settings.ResamplerMode
-import net.sigmabeta.chipbox.settings.ThemeMode
 import net.sigmabeta.chipbox.strings.api.ChipboxStringId
 import net.sigmabeta.chipbox.ui.fonts.ChipboxFont
 import net.sigmabeta.sage.appcomm.LCE
@@ -29,6 +27,7 @@ import net.sigmabeta.sage.components.SectionHeaderListModel
 import net.sigmabeta.sage.components.SingleTextListModel
 import net.sigmabeta.sage.components.TitleBarModel
 import net.sigmabeta.sage.list.ListState
+import net.sigmabeta.sage.settings.ThemeMode
 import net.sigmabeta.sage.ui.StringProvider
 
 data class SettingsState(
@@ -113,18 +112,34 @@ data class SettingsState(
 
     // OS / Linear / Cubic. Option order mirrors `ResamplerMode.entries`, so the picked index maps
     // straight back to a `ResamplerMode`. Routed through the action sink and persisted by the VM.
-    private fun resamplerDropdown(stringProvider: StringProvider): ListModel {
-        val settingId = ChipboxStringId.SETTINGS_LABEL_RESAMPLER.name
-        return DropdownSettingListModel.ofLabels(
+    // OS / Linear / Cubic, in `ResamplerMode.entries` order. Routed through the action sink and
+    // persisted by the VM.
+    private fun resamplerDropdown(stringProvider: StringProvider): ListModel = enumDropdown(
+        labelId = ChipboxStringId.SETTINGS_LABEL_RESAMPLER,
+        stringProvider = stringProvider,
+        selected = resamplerMode,
+        label = { stringProvider.getString(it.labelId()) },
+        onSelected = { SettingsAction.ResamplerModeSelected(it) },
+    )
+
+    // Shared by the enum-backed rows: the row's id is its label's name, and whether it is open is
+    // read from [expandedDropdownId].
+    private inline fun <reified E : Enum<E>> enumDropdown(
+        labelId: ChipboxStringId,
+        stringProvider: StringProvider,
+        selected: E,
+        noinline label: (E) -> String,
+        noinline onSelected: (E) -> SettingsAction,
+    ): ListModel {
+        val settingId = labelId.name
+        return DropdownSettingListModel.ofEnum(
             settingId = settingId,
-            name = stringProvider.getString(ChipboxStringId.SETTINGS_LABEL_RESAMPLER),
-            selectedPosition = resamplerMode.ordinal,
-            labels = ResamplerMode.entries
-                .map { stringProvider.getString(it.labelId()) }
-                .toImmutableList(),
+            name = stringProvider.getString(labelId),
+            selected = selected,
+            label = label,
+            onSelected = onSelected,
             expanded = expandedDropdownId == settingId,
             onExpandClicked = SettingsAction.DropdownExpandClicked(settingId),
-            onNewOptionSelected = { index -> SettingsAction.ResamplerModeSelected(ResamplerMode.entries[index]) },
         )
     }
 
@@ -257,49 +272,49 @@ data class SettingsState(
     private fun repositorySourceDropdown(): ListModel = debugDropdown(
         settingId = "debug.repository_source",
         name = "Repository (applied on next launch)",
-        selectedPosition = repositorySource.ordinal,
+        selected = repositorySource,
         labels = persistentListOf("Real", "Memory", "Random"),
-        onSelected = { SettingsAction.RepositorySourceSelected(RepositorySource.entries[it]) },
+        onSelected = { SettingsAction.RepositorySourceSelected(it) },
     )
 
     private fun generatorSourceDropdown(): ListModel = debugDropdown(
         settingId = "debug.generator_source",
         name = "Generator (applied on next launch)",
-        selectedPosition = generatorSource.ordinal,
+        selected = generatorSource,
         labels = persistentListOf("Real", "Fake"),
-        onSelected = { SettingsAction.GeneratorSourceSelected(GeneratorSource.entries[it]) },
+        onSelected = { SettingsAction.GeneratorSourceSelected(it) },
     )
 
     private fun speakerSourceDropdown(): ListModel = debugDropdown(
         settingId = "debug.speaker_source",
         name = "Speaker (applied on next launch)",
-        selectedPosition = speakerSource.ordinal,
+        selected = speakerSource,
         labels = persistentListOf("Real", "File", "Text"),
-        onSelected = { SettingsAction.SpeakerSourceSelected(SpeakerSource.entries[it]) },
+        onSelected = { SettingsAction.SpeakerSourceSelected(it) },
     )
 
     private fun favoritesSourceDropdown(): ListModel = debugDropdown(
         settingId = "debug.favorites_source",
         name = "Favorites (applied on next launch)",
-        selectedPosition = favoritesSource.ordinal,
+        selected = favoritesSource,
         labels = persistentListOf("Real", "Fake"),
-        onSelected = { SettingsAction.FavoritesSourceSelected(FavoritesSource.entries[it]) },
+        onSelected = { SettingsAction.FavoritesSourceSelected(it) },
     )
 
     private fun historySourceDropdown(): ListModel = debugDropdown(
         settingId = "debug.history_source",
         name = "History (applied on next launch)",
-        selectedPosition = historySource.ordinal,
+        selected = historySource,
         labels = persistentListOf("Real", "Fake"),
-        onSelected = { SettingsAction.HistorySourceSelected(HistorySource.entries[it]) },
+        onSelected = { SettingsAction.HistorySourceSelected(it) },
     )
 
     private fun playlistsSourceDropdown(): ListModel = debugDropdown(
         settingId = "debug.playlists_source",
         name = "Playlists (applied on next launch)",
-        selectedPosition = playlistsSource.ordinal,
+        selected = playlistsSource,
         labels = persistentListOf("Real", "Fake"),
-        onSelected = { SettingsAction.PlaylistsSourceSelected(PlaylistsSource.entries[it]) },
+        onSelected = { SettingsAction.PlaylistsSourceSelected(it) },
     )
 
     // Unlike the source switches above, the image loader is a Compose-level toggle, so it applies
@@ -307,47 +322,40 @@ data class SettingsState(
     private fun imageLoaderSourceDropdown(): ListModel = debugDropdown(
         settingId = "debug.image_loader_source",
         name = "Image loader",
-        selectedPosition = imageLoaderSource.ordinal,
+        selected = imageLoaderSource,
         labels = persistentListOf("Real", "Fake"),
-        onSelected = { SettingsAction.ImageLoaderSourceSelected(ImageLoaderSource.entries[it]) },
+        onSelected = { SettingsAction.ImageLoaderSourceSelected(it) },
     )
 
-    private fun debugDropdown(
+    // [labels] are in the enum's declaration order, so each entry's label is the one at its ordinal.
+    private inline fun <reified E : Enum<E>> debugDropdown(
         settingId: String,
         name: String,
-        selectedPosition: Int,
+        selected: E,
         labels: ImmutableList<String>,
-        onSelected: (Int) -> SettingsAction,
-    ): ListModel = DropdownSettingListModel.ofLabels(
+        noinline onSelected: (E) -> SettingsAction,
+    ): ListModel = DropdownSettingListModel.ofEnum(
         settingId = settingId,
         name = name,
-        selectedPosition = selectedPosition,
-        labels = labels,
+        selected = selected,
+        label = { labels[it.ordinal] },
+        onSelected = onSelected,
         expanded = expandedDropdownId == settingId,
         onExpandClicked = SettingsAction.DropdownExpandClicked(settingId),
-        onNewOptionSelected = onSelected,
     )
 
     private fun sectionHeader(stringProvider: StringProvider, id: ChipboxStringId) =
         SectionHeaderListModel(title = stringProvider.getString(id))
 
-    // Light / Dark / Match system. Option order mirrors `ThemeMode.entries`, so the picked
-    // index maps straight back to a `ThemeMode`. The selection is routed through the action
-    // sink (unlike the font dropdowns) and persisted by SettingsViewModel.
-    private fun themeDropdown(stringProvider: StringProvider): ListModel {
-        val settingId = ChipboxStringId.SETTINGS_LABEL_THEME.name
-        return DropdownSettingListModel.ofLabels(
-            settingId = settingId,
-            name = stringProvider.getString(ChipboxStringId.SETTINGS_LABEL_THEME),
-            selectedPosition = themeMode.ordinal,
-            labels = ThemeMode.entries
-                .map { stringProvider.getString(it.labelId()) }
-                .toImmutableList(),
-            expanded = expandedDropdownId == settingId,
-            onExpandClicked = SettingsAction.DropdownExpandClicked(settingId),
-            onNewOptionSelected = { index -> SettingsAction.ThemeModeSelected(ThemeMode.entries[index]) },
-        )
-    }
+    // Light / Dark / Match system, in `ThemeMode.entries` order. Routed through the action sink
+    // (unlike the font dropdowns) and persisted by SettingsViewModel.
+    private fun themeDropdown(stringProvider: StringProvider): ListModel = enumDropdown(
+        labelId = ChipboxStringId.SETTINGS_LABEL_THEME,
+        stringProvider = stringProvider,
+        selected = themeMode,
+        label = { stringProvider.getString(it.labelId()) },
+        onSelected = { SettingsAction.ThemeModeSelected(it) },
+    )
 
     private fun ThemeMode.labelId(): ChipboxStringId = when (this) {
         ThemeMode.LIGHT -> ChipboxStringId.SETTINGS_THEME_LIGHT
@@ -366,25 +374,25 @@ data class SettingsState(
         onSelected: (ChipboxFont) -> SettingsAction,
     ): ListModel {
         val settingId = labelId.name
-        val fonts = ChipboxFont.entries
-        val selectedFont = ChipboxFont.fromStorageValue(selectedFontName, defaultFont)
-        val selectedPosition = fonts.indexOf(selectedFont)
-        // Fonts carry a description, so each option is a captioned row rather than a bare label.
-        return DropdownSettingListModel(
+        return DropdownSettingListModel.ofEntries(
             settingId = settingId,
             name = stringProvider.getString(labelId),
-            selectedPosition = selectedPosition,
-            options = fonts.mapIndexed { index, font ->
-                font.fontName to NameCaptionListModel(
+            entries = ChipboxFont.entries,
+            selected = ChipboxFont.fromStorageValue(selectedFontName, defaultFont),
+            label = { it.fontName },
+            onSelected = onSelected,
+            expanded = expandedDropdownId == settingId,
+            onExpandClicked = SettingsAction.DropdownExpandClicked(settingId),
+            // Fonts carry a description, so each option is a captioned row rather than a bare label.
+            optionRow = { index, font, active, action ->
+                NameCaptionListModel(
                     dataId = index.toLong(),
                     name = font.fontName,
                     caption = font.description,
-                    clickAction = onSelected(font),
-                    active = index == selectedPosition,
+                    clickAction = action,
+                    active = active,
                 )
-            }.toImmutableList(),
-            expanded = expandedDropdownId == settingId,
-            onExpandClicked = SettingsAction.DropdownExpandClicked(settingId),
+            },
         )
     }
 

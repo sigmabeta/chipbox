@@ -1,6 +1,7 @@
 package net.sigmabeta.chipbox.server
 
 import java.io.File
+import net.sigmabeta.sage.server.EnvReader
 
 /**
  * Server runtime configuration sourced from environment variables. `CHIPBOX_LIBRARY_DIR` is the
@@ -33,30 +34,31 @@ data class ServerConfig(
          * `CHIPBOX_LIBRARY_DIR` is missing or doesn't point at a real directory — this is the only
          * value the operator has to set for the server to do anything useful.
          */
-        fun fromEnv(env: Map<String, String> = System.getenv()): ServerConfig {
-            val libraryDirRaw = env[ENV_LIBRARY_DIR]?.takeIf { it.isNotBlank() }
+        fun fromEnv(env: Map<String, String> = System.getenv()): ServerConfig = fromEnv(EnvReader.of(env))
+
+        /**
+         * Reads through SAGE's [EnvReader]: blank counts as unset, values are not trimmed, a port that
+         * is not exactly an integer falls back to the default, and the CORS list drops blank entries.
+         */
+        private fun fromEnv(env: EnvReader): ServerConfig {
+            val libraryDirRaw = env.text(ENV_LIBRARY_DIR)
                 ?: failFast("$ENV_LIBRARY_DIR is required (absolute path to the music library to scan).")
             val libraryDir = File(libraryDirRaw)
             if (!libraryDir.isDirectory) {
                 failFast("$ENV_LIBRARY_DIR=$libraryDirRaw is not an existing directory.")
             }
 
-            val workDirRaw = env[ENV_WORK_DIR]?.takeIf { it.isNotBlank() }
-            val workDir = workDirRaw?.let(::File)
+            val workDir = env.text(ENV_WORK_DIR)?.let(::File)
                 ?: File(System.getProperty("user.dir"), DEFAULT_WORK_SUBDIR)
             workDir.mkdirs()
 
-            val dbPath = env[ENV_DB_PATH]?.takeIf { it.isNotBlank() }?.let(::File)
+            val dbPath = env.text(ENV_DB_PATH)?.let(::File)
                 ?: File(workDir, DEFAULT_DB_FILE)
 
-            val port = env[ENV_PORT]?.toIntOrNull() ?: DEFAULT_PORT
-            val bindHost = env[ENV_BIND_HOST]?.takeIf { it.isNotBlank() } ?: DEFAULT_BIND_HOST
+            val port = env.port(ENV_PORT, DEFAULT_PORT)
+            val bindHost = env.text(ENV_BIND_HOST, DEFAULT_BIND_HOST)
 
-            val corsAllowedOrigins = env[ENV_CORS]
-                ?.split(',')
-                ?.map { it.trim() }
-                ?.filter { it.isNotBlank() }
-                .orEmpty()
+            val corsAllowedOrigins = env.list(ENV_CORS)
 
             return ServerConfig(
                 libraryDir = libraryDir,
@@ -66,19 +68,6 @@ data class ServerConfig(
                 bindHost = bindHost,
                 corsAllowedOrigins = corsAllowedOrigins,
             )
-        }
-
-        /**
-         * True for `localhost`, IPv4 loopback (`127.0.0.0/8`) and IPv6 loopback (`::1`, bracketed or
-         * not). The v1 server has no authentication, so `Main.kt` warns when the bind address is
-         * anything else (the wildcard `0.0.0.0` included). Deliberately textual: no DNS lookup at
-         * startup, and a non-literal host (e.g. `chipbox.lan`) is treated as exposed.
-         */
-        fun isLoopbackHost(host: String): Boolean {
-            val normalized = host.trim().removePrefix("[").removeSuffix("]").lowercase()
-            return normalized == "localhost" ||
-                normalized == "::1" ||
-                normalized.startsWith("127.")
         }
 
         private fun failFast(message: String): Nothing {

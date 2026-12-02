@@ -11,8 +11,7 @@ import net.sigmabeta.chipbox.common.ui.components.api.ScanStatusCardListModel
 import net.sigmabeta.sage.appcomm.SageAction
 import net.sigmabeta.sage.list.ColumnType
 import net.sigmabeta.sage.logging.BluntHatchet
-import net.sigmabeta.sage.ui.SageStringId
-import net.sigmabeta.sage.ui.StringProvider
+import net.sigmabeta.sage.testing.FakeStringProvider
 import net.sigmabeta.sage.ui.componentlibrary.ComponentLibraryAction
 import net.sigmabeta.sage.ui.componentlibrary.ComponentLibraryConfig
 import net.sigmabeta.sage.ui.componentlibrary.ComponentLibraryLayout
@@ -38,7 +37,7 @@ class ComponentLibraryViewModelTest {
 
     @Test
     fun `a gallery action changes the config`() {
-        val vm = ComponentLibraryViewModel(stubStringProvider(), BluntHatchet())
+        val vm = ComponentLibraryViewModel(FakeStringProvider.ids(), BluntHatchet())
 
         vm.sendAction(ComponentLibraryAction.SetLayout(ComponentLibraryLayout.GRID))
 
@@ -47,7 +46,7 @@ class ComponentLibraryViewModelTest {
 
     @Test
     fun `an unrelated action leaves the state alone`() {
-        val vm = ComponentLibraryViewModel(stubStringProvider(), BluntHatchet())
+        val vm = ComponentLibraryViewModel(FakeStringProvider.ids(), BluntHatchet())
         val before = vm.state.value
 
         vm.sendAction(SageAction.Noop)
@@ -56,17 +55,26 @@ class ComponentLibraryViewModelTest {
     }
 
     @Test
+    fun `the gallery opens under chipbox's title, with a back button`() {
+        val title = ComponentLibraryViewModel(FakeStringProvider.ids(), BluntHatchet())
+            .state.value.title(FakeStringProvider.ids())
+
+        assertEquals("COMPONENT_LIBRARY_SCREEN_TITLE", title.title)
+        assertTrue(title.shouldShowBack)
+    }
+
+    @Test
     fun `column type follows the layout`() {
         ComponentLibraryLayout.entries.forEach { layout ->
-            val state = ComponentLibraryState(ComponentLibraryConfig(layout = layout))
+            val state = chipboxComponentLibraryState().copy(config = ComponentLibraryConfig(layout = layout))
             assertEquals(layout.columnType, state.columnType)
         }
-        assertEquals(ColumnType.One, ComponentLibraryState().columnType)
+        assertEquals(ColumnType.One, chipboxComponentLibraryState().columnType)
     }
 
     @Test
     fun `the chipbox cards are in the gallery`() {
-        val items = ComponentLibraryState().toListItems(stubStringProvider())
+        val items = chipboxComponentLibraryState().toListItems(FakeStringProvider.ids())
 
         assertTrue(items.any { it is NowPlayingHomeCardListModel }, "now-playing card present")
         val scanStatuses = items.filterIsInstance<ScanStatusCardListModel>().map { it.status }
@@ -79,12 +87,5 @@ class ComponentLibraryViewModelTest {
         ComponentLibraryLayout.entries.forEach { layout ->
             componentLibraryItems(ComponentLibraryConfig(layout = layout), chipboxSampleCards())
         }
-    }
-
-    private fun stubStringProvider() = object : StringProvider {
-        override fun getString(string: SageStringId): String = string.toString()
-        override fun getStringOneArg(string: SageStringId, arg: String): String = string.toString()
-        override fun getStringOneInt(string: SageStringId, arg: Int): String = string.toString()
-        override fun getStringTwoArgs(string: SageStringId, first: String, second: String): String = string.toString()
     }
 }

@@ -5,7 +5,7 @@
 The Paparazzi companion for the now-playing screen. This is the feature's
 `:screenshot` module (Android-only): a set of `@DevicePreviews` composables that
 render `NowPlayingContent` against hand-built `NowPlayingModel` samples, plus a
-`@RunWith(Parameterized)` Paparazzi test that snapshots each preview across the
+`ScreenshotTest` subclass (Paparazzi) that snapshots each preview across the
 standard device matrix (light/dark, phones/tablets). It depends on `:real` and
 adds no production code.
 
@@ -14,7 +14,7 @@ adds no production code.
 | File | What it is |
 | --- | --- |
 | `preview/NowPlaying.kt` | `@DevicePreviews` composables — `NowPlayingPlaying`, `NowPlayingPaused`, `NowPlayingBuffering`, `NowPlayingError`, `NowPlayingLinks`, `NowPlayingTagDetail`, `NowPlayingArtists`, `NowPlayingControls`, `NowPlayingControlsFavorited` — each wrapping `NowPlayingContent` in `ScreenPreview` with a `sampleModel(...)`. |
-| `preview/NowPlayingScreenshots.kt` | `@RunWith(Parameterized)` Paparazzi test; one `@Test` per preview, snapshotting across `INTERESTING_DEVICES`. |
+| `preview/NowPlayingScreenshots.kt` | `ScreenshotTest` subclass (Paparazzi); one `@Test` per preview, snapshotting across `ScreenshotDevices.matrix`. |
 | `src/test/snapshots/images/*.png` | Recorded golden images (git-LFS). |
 
 ## Why depend on this module
@@ -40,7 +40,7 @@ NowPlayingScreenshot(darkTheme, syntheticWidthClass, sampleModel(isPlaying = tru
 
 ## Module facts
 
-- **Plugin:** `chipbox.plugins.screenshot`
+- **Plugin:** `sage.screenshot`
 - **Targets:** Android only
 - **Source set:** `src/main/java` (previews) + `src/test/java` (Paparazzi test)
 - **SAGE/module dependencies:** `:features:now-playing:real`;

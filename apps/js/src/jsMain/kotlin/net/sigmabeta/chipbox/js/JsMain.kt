@@ -20,13 +20,13 @@ import dev.zacsweers.metro.createGraphFactory
 import dev.zacsweers.metrox.viewmodel.LocalMetroViewModelFactory
 import kotlinx.browser.document
 import kotlinx.browser.window
-import net.sigmabeta.chipbox.js.analytics.WebAnalytics
 import net.sigmabeta.chipbox.js.image.buildWebImageLoader
 import net.sigmabeta.chipbox.js.mediasession.WebMediaSession
 import net.sigmabeta.chipbox.js.repository.RemoteRepository
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.launch
 import net.sigmabeta.chipbox.common.appui.api.ChipboxAppUi
+import net.sigmabeta.chipbox.common.appui.api.chipboxBrowserNavigation
 import net.sigmabeta.chipbox.js.di.WebChipboxGraph
 import net.sigmabeta.chipbox.js.emulators.WasmGbaEmulator
 import net.sigmabeta.chipbox.js.emulators.WasmGmeEmulator
@@ -37,8 +37,6 @@ import net.sigmabeta.chipbox.js.emulators.WasmTwosfEmulator
 import net.sigmabeta.chipbox.js.emulators.WasmUsfEmulator
 import net.sigmabeta.chipbox.js.emulators.WasmVgmEmulator
 import net.sigmabeta.chipbox.js.emulators.WasmVgmstreamEmulator
-import net.sigmabeta.chipbox.js.logging.WebHatchet
-import net.sigmabeta.chipbox.js.navigation.BrowserHistoryNavigation
 import net.sigmabeta.chipbox.js.wasm.loadChipboxGba
 import net.sigmabeta.chipbox.js.wasm.loadChipboxGme
 import net.sigmabeta.chipbox.js.wasm.loadChipboxNcsf
@@ -55,13 +53,15 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.merge
 import net.sigmabeta.chipbox.player.persistence.PlaybackSessionPersister
-import org.w3c.dom.HTMLInputElement
-import org.w3c.dom.HTMLTextAreaElement
-import org.w3c.dom.events.KeyboardEvent
 import net.sigmabeta.chipbox.common.ui.components.api.ProvideChipboxText
-import net.sigmabeta.chipbox.strings.real.ChipboxStringProvider
 import net.sigmabeta.chipbox.strings.real.loadChipboxStrings
+import net.sigmabeta.sage.analytics.NoopAnalytics
+import net.sigmabeta.sage.logging.ConsoleHatchet
+import net.sigmabeta.sage.ui.MapStringProvider
 import net.sigmabeta.sage.ui.perf.LocalLogger
+import net.sigmabeta.sage.webshell.WindowHistory
+import net.sigmabeta.sage.webshell.installEscapeListener
+import net.sigmabeta.sage.webshell.removeSplashElement
 
 /**
  * Browser entry point. Mirrors `apps/jvm`'s `runDesktop` and `apps/android`'s `MainActivity.onCreate`
@@ -81,15 +81,15 @@ import net.sigmabeta.sage.ui.perf.LocalLogger
  *    URL back-navigation when no text input is focused, and we don't want to intercept that).
  *    Escape drives the same in-app back handler as the up arrow; when browser history holds an app
  *    entry behind the current one, that handler runs `history.back()` so the browser stays the
- *    source of truth (see [BrowserHistoryNavigation]).
+ *    source of truth (see [chipboxBrowserNavigation]).
  */
 fun main() {
-    val hatchet = WebHatchet()
+    val hatchet = ConsoleHatchet(tag = "Chipbox")
     // Install Coil's image loader before any Composable touches `LocalAsyncImagePainter` /
     // `rememberAsyncImagePainter`. Without this, JS has no http(s) fetcher and a Mapper to
     // rewrite the scanner's host-side photoUrl paths into `/api/files/by-path` URLs, so every
     // `GridImage` renders its error state.
-    val analytics = WebAnalytics(hatchet)
+    val analytics = NoopAnalytics(hatchet)
     // Reuse the same baseUrl logic RemoteRepository + HttpContentSource use — handles the
     // webpack-devserver-on-:8081 → API-on-:8080 swap so images load in dev too.
     val apiBaseUrl = RemoteRepository.resolveBaseUrl()
@@ -106,7 +106,7 @@ fun main() {
         // `Emulator.ensureNativeLibReady()` — the factory awaits it before the source is
         // constructed. Page-load no longer pulls down all ~4 MB of WASM up front.
 
-        val stringProvider = ChipboxStringProvider(loadChipboxStrings())
+        val stringProvider = MapStringProvider(loadChipboxStrings())
         val graph = createGraphFactory<WebChipboxGraph.Factory>().create(
             hatchet = hatchet,
             stringProvider = stringProvider,
@@ -120,7 +120,7 @@ fun main() {
         // Mirror Voyager navigation into path-based URLs (pushState/replaceState) and drive the
         // shell from the browser's Back/Forward (popstate). Created before Compose mounts so the
         // initial deep link is applied as soon as the navigators exist; desktop/Android pass null.
-        val browserNavigation = BrowserHistoryNavigation(graph.appCapabilities)
+        val browserNavigation = chipboxBrowserNavigation(WindowHistory(), graph.appCapabilities)
 
         // The browser app is a release-shaped client (AppInfo.isDebug = false): the static
         // index.html title/splash are the release assets, so there is no debug title to set here.
@@ -145,18 +145,12 @@ fun main() {
         installSessionFlush(sessionPersister)
 
         // Back-key stream — fed by window-level Escape keypresses (Backspace is browser-back
-        // navigation, leave it alone). Skip events whose target is a text input so the field
-        // can still clear / lose focus naturally.
+        // navigation, leave it alone). SAGE's listener skips events whose target is a text input so
+        // the field can still clear / lose focus naturally.
         val backKeyEvents = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
-        window.addEventListener("keydown", { rawEvent ->
-            val event = rawEvent.unsafeCast<KeyboardEvent>()
-            if (event.key != "Escape") return@addEventListener
-            val target = event.target
-            if (target is HTMLInputElement || target is HTMLTextAreaElement) return@addEventListener
-            backKeyEvents.tryEmit(Unit)
-        })
+        installEscapeListener { backKeyEvents.tryEmit(Unit) }
 
-        document.getElementById("splash")?.remove()
+        removeSplashElement()
 
         ComposeViewport(document.body!!) {
             ProvideChipboxText(stringProvider = graph.stringProvider) {

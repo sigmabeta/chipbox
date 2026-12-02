@@ -12,8 +12,7 @@ import net.sigmabeta.chipbox.crash.CrashReportStore
 import net.sigmabeta.sage.components.CollapsibleDetailsListModel
 import net.sigmabeta.sage.components.EmptyStateListModel
 import net.sigmabeta.sage.logging.BluntHatchet
-import net.sigmabeta.sage.ui.SageStringId
-import net.sigmabeta.sage.ui.StringProvider
+import net.sigmabeta.sage.testing.FakeStringProvider
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
@@ -35,18 +34,18 @@ class CrashLogViewModelTest {
 
     @Test
     fun `shows the empty state when no crashes are stored`() = runTest {
-        val vm = CrashLogViewModel(stubStringProvider(), BluntHatchet(), FakeCrashReportStore(emptyList()))
+        val vm = CrashLogViewModel(FakeStringProvider.ids(), BluntHatchet(), FakeCrashReportStore(emptyList()))
 
-        val items = vm.state.first().toListItems(stubStringProvider())
+        val items = vm.state.first().toListItems(FakeStringProvider.ids())
         assertTrue(items.single() is EmptyStateListModel)
     }
 
     @Test
     fun `renders one collapsible row per crash, newest-first order preserved`() = runTest {
         val store = FakeCrashReportStore(listOf(report(300L, "Newer"), report(100L, "Older")))
-        val vm = CrashLogViewModel(stubStringProvider(), BluntHatchet(), store)
+        val vm = CrashLogViewModel(FakeStringProvider.ids(), BluntHatchet(), store)
 
-        val items = vm.state.first().toListItems(stubStringProvider())
+        val items = vm.state.first().toListItems(FakeStringProvider.ids())
         assertEquals(listOf(300L, 100L), items.map { (it as CollapsibleDetailsListModel).dataId })
     }
 
@@ -60,9 +59,9 @@ class CrashLogViewModelTest {
                 CrashReport.RecentError(timestampMs = 1L, tag = "Loader", thread = "io", message = "load failed"),
             ),
         )
-        val vm = CrashLogViewModel(stubStringProvider(), BluntHatchet(), FakeCrashReportStore(listOf(crash)))
+        val vm = CrashLogViewModel(FakeStringProvider.ids(), BluntHatchet(), FakeCrashReportStore(listOf(crash)))
 
-        val row = vm.state.first().toListItems(stubStringProvider()).single() as CollapsibleDetailsListModel
+        val row = vm.state.first().toListItems(FakeStringProvider.ids()).single() as CollapsibleDetailsListModel
         assertTrue(row.title.startsWith("IllegalStateException"), "title should use the simple class name")
         val details = row.detailItems.joinToString("\n")
         assertTrue("kaboom" in details, "message should appear in the details")
@@ -92,12 +91,5 @@ class CrashLogViewModelTest {
     private class FakeCrashReportStore(private val reports: List<CrashReport>) : CrashReportStore {
         override fun list(): List<CrashReport> = reports
         override fun clear() = Unit
-    }
-
-    private fun stubStringProvider() = object : StringProvider {
-        override fun getString(string: SageStringId): String = string.toString()
-        override fun getStringOneArg(string: SageStringId, arg: String): String = string.toString()
-        override fun getStringOneInt(string: SageStringId, arg: Int): String = string.toString()
-        override fun getStringTwoArgs(string: SageStringId, first: String, second: String): String = string.toString()
     }
 }

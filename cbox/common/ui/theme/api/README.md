@@ -1,9 +1,9 @@
 # `:cbox:common:ui:theme:api`
 
-> The shared Chipbox Compose theme — color schemes, typography tokens, and the multiplatform `ChipboxTheme()` / `AppTheme()` entry points.
+> The shared Chipbox Compose theme — color schemes, typography, and the multiplatform `ChipboxTheme()` / `AppTheme()` entry points.
 
 The `:api` module holding Chipbox's Material3 theme: the light/dark color
-schemes, the type-scale + typography tokens and the `Typography` builder, and the
+schemes, the `Typography` builder (on SAGE's shared type scale), and the
 composable theme wrappers used by both the shared `ChipboxAppUi` (Android +
 desktop) and Compose previews. Pure Compose, no Android-platform dependencies in
 `commonMain`. Being `:api`, it is the public theme surface other UI modules
@@ -30,24 +30,15 @@ schemes. Also `ColorScheme.withPrimarySecondarySwapped()` — exchanges the
 primary ↔ secondary *roles* (with on-colors and containers, so text stays
 legible), driving `swapPrimaryAndSecondary`.
 
-**Typography + tokens** — `Typography.kt` plus `tokens/`. `buildChipboxTypography(brand,
-plain, scale)` produces a Material3 `Typography`, copying each slot from
-`ChipboxTypographyTokens` and overriding family/size/line-height; `brand` is used
-for display/headline/title-large, `plain` for the rest, and `scale` multiplies
-sizes and line heights uniformly. `tokens/` holds `ChipboxTypeScaleTokens`
-(sizes/weights/line-heights/tracking — the `*Font` members are placeholders
-always overridden), `ChipboxTypographyTokens` (per-slot `TextStyle`s),
-`ChipboxTypefaceTokens` (`FontWeight`s), and `ChipboxFontDefaults`
-(`Brand = ChipboxFont.DEFAULT_BRAND`, `Plain = ChipboxFont.DEFAULT_PLAIN`,
-public so `apps/jvm` can reach them).
+**Typography** — `Typography.kt`. `buildChipboxTypography(brand, plain, scale)` is SAGE's
+`sageTypography` (`:common:ui:typography`): the shared Material3 type scale (sizes, weights,
+line heights, tracking, and the Android no-font-padding base style), with `brand` on
+display/headline/title-large and `plain` on the rest, and `scale` multiplying sizes and line
+heights uniformly. Chipbox contributes only the fonts and the scale. `ChipboxTypographyTest`
+pins every slot, so a change to the shared scale shows up here before it shows up in goldens.
 
-**Platform default text style** — `tokens/ChipboxDefaultTextStyle.{android,jvm,js}.kt`,
-the `actual`s for the `expect fun chipboxDefaultTextStyle(): TextStyle` declared
-in `ChipboxTypographyTokens.kt`. Android returns `TextStyle.Default` with
-`PlatformTextStyle(includeFontPadding = false)` (suppresses the legacy Android
-font-padding default); JVM and JS have no such knob, so both return plain
-`TextStyle.Default`. (Declared as a function, not an `expect val`, because
-`expect val` is still Beta.)
+**Font defaults** — `tokens/ChipboxFontDefaults.kt`: `Brand = ChipboxFont.DEFAULT_BRAND`,
+`Plain = ChipboxFont.DEFAULT_PLAIN`, public so `apps/jvm` can reach them.
 
 ## Why depend on this module
 
@@ -68,5 +59,5 @@ AppTheme(darkTheme = userPickedDark, swapPrimaryAndSecondary = AppInfo.isDebug) 
 
 - **Plugin:** `sage.kmp` + `sage.kmp.js` + `sage.compose.kmp`
 - **Targets:** Android + JVM; JS (Node) when built with `-Psage.js`
-- **Source set:** `commonMain` (theme, colors, typography, tokens) with `androidMain` / `jvmMain` / `jsMain` `actual`s for `chipboxDefaultTextStyle()`.
-- **SAGE/module dependencies:** `:cbox:common:ui:fonts:real` (api — for `ChipboxFont` + `toFontFamily()`). No SAGE libs.
+- **Source set:** `commonMain` (theme, colors, typography, font defaults); `jvmTest` (`ChipboxTypographyTest`).
+- **SAGE/module dependencies:** `:cbox:common:ui:fonts:real` (api — for `ChipboxFont` + `toFontFamily()`); SAGE `:common:ui:typography`.

@@ -1,7 +1,6 @@
 package net.sigmabeta.chipbox.features.folderpicker
 
-import net.sigmabeta.sage.ui.SageStringId
-import net.sigmabeta.sage.ui.StringProvider
+import net.sigmabeta.sage.testing.FakeStringProvider
 import kotlin.test.Test
 import kotlin.test.assertTrue
 
@@ -22,7 +21,7 @@ class FolderPickerStateTest {
     @Test
     fun `volume chooser shares no list-item key with the folder browser`() {
         val chooserIds = FolderPickerState(atVolumeList = true, volumes = volumes)
-            .toListItems(stubStringProvider())
+            .toListItems(FakeStringProvider.ids())
             .map { it.dataId }
             .toSet()
         val folderIds = FolderPickerState(
@@ -31,7 +30,7 @@ class FolderPickerStateTest {
             parentIsVolumeList = true,
             volumes = volumes,
         )
-            .toListItems(stubStringProvider())
+            .toListItems(FakeStringProvider.ids())
             .map { it.dataId }
             .toSet()
 
@@ -39,13 +38,5 @@ class FolderPickerStateTest {
             chooserIds.intersect(folderIds).isEmpty(),
             "Shared keys let prepended CTAs anchor off-screen: ${chooserIds.intersect(folderIds)}",
         )
-    }
-
-    private fun stubStringProvider() = object : StringProvider {
-        override fun getString(string: SageStringId): String = string.toString()
-        override fun getStringOneArg(string: SageStringId, arg: String): String = string.toString()
-        override fun getStringOneInt(string: SageStringId, arg: Int): String = string.toString()
-        override fun getStringTwoArgs(string: SageStringId, first: String, second: String): String =
-            string.toString()
     }
 }

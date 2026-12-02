@@ -12,7 +12,7 @@ and exists purely to guard the screen's rendering with golden images.
 | File | What it is |
 | --- | --- |
 | `preview/GamesForPlatform.kt` | `@DevicePreviews` `GamesForPlatform` and `GamesForPlatformLoading` composables. Each calls `ListScreenPreview(screenState = ...)`, wrapping a `GamesForPlatformState` directly (content uses `FakeModelGenerator` games on `Platform.SNES`; loading uses `LCE.Loading`) — the state object, not the live VM. |
-| `preview/GamesForPlatformScreenshots.kt` | `@RunWith(Parameterized::class)` test snapshotting `gamesForPlatformScreen` + `gamesForPlatformScreenLoading` across `INTERESTING_DEVICES`. |
+| `preview/GamesForPlatformScreenshots.kt` | `ScreenshotTest` subclass snapshotting `gamesForPlatformScreen` + `gamesForPlatformScreenLoading` across `ScreenshotDevices.matrix`. |
 
 ## Why depend on this module
 
@@ -29,7 +29,7 @@ images. Add or update previews here when the screen's visual output changes.
 
 ## Module facts
 
-- **Plugin:** `chipbox.plugins.screenshot`
+- **Plugin:** `sage.screenshot`
 - **Targets:** Android only
 - **Source set:** `src/main/java` (previews) + `src/test/java` (Paparazzi test)
 - **SAGE/module dependencies:** `:features:games-for-platform:api`

@@ -1,18 +1,17 @@
 # `:cbox:android:storage:api`
 
-> Android DataStore-backed `Storage` implementation plus its Metro binding.
+> Metro binding of SAGE's DataStore-backed `Storage` on Android.
 
-Android system glue (`:api`): provides the Android implementation of SAGE's key/value `Storage`
-interface, backed by Jetpack DataStore Preferences, and the Metro binding that exposes it into
-`AppScope`. This module holds both the impl (`AndroidDataStore`) and its `:di` wiring; the `:api`
-role here is "platform implementation of a SAGE interface, plus binding".
+Android system glue (`:api`): binds SAGE's key/value `Storage` interface into `AppScope` using SAGE's
+`DataStoreStorage` over a Jetpack DataStore Preferences file named `chipbox_settings` (that name is
+user data and must not change). The implementation lives in SAGE; this module only owns the file name
+and the binding.
 
 ## Contents
 
 | File | What it is |
 | --- | --- |
-| `AndroidDataStore.kt` | `Storage` impl over `DataStore<Preferences>`. `saveString`/`saveInt` write on the disk dispatcher; `savedStringFlow`/`savedIntFlow` map the DataStore `data` flow. Logs each read/write at verbose. |
-| `di/StorageModule.kt` | `@BindingContainer @ContributesTo(AppScope)` object. `@Provides @SingleIn(AppScope)` builds `AndroidDataStore` from a `preferencesDataStore(name = "chipbox_settings")` extension. `DataStore<Preferences>` is constructed inline (not its own binding) to sidestep a Metro 1.1.1 cross-module Provider-generation bug. |
+| `di/StorageModule.kt` | `@BindingContainer @ContributesTo(AppScope)` object. `@Provides @SingleIn(AppScope)` builds SAGE's `DataStoreStorage` (logging each read/write at verbose through the `Hatchet`) from a `preferencesDataStore(name = "chipbox_settings")` extension. `DataStore<Preferences>` is constructed inline (not its own binding) to sidestep a Metro 1.1.1 cross-module Provider-generation bug. |
 
 ## Why depend on this module
 

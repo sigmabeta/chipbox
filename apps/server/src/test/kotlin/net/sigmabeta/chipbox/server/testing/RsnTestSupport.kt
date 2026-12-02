@@ -227,41 +227,6 @@ internal fun Repository.allGames(): List<Game> = runBlocking {
  * Records every message (and the error subset) so a test can assert what the scanner told the
  * admin — e.g. that a duplicate-archive refusal names both archives.
  */
-internal class RecordingHatchet : Hatchet {
-    val messages: MutableList<String> = mutableListOf()
-    val errors: MutableList<String> = mutableListOf()
-
-    override fun v(message: String) {
-        messages += message
-    }
-
-    override fun d(message: String) {
-        messages += message
-    }
-
-    override fun i(message: String) {
-        messages += message
-    }
-
-    override fun w(message: String) {
-        messages += message
-    }
-
-    override fun e(message: String) {
-        messages += message
-        errors += message
-    }
-
-    override fun log(severity: Int, message: String) {
-        messages += message
-        if (severity >= ERROR_SEVERITY) errors += message
-    }
-
-    private companion object {
-        // Same threshold BluntHatchet/BasicHatchet use for `recentErrors`.
-        const val ERROR_SEVERITY = 6
-    }
-}
 
 private fun ByteArrayOutputStream.writeLe16(value: Int) {
     write(value and 0xFF)

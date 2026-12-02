@@ -1,5 +1,3 @@
-import com.android.build.api.dsl.KotlinMultiplatformAndroidDeviceTestCompilation
-import org.gradle.api.tasks.testing.Test
 import org.jetbrains.kotlin.gradle.plugin.KotlinDependencyHandler
 
 plugins {
@@ -66,7 +64,9 @@ val harnessDependencies: KotlinDependencyHandler.() -> Unit = {
     // ("Songs"/"Artists"/"Games") are asserted on. Preloaded via loadChipboxStrings(), so no
     // in-composition resource reads (the reason the old stub existed).
     implementation(projects.cbox.common.strings.real)
+    implementation(libs.sage.testing.uitestHarness)
     implementation(libs.sage.common.di)
+    implementation(libs.sage.common.viewmodel.factory)
     implementation(libs.sage.common.logging)
     implementation(libs.sage.common.appinfo)
     implementation(libs.sage.common.ui.strings)
@@ -78,43 +78,26 @@ val harnessDependencies: KotlinDependencyHandler.() -> Unit = {
     implementation(libs.androidx.lifecycle.runtimeCompose)
 }
 
-// Optional observe-delay: `-Pchipbox.uitest.actionDelayMs=1500` inserts a real pause before each
-// click verb and before each test ends, to watch the actions on a device. Routed to both targets
-// below: a system property on the desktop JVM, an instrumentation arg on-device (the device test runs
-// in its own process and never sees host system properties). Omitted/blank → no delay.
-val actionDelayKey = "chipbox.uitest.actionDelayMs"
-// providers.gradleProperty (not findProperty): reads only Gradle properties / -P, without the
-// parent-project ExtraProperties walk that findProperty does — which Isolated Projects forbids.
-val actionDelayMs = providers.gradleProperty(actionDelayKey).orNull?.takeIf { it.isNotBlank() }
+// `-Pchipbox.uitest.actionDelayMs=1500` keeps working next to SAGE's own property name.
+sageComposeUiTest {
+    propertyPrefix("chipbox.uitest")
+}
+
+// `-Pchipbox.uitest.viewport=1080x2400@2.625` runs the desktop specs at a phone's layout size (see
+// harness/PhoneViewport.kt). Unset, they use the whole desktop scene.
+providers.gradleProperty("chipbox.uitest.viewport").orNull?.let { viewport ->
+    tasks.withType<Test>().named { it == "jvmTest" }.configureEach {
+        systemProperty("chipbox.uitest.viewport", viewport)
+    }
+}
 
 kotlin {
     android {
         namespace = "net.sigmabeta.chipbox.uitest"
-
-        // KMP android libraries default android-resource/asset processing to OFF (unlike plain
-        // android libraries). With it off, the device-test component has no assets source, so the
-        // Compose-resources plugin can't wire its copy task's outputDirectory (the
-        // `sources.assets?.addGeneratedSourceDirectory` no-ops) and connectedAndroidDeviceTest fails
-        // at configuration. Enabling it gives main + deviceTest an assets source so compose strings
-        // are copied into the test APK — required for the on-device half of this harness to run.
-        androidResources {
-            enable = true
-        }
-
-        if (actionDelayMs != null) {
-            // Can't call withDeviceTest twice (the sage plugin already created the compilation), so
-            // reach the existing one to add the instrumentation argument.
-            compilations.withType(KotlinMultiplatformAndroidDeviceTestCompilation::class.java) {
-                instrumentationRunnerArguments[actionDelayKey] = actionDelayMs
-            }
-        }
     }
 
     sourceSets {
         named("jvmTest") {
-            // Desktop-only platform seam (the JVM `platformArtifactDir`). NOT mirrored to
-            // androidDeviceTest — the device gets its own impl from src/androidDeviceTest.
-            kotlin.srcDir("src/jvmTestPlatform/kotlin")
             dependencies { harnessDependencies() }
         }
 
@@ -122,15 +105,4 @@ kotlin {
             dependencies { harnessDependencies() }
         }
     }
-}
-
-// On a failed desktop spec, the harness dumps a screenshot + semantics tree (see FailureArtifacts.kt).
-// Point them at the module's build dir so they're a discoverable, CI-collectable artifact rather than
-// scattered in the machine's tmp. The on-device run has no build dir, so it keeps the tmpdir fallback.
-tasks.named<Test>("jvmTest") {
-    systemProperty(
-        "chipbox.uitest.artifactDir",
-        layout.buildDirectory.dir("uitest-failures").get().asFile.absolutePath,
-    )
-    if (actionDelayMs != null) systemProperty(actionDelayKey, actionDelayMs)
 }

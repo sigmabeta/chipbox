@@ -7,7 +7,7 @@ import dev.zacsweers.metro.SingleIn
 import kotlinx.coroutines.CoroutineScope
 import net.sigmabeta.chipbox.notif.NotifManager
 import net.sigmabeta.chipbox.notif.ScanFailureNotifRecorder
-import net.sigmabeta.chipbox.notif.real.RealNotifManager
+import net.sigmabeta.chipbox.notif.real.chipboxNotifManager
 import net.sigmabeta.chipbox.notif.real.RealScanFailureNotifRecorder
 import net.sigmabeta.chipbox.scanner.Scanner
 import net.sigmabeta.sage.di.AppScope
@@ -24,7 +24,7 @@ object NotifModule {
         storage: Storage,
         scope: CoroutineScope,
         hatchet: Hatchet,
-    ): NotifManager = RealNotifManager(storage, scope, hatchet)
+    ): NotifManager = chipboxNotifManager(storage, scope, hatchet)
 
     @Provides
     @SingleIn(AppScope::class)

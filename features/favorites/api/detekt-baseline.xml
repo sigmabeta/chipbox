@@ -1,0 +1,7 @@
+<?xml version="1.0" ?>
+<SmellBaseline>
+  <ManuallySuppressedIssues/>
+  <CurrentIssues>
+    <ID>ReturnCount:FavoritesState.kt$FavoritesState$private fun isEverythingEmpty(): Boolean</ID>
+  </CurrentIssues>
+</SmellBaseline>

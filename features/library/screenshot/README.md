@@ -4,7 +4,7 @@
 
 The screenshot-test companion for `:features:library:api`. As a `:screenshot`
 module it's Android-only and never shipped: it wraps `LibraryState` in
-`ListScreenPreview` and snapshots that preview across the `INTERESTING_DEVICES`
+`ListScreenPreview` and snapshots that preview across the `ScreenshotDevices.matrix`
 matrix (phone/tablet sizes × light/dark) so layout regressions surface in CI. It
 renders the **state object**, not the ViewModel, so it carries no runtime/DI
 dependencies.
@@ -14,7 +14,7 @@ dependencies.
 | File | What it is |
 | --- | --- |
 | `preview/Library.kt` | `@DevicePreviews @Composable Library(...)` — calls `ListScreenPreview(screenState = LibraryState, ...)`, driven by a synthetic `WidthClass` and theme flag. |
-| `preview/LibraryScreenshots.kt` | `@RunWith(Parameterized::class)` Paparazzi test; `libraryScreen()` snapshots `Library(...)` once per `INTERESTING_DEVICES` config. |
+| `preview/LibraryScreenshots.kt` | `ScreenshotTest` subclass (Paparazzi); `libraryScreen()` snapshots `Library(...)` once per `ScreenshotDevices.matrix` config. |
 
 ## Why depend on this module
 
@@ -34,7 +34,7 @@ Prefer `scripts/dev/paparazzi-diff.sh` over invoking the Gradle tasks directly. 
 
 ## Module facts
 
-- **Plugin:** `chipbox.screenshot`
+- **Plugin:** `sage.screenshot`
 - **Targets:** Android only (Paparazzi runs on the JVM unit-test classpath)
 - **Source set:** `src/main/java` (the preview) + `src/test/java` (the test); goldens under `src/test/snapshots/images` (git-LFS)
 - **SAGE/module dependencies:** `:features:library:api`

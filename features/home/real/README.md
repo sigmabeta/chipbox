@@ -102,7 +102,7 @@ over `Repository.getRecentlyAddedGames` for the pattern.
 ```kotlin
 // Rendering the screen (done by ChipboxScreens):
 @Composable
-fun HomeRoute(onEvent: (ChipboxEvent) -> Unit, modifier: Modifier = Modifier) {
+fun HomeRoute(onEvent: (SageEvent) -> Unit, modifier: Modifier = Modifier) {
     val viewModel: HomeViewModel = metroViewModel()
     ChipboxListEntry(viewModel, onEvent, modifier)
 }

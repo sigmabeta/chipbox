@@ -1,5 +1,6 @@
 plugins {
     alias(chipbox.plugins.feature.api)
+    alias(chipbox.plugins.kmp.test)
 }
 
 // State/action types live in :api; declare the public surface they expose.
@@ -10,6 +11,7 @@ kotlin {
                 api(projects.cbox.common.strings.api)
                 api(projects.cbox.common.crash.api)
                 api(libs.sage.common.ui.components)
+                implementation(libs.sage.common.time)
                 api(libs.sage.common.list)
                 api(libs.sage.common.ui.iconsApi)
                 api(libs.kotlinx.collections.immutable)

@@ -1,23 +1,10 @@
 package net.sigmabeta.chipbox.common.appui.api
 
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.input.pointer.isBackPressed
-import androidx.compose.ui.input.pointer.pointerInput
+import net.sigmabeta.sage.ui.desktopwindow.backMouseButton as sageBackMouseButton
 
 /**
- * JVM/desktop actual — watches the pointer stream for a rising edge on the mouse "back" button.
- * Button state is only read (never consumed), so primary/secondary clicks are untouched; the
- * rising-edge guard fires [onBack] once per physical press instead of repeating while held.
+ * JVM/desktop actual — SAGE's `backMouseButton`: a rising edge on the mouse "back" button fires
+ * [onBack] once per physical press; button state is only read, never consumed.
  */
-internal actual fun Modifier.backMouseButton(onBack: () -> Unit): Modifier = pointerInput(onBack) {
-    awaitPointerEventScope {
-        var backHeld = false
-        while (true) {
-            val backPressed = awaitPointerEvent().buttons.isBackPressed
-            if (backPressed && !backHeld) {
-                onBack()
-            }
-            backHeld = backPressed
-        }
-    }
-}
+internal actual fun Modifier.backMouseButton(onBack: () -> Unit): Modifier = sageBackMouseButton(onBack)

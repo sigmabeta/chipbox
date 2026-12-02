@@ -15,6 +15,7 @@ import net.sigmabeta.chipbox.features.rescanstatus.RescanStatus
 import net.sigmabeta.chipbox.scanner.Scanner
 import net.sigmabeta.chipbox.strings.api.ChipboxStringId
 import net.sigmabeta.sage.appcomm.SageAction
+import net.sigmabeta.sage.appcomm.SageEvent
 import net.sigmabeta.sage.di.AppScope
 import net.sigmabeta.sage.logging.Hatchet
 import net.sigmabeta.sage.ui.StringProvider
@@ -26,7 +27,7 @@ class FolderPickerViewModel(
     storageVolumeProvider: StorageVolumeProvider,
     private val librarySource: LibrarySource,
     private val scanner: Scanner,
-    private val stringProvider: StringProvider,
+    stringProvider: StringProvider,
     hatchet: Hatchet,
 ) : ChipboxListViewModel<FolderPickerState>(
     // Seed the volume list once — it's constant for the screen's lifetime, and copy() carries it
@@ -61,7 +62,7 @@ class FolderPickerViewModel(
         when (action) {
             FolderPickerAction.AddThisFolderClicked -> onAddClicked()
 
-            FolderPickerAction.CancelClicked -> emit(ChipboxEvent.NavigateBack)
+            FolderPickerAction.CancelClicked -> emit(SageEvent.NavigateBack(source = "FolderPicker"))
 
             FolderPickerAction.NavigateUpClicked -> viewModelScope.launch {
                 val current = state.value
@@ -101,11 +102,13 @@ class FolderPickerViewModel(
         // scan too, but this is the normal user path, so it should fail fast and explain why.
         librarySource.findOverlappingLocation(path)?.let { existing ->
             emit(
-                ChipboxEvent.ShowSnackbar(
+                SageEvent.ShowSnackbar(
                     stringProvider.getStringOneArg(
                         ChipboxStringId.FOLDER_PICKER_SNACKBAR_OVERLAP,
                         existing.displayName ?: existing.identifier,
-                    )
+                    ),
+                    withDismissAction = true,
+                    source = "FolderPicker",
                 )
             )
             return

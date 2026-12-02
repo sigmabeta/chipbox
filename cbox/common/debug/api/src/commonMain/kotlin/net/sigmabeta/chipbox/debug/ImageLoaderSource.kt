@@ -14,8 +14,5 @@ enum class ImageLoaderSource {
 
     companion object {
         val DEFAULT: ImageLoaderSource = REAL
-
-        fun fromStorageValue(value: String?): ImageLoaderSource =
-            entries.firstOrNull { it.name == value } ?: DEFAULT
     }
 }

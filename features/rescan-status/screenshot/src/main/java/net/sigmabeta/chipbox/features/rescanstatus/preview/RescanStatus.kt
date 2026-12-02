@@ -6,7 +6,7 @@ import net.sigmabeta.chipbox.features.rescanstatus.RescanStatusState
 import net.sigmabeta.chipbox.features.rescanstatus.ScanEventItem
 import net.sigmabeta.chipbox.features.rescanstatus.ScanEventKind
 import net.sigmabeta.chipbox.features.rescanstatus.ScanPhase
-import net.sigmabeta.chipbox.ui.previews.DevicePreviews
+import net.sigmabeta.sage.testing.screenshot.DevicePreviews
 import net.sigmabeta.chipbox.ui.previews.ListScreenPreview
 import net.sigmabeta.chipbox.ui.previews.previewWidthClass
 import net.sigmabeta.sage.list.WidthClass

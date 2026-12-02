@@ -13,6 +13,7 @@ import net.sigmabeta.chipbox.repository.fake.FakeRepository
 import net.sigmabeta.chipbox.scanner.state.ScanFailureKind
 import net.sigmabeta.chipbox.scanner.state.ScannerState
 import net.sigmabeta.sage.logging.Hatchet
+import net.sigmabeta.sage.testing.RecordingHatchet
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -137,26 +138,5 @@ private class RecordingRepository : Repository by FakeRepository(emptyMap()) {
     override suspend fun pruneGames(keptFolderKeys: Set<String>): List<String> {
         prunes++
         return emptyList()
-    }
-}
-
-/** Records error-level log lines so the test can assert the refusal names both roots. */
-private class RecordingHatchet : Hatchet {
-    val errors: MutableList<String> = mutableListOf()
-
-    override fun v(message: String) = Unit
-    override fun d(message: String) = Unit
-    override fun i(message: String) = Unit
-    override fun w(message: String) = Unit
-    override fun e(message: String) {
-        errors += message
-    }
-
-    override fun log(severity: Int, message: String) {
-        if (severity >= ERROR_SEVERITY) errors += message
-    }
-
-    private companion object {
-        const val ERROR_SEVERITY = 6
     }
 }

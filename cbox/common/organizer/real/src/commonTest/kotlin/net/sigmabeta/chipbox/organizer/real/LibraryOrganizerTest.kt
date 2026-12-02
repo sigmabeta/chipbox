@@ -5,8 +5,8 @@ import net.sigmabeta.chipbox.models.Game
 import net.sigmabeta.chipbox.models.Platform
 import net.sigmabeta.chipbox.models.Track
 import net.sigmabeta.chipbox.organizer.INVALID_CATEGORY
+import net.sigmabeta.sage.testing.FakeStringProvider
 import net.sigmabeta.sage.ui.SageStringId
-import net.sigmabeta.sage.ui.StringProvider
 import okio.FileSystem
 import okio.Path
 import okio.Path.Companion.toPath
@@ -26,12 +26,7 @@ import kotlin.test.assertTrue
 class LibraryOrganizerTest {
 
     /** Returns the SageStringId's enum `name` so tests can assert against readable categories. */
-    private val strings = object : StringProvider {
-        override fun getString(string: SageStringId): String = (string as Enum<*>).name
-        override fun getStringOneArg(string: SageStringId, arg: String): String = (string as Enum<*>).name
-        override fun getStringOneInt(string: SageStringId, arg: Int): String = (string as Enum<*>).name
-        override fun getStringTwoArgs(string: SageStringId, first: String, second: String): String = (string as Enum<*>).name
-    }
+    private val strings = FakeStringProvider.ids()
 
     private val destination = "/library/sorted".toPath()
 

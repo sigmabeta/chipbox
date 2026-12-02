@@ -107,7 +107,7 @@ emit(ChipboxEvent.NavigateTo(FolderPicker))
 // appui renders the platform actual, which resolves the assisted VM with the
 // per-OS default directory:
 @Composable
-actual fun FolderPickerRoute(onEvent: (ChipboxEvent) -> Unit, modifier: Modifier) {
+actual fun FolderPickerRoute(onEvent: (SageEvent) -> Unit, modifier: Modifier) {
     val defaultPath = remember { System.getProperty("user.home") ?: "/" } // jvmMain actual
     val viewModel = assistedMetroViewModel<FolderPickerViewModel, FolderPickerViewModel.Factory> {
         create(defaultPath) // storage volumes come from the injected StorageVolumeProvider

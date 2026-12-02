@@ -13,31 +13,11 @@ plugins {
     alias(libs.plugins.ktlint) apply false
 }
 
-// Use the system Node + Yarn (chipbox dev box has Node 22 and yarn 1.x installed) rather than
-// letting Kotlin's JS plugin download its own. The plugin's download paths auto-add project-
-// level `https://nodejs.org/dist` and `https://github.com/yarnpkg/yarn/releases/download`
-// repos, which `RepositoriesMode.FAIL_ON_PROJECT_REPOS` in settings.gradle.kts rejects —
-// `kotlinNodeJsSetup` / `kotlinYarnSetup` fail before any jsTest can run.
-//
-// Kotlin 2.3 deprecated the old NodeJsRootExtension.download — the new API is the EnvSpec types
-// registered by NodeJsPlugin / YarnPlugin. Configure them on the root project only: Isolated
-// Projects forbids the old `allprojects { }` traversal, and the actual node/yarn download is driven
-// by the root `kotlin*Setup` tasks, so disabling it on the root EnvSpec is what keeps the toolchain
-// from adding the `nodejs.org` / `yarnpkg` project repos that FAIL_ON_PROJECT_REPOS rejects. The
-// whole JS toolchain is gated behind `-Psage.js`, so none of this configures in ordinary builds.
-plugins.withType<org.jetbrains.kotlin.gradle.targets.js.nodejs.NodeJsPlugin> {
-    the<org.jetbrains.kotlin.gradle.targets.js.nodejs.NodeJsEnvSpec>().download.set(false)
-}
-// The per-project NodeJsEnvSpec built by NodeJsPluginApplier takes its `download` convention from
-// the ROOT NodeJsRootExtension's deprecated field, not from the root project's NodeJsEnvSpec above.
-// Without this, every JS project still resolves node to ~/.gradle/nodejs/node-v…/bin/node even
-// though `kotlinNodeJsSetup` is skipped — webpack then fails launching a binary that was never
-// downloaded. Setting the root extension is the only global switch in Kotlin 2.3 (the field is
-// deprecated at ERROR level, hence the suppression).
-plugins.withType<org.jetbrains.kotlin.gradle.targets.js.nodejs.NodeJsRootPlugin> {
-    @Suppress("DEPRECATION_ERROR")
-    the<org.jetbrains.kotlin.gradle.targets.js.nodejs.NodeJsRootExtension>().download = false
-}
+// Kotlin/JS (only configured under -Psage.js=true) uses the system Node + Yarn (Node 22, yarn 1.x)
+// instead of downloading its own: the download adds project-level `nodejs.org` / `yarnpkg` repos,
+// which `FAIL_ON_PROJECT_REPOS` (sage.settings) rejects before any JS task can run. SAGE's script
+// switches the download off on the root project's Node/Yarn extensions; it must be applied to the root.
+apply(from = "sage/gradle/js-toolchain.gradle.kts")
 
 // Force-bump npm transitives the Kotlin/JS toolchain drags in that Dependabot flags. yarn won't
 // pick these up on its own because the parents declare older ranges, so each needs an explicit

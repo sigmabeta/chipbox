@@ -16,8 +16,9 @@ import net.sigmabeta.chipbox.features.playlistdetail.PlaylistDetail
 import net.sigmabeta.chipbox.playlists.fake.FakePlaylistsRepository
 import net.sigmabeta.sage.appcomm.LCE
 import net.sigmabeta.sage.appcomm.SageAction
+import net.sigmabeta.sage.appcomm.SageEvent
 import net.sigmabeta.sage.logging.BluntHatchet
-import net.sigmabeta.sage.ui.SageStringId
+import net.sigmabeta.sage.testing.FakeStringProvider
 import net.sigmabeta.sage.ui.StringProvider
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
@@ -97,7 +98,7 @@ class PlaylistsViewModelTest {
 
         val event = collectAndDispatch(vm, PlaylistsAction.PlaylistClicked(id = target))
 
-        assertTrue(event is ChipboxEvent.NavigateBack)
+        assertTrue(event is SageEvent.NavigateBack)
         assertEquals(listOf(10L, 11L), repo.trackIds(target).first())
     }
 
@@ -109,7 +110,7 @@ class PlaylistsViewModelTest {
         val event = collectAndDispatch(vm, PlaylistsAction.NewPlaylistClicked)
 
         // Like adding to an existing playlist: pop back rather than open the new one.
-        assertTrue(event is ChipboxEvent.NavigateBack)
+        assertTrue(event is SageEvent.NavigateBack)
         val created = repo.playlists().first().single()
         assertEquals(listOf(10L, 11L), repo.trackIds(created.id).first())
     }
@@ -144,34 +145,27 @@ class PlaylistsViewModelTest {
     // ---- helpers ----
 
     private fun browseVm(repo: FakePlaylistsRepository) =
-        PlaylistsViewModel(emptyList(), null, repo, stubStringProvider(), BluntHatchet())
+        PlaylistsViewModel(emptyList(), null, repo, FakeStringProvider.ids(), BluntHatchet())
 
     private fun pickerVm(
         repo: FakePlaylistsRepository,
         pendingTrackIds: List<Long>,
         suggestedName: String? = null,
-    ) = PlaylistsViewModel(pendingTrackIds, suggestedName, repo, stubStringProvider(), BluntHatchet())
+    ) = PlaylistsViewModel(pendingTrackIds, suggestedName, repo, FakeStringProvider.ids(), BluntHatchet())
 
     private suspend fun CoroutineScope.collectAndDispatch(
         vm: PlaylistsViewModel,
         action: SageAction,
-    ): ChipboxEvent = async(start = CoroutineStart.UNDISPATCHED) { vm.events.first() }
+    ): SageEvent = async(start = CoroutineStart.UNDISPATCHED) { vm.events.first() }
         .also { vm.sendAction(action) }
         .await()
 
     private suspend fun CoroutineScope.collectOrNull(
         vm: PlaylistsViewModel,
         action: SageAction,
-    ): ChipboxEvent? = withTimeoutOrNull(50) {
+    ): SageEvent? = withTimeoutOrNull(50) {
         async(start = CoroutineStart.UNDISPATCHED) { vm.events.first() }
             .also { vm.sendAction(action) }
             .await()
-    }
-
-    private fun stubStringProvider() = object : StringProvider {
-        override fun getString(string: SageStringId): String = string.toString()
-        override fun getStringOneArg(string: SageStringId, arg: String): String = string.toString()
-        override fun getStringOneInt(string: SageStringId, arg: Int): String = string.toString()
-        override fun getStringTwoArgs(string: SageStringId, first: String, second: String): String = string.toString()
     }
 }

@@ -36,5 +36,11 @@ kotlin {
                 api(libs.sage.common.storage.common)
             }
         }
+
+        named("commonTest") {
+            dependencies {
+                implementation(libs.sage.testing.testSupport)
+            }
+        }
     }
 }

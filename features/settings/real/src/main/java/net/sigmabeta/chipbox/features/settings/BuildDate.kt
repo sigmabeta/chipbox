@@ -1,14 +1,8 @@
 package net.sigmabeta.chipbox.features.settings
 
-import java.time.Instant
 import java.time.ZoneId
-import java.time.format.DateTimeFormatter
-import java.time.format.FormatStyle
-
-private val BUILD_DATE_FORMATTER: DateTimeFormatter = DateTimeFormatter
-    .ofLocalizedDate(FormatStyle.LONG)
+import java.util.Locale
+import net.sigmabeta.sage.time.formatLongDate as sageFormatLongDate
 
 internal actual fun formatLongDate(epochMs: Long): String =
-    Instant.ofEpochMilli(epochMs)
-        .atZone(ZoneId.systemDefault())
-        .format(BUILD_DATE_FORMATTER)
+    sageFormatLongDate(epochMs, ZoneId.systemDefault(), Locale.getDefault())

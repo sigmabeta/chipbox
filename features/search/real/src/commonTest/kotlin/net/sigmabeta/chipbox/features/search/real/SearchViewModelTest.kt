@@ -6,9 +6,11 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
 import kotlinx.coroutines.channels.BufferOverflow
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.test.TestCoroutineScheduler
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceTimeBy
@@ -29,9 +31,9 @@ import net.sigmabeta.chipbox.repository.Data
 import net.sigmabeta.chipbox.repository.Repository
 import net.sigmabeta.chipbox.repository.fake.FakeRepository
 import net.sigmabeta.sage.appcomm.LCE
+import net.sigmabeta.sage.appcomm.SageEvent
 import net.sigmabeta.sage.logging.BluntHatchet
-import net.sigmabeta.sage.ui.SageStringId
-import net.sigmabeta.sage.ui.StringProvider
+import net.sigmabeta.sage.testing.FakeStringProvider
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
@@ -217,6 +219,34 @@ class SearchViewModelTest {
     }
 
     @Test
+    fun `a slow search that settles after the linger window is recorded once it settles`() = runTest(dispatcher) {
+        // Regression: the linger check used to run once, at 3s, and a search still loading then
+        // was never recorded. It must wait for the results to settle.
+        val historyAdds = mutableListOf<String>()
+        val gameHits = listOf(gameOf(1, "Chrono Trigger"))
+        val repo = object : Repository by FakeRepository(emptyMap()) {
+            override fun searchGames(query: String): Flow<Data<List<Game>>> = flow {
+                emit(Data.Loading)
+                delay(SLOW_SEARCH_MS)
+                emit(Data.Succeeded(gameHits))
+            }
+
+            override suspend fun addSearchHistory(query: String) {
+                historyAdds += query
+            }
+        }
+        val vm = newViewModel(repository = repo)
+
+        vm.sendAction(SearchAction.QueryChanged("chrono"))
+        advanceTimeBy(HISTORY_RECORD_DELAY_MS + 500)
+        assertTrue(historyAdds.isEmpty(), "a search still loading must not be recorded")
+
+        advanceTimeBy(SLOW_SEARCH_MS)
+        assertEquals(listOf("chrono"), historyAdds)
+        assertTrue(vm.state.value.gameResults is LCE.Content)
+    }
+
+    @Test
     fun `addSearchHistory is skipped when the query found nothing (no-results guard)`() = runTest(dispatcher) {
         // VGLS rule: don't pollute history with dead-end queries. Locks the
         // `hasAnyResults` check.
@@ -302,7 +332,7 @@ class SearchViewModelTest {
     fun `BackClicked emits NavigateBack`() = runTest(dispatcher) {
         val vm = newViewModel()
         val event = collectAndDispatch(vm, SearchAction.BackClicked)
-        assertTrue(event is ChipboxEvent.NavigateBack)
+        assertTrue(event is SageEvent.NavigateBack)
     }
 
     @Test
@@ -353,7 +383,7 @@ class SearchViewModelTest {
     ) = SearchViewModel(
         repository = repository,
         director = director,
-        stringProvider = stubStringProvider(),
+        stringProvider = FakeStringProvider.ids(),
         hatchet = BluntHatchet(),
     )
 
@@ -382,7 +412,7 @@ class SearchViewModelTest {
     private suspend fun CoroutineScope.collectAndDispatch(
         vm: SearchViewModel,
         action: SearchAction,
-    ): ChipboxEvent = async(start = CoroutineStart.UNDISPATCHED) { vm.events.first() }
+    ): SageEvent = async(start = CoroutineStart.UNDISPATCHED) { vm.events.first() }
         .also { vm.sendAction(action) }
         .await()
 
@@ -405,15 +435,9 @@ class SearchViewModelTest {
     private fun artistOf(id: Long, name: String): Artist =
         Artist(id = id, name = name, photoUrl = null, tracks = null, games = null)
 
-    private fun stubStringProvider() = object : StringProvider {
-        override fun getString(string: SageStringId): String = string.toString()
-        override fun getStringOneArg(string: SageStringId, arg: String): String = string.toString()
-        override fun getStringOneInt(string: SageStringId, arg: Int): String = string.toString()
-        override fun getStringTwoArgs(string: SageStringId, first: String, second: String): String = string.toString()
-    }
-
     private companion object {
         const val DEBOUNCE_MS = 300L
         const val HISTORY_RECORD_DELAY_MS = 3_000L
+        const val SLOW_SEARCH_MS = 5_000L
     }
 }

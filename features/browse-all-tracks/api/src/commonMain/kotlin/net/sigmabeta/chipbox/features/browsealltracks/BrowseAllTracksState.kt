@@ -6,29 +6,31 @@ import net.sigmabeta.sage.appcomm.LCE
 import net.sigmabeta.sage.components.CtaListModel
 import net.sigmabeta.sage.components.EmptyStateListModel
 import net.sigmabeta.sage.components.ListModel
-import net.sigmabeta.sage.components.LoadingItemListModel
 import net.sigmabeta.sage.components.LoadingType
 import net.sigmabeta.sage.components.NameCaptionValueListModel
 import net.sigmabeta.sage.components.TitleBarModel
 import net.sigmabeta.sage.list.ColumnType
 import net.sigmabeta.sage.list.ListState
+import net.sigmabeta.sage.list.PagedWindow
 import net.sigmabeta.sage.list.PaginationType
+import net.sigmabeta.sage.list.toListItems
+import net.sigmabeta.sage.time.ClockHours
+import net.sigmabeta.sage.time.formatClock
 import net.sigmabeta.sage.ui.Icon
 import net.sigmabeta.sage.ui.StringProvider
+import kotlin.time.Duration.Companion.milliseconds
 
 data class BrowseAllTracksState(
-    val tracks: LCE<List<Track>> = LCE.Uninitialized,
+    /** The loaded part of the title-ordered catalog; a `PagedWindowController` produces each value. */
+    val window: PagedWindow<Track> = PagedWindow(),
     val playingTrackId: Long? = null,
-    // Paging window: [windowStart, windowStart + tracks.size) within the title-ordered catalog.
-    val windowStart: Int = 0,
-    val hasMoreBefore: Boolean = false,
-    val hasMoreAfter: Boolean = true,
-    val loadingPrevious: Boolean = false,
-    val loadingMore: Boolean = false,
 ) : ListState() {
+    /** The window's tracks, or the state of the first page while there are none. */
+    val tracks: LCE<List<Track>> get() = window.content
+
     override val columnType: ColumnType = ColumnType.One
 
-    override val paginationType: PaginationType = PaginationType.Standard()
+    override val paginationType: PaginationType.Paginating = PaginationType.Standard()
 
     override fun title(stringProvider: StringProvider) = TitleBarModel(
         title = stringProvider.getString(ChipboxStringId.LIBRARY_BROWSE_ALL_TRACKS),
@@ -50,23 +52,7 @@ data class BrowseAllTracksState(
             loadingItemCount = LOADING_COUNT,
             loadingWithHeader = false,
         ) { content(data, stringProvider) }
-        // Inline header/footer spinners shown while paging a non-empty window further up or down.
-        return cta +
-            pageLoader(loadingPrevious, LOAD_PREVIOUS_OP) +
-            content +
-            pageLoader(loadingMore, LOAD_MORE_OP)
-    }
-
-    private fun pageLoader(show: Boolean, operationName: String): List<ListModel> {
-        if (!show) return emptyList()
-        val type = paginationType as? PaginationType.Paginating ?: return emptyList()
-        return listOf(
-            LoadingItemListModel(
-                loadingType = type.loadingType,
-                loadOperationName = operationName,
-                loadPositionOffset = 0,
-            )
-        )
+        return cta + content
     }
 
     private fun shuffleAllCta(stringProvider: StringProvider) = CtaListModel(
@@ -83,34 +69,24 @@ data class BrowseAllTracksState(
                 )
             )
         } else {
-            tracks.mapIndexed(::trackRow)
+            // The rows plus an inline header/footer spinner while a page above or below is in flight.
+            window.toListItems(paginationType, PAGING_OP, ::trackRow)
         }
 
     private fun trackRow(index: Int, track: Track): ListModel = NameCaptionValueListModel(
-            dataId = track.id,
-            name = track.title,
-            caption = track.game?.title.orEmpty(),
-            value = formatTrackLength(track.trackLengthMs),
-            // Absolute position in the title-ordered catalog (window may start past 0), so playback
-        // starts on the right track regardless of how far the window has been paged.
-        clickAction = BrowseAllTracksAction.TrackClicked(windowStart + index),
-            active = track.id == playingTrackId,
-        )
-
-    private fun formatTrackLength(millis: Long): String {
-        val totalSeconds = millis / MILLIS_PER_SECOND
-        val minutes = totalSeconds / SECONDS_PER_MINUTE
-        val seconds = totalSeconds % SECONDS_PER_MINUTE
-        return "$minutes:${seconds.toString().padStart(2, '0')}"
-    }
+        dataId = track.id,
+        name = track.title,
+        caption = track.game?.title.orEmpty(),
+        value = formatClock(track.trackLengthMs.milliseconds, ClockHours.Never),
+        // The track id picks the track to start; the catalog offset is only a hint (see TrackClicked).
+        clickAction = BrowseAllTracksAction.TrackClicked(position = window.start + index, trackId = track.id),
+        active = track.id == playingTrackId,
+    )
 
     private companion object {
         const val LOADING_COUNT = 12
 
-        const val LOAD_PREVIOUS_OP = "browse_all_tracks.load_previous"
-        const val LOAD_MORE_OP = "browse_all_tracks.load_more"
-
-        const val MILLIS_PER_SECOND = 1_000L
-        const val SECONDS_PER_MINUTE = 60L
+        // Names the paging loaders `browse_all_tracks.load_previous` and `browse_all_tracks.load_more`.
+        const val PAGING_OP = "browse_all_tracks"
     }
 }

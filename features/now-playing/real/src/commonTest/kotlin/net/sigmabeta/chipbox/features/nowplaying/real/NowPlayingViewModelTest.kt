@@ -13,6 +13,7 @@ import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import net.sigmabeta.chipbox.appcomm.ChipboxEvent
+import net.sigmabeta.chipbox.favorites.fake.FakeFavoritesRepository
 import net.sigmabeta.chipbox.features.playlists.Playlists
 import net.sigmabeta.chipbox.models.Artist
 import net.sigmabeta.chipbox.models.Game
@@ -24,13 +25,12 @@ import net.sigmabeta.chipbox.player.common.SessionType
 import net.sigmabeta.chipbox.player.director.ChipboxPlaybackState
 import net.sigmabeta.chipbox.player.director.PlayerErrorEvent
 import net.sigmabeta.chipbox.player.director.PlayerState
-import net.sigmabeta.chipbox.favorites.fake.FakeFavoritesRepository
 import net.sigmabeta.chipbox.player.director.fake.FakeDirector
 import net.sigmabeta.chipbox.repository.fake.FakeRepository
 import net.sigmabeta.chipbox.strings.api.ChipboxStringId
+import net.sigmabeta.sage.appcomm.SageEvent
 import net.sigmabeta.sage.logging.BluntHatchet
-import net.sigmabeta.sage.ui.SageStringId
-import net.sigmabeta.sage.ui.StringProvider
+import net.sigmabeta.sage.testing.FakeStringProvider
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
@@ -91,7 +91,7 @@ class NowPlayingViewModelTest {
         val director = FakeDirector()
         val vm = newViewModel(director)
         val event = async(start = CoroutineStart.UNDISPATCHED) { vm.events.first() }
-        assertTrue(event.await() is ChipboxEvent.NavigateBack)
+        assertTrue(event.await() is SageEvent.NavigateBack)
     }
 
     @Test
@@ -102,7 +102,7 @@ class NowPlayingViewModelTest {
         val director = FakeDirector()
         val vm = newViewModel(director)
         // Drain the NavigateBack the VM fires for the FakeDirector's null-metadata seed at construction.
-        assertTrue(vm.events.first() is ChipboxEvent.NavigateBack)
+        assertTrue(vm.events.first() is SageEvent.NavigateBack)
 
         // A real track, then STOPPED: still on screen, no bounce.
         director.emitMetadata(trackOf(1L, "Corridors of Time"))
@@ -113,7 +113,7 @@ class NowPlayingViewModelTest {
         // Losing the track (null metadata) is what navigates back now.
         val event = async(start = CoroutineStart.UNDISPATCHED) { vm.events.first() }
         director.emitMetadata(null)
-        assertTrue(event.await() is ChipboxEvent.NavigateBack)
+        assertTrue(event.await() is SageEvent.NavigateBack)
     }
 
     @Test
@@ -124,7 +124,7 @@ class NowPlayingViewModelTest {
         // than drop it (a replay=0 SharedFlow lost it, leaving the screen stuck on a dead player).
         val director = FakeDirector()
         val vm = newViewModel(director)
-        assertTrue(vm.events.first() is ChipboxEvent.NavigateBack)
+        assertTrue(vm.events.first() is SageEvent.NavigateBack)
     }
 
     // ---- transport actions ----
@@ -213,7 +213,7 @@ class NowPlayingViewModelTest {
         val vm = newViewModel(director)
         director.emitSession(sessionWith(RepeatMode.ONE))
         val state = vm.state.first { it.session?.repeatMode == RepeatMode.ONE }
-        assertEquals(RepeatMode.ONE, state.toContent(stubStringProvider()).repeatMode)
+        assertEquals(RepeatMode.ONE, state.toContent(FakeStringProvider.ids()).repeatMode)
     }
 
     // ---- navigation / placeholder actions ----
@@ -222,7 +222,7 @@ class NowPlayingViewModelTest {
     fun `BackClicked emits NavigateBack`() = runTest(dispatcher) {
         val vm = newViewModel(FakeDirector())
         val event = collectAndDispatch(vm, NowPlayingAction.BackClicked)
-        assertTrue(event is ChipboxEvent.NavigateBack)
+        assertTrue(event is SageEvent.NavigateBack)
     }
 
     @Test
@@ -257,7 +257,7 @@ class NowPlayingViewModelTest {
         // text) so the test fails loud when the route is wired and the author updates the assertion.
         val vm = newViewModel(FakeDirector())
         val event = collectAndDispatch(vm, NowPlayingAction.PlayerSettingsClicked)
-        assertTrue(event is ChipboxEvent.ShowSnackbar)
+        assertTrue(event is SageEvent.ShowSnackbar)
         assertEquals("${ChipboxStringId.NOW_PLAYING_SNACKBAR_PLAYER_SETTINGS_COMING_SOON}", event.message)
     }
 
@@ -274,7 +274,7 @@ class NowPlayingViewModelTest {
 
         val state = vm.state.first { it.contextMenuMode == ContextMenuMode.TAG }
         assertEquals(NowPlayingTagKind.COMMENT, state.selectedTagKind)
-        val tag = state.toContent(stubStringProvider()).selectedTag
+        val tag = state.toContent(FakeStringProvider.ids()).selectedTag
         assertEquals(NowPlayingTagKind.COMMENT, tag?.kind)
         assertEquals("a ripper's note about this track", tag?.value)
     }
@@ -389,7 +389,7 @@ class NowPlayingViewModelTest {
         director = director,
         repository = FakeRepository(emptyMap()),
         favorites = FakeFavoritesRepository(),
-        stringProvider = stubStringProvider(),
+        stringProvider = FakeStringProvider.ids(),
         hatchet = BluntHatchet(),
     )
 
@@ -435,20 +435,13 @@ class NowPlayingViewModelTest {
     private suspend fun CoroutineScope.collectAndDispatch(
         vm: NowPlayingViewModel,
         action: NowPlayingAction,
-    ): ChipboxEvent {
+    ): SageEvent {
         // The VM emits a NavigateBack at construction (the FakeDirector seeds an IDLE player);
         // drain that buffered event so we observe the one the dispatched action produces.
         vm.events.first()
         return async(start = CoroutineStart.UNDISPATCHED) { vm.events.first() }
             .also { vm.sendAction(action) }
             .await()
-    }
-
-    private fun stubStringProvider() = object : StringProvider {
-        override fun getString(string: SageStringId): String = string.toString()
-        override fun getStringOneArg(string: SageStringId, arg: String): String = string.toString()
-        override fun getStringOneInt(string: SageStringId, arg: Int): String = string.toString()
-        override fun getStringTwoArgs(string: SageStringId, first: String, second: String): String = string.toString()
     }
 
     private companion object {

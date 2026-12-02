@@ -1,0 +1,7 @@
+<?xml version="1.0" ?>
+<SmellBaseline>
+  <ManuallySuppressedIssues/>
+  <CurrentIssues>
+    <ID>MaxLineLength:GameDetailViewModelTest.kt$GameDetailViewModelTest$val game = gameOf(1L, "Chrono Trigger", tracks = listOf(trackOf(1, "Schala")), artists = listOf(artistOf(1, "Yasunori Mitsuda")))</ID>
+  </CurrentIssues>
+</SmellBaseline>

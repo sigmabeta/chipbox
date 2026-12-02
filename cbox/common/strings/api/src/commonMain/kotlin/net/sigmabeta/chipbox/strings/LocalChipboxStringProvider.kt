@@ -8,7 +8,7 @@ import net.sigmabeta.sage.ui.StringProvider
 /**
  * Composable access to the chipbox [StringProvider]. Provided once near the root of each
  * platform's Compose tree — `MainActivity` on Android and `DesktopMain` on the JVM target both
- * inject the Metro-graph `StringProvider` (a `ChipboxStringProvider` backed by the single
+ * inject the Metro-graph `StringProvider` (a `MapStringProvider` backed by the single
  * multiplatform string source). Composables resolve a string via [text] / [text1] / [text2] /
  * [textInt] instead of the Android-only `stringResource` factory.
  */

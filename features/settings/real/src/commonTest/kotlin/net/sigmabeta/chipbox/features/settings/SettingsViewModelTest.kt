@@ -35,18 +35,18 @@ import net.sigmabeta.chipbox.repository.Repository
 import net.sigmabeta.chipbox.repository.fake.FakeRepository
 import net.sigmabeta.chipbox.scanner.fake.CountingScanner
 import net.sigmabeta.chipbox.scanner.state.ScannerState
-import net.sigmabeta.chipbox.settings.ThemeMode
 import net.sigmabeta.chipbox.settings.fake.FakeChipboxSettingsManager
 import net.sigmabeta.chipbox.strings.api.ChipboxStringId
 import net.sigmabeta.chipbox.ui.fonts.ChipboxFont
 import net.sigmabeta.sage.appcomm.LCE
 import net.sigmabeta.sage.appcomm.SageAction
+import net.sigmabeta.sage.appcomm.SageEvent
+import net.sigmabeta.sage.appinfo.AppInfo
 import net.sigmabeta.sage.components.EditTextListModel
 import net.sigmabeta.sage.components.NameCaptionListModel
-import net.sigmabeta.sage.appinfo.AppInfo
 import net.sigmabeta.sage.logging.BluntHatchet
-import net.sigmabeta.sage.ui.SageStringId
-import net.sigmabeta.sage.ui.StringProvider
+import net.sigmabeta.sage.settings.ThemeMode
+import net.sigmabeta.sage.testing.FakeStringProvider
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
@@ -204,7 +204,7 @@ class SettingsViewModelTest {
 
         val status = vm.state.value.clearLibraryStatus
         assertTrue(status is LCE.Content)
-        assertTrue(event is ChipboxEvent.ShowSnackbar)
+        assertTrue(event is SageEvent.ShowSnackbar)
         assertEquals("${ChipboxStringId.SETTINGS_SNACKBAR_LIBRARY_CLEARED}", event.message)
     }
 
@@ -223,7 +223,7 @@ class SettingsViewModelTest {
         assertTrue(status is LCE.Error)
         assertEquals("settings.clear_library", status.operationName)
         assertEquals("disk full", status.error.message)
-        assertTrue(event is ChipboxEvent.ShowSnackbar)
+        assertTrue(event is SageEvent.ShowSnackbar)
         assertEquals("${ChipboxStringId.SETTINGS_SNACKBAR_LIBRARY_CLEAR_FAILED}", event.message)
     }
 
@@ -255,7 +255,7 @@ class SettingsViewModelTest {
     @Test
     fun `rescan CTA is shown when idle and the in-progress row is not`() {
         val actions = SettingsState(rescanStatus = LCE.Uninitialized)
-            .toListItems(stubStringProvider())
+            .toListItems(FakeStringProvider.prefixed(joiner = ","))
             .filterIsInstance<NameCaptionListModel>()
             .map { it.clickAction }
         assertTrue(SettingsAction.RescanLibraryClicked in actions)
@@ -265,7 +265,7 @@ class SettingsViewModelTest {
     @Test
     fun `rescan CTA is hidden while a scan is running, replaced by the in-progress row`() {
         val actions = SettingsState(rescanStatus = LCE.Loading("settings.rescan"))
-            .toListItems(stubStringProvider())
+            .toListItems(FakeStringProvider.prefixed(joiner = ","))
             .filterIsInstance<NameCaptionListModel>()
             .map { it.clickAction }
         assertFalse(SettingsAction.RescanLibraryClicked in actions)
@@ -287,7 +287,7 @@ class SettingsViewModelTest {
         // (or replaces it with NavigateTo(Licenses)).
         val vm = newViewModel()
         val event = collectAndDispatch(vm, SettingsAction.LicensesClicked)
-        assertTrue(event is ChipboxEvent.ShowSnackbar)
+        assertTrue(event is SageEvent.ShowSnackbar)
         assertEquals("${ChipboxStringId.SETTINGS_SNACKBAR_LICENSES_COMING_SOON}", event.message)
     }
 
@@ -358,7 +358,7 @@ class SettingsViewModelTest {
         vm.sendAction(SettingsAction.ImportSnapshotClicked)
         assertTrue(vm.state.value.snapshotImportVisible)
         assertTrue(
-            vm.state.value.toListItems(stubStringProvider()).filterIsInstance<EditTextListModel>()
+            vm.state.value.toListItems(FakeStringProvider.prefixed(joiner = ",")).filterIsInstance<EditTextListModel>()
                 .any { it.id == SettingsState.SNAPSHOT_IMPORT_EDIT_ID },
         )
 
@@ -368,14 +368,14 @@ class SettingsViewModelTest {
 
     @Test
     fun `the snapshot-import row is rendered only when the debug toggle is on`() {
-        val hidden = SettingsState(shouldShowDebug = false).toListItems(stubStringProvider())
+        val hidden = SettingsState(shouldShowDebug = false).toListItems(FakeStringProvider.prefixed(joiner = ","))
         assertFalse(
             hidden.filterIsInstance<NameCaptionListModel>()
                 .any { it.clickAction == SettingsAction.ImportSnapshotClicked },
         )
         assertFalse(hidden.any { it is EditTextListModel })
 
-        val shown = SettingsState(shouldShowDebug = true).toListItems(stubStringProvider())
+        val shown = SettingsState(shouldShowDebug = true).toListItems(FakeStringProvider.prefixed(joiner = ","))
         assertTrue(
             shown.filterIsInstance<NameCaptionListModel>()
                 .any { it.clickAction == SettingsAction.ImportSnapshotClicked },
@@ -410,7 +410,7 @@ class SettingsViewModelTest {
             SageAction.EditTextSubmitted(SettingsState.SNAPSHOT_IMPORT_EDIT_ID, "/snapshot.json"),
         )
 
-        assertTrue(event is ChipboxEvent.ShowSnackbar)
+        assertTrue(event is SageEvent.ShowSnackbar)
         assertEquals(
             "${ChipboxStringId.SETTINGS_SNACKBAR_SNAPSHOT_IMPORTED}:1" +
                 "${ChipboxStringId.SETTINGS_SNACKBAR_SNAPSHOT_IMPORT_COUNTS}:1,0",
@@ -429,7 +429,7 @@ class SettingsViewModelTest {
             SageAction.EditTextSubmitted(SettingsState.SNAPSHOT_IMPORT_EDIT_ID, "/missing.json"),
         )
 
-        assertTrue(event is ChipboxEvent.ShowSnackbar)
+        assertTrue(event is SageEvent.ShowSnackbar)
         assertEquals("${ChipboxStringId.SETTINGS_SNACKBAR_SNAPSHOT_NOT_FOUND}:/missing.json", event.message)
     }
 
@@ -452,7 +452,7 @@ class SettingsViewModelTest {
         scanner = scanner,
         librarySource = librarySource,
         appInfo = appInfo,
-        stringProvider = stubStringProvider(),
+        stringProvider = FakeStringProvider.prefixed(joiner = ","),
         hatchet = BluntHatchet(),
     )
 
@@ -467,16 +467,9 @@ class SettingsViewModelTest {
     private suspend fun CoroutineScope.collectAndDispatch(
         vm: SettingsViewModel,
         action: SageAction,
-    ): ChipboxEvent = async(start = CoroutineStart.UNDISPATCHED) { vm.events.first() }
+    ): SageEvent = async(start = CoroutineStart.UNDISPATCHED) { vm.events.first() }
         .also { vm.sendAction(action) }
         .await()
-
-    private fun stubStringProvider() = object : StringProvider {
-        override fun getString(string: SageStringId): String = string.toString()
-        override fun getStringOneArg(string: SageStringId, arg: String): String = "$string:$arg"
-        override fun getStringOneInt(string: SageStringId, arg: Int): String = string.toString()
-        override fun getStringTwoArgs(string: SageStringId, first: String, second: String): String = "$string:$first,$second"
-    }
 }
 
 /**

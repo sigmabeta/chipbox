@@ -8,8 +8,7 @@ import net.sigmabeta.chipbox.notif.fake.FakeNotifManager
 import net.sigmabeta.chipbox.strings.api.ChipboxStringId
 import net.sigmabeta.sage.appcomm.LCE
 import net.sigmabeta.sage.components.NotifListModel
-import net.sigmabeta.sage.ui.SageStringId
-import net.sigmabeta.sage.ui.StringProvider
+import net.sigmabeta.sage.testing.FakeStringProvider
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -18,7 +17,7 @@ class NotifHomeModuleTest {
 
     @Test
     fun `hidden with no notifications`() = runTest {
-        val module = NotifHomeModule(FakeNotifManager(), stubStringProvider())
+        val module = NotifHomeModule(FakeNotifManager(), FakeStringProvider.ids())
         assertEquals(LCE.Uninitialized, module.state().first())
     }
 
@@ -30,7 +29,7 @@ class NotifHomeModuleTest {
                 notif(id = 2L, category = NotifCategory.INFO, description = "what's new"),
             ),
         )
-        val module = NotifHomeModule(manager, stubStringProvider())
+        val module = NotifHomeModule(manager, FakeStringProvider.ids())
 
         val lce = module.state().first()
         assertTrue(lce is LCE.Content)
@@ -47,11 +46,4 @@ class NotifHomeModuleTest {
         description = description,
         category = category,
     )
-
-    private fun stubStringProvider() = object : StringProvider {
-        override fun getString(string: SageStringId): String = string.toString()
-        override fun getStringOneArg(string: SageStringId, arg: String): String = string.toString()
-        override fun getStringOneInt(string: SageStringId, arg: Int): String = string.toString()
-        override fun getStringTwoArgs(string: SageStringId, first: String, second: String): String = string.toString()
-    }
 }

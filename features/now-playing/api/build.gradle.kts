@@ -13,6 +13,7 @@ kotlin {
                 api(projects.cbox.common.player.common.api)
                 api(projects.cbox.common.player.director.api)
                 api(libs.sage.common.ui.components)
+                implementation(libs.sage.common.time)
                 api(libs.sage.common.images)
                 api(libs.sage.common.ui.iconsApi)
                 api(libs.sage.common.freeform)

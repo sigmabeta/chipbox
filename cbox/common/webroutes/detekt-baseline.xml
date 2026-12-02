@@ -1,0 +1,18 @@
+<?xml version="1.0" ?>
+<SmellBaseline>
+  <ManuallySuppressedIssues/>
+  <CurrentIssues>
+    <ID>ComplexCondition:RouteUrl.kt$char in 'a'..'z' || char in 'A'..'Z' || char in '0'..'9' || char == '-' || char == '.' || char == '_' || char == '~'</ID>
+    <ID>MagicNumber:RouteUrl.kt$0xFF</ID>
+    <ID>MagicNumber:RouteUrl.kt$10</ID>
+    <ID>MagicNumber:RouteUrl.kt$3</ID>
+    <ID>MagicNumber:RouteUrl.kt$4</ID>
+    <ID>MagicNumber:RouteUrl.kt$RouteUrl$3</ID>
+    <ID>MaxLineLength:RouteUrlDetailTest.kt$RouteUrlDetailTest$assertEquals(TracksForArtist(9L, "Nobuo Uematsu"), decode("/artist/9/tracks?name=Nobuo%20Uematsu&amp;api=http://board:8080"))</ID>
+    <ID>MaxLineLength:RouteUrlPolicyTest.kt$RouteUrlPolicyTest$assertEquals(GameDetail(42L), (RouteUrl.decode("https://chipbox.lan/game/42") as ChipboxTarget.Deep).destination)</ID>
+    <ID>MaxLineLength:RouteUrlPolicyTest.kt$RouteUrlPolicyTest$assertEquals(true, RouteUrl.needsCanonicalization(it, webCapabilities), "$it must be replaced after fallback")</ID>
+    <ID>ReturnCount:RouteUrl.kt$RouteUrl$fun decode(path: String, capabilities: AppCapabilities = AppCapabilities.Default): ChipboxTarget?</ID>
+    <ID>ReturnCount:RouteUrl.kt$RouteUrl$private fun parse(rawPath: String): ParsedPath?</ID>
+    <ID>ReturnCount:RouteUrl.kt$private fun percentDecode(value: String, plusAsSpace: Boolean): String?</ID>
+  </CurrentIssues>
+</SmellBaseline>

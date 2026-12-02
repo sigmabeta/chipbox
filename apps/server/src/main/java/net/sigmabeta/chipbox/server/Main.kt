@@ -7,6 +7,7 @@ import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.launch
 import net.sigmabeta.chipbox.scanner.state.ScannerState
 import net.sigmabeta.chipbox.server.di.ServerChipboxGraph
+import net.sigmabeta.sage.server.isLoopbackHost
 import okio.Path.Companion.toOkioPath
 
 /**
@@ -23,7 +24,9 @@ fun main() {
     println("chipbox-server: library = ${config.libraryDir.absolutePath}")
     println("chipbox-server: db      = ${config.dbPath.absolutePath}")
     println("chipbox-server: no authentication — use on loopback or a trusted LAN only.")
-    if (!ServerConfig.isLoopbackHost(config.bindHost)) {
+    // The v1 server has no authentication, so anything but loopback (the wildcard included) warns.
+    // SAGE's check is textual: no DNS lookup, and a host name is treated as exposed.
+    if (!isLoopbackHost(config.bindHost)) {
         System.err.println(
             "chipbox-server: WARNING: binding ${config.bindHost} exposes the library to every host " +
                 "that can reach this port, with no authentication. Bind 127.0.0.1 (or put a reverse " +

@@ -1,6 +1,7 @@
 package net.sigmabeta.chipbox.uitest.harness
 
 import dev.zacsweers.metro.DependencyGraph
+import dev.zacsweers.metro.Multibinds
 import dev.zacsweers.metro.Provides
 import dev.zacsweers.metro.SingleIn
 import dev.zacsweers.metro.createGraphFactory
@@ -35,13 +36,14 @@ import net.sigmabeta.chipbox.scanner.Scanner
 import net.sigmabeta.chipbox.scanner.fake.CountingScanner
 import net.sigmabeta.chipbox.settings.ChipboxSettingsManager
 import net.sigmabeta.chipbox.settings.fake.FakeChipboxSettingsManager
-import net.sigmabeta.chipbox.strings.real.ChipboxStringProvider
 import net.sigmabeta.chipbox.strings.real.loadChipboxStrings
 import net.sigmabeta.sage.appinfo.AppInfo
 import net.sigmabeta.sage.di.AppScope
 import net.sigmabeta.sage.logging.BasicHatchet
 import net.sigmabeta.sage.logging.Hatchet
+import net.sigmabeta.sage.ui.MapStringProvider
 import net.sigmabeta.sage.ui.StringProvider
+import net.sigmabeta.sage.viewmodel.factory.ViewModelFactoryBindings
 import okio.FileSystem
 import okio.Path.Companion.toPath
 import okio.fakefilesystem.FakeFileSystem
@@ -54,16 +56,16 @@ import okio.fakefilesystem.FakeFileSystem
  *  - [Repository] → a seedable in-memory [MemoryRepository] (exposed as [memoryRepository] so the
  *    harness can `upsertGame(...)` before navigating).
  *  - [Director] → [FakeDirector] (records calls; real playback isn't needed to render/assert).
- *  - [StringProvider] → the real composeResources-backed [ChipboxStringProvider] (preloaded via
+ *  - [StringProvider] → the real composeResources-backed [MapStringProvider] (preloaded via
  *    [loadChipboxStrings], so screens render actual text and tests can assert on it); [Hatchet] → a
  *    real [BasicHatchet] (prints to stdout).
  *
  * Extends [ViewModelGraph] for the `metroViewModelFactory` accessor, and aggregates every
- * `@ContributesIntoMap` ViewModel + [TestMetroViewModelFactory] on the test classpath via
- * `@DependencyGraph(AppScope::class)`.
+ * `@ContributesIntoMap` ViewModel + SAGE's `ViewModelFactoryBindings` (listed in
+ * `bindingContainers`) on the test classpath via `@DependencyGraph(AppScope::class)`.
  */
 @SingleIn(AppScope::class)
-@DependencyGraph(AppScope::class)
+@DependencyGraph(AppScope::class, bindingContainers = [ViewModelFactoryBindings::class])
 interface TestAppGraph : ViewModelGraph {
     val memoryRepository: MemoryRepository
 
@@ -147,7 +149,7 @@ interface TestAppGraph : ViewModelGraph {
     // composeResource mid-render (which the old empty-string stub existed to avoid).
     @Provides
     @SingleIn(AppScope::class)
-    fun provideStringProvider(): StringProvider = runBlocking { ChipboxStringProvider(loadChipboxStrings()) }
+    fun provideStringProvider(): StringProvider = runBlocking { MapStringProvider(loadChipboxStrings()) }
 
     @Provides
     @SingleIn(AppScope::class)
@@ -212,14 +214,26 @@ interface TestAppGraph : ViewModelGraph {
         override fun clear() = Unit
     }
 
+    /** What the platform's test tree needs done before the shell is hosted; run by the harness. */
+    val uiTestSetUps: Set<UiTestSetUp>
+
+    @Multibinds(allowEmpty = true)
+    fun declareUiTestSetUps(): Set<UiTestSetUp>
+
+    /** Directories a platform's screens land in, beyond `user.home`; the device tree adds Android's. */
+    @Multibinds(allowEmpty = true)
+    fun fakeFileSystemDirectories(): Set<FakeFileSystemDirectory>
+
     @Provides
     @SingleIn(AppScope::class)
-    fun provideFileSystem(): FileSystem = FakeFileSystem().apply {
-        // The folder picker lands in the platform default directory (jvm: user.home). In production
-        // that directory always exists and is readable; materialize it here so the picker renders
-        // its browse controls instead of the unreadable-directory error state (which only exists for
-        // Android's traverse-only /storage chain).
+    fun provideFileSystem(platformDirectories: Set<FakeFileSystemDirectory>): FileSystem = FakeFileSystem().apply {
+        // The folder picker lands in the platform default directory (jvm: user.home; Android: the
+        // external storage directory). In production that directory always exists and is readable;
+        // materialize it here so the picker renders its browse controls instead of the
+        // unreadable-directory error state (which only exists for Android's traverse-only /storage
+        // chain).
         createDirectories((System.getProperty("user.home") ?: "/").toPath())
+        platformDirectories.forEach { createDirectories(it.path.toPath()) }
     }
 
     @DependencyGraph.Factory
@@ -227,6 +241,9 @@ interface TestAppGraph : ViewModelGraph {
         fun create(): TestAppGraph
     }
 }
+
+/** An absolute directory the fake filesystem starts with, because a screen opens there by default. */
+data class FakeFileSystemDirectory(val path: String)
 
 /** Builds a fresh [TestAppGraph] — one per test, so seeded state never leaks between cases. */
 fun createTestAppGraph(): TestAppGraph = createGraphFactory<TestAppGraph.Factory>().create()

@@ -6,11 +6,12 @@ import coil3.map.Mapper
 import coil3.network.ktor3.KtorNetworkFetcherFactory
 import coil3.request.Options
 import coil3.size.Dimension
+import coil3.util.Logger
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.js.Js
-import net.sigmabeta.chipbox.images.api.HatchetCoilLogger
 import net.sigmabeta.sage.analytics.Analytics
 import net.sigmabeta.sage.components.GridImageSize
+import net.sigmabeta.sage.images.coil.HatchetCoilLogger
 import net.sigmabeta.sage.logging.Hatchet
 
 /**
@@ -38,7 +39,9 @@ fun buildWebImageLoader(
             add(ServerUrlMapper(baseUrl))
             add(KtorNetworkFetcherFactory(httpClient = { HttpClient(Js) }))
         }
-        .logger(HatchetCoilLogger(hatchet, analytics))
+        // Warn, not Verbose: Coil logs every cache check and pipeline stage at Verbose, which piles up
+        // visibly in the console during grid scroll. Failures still reach Hatchet and Analytics.
+        .logger(HatchetCoilLogger(hatchet, analytics, minLevel = Logger.Level.Warn))
         .build()
 
 /**

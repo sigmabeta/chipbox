@@ -22,8 +22,16 @@ kotlin {
             }
         }
 
+        named("jvmSharedMain") {
+            dependencies {
+                // AtomicFiles is plain JVM, so it only goes on the JVM-family source set.
+                implementation(libs.sage.common.atomic.files)
+            }
+        }
+
         named("commonTest") {
             dependencies {
+                implementation(libs.sage.testing.testSupport)
                 // RealCrashReporterTest decodes the written file back into a CrashReport.
                 implementation(libs.kotlinx.serialization.json)
                 implementation(libs.sage.common.appinfo)

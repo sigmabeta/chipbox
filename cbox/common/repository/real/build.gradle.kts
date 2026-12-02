@@ -26,6 +26,7 @@ kotlin {
 
         named("commonTest") {
             dependencies {
+                implementation(libs.sage.testing.testSupport)
                 implementation(projects.cbox.common.database.fake)
             }
         }

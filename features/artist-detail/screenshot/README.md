@@ -12,7 +12,7 @@ UI against unintended pixel changes.
 | File | What it is |
 | --- | --- |
 | `preview/ArtistDetail.kt` | `@DevicePreviews` composables `ArtistDetail` and `ArtistDetailLoading` rendering `ListScreenPreview` from a built `ArtistDetailState` — content state from `FakeModelGenerator`, loading state from `LCE.Loading`. Wraps the state object, not the VM, so it needs no DI or runtime. |
-| `preview/ArtistDetailScreenshots.kt` | `@RunWith(Parameterized::class)` Paparazzi test snapshotting `artistDetailScreen` and `artistDetailScreenLoading` across `INTERESTING_DEVICES`. |
+| `preview/ArtistDetailScreenshots.kt` | `ScreenshotTest` subclass (Paparazzi) snapshotting `artistDetailScreen` and `artistDetailScreenLoading` across `ScreenshotDevices.matrix`. |
 
 ## Why depend on this module
 
@@ -29,7 +29,7 @@ artist-detail UI changes and the goldens need re-recording.
 
 ## Module facts
 
-- **Plugin:** `chipbox.plugins.screenshot`
+- **Plugin:** `sage.screenshot`
 - **Targets:** Android only
 - **Source set:** `src/main/java` (previews) + `src/test/java` (Paparazzi tests)
 - **SAGE/module dependencies:** implementation `:features:artist-detail:api`

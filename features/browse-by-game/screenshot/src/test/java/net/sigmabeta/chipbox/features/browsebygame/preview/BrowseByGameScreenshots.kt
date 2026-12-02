@@ -1,44 +1,16 @@
 package net.sigmabeta.chipbox.features.browsebygame.preview
 
-import app.cash.paparazzi.DeviceConfig
-import app.cash.paparazzi.Paparazzi
-import net.sigmabeta.chipbox.ui.previews.PreviewTestUtils.INTERESTING_DEVICES
-import net.sigmabeta.chipbox.ui.previews.PreviewTestUtils.SUFFIX_TESTNAME
-import net.sigmabeta.chipbox.ui.previews.toWidthClass
-import org.junit.Rule
+import net.sigmabeta.sage.testing.screenshot.ScreenshotTest
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.junit.runners.Parameterized
 
-@RunWith(Parameterized::class)
-class BrowseByGameScreenshots(
-    private val deviceConfig: DeviceConfig,
-    private val category: String,
-    private val width: String,
-    private val height: String,
-) {
-    @get:Rule
-    val paparazzi = Paparazzi()
-
+class BrowseByGameScreenshots : ScreenshotTest() {
     @Test
-    fun browseByGameScreen() {
-        paparazzi.unsafeUpdateConfig(deviceConfig = deviceConfig)
-        paparazzi.snapshot {
-            BrowseByGame(syntheticWidthClass = deviceConfig.toWidthClass())
-        }
+    fun browseByGameScreen() = snapshot {
+        BrowseByGame(syntheticWidthClass = widthClass)
     }
 
     @Test
-    fun browseByGameScreenLoading() {
-        paparazzi.unsafeUpdateConfig(deviceConfig = deviceConfig)
-        paparazzi.snapshot {
-            BrowseByGameLoading(syntheticWidthClass = deviceConfig.toWidthClass())
-        }
-    }
-
-    companion object {
-        @JvmStatic
-        @Parameterized.Parameters(name = SUFFIX_TESTNAME)
-        fun getDeviceConfig(): Iterable<Array<Any>> = INTERESTING_DEVICES
+    fun browseByGameScreenLoading() = snapshot {
+        BrowseByGameLoading(syntheticWidthClass = widthClass)
     }
 }

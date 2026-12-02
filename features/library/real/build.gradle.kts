@@ -23,5 +23,11 @@ kotlin {
                 implementation(projects.features.browseByPlatform.api)
             }
         }
+
+        named("commonTest") {
+            dependencies {
+                implementation(libs.sage.testing.testSupport)
+            }
+        }
     }
 }

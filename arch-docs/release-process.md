@@ -122,8 +122,11 @@ The **APKs** are versioned independently by the app-versioning plugin
 (`scripts/ci/rename-release-apk.sh` → `chipbox-<tag>.<commits>-<abi>.apk`, e.g.
 `chipbox-3.0.0-beta06.0-universal.apk` — the `.0` is commits-since-tag).
 
-The APK **versionCode** packs the tag into place-value tiers (`Versions` in
-`apps/android/build.gradle.kts`). The prerelease tier is banded by stage so a later
+The APK **versionCode** packs the tag into place-value tiers (`ChipboxVersioning` in
+`build-logic/versioning`, a layout on SAGE's versioning helper, called from
+`apps/android/build.gradle.kts`). Commits are counted from the latest tag; changing the
+layout must keep every past tag's code (`ChipboxVersioningTest`, run with
+`./gradlew -p build-logic :versioning:test`). The prerelease tier is banded by stage so a later
 stage always outranks an earlier one — Android refuses to install a lower
 versionCode over a higher one, so getting this wrong forces users to uninstall
 (losing favorites/playlists/history):
@@ -191,7 +194,7 @@ Set as GitHub Actions repo secrets:
 | Secret | Used by | Notes |
 |---|---|---|
 | `CHIPBOX_KEY_ALIAS` / `CHIPBOX_KEYSTORE_PASSWORD` / `CHIPBOX_KEY_PASSWORD` | `android-apk` | release APK signing; absent → debug-signed |
-| `GRADLE_CACHE_USER` / `GRADLE_CACHE_PASSWORD` | all Gradle jobs | remote build-cache **push** (anonymous read always works). The node's write user is `ci`; leave `GRADLE_CACHE_USER` unset/blank to use that default (`settings.gradle.kts` treats blank as `ci`). |
+| `GRADLE_CACHE_USER` / `GRADLE_CACHE_PASSWORD` | all Gradle jobs | remote build-cache **push** (anonymous read always works). The node's write user is `ci`; leave `GRADLE_CACHE_USER` unset/blank to use that default (`sageSettings { remoteBuildCache(...) }` in `settings.gradle.kts` treats blank as `ci`). |
 
 Releases publish via the built-in `GITHUB_TOKEN` — **no PAT**.
 

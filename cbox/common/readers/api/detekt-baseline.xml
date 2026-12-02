@@ -2,28 +2,481 @@
 <SmellBaseline>
   <ManuallySuppressedIssues/>
   <CurrentIssues>
-    <ID>LongMethod:PsfReader.kt$PsfReader$fun readTagInfo(bytes: ByteArray): PsfTagInfo?</ID>
+    <ID>ComplexCondition:AwbReader.kt$start &lt; 0 || start &gt;= reader.size || end &lt;= start || end &gt; reader.size</ID>
+    <ID>ComplexCondition:CriUtf.kt$CriUtfTable$offset != null &amp;&amp; size != null &amp;&amp; offset &gt;= 0 &amp;&amp; size &gt;= 0 &amp;&amp; offset.toLong() + size &lt;= dataSectionSize</ID>
+    <ID>ComplexCondition:HcaReader.kt$total &gt; MAX_BANDS || base &gt; MAX_BANDS || stereo &gt; MAX_BANDS || base + stereo &gt; MAX_BANDS || bandsPerHfr &gt; MAX_BANDS</ID>
+    <ID>ComplexCondition:VagReader.kt$dataSize &lt;= 0L || channels &lt;= 0 || (channels &gt; 1 &amp;&amp; interleave &lt;= 0)</ID>
+    <ID>ComplexCondition:VagReader.kt$offset &lt; end &amp;&amp; offset + FRAME_HEADER_SIZE &lt;= reader.size &amp;&amp; !(loopStartFound &amp;&amp; loopEndFound)</ID>
+    <ID>LargeClass:StreamedExtensions.kt$StreamedExtensions</ID>
+    <ID>LongMethod:CriBankFixtures.kt$private fun utfTable( name: String, columns: List&lt;Pair&lt;String, Int&gt;&gt;, rows: List&lt;List&lt;UtfCell&gt;&gt;, ): ByteArray</ID>
+    <ID>LongMethod:Fsb5Reader.kt$Fsb5Reader$private fun readTracks(bytes: ByteArray, identifier: String): List&lt;RawTrack&gt;</ID>
+    <ID>LongMethod:NsfeReader.kt$NsfeReader$override fun readTracksFromFile(bytes: ByteArray, identifier: String): List&lt;RawTrack&gt;?</ID>
+    <ID>LoopWithTooManyJumpStatements:AcbReader.kt$for</ID>
+    <ID>LoopWithTooManyJumpStatements:EaSchlReader.kt$EaSchlReader$for</ID>
     <ID>LoopWithTooManyJumpStatements:NsfeReader.kt$NsfeReader$while</ID>
     <ID>LoopWithTooManyJumpStatements:SpcReader.kt$SpcReader$while</ID>
+    <ID>MagicNumber:AdxReader.kt$0x04</ID>
+    <ID>MagicNumber:AdxReader.kt$0x05</ID>
+    <ID>MagicNumber:AdxReader.kt$0x06</ID>
+    <ID>MagicNumber:AdxReader.kt$0x07</ID>
+    <ID>MagicNumber:AdxReader.kt$0x08</ID>
+    <ID>MagicNumber:AdxReader.kt$0x0C</ID>
+    <ID>MagicNumber:AdxReader.kt$0x12</ID>
+    <ID>MagicNumber:AdxReader.kt$0xFF</ID>
+    <ID>MagicNumber:AdxReader.kt$0xFFFF</ID>
+    <ID>MagicNumber:AdxReader.kt$0xFFFF_FFFFL</ID>
+    <ID>MagicNumber:AdxReader.kt$4</ID>
+    <ID>MagicNumber:AdxReader.kt$8</ID>
+    <ID>MagicNumber:AixReader.kt$0xFF</ID>
+    <ID>MagicNumber:AixReader.kt$0xFFFF</ID>
+    <ID>MagicNumber:AixReader.kt$0xFFFF_FFFFL</ID>
+    <ID>MagicNumber:AwbReader.kt$0x05</ID>
+    <ID>MagicNumber:AwbReader.kt$0x06</ID>
+    <ID>MagicNumber:AwbReader.kt$0x08</ID>
+    <ID>MagicNumber:AwbReader.kt$0x0C</ID>
+    <ID>MagicNumber:AwbReader.kt$0xFF</ID>
+    <ID>MagicNumber:AwbReader.kt$0xFFFF</ID>
+    <ID>MagicNumber:AwbReader.kt$4</ID>
+    <ID>MagicNumber:AwbReader.kt$8</ID>
+    <ID>MagicNumber:ByteReader.kt$ByteReader$0xFF</ID>
+    <ID>MagicNumber:ByteReader.kt$ByteReader$16</ID>
+    <ID>MagicNumber:ByteReader.kt$ByteReader$24</ID>
+    <ID>MagicNumber:ByteReader.kt$ByteReader$3</ID>
+    <ID>MagicNumber:ByteReader.kt$ByteReader$4</ID>
+    <ID>MagicNumber:ByteReader.kt$ByteReader$7</ID>
+    <ID>MagicNumber:ByteReader.kt$ByteReader$8</ID>
+    <ID>MagicNumber:CriUtf.kt$0x04</ID>
+    <ID>MagicNumber:CriUtf.kt$0x08</ID>
+    <ID>MagicNumber:CriUtf.kt$0x0A</ID>
+    <ID>MagicNumber:CriUtf.kt$0x0C</ID>
+    <ID>MagicNumber:CriUtf.kt$0x10</ID>
+    <ID>MagicNumber:CriUtf.kt$0x14</ID>
+    <ID>MagicNumber:CriUtf.kt$0x18</ID>
+    <ID>MagicNumber:CriUtf.kt$0x1A</ID>
+    <ID>MagicNumber:CriUtf.kt$0x1C</ID>
+    <ID>MagicNumber:CriUtf.kt$0xFF</ID>
+    <ID>MagicNumber:CriUtf.kt$16</ID>
+    <ID>MagicNumber:CriUtf.kt$4</ID>
+    <ID>MagicNumber:CriUtf.kt$8</ID>
+    <ID>MagicNumber:CriUtf.kt$CriUtfTable$0xFF</ID>
+    <ID>MagicNumber:CriUtf.kt$CriUtfTable$8</ID>
+    <ID>MagicNumber:EaSchlReader.kt$0x03</ID>
+    <ID>MagicNumber:EaSchlReader.kt$0x04</ID>
+    <ID>MagicNumber:EaSchlReader.kt$0x05</ID>
+    <ID>MagicNumber:EaSchlReader.kt$0x06</ID>
+    <ID>MagicNumber:EaSchlReader.kt$0x07</ID>
+    <ID>MagicNumber:EaSchlReader.kt$0x08</ID>
+    <ID>MagicNumber:EaSchlReader.kt$0x09</ID>
+    <ID>MagicNumber:EaSchlReader.kt$0x0A</ID>
+    <ID>MagicNumber:EaSchlReader.kt$0x0B</ID>
+    <ID>MagicNumber:EaSchlReader.kt$0x0C</ID>
+    <ID>MagicNumber:EaSchlReader.kt$0x0E</ID>
+    <ID>MagicNumber:EaSchlReader.kt$0x10</ID>
+    <ID>MagicNumber:EaSchlReader.kt$0x11</ID>
+    <ID>MagicNumber:EaSchlReader.kt$0x12</ID>
+    <ID>MagicNumber:EaSchlReader.kt$0x13</ID>
+    <ID>MagicNumber:EaSchlReader.kt$0x14</ID>
+    <ID>MagicNumber:EaSchlReader.kt$0x15</ID>
+    <ID>MagicNumber:EaSchlReader.kt$0x19</ID>
+    <ID>MagicNumber:EaSchlReader.kt$0x1A</ID>
+    <ID>MagicNumber:EaSchlReader.kt$0x1B</ID>
+    <ID>MagicNumber:EaSchlReader.kt$0x1C</ID>
+    <ID>MagicNumber:EaSchlReader.kt$0x1E</ID>
+    <ID>MagicNumber:EaSchlReader.kt$0x20</ID>
+    <ID>MagicNumber:EaSchlReader.kt$0x21</ID>
+    <ID>MagicNumber:EaSchlReader.kt$0x22</ID>
+    <ID>MagicNumber:EaSchlReader.kt$0x23</ID>
+    <ID>MagicNumber:EaSchlReader.kt$0x24</ID>
+    <ID>MagicNumber:EaSchlReader.kt$0x25</ID>
+    <ID>MagicNumber:EaSchlReader.kt$0x26</ID>
+    <ID>MagicNumber:EaSchlReader.kt$0x27</ID>
+    <ID>MagicNumber:EaSchlReader.kt$0x28</ID>
+    <ID>MagicNumber:EaSchlReader.kt$0x29</ID>
+    <ID>MagicNumber:EaSchlReader.kt$0x2A</ID>
+    <ID>MagicNumber:EaSchlReader.kt$0x88</ID>
+    <ID>MagicNumber:EaSchlReader.kt$0x89</ID>
+    <ID>MagicNumber:EaSchlReader.kt$0x8A</ID>
+    <ID>MagicNumber:EaSchlReader.kt$0x8B</ID>
+    <ID>MagicNumber:EaSchlReader.kt$0x8C</ID>
+    <ID>MagicNumber:EaSchlReader.kt$0x8D</ID>
+    <ID>MagicNumber:EaSchlReader.kt$0x8E</ID>
+    <ID>MagicNumber:EaSchlReader.kt$0x8F</ID>
+    <ID>MagicNumber:EaSchlReader.kt$0x90</ID>
+    <ID>MagicNumber:EaSchlReader.kt$0x91</ID>
+    <ID>MagicNumber:EaSchlReader.kt$0x92</ID>
+    <ID>MagicNumber:EaSchlReader.kt$0x93</ID>
+    <ID>MagicNumber:EaSchlReader.kt$0x94</ID>
+    <ID>MagicNumber:EaSchlReader.kt$0x95</ID>
+    <ID>MagicNumber:EaSchlReader.kt$0x98</ID>
+    <ID>MagicNumber:EaSchlReader.kt$0x99</ID>
+    <ID>MagicNumber:EaSchlReader.kt$0x9C</ID>
+    <ID>MagicNumber:EaSchlReader.kt$0x9D</ID>
+    <ID>MagicNumber:EaSchlReader.kt$0x9E</ID>
+    <ID>MagicNumber:EaSchlReader.kt$0x9F</ID>
+    <ID>MagicNumber:EaSchlReader.kt$0xA1</ID>
+    <ID>MagicNumber:EaSchlReader.kt$0xA2</ID>
+    <ID>MagicNumber:EaSchlReader.kt$0xA3</ID>
+    <ID>MagicNumber:EaSchlReader.kt$0xA6</ID>
+    <ID>MagicNumber:EaSchlReader.kt$0xA7</ID>
+    <ID>MagicNumber:EaSchlReader.kt$0xAB</ID>
+    <ID>MagicNumber:EaSchlReader.kt$0xAC</ID>
+    <ID>MagicNumber:EaSchlReader.kt$0xAD</ID>
+    <ID>MagicNumber:EaSchlReader.kt$0xFC</ID>
+    <ID>MagicNumber:EaSchlReader.kt$22_050L</ID>
+    <ID>MagicNumber:EaSchlReader.kt$24_000L</ID>
+    <ID>MagicNumber:EaSchlReader.kt$32_000L</ID>
+    <ID>MagicNumber:EaSchlReader.kt$4</ID>
+    <ID>MagicNumber:EaSchlReader.kt$44_100L</ID>
+    <ID>MagicNumber:EaSchlReader.kt$48_000L</ID>
+    <ID>MagicNumber:EaSchlReader.kt$EaSchlFields$8L</ID>
+    <ID>MagicNumber:EaSchlReader.kt$EaSchlReader$16</ID>
+    <ID>MagicNumber:EaSchlReader.kt$PatchCursor$4</ID>
+    <ID>MagicNumber:EaSchlReader.kt$PatchCursor$8</ID>
+    <ID>MagicNumber:Fsb5Reader.kt$0xFF</ID>
+    <ID>MagicNumber:Fsb5Reader.kt$11000</ID>
+    <ID>MagicNumber:Fsb5Reader.kt$11025</ID>
+    <ID>MagicNumber:Fsb5Reader.kt$16000</ID>
+    <ID>MagicNumber:Fsb5Reader.kt$22050</ID>
+    <ID>MagicNumber:Fsb5Reader.kt$24000</ID>
+    <ID>MagicNumber:Fsb5Reader.kt$32000</ID>
+    <ID>MagicNumber:Fsb5Reader.kt$4000</ID>
+    <ID>MagicNumber:Fsb5Reader.kt$44100</ID>
+    <ID>MagicNumber:Fsb5Reader.kt$48000</ID>
+    <ID>MagicNumber:Fsb5Reader.kt$8000</ID>
+    <ID>MagicNumber:Fsb5Reader.kt$96000</ID>
+    <ID>MagicNumber:Fsb5Reader.kt$Fsb5Reader$16</ID>
+    <ID>MagicNumber:Fsb5Reader.kt$Fsb5Reader$4</ID>
+    <ID>MagicNumber:Fsb5Reader.kt$Fsb5Reader$8</ID>
+    <ID>MagicNumber:Fsb5Reader.kt$Fsb5Subsong$1000L</ID>
+    <ID>MagicNumber:HcaReader.kt$0x0101</ID>
+    <ID>MagicNumber:HcaReader.kt$0x0102</ID>
+    <ID>MagicNumber:HcaReader.kt$0x0103</ID>
+    <ID>MagicNumber:HcaReader.kt$0x0200</ID>
+    <ID>MagicNumber:HcaReader.kt$0x0300</ID>
+    <ID>MagicNumber:HcaReader.kt$0x04</ID>
+    <ID>MagicNumber:HcaReader.kt$0x05</ID>
+    <ID>MagicNumber:HcaReader.kt$0x06</ID>
+    <ID>MagicNumber:HcaReader.kt$0x07</ID>
+    <ID>MagicNumber:HcaReader.kt$0x08</ID>
+    <ID>MagicNumber:HcaReader.kt$0x09</ID>
+    <ID>MagicNumber:HcaReader.kt$0x0A</ID>
+    <ID>MagicNumber:HcaReader.kt$0x0B</ID>
+    <ID>MagicNumber:HcaReader.kt$0x0C</ID>
+    <ID>MagicNumber:HcaReader.kt$0x0E</ID>
+    <ID>MagicNumber:HcaReader.kt$0xFF</ID>
+    <ID>MagicNumber:HcaReader.kt$0xFFFF</ID>
+    <ID>MagicNumber:HcaReader.kt$16</ID>
+    <ID>MagicNumber:HcaReader.kt$3</ID>
+    <ID>MagicNumber:HcaReader.kt$4</ID>
+    <ID>MagicNumber:HcaReader.kt$8</ID>
+    <ID>MagicNumber:PsfReader.kt$PsfReader$0xFF</ID>
+    <ID>MagicNumber:ReaderUtils.kt$0xFF</ID>
+    <ID>MagicNumber:ReaderUtils.kt$8</ID>
+    <ID>MagicNumber:RsnReader.kt$RsnReader$16</ID>
+    <ID>MagicNumber:SadlReader.kt$SadlReader$16_364</ID>
+    <ID>MagicNumber:SadlReader.kt$SadlReader$32_728</ID>
+    <ID>MagicNumber:VabReader.kt$12</ID>
+    <ID>MagicNumber:VabReader.kt$15</ID>
+    <ID>MagicNumber:VabReader.kt$16</ID>
+    <ID>MagicNumber:VabReader.kt$3</ID>
+    <ID>MagicNumber:VabReader.kt$4096</ID>
+    <ID>MagicNumber:VabReader.kt$4110</ID>
+    <ID>MagicNumber:VabReader.kt$4125</ID>
+    <ID>MagicNumber:VabReader.kt$4140</ID>
+    <ID>MagicNumber:VabReader.kt$4155</ID>
+    <ID>MagicNumber:VabReader.kt$4170</ID>
+    <ID>MagicNumber:VabReader.kt$4185</ID>
+    <ID>MagicNumber:VabReader.kt$4200</ID>
+    <ID>MagicNumber:VabReader.kt$4216</ID>
+    <ID>MagicNumber:VabReader.kt$4231</ID>
+    <ID>MagicNumber:VabReader.kt$4246</ID>
+    <ID>MagicNumber:VabReader.kt$4261</ID>
+    <ID>MagicNumber:VabReader.kt$4277</ID>
+    <ID>MagicNumber:VabReader.kt$4292</ID>
+    <ID>MagicNumber:VabReader.kt$4308</ID>
+    <ID>MagicNumber:VabReader.kt$4323</ID>
+    <ID>MagicNumber:VabReader.kt$4339</ID>
+    <ID>MagicNumber:VabReader.kt$4355</ID>
+    <ID>MagicNumber:VabReader.kt$4371</ID>
+    <ID>MagicNumber:VabReader.kt$4386</ID>
+    <ID>MagicNumber:VabReader.kt$4402</ID>
+    <ID>MagicNumber:VabReader.kt$4418</ID>
+    <ID>MagicNumber:VabReader.kt$4434</ID>
+    <ID>MagicNumber:VabReader.kt$4450</ID>
+    <ID>MagicNumber:VabReader.kt$4466</ID>
+    <ID>MagicNumber:VabReader.kt$4482</ID>
+    <ID>MagicNumber:VabReader.kt$4499</ID>
+    <ID>MagicNumber:VabReader.kt$4515</ID>
+    <ID>MagicNumber:VabReader.kt$4531</ID>
+    <ID>MagicNumber:VabReader.kt$4548</ID>
+    <ID>MagicNumber:VabReader.kt$4564</ID>
+    <ID>MagicNumber:VabReader.kt$4581</ID>
+    <ID>MagicNumber:VabReader.kt$4597</ID>
+    <ID>MagicNumber:VabReader.kt$4614</ID>
+    <ID>MagicNumber:VabReader.kt$4630</ID>
+    <ID>MagicNumber:VabReader.kt$4647</ID>
+    <ID>MagicNumber:VabReader.kt$4664</ID>
+    <ID>MagicNumber:VabReader.kt$4681</ID>
+    <ID>MagicNumber:VabReader.kt$4698</ID>
+    <ID>MagicNumber:VabReader.kt$4715</ID>
+    <ID>MagicNumber:VabReader.kt$4732</ID>
+    <ID>MagicNumber:VabReader.kt$4749</ID>
+    <ID>MagicNumber:VabReader.kt$4766</ID>
+    <ID>MagicNumber:VabReader.kt$4783</ID>
+    <ID>MagicNumber:VabReader.kt$4801</ID>
+    <ID>MagicNumber:VabReader.kt$4818</ID>
+    <ID>MagicNumber:VabReader.kt$4835</ID>
+    <ID>MagicNumber:VabReader.kt$4853</ID>
+    <ID>MagicNumber:VabReader.kt$4870</ID>
+    <ID>MagicNumber:VabReader.kt$4888</ID>
+    <ID>MagicNumber:VabReader.kt$4906</ID>
+    <ID>MagicNumber:VabReader.kt$4924</ID>
+    <ID>MagicNumber:VabReader.kt$4941</ID>
+    <ID>MagicNumber:VabReader.kt$4959</ID>
+    <ID>MagicNumber:VabReader.kt$4977</ID>
+    <ID>MagicNumber:VabReader.kt$4995</ID>
+    <ID>MagicNumber:VabReader.kt$5</ID>
+    <ID>MagicNumber:VabReader.kt$5013</ID>
+    <ID>MagicNumber:VabReader.kt$5031</ID>
+    <ID>MagicNumber:VabReader.kt$5050</ID>
+    <ID>MagicNumber:VabReader.kt$5068</ID>
+    <ID>MagicNumber:VabReader.kt$5086</ID>
+    <ID>MagicNumber:VabReader.kt$5105</ID>
+    <ID>MagicNumber:VabReader.kt$5123</ID>
+    <ID>MagicNumber:VabReader.kt$5142</ID>
+    <ID>MagicNumber:VabReader.kt$5160</ID>
+    <ID>MagicNumber:VabReader.kt$5179</ID>
+    <ID>MagicNumber:VabReader.kt$5198</ID>
+    <ID>MagicNumber:VabReader.kt$5216</ID>
+    <ID>MagicNumber:VabReader.kt$5235</ID>
+    <ID>MagicNumber:VabReader.kt$5254</ID>
+    <ID>MagicNumber:VabReader.kt$5273</ID>
+    <ID>MagicNumber:VabReader.kt$5292</ID>
+    <ID>MagicNumber:VabReader.kt$5311</ID>
+    <ID>MagicNumber:VabReader.kt$5331</ID>
+    <ID>MagicNumber:VabReader.kt$5350</ID>
+    <ID>MagicNumber:VabReader.kt$5369</ID>
+    <ID>MagicNumber:VabReader.kt$5389</ID>
+    <ID>MagicNumber:VabReader.kt$5408</ID>
+    <ID>MagicNumber:VabReader.kt$5428</ID>
+    <ID>MagicNumber:VabReader.kt$5447</ID>
+    <ID>MagicNumber:VabReader.kt$5467</ID>
+    <ID>MagicNumber:VabReader.kt$5487</ID>
+    <ID>MagicNumber:VabReader.kt$5507</ID>
+    <ID>MagicNumber:VabReader.kt$5527</ID>
+    <ID>MagicNumber:VabReader.kt$5547</ID>
+    <ID>MagicNumber:VabReader.kt$5567</ID>
+    <ID>MagicNumber:VabReader.kt$5587</ID>
+    <ID>MagicNumber:VabReader.kt$5607</ID>
+    <ID>MagicNumber:VabReader.kt$5627</ID>
+    <ID>MagicNumber:VabReader.kt$5648</ID>
+    <ID>MagicNumber:VabReader.kt$5668</ID>
+    <ID>MagicNumber:VabReader.kt$5688</ID>
+    <ID>MagicNumber:VabReader.kt$5709</ID>
+    <ID>MagicNumber:VabReader.kt$5730</ID>
+    <ID>MagicNumber:VabReader.kt$5750</ID>
+    <ID>MagicNumber:VabReader.kt$5771</ID>
+    <ID>MagicNumber:VabReader.kt$5792</ID>
+    <ID>MagicNumber:VabReader.kt$5813</ID>
+    <ID>MagicNumber:VabReader.kt$5834</ID>
+    <ID>MagicNumber:VabReader.kt$5855</ID>
+    <ID>MagicNumber:VabReader.kt$5876</ID>
+    <ID>MagicNumber:VabReader.kt$5898</ID>
+    <ID>MagicNumber:VabReader.kt$5919</ID>
+    <ID>MagicNumber:VabReader.kt$5940</ID>
+    <ID>MagicNumber:VabReader.kt$5962</ID>
+    <ID>MagicNumber:VabReader.kt$5983</ID>
+    <ID>MagicNumber:VabReader.kt$6005</ID>
+    <ID>MagicNumber:VabReader.kt$6027</ID>
+    <ID>MagicNumber:VabReader.kt$6049</ID>
+    <ID>MagicNumber:VabReader.kt$6070</ID>
+    <ID>MagicNumber:VabReader.kt$6092</ID>
+    <ID>MagicNumber:VabReader.kt$6114</ID>
+    <ID>MagicNumber:VabReader.kt$6137</ID>
+    <ID>MagicNumber:VabReader.kt$6159</ID>
+    <ID>MagicNumber:VabReader.kt$6181</ID>
+    <ID>MagicNumber:VabReader.kt$6203</ID>
+    <ID>MagicNumber:VabReader.kt$6226</ID>
+    <ID>MagicNumber:VabReader.kt$6248</ID>
+    <ID>MagicNumber:VabReader.kt$6271</ID>
+    <ID>MagicNumber:VabReader.kt$6294</ID>
+    <ID>MagicNumber:VabReader.kt$6316</ID>
+    <ID>MagicNumber:VabReader.kt$6339</ID>
+    <ID>MagicNumber:VabReader.kt$6362</ID>
+    <ID>MagicNumber:VabReader.kt$6385</ID>
+    <ID>MagicNumber:VabReader.kt$6408</ID>
+    <ID>MagicNumber:VabReader.kt$6431</ID>
+    <ID>MagicNumber:VabReader.kt$6455</ID>
+    <ID>MagicNumber:VabReader.kt$6478</ID>
+    <ID>MagicNumber:VabReader.kt$6501</ID>
+    <ID>MagicNumber:VabReader.kt$6525</ID>
+    <ID>MagicNumber:VabReader.kt$6549</ID>
+    <ID>MagicNumber:VabReader.kt$6572</ID>
+    <ID>MagicNumber:VabReader.kt$6596</ID>
+    <ID>MagicNumber:VabReader.kt$6620</ID>
+    <ID>MagicNumber:VabReader.kt$6644</ID>
+    <ID>MagicNumber:VabReader.kt$6668</ID>
+    <ID>MagicNumber:VabReader.kt$6692</ID>
+    <ID>MagicNumber:VabReader.kt$6716</ID>
+    <ID>MagicNumber:VabReader.kt$6741</ID>
+    <ID>MagicNumber:VabReader.kt$6765</ID>
+    <ID>MagicNumber:VabReader.kt$6789</ID>
+    <ID>MagicNumber:VabReader.kt$6814</ID>
+    <ID>MagicNumber:VabReader.kt$6839</ID>
+    <ID>MagicNumber:VabReader.kt$6863</ID>
+    <ID>MagicNumber:VabReader.kt$6888</ID>
+    <ID>MagicNumber:VabReader.kt$6913</ID>
+    <ID>MagicNumber:VabReader.kt$6938</ID>
+    <ID>MagicNumber:VabReader.kt$6963</ID>
+    <ID>MagicNumber:VabReader.kt$6988</ID>
+    <ID>MagicNumber:VabReader.kt$7</ID>
+    <ID>MagicNumber:VabReader.kt$7014</ID>
+    <ID>MagicNumber:VabReader.kt$7039</ID>
+    <ID>MagicNumber:VabReader.kt$7064</ID>
+    <ID>MagicNumber:VabReader.kt$7090</ID>
+    <ID>MagicNumber:VabReader.kt$7116</ID>
+    <ID>MagicNumber:VabReader.kt$7141</ID>
+    <ID>MagicNumber:VabReader.kt$7167</ID>
+    <ID>MagicNumber:VabReader.kt$7193</ID>
+    <ID>MagicNumber:VabReader.kt$7219</ID>
+    <ID>MagicNumber:VabReader.kt$7245</ID>
+    <ID>MagicNumber:VabReader.kt$7271</ID>
+    <ID>MagicNumber:VabReader.kt$7298</ID>
+    <ID>MagicNumber:VabReader.kt$7324</ID>
+    <ID>MagicNumber:VabReader.kt$7351</ID>
+    <ID>MagicNumber:VabReader.kt$7377</ID>
+    <ID>MagicNumber:VabReader.kt$7404</ID>
+    <ID>MagicNumber:VabReader.kt$7431</ID>
+    <ID>MagicNumber:VabReader.kt$7458</ID>
+    <ID>MagicNumber:VabReader.kt$7485</ID>
+    <ID>MagicNumber:VabReader.kt$7512</ID>
+    <ID>MagicNumber:VabReader.kt$7539</ID>
+    <ID>MagicNumber:VabReader.kt$7566</ID>
+    <ID>MagicNumber:VabReader.kt$7593</ID>
+    <ID>MagicNumber:VabReader.kt$7621</ID>
+    <ID>MagicNumber:VabReader.kt$7648</ID>
+    <ID>MagicNumber:VabReader.kt$7676</ID>
+    <ID>MagicNumber:VabReader.kt$7704</ID>
+    <ID>MagicNumber:VabReader.kt$7732</ID>
+    <ID>MagicNumber:VabReader.kt$7760</ID>
+    <ID>MagicNumber:VabReader.kt$7788</ID>
+    <ID>MagicNumber:VabReader.kt$7816</ID>
+    <ID>MagicNumber:VabReader.kt$7844</ID>
+    <ID>MagicNumber:VabReader.kt$7873</ID>
+    <ID>MagicNumber:VabReader.kt$7901</ID>
+    <ID>MagicNumber:VabReader.kt$7930</ID>
+    <ID>MagicNumber:VabReader.kt$7958</ID>
+    <ID>MagicNumber:VabReader.kt$7987</ID>
+    <ID>MagicNumber:VabReader.kt$8016</ID>
+    <ID>MagicNumber:VabReader.kt$8045</ID>
+    <ID>MagicNumber:VabReader.kt$8074</ID>
+    <ID>MagicNumber:VabReader.kt$8103</ID>
+    <ID>MagicNumber:VabReader.kt$8133</ID>
+    <ID>MagicNumber:VabReader.kt$8162</ID>
+    <ID>MagicNumber:VabReader.kt$8192</ID>
+    <ID>MagicNumber:VabReader.kt$VabReader$0xFF</ID>
+    <ID>MagicNumber:VagReader.kt$0x07</ID>
+    <ID>MagicNumber:VagReader.kt$0x0C</ID>
+    <ID>MagicNumber:VagReader.kt$0x18</ID>
+    <ID>MagicNumber:VagReader.kt$0x1C</ID>
+    <ID>MagicNumber:VagReader.kt$0x1E</ID>
+    <ID>MagicNumber:VagReader.kt$0x20</ID>
+    <ID>MagicNumber:VagReader.kt$0x24</ID>
+    <ID>MagicNumber:VagReader.kt$0x30</ID>
+    <ID>MagicNumber:VagReader.kt$0x34</ID>
+    <ID>MagicNumber:VagReader.kt$0x38</ID>
+    <ID>MagicNumber:VagReader.kt$0x3C</ID>
+    <ID>MagicNumber:VagReader.kt$0x800</ID>
+    <ID>MagicNumber:VagReader.kt$0xFF</ID>
+    <ID>MagicNumber:VagReader.kt$0xFFFF</ID>
+    <ID>MagicNumber:VagReader.kt$0xFFFF00FFL</ID>
+    <ID>MagicNumber:VagReader.kt$12</ID>
+    <ID>MagicNumber:VagReader.kt$4</ID>
+    <ID>MagicNumber:VagReader.kt$8</ID>
+    <ID>MagicNumber:VgmReader.kt$VgmReader$0xFF</ID>
+    <ID>MagicNumber:VgmReader.kt$VgmReader$8</ID>
+    <ID>MagicNumber:XaReader.kt$XaReader$16</ID>
+    <ID>MatchingDeclarationName:NintendoStreams.kt$DspStreamInfo</ID>
+    <ID>MaxLineLength:AixReaderTest.kt$assertNull(AixReader(BluntHatchet()).readTracksFromFile(bytes, "music/bad.aix"), "expected reader rejection: $reason")</ID>
+    <ID>MaxLineLength:VagReader.kt$val sizeValid = declaredSize == reader.size.toLong() || align(declaredSize, EVOLUTION_ALIGNMENT) == reader.size.toLong()</ID>
+    <ID>NestedBlockDepth:EaSchlReader.kt$EaSchlFields$private fun codec2FromCodec1(codec1: Long, platform: Int, bigEndian: Boolean): Long</ID>
     <ID>NestedBlockDepth:SpcReader.kt$SpcReader$private fun readExtendedTag(bytes: ByteArray): SpcExtendedTag?</ID>
+    <ID>NestedBlockDepth:VabReader.kt$VabReader$private fun readPrograms( reader: ByteReader, programs: Int, wavesOffset: Long, identifier: String, ): List&lt;RawTrack&gt;</ID>
+    <ID>ReturnCount:AwbReader.kt$private fun parseAwbHeader(bytes: ByteArray, base: Int, size: Int): AwbHeader?</ID>
+    <ID>ReturnCount:BcstmReader.kt$BcstmReader$private fun readStreams(bytes: ByteArray): List&lt;DspStreamInfo&gt;?</ID>
+    <ID>ReturnCount:BfstmReader.kt$BfstmReader$private fun readStreams(bytes: ByteArray): List&lt;DspStreamInfo&gt;?</ID>
+    <ID>ReturnCount:BrstmReader.kt$BrstmReader$private fun readStreams(bytes: ByteArray): List&lt;DspStreamInfo&gt;?</ID>
+    <ID>ReturnCount:ByteMagic.kt$fun ByteArray.hasAsciiAt(offset: Int, magic: String): Boolean</ID>
+    <ID>ReturnCount:ByteMagic.kt$internal fun ByteReader.hasAsciiAt(offset: Int, magic: String): Boolean</ID>
+    <ID>ReturnCount:EaSchlReader.kt$EaSchlFields$fun resolve(platform: Int): EaSchlStream?</ID>
+    <ID>ReturnCount:EaSchlReader.kt$EaSchlReader$private fun parseHeader(reader: ByteReader, block: AudioHeaderBlock): EaSchlStream?</ID>
+    <ID>ReturnCount:EaSchlReader.kt$EaSchlReader$private fun readAudioHeaders(reader: ByteReader): List&lt;AudioHeaderBlock&gt;?</ID>
+    <ID>ReturnCount:EaSchlReader.kt$PatchCursor$fun readPatches(end: Long, fields: EaSchlFields): Boolean</ID>
+    <ID>ReturnCount:EaSchlReader.kt$PatchCursor$private fun readPatch(): Long?</ID>
+    <ID>ReturnCount:EaSchlReader.kt$private fun ByteReader.blockSize(offset: Long): Long?</ID>
+    <ID>ReturnCount:EaSchlReader.kt$private fun ByteReader.readPlatformEntry(begin: Long, end: Long): PlatformEntry?</ID>
+    <ID>ReturnCount:Fsb5Reader.kt$Fsb5Reader$private fun readName(reader: ByteReader, header: Fsb5Header, entryOffset: Long, index: Int): String</ID>
     <ID>ReturnCount:GbsReader.kt$GbsReader$override fun readTracksFromFile(bytes: ByteArray, identifier: String): List&lt;RawTrack&gt;?</ID>
+    <ID>ReturnCount:GenhReader.kt$GenhReader$private fun parseLengthMs(buf: ByteReader): Long?</ID>
     <ID>ReturnCount:M3uReader.kt$private fun String.toM3uEntry(): M3uEntry?</ID>
     <ID>ReturnCount:NsfReader.kt$NsfReader$@OptIn(ExperimentalStdlibApi::class) override fun readTracksFromFile(bytes: ByteArray, identifier: String): List&lt;RawTrack&gt;?</ID>
     <ID>ReturnCount:NsfeReader.kt$NsfeReader$override fun readTracksFromFile(bytes: ByteArray, identifier: String): List&lt;RawTrack&gt;?</ID>
     <ID>ReturnCount:PsfReader.kt$PsfReader$fun readTagInfo(bytes: ByteArray): PsfTagInfo?</ID>
     <ID>ReturnCount:ReaderUtils.kt$fun String?.orUnknown(): String</ID>
-    <ID>ReturnCount:SpcReader.kt$SpcReader$override fun readTracksFromFile(bytes: ByteArray, identifier: String): List&lt;RawTrack&gt;?</ID>
+    <ID>ReturnCount:ReaderUtils.kt$internal fun String?.orNullIfBlank(): String?</ID>
+    <ID>ReturnCount:RsnReader.kt$RsnReader$override fun readTracksFromFile(bytes: ByteArray, identifier: String): List&lt;RawTrack&gt;?</ID>
+    <ID>ReturnCount:SadlReader.kt$SadlReader$private fun parseLengthMs(buf: ByteReader): Long?</ID>
+    <ID>ReturnCount:SpcReader.kt$SpcReader$internal fun readTags(bytes: ByteArray, identifier: String): SpcTags?</ID>
     <ID>ReturnCount:SpcReader.kt$SpcReader$private fun readExtendedTag(bytes: ByteArray): SpcExtendedTag?</ID>
+    <ID>ReturnCount:StrmReader.kt$StrmReader$private fun parseLengthMs(buf: ByteReader): Long?</ID>
     <ID>ReturnCount:VgmReader.kt$VgmReader$override fun readTracksFromFile(bytes: ByteArray, identifier: String): List&lt;RawTrack&gt;?</ID>
     <ID>ReturnCount:VgmReader.kt$VgmReader$private fun readGd3(bytes: ByteArray, absoluteOffset: Long): Gd3Tag?</ID>
-    <ID>SwallowedException:NsfeReader.kt$NsfeReader$ex: BufferUnderflowException</ID>
+    <ID>SwallowedException:AcbReader.kt$AcbReader$e: IndexOutOfBoundsException</ID>
+    <ID>SwallowedException:AdxReader.kt$e: IndexOutOfBoundsException</ID>
+    <ID>SwallowedException:AixReader.kt$e: AixCorruptException</ID>
+    <ID>SwallowedException:AixReader.kt$e: IndexOutOfBoundsException</ID>
+    <ID>SwallowedException:AwbReader.kt$e: IndexOutOfBoundsException</ID>
+    <ID>SwallowedException:CriUtf.kt$CriUtfTable.Companion$e: CriUtfCorruptException</ID>
+    <ID>SwallowedException:CriUtf.kt$CriUtfTable.Companion$e: IndexOutOfBoundsException</ID>
+    <ID>SwallowedException:HcaReader.kt$e: HcaCorruptException</ID>
+    <ID>SwallowedException:HcaReader.kt$e: IndexOutOfBoundsException</ID>
+    <ID>SwallowedException:NsfeReader.kt$NsfeReader$ex: IndexOutOfBoundsException</ID>
     <ID>SwallowedException:NsfeReader.kt$NsfeReader$ex: NoSuchElementException</ID>
-    <ID>SwallowedException:PsfReader.kt$PsfReader$e: BufferUnderflowException</ID>
-    <ID>SwallowedException:ReaderUtils.kt$ex: BufferUnderflowException</ID>
+    <ID>SwallowedException:PsfReader.kt$PsfReader$e: IndexOutOfBoundsException</ID>
+    <ID>ThrowsCount:AixReader.kt$private fun parseAixHeader(bytes: ByteArray): AixHeader</ID>
+    <ID>ThrowsCount:AixReader.kt$private fun readLayerTable(header: ByteReader, subtableOffset: Int, dataOffset: Int, rate: Int)</ID>
+    <ID>ThrowsCount:CriUtf.kt$private fun parse(bytes: ByteArray, offset: Int): CriUtfTable</ID>
+    <ID>ThrowsCount:CriUtf.kt$private fun parseColumns( bytes: ByteArray, tableOffset: Int, schemaEnd: Int, stringsStart: Int, stringsSize: Int, rowWidth: Int, columnCount: Int, ): List&lt;CriUtfTable.Column&gt;</ID>
+    <ID>ThrowsCount:Fsb5Reader.kt$Fsb5Reader$private fun readExtraFlags( reader: ByteReader, header: Fsb5Header, firstOffset: Long, numSamples: Long, ): ExtraFlags</ID>
+    <ID>ThrowsCount:Fsb5Reader.kt$Fsb5Reader$private fun readName(reader: ByteReader, header: Fsb5Header, entryOffset: Long, index: Int): String</ID>
+    <ID>ThrowsCount:Fsb5Reader.kt$Fsb5Reader$private fun readSampleHeaders(reader: ByteReader, header: Fsb5Header): List&lt;Fsb5Subsong&gt;</ID>
+    <ID>ThrowsCount:Fsb5Reader.kt$Fsb5Reader$private fun readTracks(bytes: ByteArray, identifier: String): List&lt;RawTrack&gt;</ID>
+    <ID>ThrowsCount:HcaReader.kt$private fun parseHcaHeader(bytes: ByteArray, offset: Int): HcaHeader</ID>
+    <ID>ThrowsCount:HcaReader.kt$private fun readCompressionChunk(header: ByteReader, offset: Int, version: Int): HcaCompression</ID>
+    <ID>ThrowsCount:HcaReader.kt$private fun readFormatChunk(header: ByteReader, offset: Int): HcaFormat</ID>
+    <ID>ThrowsCount:HcaReader.kt$private fun readLoopChunk( header: ByteReader, offset: Int, blockCount: Long, encoderDelay: Int, ): HcaLoop</ID>
+    <ID>ThrowsCount:HcaReader.kt$private fun validateBands(header: ByteReader, offset: Int, dec: Boolean)</ID>
+    <ID>TooGenericExceptionCaught:AcbReader.kt$AcbReader$e: IndexOutOfBoundsException</ID>
+    <ID>TooGenericExceptionCaught:AdxReader.kt$e: IndexOutOfBoundsException</ID>
+    <ID>TooGenericExceptionCaught:AixReader.kt$e: IndexOutOfBoundsException</ID>
+    <ID>TooGenericExceptionCaught:AwbReader.kt$e: IndexOutOfBoundsException</ID>
+    <ID>TooGenericExceptionCaught:BcstmReader.kt$BcstmReader$e: IndexOutOfBoundsException</ID>
+    <ID>TooGenericExceptionCaught:BfstmReader.kt$BfstmReader$e: IndexOutOfBoundsException</ID>
+    <ID>TooGenericExceptionCaught:BrstmReader.kt$BrstmReader$e: IndexOutOfBoundsException</ID>
+    <ID>TooGenericExceptionCaught:CriUtf.kt$CriUtfTable.Companion$e: IndexOutOfBoundsException</ID>
+    <ID>TooGenericExceptionCaught:DspReader.kt$DspReader$e: IndexOutOfBoundsException</ID>
+    <ID>TooGenericExceptionCaught:EaSchlReader.kt$EaSchlReader$e: IndexOutOfBoundsException</ID>
     <ID>TooGenericExceptionCaught:GbsReader.kt$GbsReader$ex: Exception</ID>
+    <ID>TooGenericExceptionCaught:HcaReader.kt$e: IndexOutOfBoundsException</ID>
     <ID>TooGenericExceptionCaught:M3uReader.kt$M3uReader$ex: Exception</ID>
     <ID>TooGenericExceptionCaught:NsfReader.kt$NsfReader$ex: Exception</ID>
+    <ID>TooGenericExceptionCaught:NsfeReader.kt$NsfeReader$ex: IndexOutOfBoundsException</ID>
+    <ID>TooGenericExceptionCaught:PsfReader.kt$PsfReader$e: IndexOutOfBoundsException</ID>
     <ID>TooGenericExceptionCaught:SpcReader.kt$SpcReader$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:StreamedAudio.kt$e: IndexOutOfBoundsException</ID>
+    <ID>TooGenericExceptionCaught:VabReader.kt$VabReader$e: IndexOutOfBoundsException</ID>
+    <ID>TooGenericExceptionCaught:VagReader.kt$VagReader$e: IndexOutOfBoundsException</ID>
     <ID>TooGenericExceptionCaught:VgmReader.kt$VgmReader$e: Exception</ID>
+    <ID>UnusedParameter:BfstmReaderTest.kt$bytes: ByteArray</ID>
   </CurrentIssues>
 </SmellBaseline>

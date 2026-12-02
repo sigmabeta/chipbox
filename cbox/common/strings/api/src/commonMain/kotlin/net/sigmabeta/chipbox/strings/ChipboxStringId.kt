@@ -6,6 +6,7 @@ import net.sigmabeta.sage.ui.SageStringId
 @Serializable
 enum class ChipboxStringId : SageStringId {
     ACCY_CDESC_TOPBAR_BACK,
+    ACCY_CDESC_TOPBAR_MENU,
     ACCY_CDESC_SEARCH_CLEAR,
     ACCY_CDESC_PLAY,
     ACCY_CDESC_PAUSE,

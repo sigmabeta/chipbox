@@ -3,9 +3,7 @@ plugins {
     alias(chipbox.plugins.kmp.test)
 }
 
-// ViewModel/State + the CrashLogRoute composable are all commonMain. The only platform split is
-// the timestamp formatter (CrashTimestamp): java.time on the shared JVM/Android source set, an
-// epoch-string stub on the enforcement-only JS target (which has no debug UI).
+// ViewModel/State + the CrashLogRoute composable are all commonMain.
 kotlin {
     sourceSets {
         named("commonMain") {
@@ -24,6 +22,7 @@ kotlin {
 
         named("commonTest") {
             dependencies {
+                implementation(libs.sage.testing.testSupport)
                 implementation(projects.cbox.common.crash.api)
             }
         }

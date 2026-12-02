@@ -13,8 +13,9 @@ read or write a setting; the app wires the production implementation via
 | File | What it is |
 | --- | --- |
 | `ChipboxSettingsManager.kt` | The settings interface: `get*()` returns a `Flow` per setting, `set*()` writes it. Covers brand/plain font, theme mode, resampler mode, and the `shuffleSkipsShortTracks` / `volumeNormalizationEnabled` / `fadeInEnabled` booleans. |
-| `ThemeMode.kt` | `LIGHT` / `DARK` / `SYSTEM` (default `SYSTEM`), with `fromStorageValue()` to parse a persisted name back. |
-| `ResamplerMode.kt` | `OS` / `LINEAR` / `CUBIC` (default `CUBIC`) — how the player resamples emulator output to the device rate, with `fromStorageValue()`. |
+| `ResamplerMode.kt` | `OS` / `LINEAR` / `CUBIC` (default `CUBIC`) — how the player resamples emulator output to the device rate; the settings manager reads it with `enumFlow`, and `fromStorageValue()` stays for the browser app's synchronous read. |
+
+`ThemeMode` is SAGE's (`net.sigmabeta.sage.settings.ThemeMode`: `LIGHT` / `DARK` / `SYSTEM`, default `SYSTEM`, `darkOverride`), re-exposed through `ChipboxSettingsManager`.
 
 ## Why depend on this module
 
@@ -40,4 +41,4 @@ class ThemeReader(private val settings: ChipboxSettingsManager) {
 - **Plugin:** `sage.kmp` + `sage.kmp.js`
 - **Targets:** Android + JVM; JS (Node) when built with `-Psage.js`
 - **Source set:** `commonMain`
-- **SAGE/module dependencies:** none (leaf; `api`s `kotlinx-coroutines-core`)
+- **SAGE/module dependencies:** `sage.common.settings.general` (api, for `ThemeMode`), `kotlinx-coroutines-core` (api)

@@ -1,0 +1,7 @@
+<?xml version="1.0" ?>
+<SmellBaseline>
+  <ManuallySuppressedIssues/>
+  <CurrentIssues>
+    <ID>MaxLineLength:BrowseAllTracksViewModelTest.kt$BrowseAllTracksViewModelTest.&lt;no name provided&gt;$override</ID>
+  </CurrentIssues>
+</SmellBaseline>

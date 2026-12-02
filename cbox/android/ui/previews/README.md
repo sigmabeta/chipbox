@@ -1,6 +1,6 @@
 # `:cbox:android:ui:previews`
 
-> Paparazzi/`@Preview` scaffolding — VM-free screen rendering, device configs, and a deterministic fake-model generator.
+> Paparazzi/`@Preview` scaffolding — VM-free screen rendering on SAGE's screenshot harness, and a deterministic fake-model generator.
 
 Android UI support module: shared helpers that let feature `:screenshot` modules and Compose
 `@Preview`s render a screen's `ListState` through the real SAGE list pipeline without ViewModels
@@ -12,10 +12,11 @@ reaches the shipped app).
 
 | File | What it is |
 | --- | --- |
-| `ScreenPreview.kt` | `ListScreenPreview` (renders a `ListState` through `GridScreen`/`ListScreen` with VM-free `PreviewChrome`), `ScreenPreview` (for screens that own their chrome, e.g. Search), and `previewWidthClass()`. Provides `AppTheme`, `LocalInspectionMode`, a `BasicHatchet` logger, and the Chipbox `StringProvider`. |
-| `DevicePreviews.kt` | `@DevicePreviews` multi-`@Preview` annotation: light/dark × phone/foldable/tablet device specs. |
-| `PreviewTestUtils.kt` | Paparazzi `DeviceConfig` matrix (`INTERESTING_DEVICES`, light + dark) and `DeviceConfig.toWidthClass()` mapping. |
+| `ScreenPreview.kt` | `ListScreenPreview` (renders a `ListState` through SAGE's `ListScreenPreview` with chipbox's theme, text provider and strings) and `ScreenPreview` (for screens that own their chrome, e.g. Search), both wrapping `:testing:screenshot-harness`; and `previewWidthClass()` (`WidthClass.fromDp` of the device's screen width). |
 | `fake/FakeModelGenerator.kt` | Deterministic `Game`/`Track`/`Artist` generator seeded for stable goldens; owns its `Random`/`StringGenerator`. |
+
+The device matrix (`ScreenshotDevices`), the `ScreenshotTest` base class every screenshot test extends, and
+`@DevicePreviews` come from SAGE's screenshot harness, which this module exposes as `api`.
 
 ## Why depend on this module
 
@@ -26,13 +27,15 @@ plain `implementation` and the Paparazzi runtime has no path into the app.
 ## Using it
 
 ```kotlin
-@Test
-fun gamesScreen() = paparazzi.snapshot {
-    ListScreenPreview(
-        screenState = FakeModelGenerator().randomGames().toListState(),
-        darkTheme = false,
-        syntheticWidthClass = WidthClass.COMPACT,
-    )
+class GamesScreenshots : ScreenshotTest() {
+    @Test
+    fun gamesScreen() = snapshot {
+        ListScreenPreview(
+            screenState = FakeModelGenerator().randomGames().toListState(),
+            darkTheme = false,
+            syntheticWidthClass = widthClass,
+        )
+    }
 }
 ```
 
@@ -41,4 +44,4 @@ fun gamesScreen() = paparazzi.snapshot {
 - **Plugin:** `sage.android` + `sage.compose.android`
 - **Targets:** Android only
 - **Source set:** `src/main/java`
-- **SAGE/module dependencies:** `:cbox:android:ui:theme:api`, `:cbox:common:ui:components:api`, `:cbox:common:strings:real`/`:api`, `:cbox:common:models:api`, several `sage.common.*` list/ui/perf modules, Compose, `paparazzi.runtime`
+- **SAGE/module dependencies:** `:cbox:android:ui:theme:api`, `:cbox:common:ui:components:api`, `:cbox:common:strings:real`/`:api`, `:cbox:common:models:api`, several `sage.common.*` list/ui/perf modules, Compose, `sage.testing.screenshotHarness` (api)

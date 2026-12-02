@@ -30,19 +30,16 @@ jobs:
   desktop-linux:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: sigmabeta/sage/.github/actions/setup@ci-v1
         with:
           submodules: recursive
-          fetch-depth: 0 # full history + tags
-      - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: '21'
+          fetch-depth: '0'
+          cache-user: ${{ secrets.GRADLE_CACHE_USER }}
+          cache-password: ${{ secrets.GRADLE_CACHE_PASSWORD }}
       # build-essential: host emulator natives (resolveNativeHostTarget → LINUX). fakeroot + binutils:
       # jpackage's .deb step. rpm: jpackage's .rpm step (rpmbuild). Temurin 21 ships jpackage itself.
       - name: Install toolchains (native build + jpackage deb/rpm)
         run: sudo apt-get update && sudo apt-get install -y build-essential fakeroot binutils rpm
-      - uses: gradle/actions/setup-gradle@v4
       # jpackage demands a strict numeric version (X.Y.Z); sanitize the tag to its numeric prefix
       # (3.0.0-beta04 → 3.0.0). Non-tag dispatch runs fall back to 1.0.0 (never published; macOS
       # jpackage rejects a zero major, and 1.0.0 is valid everywhere).
@@ -80,14 +77,12 @@ jobs:
   windows-natives:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: sigmabeta/sage/.github/actions/setup@ci-v1
         with:
           submodules: recursive
-          fetch-depth: 0
-      - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: '21'
+          fetch-depth: '0'
+          cache-user: ${{ secrets.GRADLE_CACHE_USER }}
+          cache-password: ${{ secrets.GRADLE_CACHE_PASSWORD }}
       # MinGW-w64 cross toolchain + static MinGW zlib so the .dll link fully static. POSIX-threads
       # variant so std::thread / pthreads cores build.
       - name: Install MinGW-w64 cross toolchain
@@ -109,7 +104,6 @@ jobs:
           mkdir -p "$HOME/win-jdk"
           curl -fsSL -o /tmp/winjdk.zip "https://api.adoptium.net/v3/binary/latest/21/ga/windows/x64/jdk/hotspot/normal/eclipse?project=jdk"
           unzip -q /tmp/winjdk.zip -d "$HOME/win-jdk"
-      - uses: gradle/actions/setup-gradle@v4
       # Bound native parallelism (mGBA alone is ~150 files); an unbounded make -j OOM-kills the runner.
       - name: Cross-compile Windows emulator natives (.dll)
         run: |
@@ -127,14 +121,12 @@ jobs:
     needs: windows-natives
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: sigmabeta/sage/.github/actions/setup@ci-v1
         with:
           submodules: recursive
-          fetch-depth: 0
-      - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: '21'
+          fetch-depth: '0'
+          cache-user: ${{ secrets.GRADLE_CACHE_USER }}
+          cache-password: ${{ secrets.GRADLE_CACHE_PASSWORD }}
       # jpackage's .msi step shells out to WiX v3. windows-latest preinstalls it (the choco
       # `wixtoolset` package tracks v3.x), so the install is a no-op safety net for future images
       # that might drop it. No --version pin: pinning a patch older than the preinstalled one makes
@@ -175,7 +167,6 @@ jobs:
         with:
           name: windows-natives
           path: apps/jvm/prebuilt-natives
-      - uses: gradle/actions/setup-gradle@v4
       # nativeTarget=windows-x64 + nativeJdk=$JAVA_HOME so the chipbox.native.host plugin's eager apply
       # resolves a win32-JNI-header JDK (the runner's own Windows JDK). It defaults to LINUX (no matching
       # JDK here), and the WINDOWS_X64 path requires the explicit nativeJdk. The native build itself is
@@ -214,19 +205,15 @@ jobs:
       CHIPBOX_KEYSTORE_PASSWORD: ${{ secrets.CHIPBOX_KEYSTORE_PASSWORD }}
       CHIPBOX_KEY_PASSWORD: ${{ secrets.CHIPBOX_KEY_PASSWORD }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: sigmabeta/sage/.github/actions/setup@ci-v1
         with:
           submodules: recursive
-          fetch-depth: 0
-      - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: '21'
-      # `packages` overridden: the action default ('tools platform-tools') requests the legacy
-      # `tools` package Google removed from the SDK repo, which now fails the step.
-      - uses: android-actions/setup-android@v3
-        with:
-          packages: 'platform-tools'
+          fetch-depth: '0'
+          # `platform-tools` alone: the installer's default ('tools platform-tools') requests the legacy
+          # `tools` package, which Google removed from the SDK repo.
+          android-packages: 'platform-tools'
+          cache-user: ${{ secrets.GRADLE_CACHE_USER }}
+          cache-password: ${{ secrets.GRADLE_CACHE_PASSWORD }}
       - name: Cache NDK + CMake
         id: cache-ndk
         uses: actions/cache@v4
@@ -238,7 +225,6 @@ jobs:
       - name: Install NDK + CMake
         if: steps.cache-ndk.outputs.cache-hit != 'true'
         run: sdkmanager "ndk;29.0.14206865" "cmake;3.22.1"
-      - uses: gradle/actions/setup-gradle@v4
       - name: Assemble release (split APKs)
         run: ./gradlew :apps:android:assembleRelease -PdisablePreDex --build-cache --no-daemon --max-workers=4
       - name: Name APKs by version + ABI
@@ -260,18 +246,15 @@ jobs:
   desktop-macos:
     runs-on: macos-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: sigmabeta/sage/.github/actions/setup@ci-v1
         with:
           submodules: recursive
-          fetch-depth: 0
-      - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: '21'
+          fetch-depth: '0'
+          cache-user: ${{ secrets.GRADLE_CACHE_USER }}
+          cache-password: ${{ secrets.GRADLE_CACHE_PASSWORD }}
       # clang + ar ship with Xcode; CMake usually preinstalled — install defensively (no-op if present).
       - name: Ensure CMake
         run: brew list cmake >/dev/null 2>&1 || brew install cmake
-      - uses: gradle/actions/setup-gradle@v4
       # resolveNativeHostTarget defaults to MACOS on this runner and the native JDK (darwin JNI headers)
       # is the runner's own, so no -Pchipbox.jvm.nativeTarget / nativeJdk needed.
       - name: Build macOS installer (.dmg)

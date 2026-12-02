@@ -1,0 +1,9 @@
+<?xml version="1.0" ?>
+<SmellBaseline>
+  <ManuallySuppressedIssues/>
+  <CurrentIssues>
+    <ID>MaxLineLength:GameDetailState.kt$GameDetailState$infoRow(INFO_INDEX_COPYRIGHT, ChipboxStringId.GAME_DETAIL_INFO_COPYRIGHT, data.copyright, stringProvider)</ID>
+    <ID>MaxLineLength:GameDetailState.kt$GameDetailState$infoRow(INFO_INDEX_JAPANESE_TITLE, ChipboxStringId.GAME_DETAIL_INFO_JAPANESE_TITLE, data.titleJp, stringProvider)</ID>
+    <ID>MaxLineLength:GameDetailState.kt$GameDetailState$infoRow(INFO_INDEX_RELEASE_DATE, ChipboxStringId.GAME_DETAIL_INFO_RELEASE_DATE, data.releaseDate, stringProvider)</ID>
+  </CurrentIssues>
+</SmellBaseline>

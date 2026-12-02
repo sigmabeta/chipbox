@@ -14,9 +14,9 @@ import net.sigmabeta.chipbox.appcomm.ChipboxEvent
 import net.sigmabeta.chipbox.contentsource.fake.FakeLibrarySource
 import net.sigmabeta.chipbox.features.rescanstatus.RescanStatus
 import net.sigmabeta.chipbox.scanner.fake.CountingScanner
+import net.sigmabeta.sage.appcomm.SageEvent
 import net.sigmabeta.sage.logging.BluntHatchet
-import net.sigmabeta.sage.ui.SageStringId
-import net.sigmabeta.sage.ui.StringProvider
+import net.sigmabeta.sage.testing.FakeStringProvider
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
@@ -318,7 +318,7 @@ class FolderPickerViewModelTest {
             source = source,
         )
         val event = collectAndDispatch(vm, FolderPickerAction.CancelClicked)
-        assertEquals(ChipboxEvent.NavigateBack, event)
+        assertEquals(SageEvent.NavigateBack(source = "FolderPicker"), event)
         assertTrue(source.addedLocations.isEmpty(), "Cancel must not commit anything")
     }
 
@@ -336,24 +336,16 @@ class FolderPickerViewModelTest {
         storageVolumeProvider = { volumes },
         librarySource = source,
         scanner = scanner,
-        stringProvider = stubStringProvider(),
+        stringProvider = FakeStringProvider.ids(),
         hatchet = BluntHatchet(),
     )
 
     private suspend fun CoroutineScope.collectAndDispatch(
         vm: FolderPickerViewModel,
         action: FolderPickerAction,
-    ): ChipboxEvent = async(start = CoroutineStart.UNDISPATCHED) { vm.events.first() }
+    ): SageEvent = async(start = CoroutineStart.UNDISPATCHED) { vm.events.first() }
         .also { vm.sendAction(action) }
         .await()
-
-    private fun stubStringProvider() = object : StringProvider {
-        override fun getString(string: SageStringId): String = string.toString()
-        override fun getStringOneArg(string: SageStringId, arg: String): String = string.toString()
-        override fun getStringOneInt(string: SageStringId, arg: Int): String = string.toString()
-        override fun getStringTwoArgs(string: SageStringId, first: String, second: String): String =
-            string.toString()
-    }
 
     private class FakeFolderLister(
         private val listings: Map<String, FolderListing>,

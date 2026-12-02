@@ -12,8 +12,8 @@ on its implementation.
 | File | What it is |
 | --- | --- |
 | `BrowseAllTracks.kt` | `@Serializable data object BrowseAllTracks` — a parameterless Chipbox screen destination (Voyager route key). |
-| `BrowseAllTracksAction.kt` | `sealed BrowseAllTracksAction : ChipboxAction()` — `TrackClicked(position: Int)` and `ShuffleAllClicked`. |
-| `BrowseAllTracksState.kt` | `BrowseAllTracksState : ListState()` — single-column (`ColumnType.One`), `PaginationType.Standard()`; holds `LCE<List<Track>>`, `playingTrackId`, and the sliding window (`windowStart`, `hasMoreBefore/After`, `loadingPrevious/More`). Renders a shuffle-all CTA up front, inline header/footer paging spinners, `NameCaptionValue` track rows (click position = absolute catalog index `windowStart + index`), and an empty state when loaded-empty. |
+| `BrowseAllTracksAction.kt` | `sealed BrowseAllTracksAction : ChipboxAction()` — `TrackClicked(position: Int, trackId: Long)` (playback starts on `trackId`; `position` is a fallback hint) and `ShuffleAllClicked`. |
+| `BrowseAllTracksState.kt` | `BrowseAllTracksState : ListState()` — single-column (`ColumnType.One`), `PaginationType.Standard()`; holds one SAGE `PagedWindow<Track>` (`window`; `tracks` reads its content), produced by the ViewModel's `PagedWindowController`, and `playingTrackId`. Renders a shuffle-all CTA up front, then the window through SAGE's `PagedWindow.toListItems` (inline header/footer paging spinners) as `NameCaptionValue` track rows (a click carries the row's track id, which playback starts on, plus its catalog offset `window.start + index` as a hint), and an empty state when loaded-empty. |
 
 ## Why depend on this module
 

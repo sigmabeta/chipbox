@@ -1,6 +1,6 @@
 # `:features:search:real`
 
-> The search screen: a debounced live-query ViewModel plus a custom Compose screen with an in-screen search bar over a results grid.
+> The search screen: a ViewModel on SAGE's search pipeline plus SAGE's search screen (in-screen field over a results grid) fed with Chipbox's strings.
 
 > The screen's `State`/`Action` value types live in `:features:search:api`; this module holds the ViewModel, Route and runtime helpers.
 
@@ -9,20 +9,20 @@ actually show the screen. It holds `SearchViewModel`
 (`@ContributesIntoMap(AppScope)` + `@ViewModelKey` + `@Inject`), the
 the Compose UI. Unlike a stock
 list-screen feature, search **does not** route through `ChipboxListEntry` /
-`ListScreen` — it renders its own `SearchContent` (a `LazyVerticalGrid` of SAGE
-`ListModel`s) with `SearchBar` and a status-bar scrim overlaid on top, so the
-usual `*Route → ChipboxListEntry` quartet is replaced by `SearchRoute` +
-`SearchContent` + `SearchBar`.
+`ListScreen` — it renders SAGE's `SearchScreen` (`:common:ui:search-screen`: a
+`LazyVerticalGrid` of SAGE `ListModel`s with the search field and a status-bar scrim
+overlaid on top) through `SearchContent`, so the usual `*Route → ChipboxListEntry`
+quartet is replaced by `SearchRoute` + `SearchContent`.
 
 ## Contents
 
 | File | What it is |
 | --- | --- |
-| `SearchViewModel.kt` | `ChipboxListViewModel<SearchState>`. Debounces typing (300ms, min length 3) into `submittedQuery`, runs `searchGames/Songs/Artists` in parallel via `flatMapLatest`, and records history only after a 3s linger window when results exist. Handles navigation (game/artist detail), plays song results as a `director` setlist, and removes history entries. |
+| `SearchViewModel.kt` | `ChipboxListViewModel<SearchState>`. Feeds the typed text to SAGE's `SearchPipeline` (`:common:search`: 300ms debounce, min length 3, superseded-search cancellation), runs `searchGames/Songs/Artists` together as one result, and records history through the pipeline's gate: 3s after submission and once every section has settled with something in it, so a slow search is still recorded. Handles navigation (game/artist detail), plays song results as a `director` setlist, and removes history entries. |
 | `SearchRoute.kt` | `SearchRoute(onEvent, modifier)` — resolves the VM via `metroViewModel()`, hides the app top bar (`ChipboxEvent.RequestTopBarVisibility(false)`), collects `events`, and feeds `uiStateActual.listItems` + raw `query` + `showDebug` into `SearchContent`. |
-| `SearchContent.kt` | The custom screen: a `LazyVerticalGrid` (`GridCells.Adaptive(160.dp)`) of `ListModel`s, with `SearchBar` and a top scrim overlaid in a `Box`. Auto-scrolls to top when the query changes. Clears side cutouts / a landscape nav bar via SAGE's `LocalListSideInsets` (the scaffold in `ChipboxNavHost` provides it), for both the grid and the search bar. |
-| `SearchBar.kt` | The in-screen search field: a `BasicTextField` with back + clear `MenuActionIcon`s and an animated hint. Auto-focuses at runtime (skipped under `LocalInspectionMode` to avoid a Paparazzi/Preview IME crash). Drives `SearchAction.QueryChanged`/`BackClicked`. |
-| `SearchViewModelTest.kt` | `commonTest` coverage of the debounce/submit pipeline, `Data → LCE` mapping, the 3s history-record linger (and its cancel-on-new-query), and every action handler. Layers minimal overrides on `FakeRepository`/`FakeDirector`. |
+| `SearchContent.kt` | `SearchContent(...)`: SAGE's `SearchScreen` with Chipbox's hint and content-description strings, wired to `SearchAction.QueryChanged`/`BackClicked`. Grid, field, side insets, auto-focus (skipped under `LocalInspectionMode`), cursor-at-end and the scrim all come from SAGE. |
+| `SearchViewModelTest.kt` | `commonTest` coverage of the debounce/submit pipeline, `Data → LCE` mapping, the history-record gate (3s linger, cancel on a new query, a slow search recorded once it settles), and every action handler. Layers minimal overrides on `FakeRepository`/`FakeDirector`. |
+| `SearchContentTest.kt` | `jvmTest`: renders `SearchContent` on the desktop host and pins that typing into a query set from outside lands at its end. |
 
 ## Why depend on this module
 
@@ -39,17 +39,17 @@ module transitively. The `:screenshot` companion depends on this module for its
 ```kotlin
 // In ChipboxScreens.kt, the Search route key maps to a Screen that renders:
 @Composable
-fun SearchRoute(onEvent: (ChipboxEvent) -> Unit, modifier: Modifier = Modifier)
+fun SearchRoute(onEvent: (SageEvent) -> Unit, modifier: Modifier = Modifier)
 
 // The screen drives everything through SearchAction, e.g. the search box:
 actionSink.sendAction(SearchAction.QueryChanged(newText))
-// ...which the VM debounces (300ms, min 3 chars) into submittedQuery,
-// then runs game/song/artist searches and records history after a 3s linger.
+// ...which the VM hands to SAGE's SearchPipeline: debounced (300ms, min 3 chars) into
+// submittedQuery, then game/song/artist searches, history recorded 3s later once settled.
 ```
 
 ## Module facts
 
 - **Plugin:** `chipbox.feature.real` + `chipbox.kmp.test`
 - **Targets:** Android + JVM; JS (Node) when built with `-Psage.js` (the `feature.real` plugin transitively applies `sage.kmp.js`).
-- **Source set:** `commonMain` (impl), `commonTest` (`SearchViewModelTest`)
-- **SAGE/module dependencies:** `api`-exposes `:features:search:api`; `implementation` of `:cbox:common:ui:list:api`, `:cbox:common:ui:components:api`, `:cbox:common:appcomm:api`, `:cbox:common:strings:api`, `:cbox:common:repository:api`, `:cbox:common:models:api`, `:cbox:common:player:common:api`, `:cbox:common:player:director:api`, `:features:game-detail:api`, `:features:artist-detail:api`, plus SAGE `appcomm`/`images`/`ui-components`/`ui-strings` and Compose material-icons-extended. Tests use `:cbox:common:repository:fake` and `:cbox:common:player:director:fake`.
+- **Source set:** `commonMain` (impl), `commonTest` (`SearchViewModelTest`), `jvmTest` (`SearchContentTest`, Compose UI)
+- **SAGE/module dependencies:** `api`-exposes `:features:search:api`; `implementation` of `:cbox:common:ui:list:api`, `:cbox:common:ui:components:api`, `:cbox:common:appcomm:api`, `:cbox:common:strings:api`, `:cbox:common:repository:api`, `:cbox:common:models:api`, `:cbox:common:player:common:api`, `:cbox:common:player:director:api`, `:features:game-detail:api`, `:features:artist-detail:api`, plus SAGE `appcomm`/`images`/`ui-components`/`ui-strings`/`search`/`search-screen` and Compose material-icons-extended. Tests use `:cbox:common:repository:fake` and `:cbox:common:player:director:fake`.

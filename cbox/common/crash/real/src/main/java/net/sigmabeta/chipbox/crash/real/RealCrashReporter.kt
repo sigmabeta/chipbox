@@ -3,11 +3,10 @@ package net.sigmabeta.chipbox.crash.real
 import net.sigmabeta.chipbox.crash.CrashReport
 import net.sigmabeta.chipbox.crash.CrashReporter
 import net.sigmabeta.sage.appinfo.AppInfo
+import net.sigmabeta.sage.atomicfiles.AtomicFiles
 import net.sigmabeta.sage.logging.Hatchet
 import net.sigmabeta.sage.logging.HatchetError
 import java.io.File
-import java.nio.file.Files
-import java.nio.file.StandardCopyOption
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.serialization.json.Json
 
@@ -19,8 +18,9 @@ import kotlinx.serialization.json.Json
  * to finish *before* the process dies, so the write is fully synchronous — the shared [Storage]
  * abstraction is async (DataStore / a launched disk write) and can't promise the bytes hit disk in
  * the sliver of time a dying process gets. Each crash becomes its own JSON file (so concurrent or
- * back-to-back crashes don't clobber each other), written to a temp file and atomically moved into
- * place so a second crash mid-write can't leave a half-written report behind. After writing, the
+ * back-to-back crashes don't clobber each other), written through SAGE's `AtomicFiles` (temp file,
+ * atomic move, temp file removed even on failure) so a second crash mid-write can't leave a
+ * half-written report behind. After writing, the
  * handler delegates to whatever handler was installed before it, preserving the platform's default
  * crash behaviour (Android's dialog, the JVM's stderr dump).
  */
@@ -65,25 +65,8 @@ class RealCrashReporter(
 
         crashDir.mkdirs()
         val target = File(crashDir, CrashReportFiles.fileName(report.timestampMs))
-        val tmp = File(crashDir, "${target.name}.tmp")
-        tmp.writeText(json.encodeToString(CrashReport.serializer(), report))
-        moveIntoPlace(tmp, target)
+        AtomicFiles.write(target.toPath(), json.encodeToString(CrashReport.serializer(), report))
         pruneOldReports()
-    }
-
-    private fun moveIntoPlace(tmp: File, target: File) {
-        runCatching {
-            Files.move(
-                tmp.toPath(),
-                target.toPath(),
-                StandardCopyOption.REPLACE_EXISTING,
-                StandardCopyOption.ATOMIC_MOVE,
-            )
-        }.onFailure {
-            // Some filesystems can't do an atomic move across the rename; a plain rename still beats
-            // leaving the report stranded in the temp file.
-            tmp.renameTo(target)
-        }
     }
 
     /** Keep only the most recent [MAX_REPORTS] crash files so the directory can't grow unbounded. */

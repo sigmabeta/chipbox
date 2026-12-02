@@ -19,13 +19,13 @@ import androidx.media3.session.SessionToken
 import com.google.common.util.concurrent.ListenableFuture
 import com.google.common.util.concurrent.MoreExecutors
 import dev.zacsweers.metrox.viewmodel.LocalMetroViewModelFactory
-import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.launch
 import net.sigmabeta.chipbox.common.appui.api.ChipboxAppUi
 import net.sigmabeta.chipbox.common.appui.api.ChipboxAppUiViewModel
 import net.sigmabeta.chipbox.common.ui.components.api.ProvideChipboxText
 import net.sigmabeta.chipbox.services.api.ChipboxPlaybackService
+import net.sigmabeta.sage.android.firstcontent.firstContentReporter
 import net.sigmabeta.sage.ui.composables.subs.LocalFirstContentReporter
 import net.sigmabeta.sage.ui.perf.LocalLogger
 import net.sigmabeta.sage.ui.themes.ThemedSystemBars
@@ -38,13 +38,7 @@ class MainActivity : ComponentActivity() {
     // — the "first content" the device startup macrobenchmark measures (StartupTimingMetric's
     // `timeToFullDisplayMs`). A fresh guard per Activity instance, so every warm relaunch reports
     // again. Outside the benchmark build the reporter is null and costs nothing.
-    private val firstContentReporter: (() -> Unit)? = if (BuildConfig.BENCHMARK) {
-        val reported = AtomicBoolean(false)
-        val report: () -> Unit = { if (reported.compareAndSet(false, true)) reportFullyDrawn() }
-        report
-    } else {
-        null
-    }
+    private val firstContentReporter = firstContentReporter(enabled = BuildConfig.BENCHMARK)
 
     // Hardware-keyboard back keys (Escape/Backspace) for parity with desktop. onKeyDown is reached
     // only when the focused view didn't consume the key, so a focused text field keeps Backspace
@@ -68,7 +62,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         // Status/navigation bar icons follow the app's own theme setting, not just the system's.
         lifecycleScope.launch {
-            appUiViewModel.themeMode.collect { systemBars.setDarkTheme(it.toDarkTheme()) }
+            appUiViewModel.themeMode.collect { systemBars.setDarkTheme(it.darkOverride) }
         }
         val appGraph = (application as ChipboxApplication).appGraph
         setContent {
