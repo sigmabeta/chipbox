@@ -19,16 +19,15 @@ import androidx.test.uiautomator.StaleObjectException
 import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.UiObject2
 import androidx.test.uiautomator.Until
-import net.sigmabeta.chipbox.perfbench.DeviceEnvironment
-import net.sigmabeta.chipbox.perfbench.PerfConfig
-import net.sigmabeta.chipbox.perfbench.PerfResult
-import net.sigmabeta.chipbox.perfbench.TraceSectionMeasurement
-import net.sigmabeta.chipbox.perfbench.UiAxis
-import net.sigmabeta.chipbox.perfbench.UiAxisConfig
-import net.sigmabeta.chipbox.perfbench.UiMeasurement
-import net.sigmabeta.chipbox.perfbench.UiResult
 import net.sigmabeta.chipbox.perfbench.UiScenario
-import net.sigmabeta.chipbox.perfbench.uiResult
+import net.sigmabeta.sage.perfbench.TraceSectionMeasurement
+import net.sigmabeta.sage.perfbench.UI_CLASS
+import net.sigmabeta.sage.perfbench.UiAxis
+import net.sigmabeta.sage.perfbench.UiAxisConfig
+import net.sigmabeta.sage.perfbench.UiMeasurement
+import net.sigmabeta.sage.perfbench.UiResult
+import net.sigmabeta.sage.perfbench.device.lockPortrait
+import net.sigmabeta.sage.perfbench.uiResult
 import org.junit.Test
 import org.junit.runner.RunWith
 
@@ -61,20 +60,21 @@ class UiScrollBenchmark {
             // Probe the device facts (including the thermal status "at start") before the measured
             // loop; the fingerprint must not record the post-run thermal state.
             val environment = DeviceBenchmark.environment()
+            val iterations = DeviceBenchmark.benchArgs().iterations
             val scenarios = selectedScenarios()
             val results = scenarios.map { scenario ->
                 DeviceBenchmark.section(scenario.scenario.id) {
-                    runScenario(scenario)
+                    runScenario(scenario, iterations)
                 }
             }
 
             DeviceBenchmark.write(
                 DeviceBenchmark.perfResult(
                     environment = environment,
-                    config = PerfConfig(scenarios = scenarios.map { it.scenario.id }),
+                    scenarios = scenarios.map { it.scenario.id },
                     axes = mapOf(
-                        "ui" to UiAxis(
-                            config = UiAxisConfig(iterations = DeviceBenchmark.ITERATIONS),
+                        UI_CLASS to UiAxis(
+                            config = UiAxisConfig(iterations = iterations),
                             results = results,
                         ),
                     ),
@@ -86,12 +86,13 @@ class UiScrollBenchmark {
     }
 
     /**
-     * The scenarios to run: all of them, or the one named by the `scenario` instrumentation argument
-     * (e.g. `...args=scenario:ui.artist_detail_scroll`). A single-scenario run is the fast way to tune
-     * one device recipe without paying for the whole suite.
+     * The scenarios to run: all of them, or the one named by the scenario instrumentation argument
+     * (`net.sigmabeta.sage.perfbench.scenario`, which `device-ui.sh --scenario <id>` passes, or the
+     * older `scenario`). A single-scenario run is the fast way to tune one device recipe without
+     * paying for the whole suite.
      */
     private fun selectedScenarios(): List<UiScrollScenario> {
-        val id = InstrumentationRegistry.getArguments().getString(SCENARIO_ARG) ?: return SCENARIOS
+        val id = DeviceBenchmark.benchArgs().scenario ?: return SCENARIOS
         val scenario = UiScenario.fromId(id) ?: error("Unknown scenario id '$id' (from --scenario)")
         return SCENARIOS.filter { it.scenario == scenario }
     }
@@ -99,7 +100,7 @@ class UiScrollBenchmark {
     /** Runs one measured scroll scenario and returns its frame + trace-section result. */
     @SuppressLint("RestrictedApi")
     @OptIn(ExperimentalMetricApi::class, ExperimentalBenchmarkConfigApi::class)
-    private fun runScenario(scenario: UiScrollScenario): UiResult {
+    private fun runScenario(scenario: UiScrollScenario, iterations: Int): UiResult {
         val testResult = macrobenchmarkWithStartupMode(
             uniqueName = "UiScrollBenchmark_${scenario.testName}",
             className = this::class.java.name,
@@ -108,12 +109,12 @@ class UiScrollBenchmark {
             metrics = listOf(FrameTimingMetric()) +
                 scenario.traceSections.map { TraceSectionMetric(it, TraceSectionMetric.Mode.Sum) },
             compilationMode = CompilationMode.DEFAULT,
-            iterations = DeviceBenchmark.ITERATIONS,
+            iterations = iterations,
             experimentalConfig = null,
             startupMode = StartupMode.WARM,
             setupBlock = {
                 DeviceBenchmark.grantStorageAccess(device)
-                DeviceBenchmark.lockPortrait(device)
+                lockPortrait(device)
                 pressHome()
                 startActivityAndWait()
                 scenario.navigate(this)
@@ -161,7 +162,6 @@ class UiScrollBenchmark {
 
     private companion object {
         const val NAV_TIMEOUT_MS = 10_000L
-        const val SCENARIO_ARG = "scenario"
         const val FLINGS_PER_DIRECTION = 3
         const val GESTURE_ATTEMPTS = 3
         const val GESTURE_MARGIN_DIVISOR = 5

@@ -45,8 +45,12 @@ dependencies {
     // :android:logging to its release variant, so the axes construct AndroidHatchet(enabled = true)
     // rather than relying on its BuildConfig.DEBUG default.
     implementation(libs.sage.android.logging)
-    // The perfbench contract the device results.json is written with (schema, fingerprint, math).
+    // Chipbox's perfbench pieces (scenario ids, audio/cache axes, corpus pin, provenance) on top of
+    // SAGE's result schema, which it re-exports.
     implementation(projects.testing.perfbenchCore)
+    // SAGE's on-device half: the device probe, the portrait lock, the run options its device script
+    // passes, and the result-file writer.
+    implementation(libs.sage.testing.perfbenchDevice)
     // The app's artist-name delimiter rule (`ARTIST_NAME_DELIMITERS`), so the artist this benchmark
     // opens is derived exactly as the app derives it.
     implementation(projects.cbox.common.repository.api)

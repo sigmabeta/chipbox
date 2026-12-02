@@ -18,6 +18,9 @@ import net.sigmabeta.chipbox.abrender.walkCorpus
 import net.sigmabeta.chipbox.contentsource.ContentSourceRegistry
 import net.sigmabeta.chipbox.contentsource.LocalFileContentSource
 import net.sigmabeta.chipbox.models.Track
+import net.sigmabeta.chipbox.perfbench.CACHE_AXIS
+import net.sigmabeta.chipbox.perfbench.CacheResult
+import net.sigmabeta.chipbox.perfbench.cacheAxis
 import net.sigmabeta.chipbox.player.cache.PcmTrackSource
 import net.sigmabeta.chipbox.player.cache.real.RealPcmTrackSourceFactory
 import net.sigmabeta.chipbox.player.emulators.twosf.TwosfEmulator
@@ -57,9 +60,10 @@ import org.junit.runner.RunWith
  *   few hundred bytes/open of allocator noise, while the pre-ticket-08 build leaked 6,392 B per
  *   teardown (core) and the whole 512 KiB SAVE buffer per open — both far outside it.
  *
- * It writes `cache-device.tsv` into the run's additional-test-output directory, next to the axis
- * results, and logs every phase through `DeviceBenchmark.section`. The pushed corpus is the one
- * `scripts/benchmark/device-common.sh` stages; run it standalone with:
+ * It writes `cache-device.tsv` into the run's additional-test-output directory and the same rows as
+ * the `cache` axis (`results-cache.json`, a SAGE app-defined axis compared by warm-open wall median),
+ * and logs every phase through `DeviceBenchmark.section`. The pushed corpus and snapshot are the ones
+ * `scripts/benchmark/device-cache.sh` stages; run it standalone with:
  *
  *   ./gradlew -Pandroid.testInstrumentationRunnerArguments.class=\
  *     net.sigmabeta.chipbox.benchmark.DeviceCacheBenchmark :benchmark:connectedBenchmarkAndroidTest
@@ -75,6 +79,8 @@ class DeviceCacheBenchmark {
             DeviceBenchmark.section("grant-storage") {
                 DeviceBenchmark.grantStorageAccess(UiDevice.getInstance(instrumentation))
             }
+            // Probed before the measured work, so the fingerprint records the thermal state at start.
+            val environment = DeviceBenchmark.environment()
             val work = File(instrumentation.context.cacheDir, SCRATCH_DIR).apply {
                 deleteRecursively()
                 mkdirs()
@@ -104,8 +110,17 @@ class DeviceCacheBenchmark {
             rows += measureErrorScenario(work, hatchet, counting, registry, psg, buffer)
             rows += measureSustainedLoad(work, hatchet, counting, registry, psg, buffer)
 
+            // Written only once every assertion above passed, so a phone whose probe failed has no
+            // document and the device script fails it instead of comparing a partial run.
             DeviceBenchmark.section("write-result") {
                 DeviceBenchmark.writeArtifact(RESULT_FILE, cacheTsv(rows))
+                DeviceBenchmark.write(
+                    DeviceBenchmark.perfResult(
+                        environment = environment,
+                        scenarios = rows.map { it.scenario },
+                        axes = mapOf(CACHE_AXIS to cacheAxis(rows.map(::cacheResult))),
+                    ),
+                )
             }
         } finally {
             DeviceBenchmark.endTest("productionCacheColdWarmSeekTrimAndMemory")
@@ -813,6 +828,50 @@ class DeviceCacheBenchmark {
             }
             return cells.joinToString("\t")
         }
+
+        /** One row as the cache axis's result entry: the TSV's columns, `null` where a row has none. */
+        fun cacheResult(row: CacheRow): CacheResult = when (row) {
+            is FlowRow -> CacheResult(
+                scenario = row.scenario,
+                path = row.path,
+                opens = row.opens,
+                coldWallSeconds = row.coldWallSeconds.finiteOrNull(),
+                coldFirstFrameSeconds = row.coldFirstFrameSeconds.finiteOrNull(),
+                coldLoads = row.coldLoads,
+                coldSource = row.coldSource,
+                warmWallMedianSeconds = row.warmWallMedianSeconds.finiteOrNull(),
+                warmFirstFrameMedianSeconds = row.warmFirstFrameMedianSeconds.finiteOrNull(),
+                warmLoadsPerOpen = row.warmLoadsPerOpen.finiteOrNull(),
+                warmTeardownsPerOpen = row.warmTeardownsPerOpen.finiteOrNull(),
+                warmSource = row.warmSource,
+                cachedFrames = row.cachedFrames,
+                sampleRate = row.sampleRate,
+                loudnessLufs = row.loudnessLufs.finiteOrNull(),
+                seekFrames = row.seekFrames,
+                note = row.note,
+            )
+
+            is MemoryRow -> CacheResult(
+                scenario = row.scenario,
+                path = row.path,
+                opens = row.opens,
+                coldLoads = row.loads,
+                sampleRate = row.sampleRate,
+                memoryGrowthBytes = row.memoryGrowthBytes,
+                note = row.note,
+            )
+
+            is ErrorRow -> CacheResult(
+                scenario = row.scenario,
+                path = row.path,
+                coldLoads = row.loads,
+                error = row.error,
+                note = row.note,
+            )
+        }
+
+        /** JSON has no special floats: the loudness of silence (-∞) is recorded as `null`. */
+        fun Double.finiteOrNull(): Double? = takeIf { it.isFinite() }
 
         fun Double.format(): String = if (isFinite()) String.format(java.util.Locale.ROOT, "%.4f", this) else toString()
     }

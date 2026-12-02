@@ -36,9 +36,10 @@ machine-independent audio metric.
 _Avoid_: speed, throughput.
 
 **Fingerprint**:
-The machine facts (host or device) recorded alongside a result so that two
-results are known to be comparable. A fingerprint class groups mutually
-comparable results; comparisons across classes are refused.
+The machine facts recorded alongside a result so that two results are known to
+be comparable. SAGE's result schema has one (device) shape; a host run maps its
+facts onto it and names its class (host or device) in the provenance.
+Comparisons across classes are refused, through the fixture hash.
 _Avoid_: profile, spec, environment.
 
 **Sustained load**:

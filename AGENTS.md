@@ -146,6 +146,9 @@ scripts/ci/verify.sh --web                    # opt-in web suite (WASM bundle + 
   test failure — but a missing device (or one attached over two transports) is a
   flagged `SKIP`, not a failure. One axis per process is deliberate: a later
   macrobenchmark would otherwise wipe an earlier non-macrobenchmark axis's result.
+  The wrappers run on SAGE's perfbench harness (`sage/testing/perfbench`: its
+  `device-common.sh`, result schema, `diff` and `baseline`); chipbox adds only the
+  corpus staging (`scripts/benchmark/device-setup.sh`) and its `audio`/`cache` axes.
   See `benchmark/README.md`.
 
 ## Worktrees

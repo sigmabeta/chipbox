@@ -1,29 +1,31 @@
 package net.sigmabeta.chipbox.benchmark
 
-import android.content.Context
-import android.os.Build
-import android.os.PowerManager
+import android.os.Bundle
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.UiDevice
 import java.io.File
 import java.time.OffsetDateTime
-import kotlinx.serialization.encodeToString
-import net.sigmabeta.chipbox.perfbench.Axis
+import net.sigmabeta.chipbox.perfbench.ChipboxProvenance
 import net.sigmabeta.chipbox.perfbench.DeviceBenchmarkLayout
-import net.sigmabeta.chipbox.perfbench.DeviceEnvironment
-import net.sigmabeta.chipbox.perfbench.PerfConfig
-import net.sigmabeta.chipbox.perfbench.PerfResult
-import net.sigmabeta.chipbox.perfbench.PerfbenchJson
-import net.sigmabeta.chipbox.perfbench.axisResultFileName
+import net.sigmabeta.chipbox.perfbench.MachineClass
+import net.sigmabeta.chipbox.perfbench.chipboxResult
 import net.sigmabeta.chipbox.perfbench.corpusPin
-import net.sigmabeta.chipbox.perfbench.deviceFingerprint
 import net.sigmabeta.sage.android.logging.AndroidHatchet
 import net.sigmabeta.sage.logging.Hatchet
+import net.sigmabeta.sage.perfbench.Axis
+import net.sigmabeta.sage.perfbench.DeviceEnvironment
+import net.sigmabeta.sage.perfbench.PerfResult
+import net.sigmabeta.sage.perfbench.device.BenchArgs
+import net.sigmabeta.sage.perfbench.device.artifactFile
+import net.sigmabeta.sage.perfbench.device.probeEnvironment
+import net.sigmabeta.sage.perfbench.device.writeResult
+import net.sigmabeta.sage.perfbench.deviceFingerprint
 
 /**
- * Device-side plumbing shared by the macrobenchmarks: the target package, the fix iteration count,
- * the device fingerprint facts, the build-stamped commits, the fixed corpus path, and the per-axis
- * result sink + shell.
+ * Device-side plumbing shared by the macrobenchmarks: the target package, the run options SAGE's
+ * device script passes, the build-stamped commits, the fixed corpus path, and the chipbox result
+ * shell (fingerprint, fixture hash, provenance). The device facts, the portrait lock and the result
+ * files themselves come from SAGE's `perfbench-device` library.
  *
  * The macrobenchmark process runs in its own APK and can't read the app's external files dir on
  * modern Android; it reads the pushed corpus + snapshot from shared external storage instead, under
@@ -32,9 +34,6 @@ import net.sigmabeta.sage.logging.Hatchet
  */
 internal object DeviceBenchmark {
     const val TARGET_PACKAGE = "net.sigmabeta.chipbox"
-
-    /** Measured iterations per scenario, shared so every device axis reports a comparable repeat. */
-    const val ITERATIONS = 5
 
     private const val CHIPBOX_COMMIT_ARG = "chipboxCommit"
     private const val SAGE_COMMIT_ARG = "sageCommit"
@@ -104,14 +103,20 @@ internal object DeviceBenchmark {
 
     private fun elapsedMillis(startNanos: Long): Long = (System.nanoTime() - startNanos) / NANOS_PER_MILLI
 
-    /** The device facts a [DeviceEnvironment] records, probed from the running benchmark process. */
-    fun environment(): DeviceEnvironment = DeviceEnvironment(
-        manufacturer = Build.MANUFACTURER,
-        model = Build.MODEL,
-        androidBuild = Build.FINGERPRINT,
-        abi = Build.SUPPORTED_ABIS.firstOrNull() ?: UNKNOWN,
-        thermalStatus = thermalStatusName(InstrumentationRegistry.getInstrumentation().targetContext),
-    )
+    /**
+     * The run options SAGE's device script passes as instrumentation arguments: measured iterations
+     * per scenario (`net.sigmabeta.sage.perfbench.iterations`, default 5) and an optional single
+     * scenario id (`net.sigmabeta.sage.perfbench.scenario`, or the older `scenario`).
+     */
+    fun benchArgs(): BenchArgs = BenchArgs.parse(InstrumentationRegistry.getArguments().toArgumentMap())
+
+    private fun Bundle.toArgumentMap(): Map<String, String?> = keySet().associateWith { getString(it) }
+
+    /**
+     * The device facts a fingerprint records, probed from the running benchmark process (SAGE's
+     * probe: model, Android build, ABI, thermal status at start, and the app's version name).
+     */
+    fun environment(): DeviceEnvironment = probeEnvironment(TARGET_PACKAGE)
 
     /** The two projected commits, passed as instrumentation arguments from the build (else unknown). */
     fun commits(): Pair<String, String> {
@@ -138,57 +143,35 @@ internal object DeviceBenchmark {
     }
 
     /**
-     * Turns auto-rotate off and pins the display to its natural (portrait) rotation. The UI
-     * scenarios find and scroll portrait layouts; a phone left with auto-rotate on and lying on its
-     * side turns the app to landscape, where e.g. Browse by Game has no vertical scroller and the
-     * first fling fails.
-     *
-     * This holds the lock for the length of the test, even when a run is started straight from
-     * Gradle. It can't make the lock outlast the test: when UiAutomation disconnects it restores the
-     * rotation state it saw at connect, so a phone that started with auto-rotate on gets it back.
-     * `scripts/benchmark/device-common.sh` and sagefarm therefore lock the phone from the host
-     * before the instrumentation starts, and nothing turns auto-rotate back on. Call this in each UI
-     * benchmark's `setupBlock`, before the launch.
-     */
-    fun lockPortrait(device: UiDevice) {
-        device.executeShellCommand("settings put system accelerometer_rotation 0")
-        device.executeShellCommand("settings put system user_rotation 0")
-    }
-
-    /**
-     * Assembles one run's `results.json` shell — the fingerprint, commits and corpus block every
-     * device axis shares — around the axis-specific [config] and [axes].
+     * Assembles one run's result — the fingerprint every device axis shares, plus chipbox's
+     * provenance (the build-stamped commits and the corpus block) and the fixture hash built from
+     * the pushed corpus ([corpusPin]) — around the measured [scenarios] and [axes].
      */
     fun perfResult(
         environment: DeviceEnvironment,
-        config: PerfConfig,
+        scenarios: List<String>,
         axes: Map<String, Axis>,
     ): PerfResult {
-        val commits = commits()
-        return PerfResult(
+        val (chipboxCommit, sageCommit) = commits()
+        return chipboxResult(
             generated = OffsetDateTime.now().toString(),
-            config = config,
-            machine = deviceFingerprint(environment, commits.first, commits.second),
-            corpus = corpusPin(corpusRoot(), snapshotFile()),
+            scenarios = scenarios,
+            machine = deviceFingerprint(environment),
+            provenance = ChipboxProvenance(
+                machineClass = MachineClass.DEVICE,
+                chipboxCommit = chipboxCommit,
+                sageCommit = sageCommit,
+                corpus = corpusPin(corpusRoot(), snapshotFile()),
+            ),
             axes = axes,
         )
     }
 
     /**
-     * Writes [result] into the run's additional test output dir, one artifact per axis it carries.
-     *
-     * Every `@Test` in a run writes into the *same* directory, so each axis goes to its own
-     * [axisResultFileName] rather than a shared `results.json` (see [axisResultFileName] for why).
-     * The run shell — device fingerprint + corpus — is carried on every artifact, so each stands
-     * on its own.
+     * Writes [result] into the run's additional test output dir as `results-<axis>.json`, one file
+     * per axis it carries (SAGE's `writeResult`), so no two tests of a run overwrite each other.
      */
-    fun write(result: PerfResult) {
-        val outDir = resultsOutputDir().apply { mkdirs() }
-        result.axes.forEach { (axis, axisResult) ->
-            val perAxis = result.copy(axes = mapOf(axis to axisResult))
-            File(outDir, axisResultFileName(axis)).writeText(PerfbenchJson.encodeToString(perAxis))
-        }
-    }
+    fun write(result: PerfResult) = writeResult(result)
 
     /**
      * The fixed shared location the benchmark build seeds its library from (see
@@ -209,43 +192,11 @@ internal object DeviceBenchmark {
     @Suppress("DEPRECATION")
     private fun externalStorageDir(): File = android.os.Environment.getExternalStorageDirectory()
 
-    /** The directory AGP pulls additional test output from, falling back to app files when unset. */
-    private fun resultsOutputDir(): File {
-        val additional = InstrumentationRegistry.getArguments().getString("additionalTestOutputDir")
-        return if (additional != null) {
-            File(additional)
-        } else {
-            File(InstrumentationRegistry.getInstrumentation().targetContext.filesDir, "perfbench")
-        }
-    }
-
     /**
-     * Writes a free-form artifact (not a perfbench [Axis]) into the same additional-test-output
-     * directory AGP pulls, for a device measurement whose shape has no axis in the perfbench
-     * schema — the production PCM-cache probe. It is pulled next to `results-<axis>.json`, so a
-     * gate such as `scripts/benchmark/device-common.sh` can archive it without knowing the shape.
+     * Writes a free-form artifact into the same additional-test-output directory AGP pulls, next to
+     * `results-<axis>.json` — the production PCM-cache probe's `cache-device.tsv`.
      */
     fun writeArtifact(fileName: String, text: String) {
-        val outDir = resultsOutputDir().apply { mkdirs() }
-        File(outDir, fileName).writeText(text)
-    }
-
-    /** The platform thermal-status label, or `"unknown"` on API levels that can't report it. */
-    private fun thermalStatusName(context: Context): String {
-        val powerManager = context.getSystemService(PowerManager::class.java)
-        return if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q || powerManager == null) {
-            UNKNOWN
-        } else {
-            when (powerManager.currentThermalStatus) {
-                PowerManager.THERMAL_STATUS_NONE -> "none"
-                PowerManager.THERMAL_STATUS_LIGHT -> "light"
-                PowerManager.THERMAL_STATUS_MODERATE -> "moderate"
-                PowerManager.THERMAL_STATUS_SEVERE -> "severe"
-                PowerManager.THERMAL_STATUS_CRITICAL -> "critical"
-                PowerManager.THERMAL_STATUS_EMERGENCY -> "emergency"
-                PowerManager.THERMAL_STATUS_SHUTDOWN -> "shutdown"
-                else -> UNKNOWN
-            }
-        }
+        artifactFile(fileName).writeText(text)
     }
 }

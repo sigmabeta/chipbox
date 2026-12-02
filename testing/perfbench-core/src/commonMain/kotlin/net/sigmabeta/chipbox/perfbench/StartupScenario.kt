@@ -3,7 +3,7 @@ package net.sigmabeta.chipbox.perfbench
 /**
  * The canonical startup scenarios the device benchmark measures.
  *
- * The [id] is the scenario key stored in a [StartupResult] and matched by a baseline diff; it is
+ * The [id] is the scenario key stored in a SAGE `StartupResult` and matched by a baseline diff; it is
  * stable across runs and devices. Both a cold launch (no process) and a warm launch (new activity
  * in a live process) report time-to-first-content.
  */
