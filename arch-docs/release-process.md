@@ -176,11 +176,15 @@ the **Release** assets are the raw files.
    is simply omitted).
 2. The refreshed page is committed to the tag's **release branch** (`3.0.0` →
    `release/3.0`), not `beta`.
-3. `pages.yml` is dispatched from that same branch to redeploy.
+3. The push deploys Pages: `pages.yml` runs on pushes to `release/**` that touch
+   `docs/**`. If the page was already current nothing is pushed, so `pages.yml`
+   is dispatched from that branch instead (one deploy per release either way).
 
-A `GITHUB_TOKEN` commit can't trigger the push-based Pages build (recursion
-prevention), which is why step 3 uses `workflow_dispatch` (exempt from that rule)
-and the job needs `actions: write`. `docs/download.md` is **generated** — don't
+`release/**` is PR-only, so the commit is pushed with the `RELEASE_DEPLOY_KEY`
+write deploy key, which bypasses that rule (the Actions app can't be given a
+bypass on a personal-account repo). Unlike a `GITHUB_TOKEN` push, a deploy-key
+push triggers workflows; the job keeps `actions: write` for the dispatch case.
+`publish` fails early if the secret is missing. `docs/download.md` is **generated** — don't
 hand-edit it; change the script.
 
 `pages.yml` deploys from `release/**` only (plus `workflow_dispatch`): docs edits
@@ -195,8 +199,9 @@ Set as GitHub Actions repo secrets:
 |---|---|---|
 | `CHIPBOX_KEY_ALIAS` / `CHIPBOX_KEYSTORE_PASSWORD` / `CHIPBOX_KEY_PASSWORD` | `android-apk` | release APK signing; absent → debug-signed |
 | `GRADLE_CACHE_USER` / `GRADLE_CACHE_PASSWORD` | all Gradle jobs | remote build-cache **push** (anonymous read always works). The node's write user is `ci`; leave `GRADLE_CACHE_USER` unset/blank to use that default (`sageSettings { remoteBuildCache(...) }` in `settings.gradle.kts` treats blank as `ci`). |
+| `RELEASE_DEPLOY_KEY` | `publish` | private half of a repo **deploy key with write access**, allowed to bypass the `release/**` PR-only rule; used to push the refreshed download page. `publish` fails early if unset. |
 
-Releases publish via the built-in `GITHUB_TOKEN` — **no PAT**.
+Releases publish via the built-in `GITHUB_TOKEN` — **no PAT**; only the download-page push uses the deploy key.
 
 ## Verifying a release
 
