@@ -30,7 +30,7 @@ class NativeLibraryPathArgument(
 // directly, so they need the same host-built `.so`s on java.library.path.
 tasks.register<JavaExec>("run") {
     group = "application"
-    description = "Run the perfbench CLI (audio/snapshot/diff)."
+    description = "Run the perfbench CLI (audio/cache/snapshot/reader-parity; diff/baseline are SAGE's)."
     mainClass.set("net.sigmabeta.chipbox.perfbench.MainKt")
     classpath = sourceSets["main"].runtimeClasspath
     standardInput = System.`in`
@@ -52,6 +52,8 @@ configurations.runtimeClasspath {
 
 dependencies {
     implementation(projects.testing.perfbenchCore)
+    // `diff` and `baseline` are SAGE's perfbench commands; this CLI passes them straight through.
+    implementation(libs.sage.testing.perfbench)
     // The raw-emulator-core render path (EmulatorBank) and corpus walker reused unchanged.
     implementation(projects.testing.abrenderCore)
 
@@ -84,3 +86,23 @@ dependencies {
     testImplementation(projects.cbox.common.repository.real)
     testImplementation(projects.cbox.common.database.fake)
 }
+
+// The device wrappers in scripts/benchmark/ (corpus staging on top of SAGE's device-common.sh) are
+// plain bash, tested against stub adb and gradlew commands: no phone, no build. Needs bash and jq.
+val benchmarkScriptTest = tasks.register<Exec>("benchmarkScriptTest") {
+    group = "verification"
+    description = "Run the device benchmark wrappers' tests against stub adb and gradlew."
+    val scripts = isolated.rootProject.projectDirectory.dir("scripts")
+    inputs.dir(scripts.dir("benchmark")).withPropertyName("wrappers").withPathSensitivity(PathSensitivity.RELATIVE)
+    inputs.file(scripts.file("tests/benchmark-scripts-test.sh")).withPropertyName("test")
+    // SAGE's device engine (and the stub adb/gradlew its own tests use) that the wrappers source.
+    inputs.dir(isolated.rootProject.projectDirectory.dir("sage/testing/perfbench/scripts"))
+        .withPropertyName("engine").withPathSensitivity(PathSensitivity.RELATIVE)
+    val stamp = layout.buildDirectory.file("benchmark-script-test/passed")
+    outputs.file(stamp)
+    workingDir = isolated.rootProject.projectDirectory.asFile
+    commandLine("/bin/bash", "scripts/tests/benchmark-scripts-test.sh")
+    doLast { stamp.get().asFile.apply { parentFile.mkdirs() }.writeText("ok\n") }
+}
+
+tasks.named("check") { dependsOn(benchmarkScriptTest) }

@@ -3,9 +3,9 @@ package net.sigmabeta.chipbox.perfbench
 import java.io.File
 
 /**
- * Probes the running host for the facts a [HostFingerprint] records. JVM-only (it reads
+ * Probes the running host for the facts a host run records. JVM-only (it reads
  * `/proc` and `/etc/os-release`), so it lives in `jvmMain`; the fingerprint itself is built by the
- * pure [hostFingerprint] from the resulting [HostEnvironment].
+ * pure [hostMachine] from the resulting [HostEnvironment].
  *
  * Linux is the primary desktop target, so `/proc/cpuinfo` and `/etc/os-release` are the preferred
  * sources; each falls back to a `System`/`java.*` property so a non-Linux host still yields a
