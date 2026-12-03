@@ -58,7 +58,7 @@ on its own package) so it can hash the pushed corpus + snapshot and record them
 in every result's **corpus block** (under `provenance.corpus`) — the ordered
 `{path, sha256, bytes}` manifest and the snapshot hash. The snapshot hash is also
 the result's `fixture_hash`, which makes a device run *corpus-pinned*: SAGE's
-`diff` refuses a baseline seeded from a different snapshot. The device-side read
+the fixture hash is a different one for a different snapshot, so results from different corpora are told apart. The device-side read
 of shared storage is only verifiable on hardware.
 
 The UI and startup benchmarks need **auto-rotate off**: their scenarios drive
@@ -92,9 +92,9 @@ adb shell settings put system user_rotation 0
   that change can't be compared with later ones.
 - **R8:** the app's `benchmark` variant inherits `release`, so it is now **minified
   and resource-shrunk** (R8 shrink/optimize/obfuscate) like the shipped APK. That's
-  deliberate — it measures what ships — but **baselines recorded before R8 was
+  deliberate — it measures what ships — but **results recorded before R8 was
   enabled (2026-11) aren't comparable** for the `ui` and `startup` axes (different
-  dex, code layout and baseline-profile matching); re-record them. The `audio` and
+  dex, code layout and baseline-profile matching). The `audio` and
   `cache` axes run in this module's own, unminified process, so they're unaffected.
   Trace-section names are string literals and survive obfuscation.
 - **Run:** `./gradlew :benchmark:connectedBenchmarkAndroidTest` on a **physical
@@ -120,15 +120,14 @@ adb shell settings put system user_rotation 0
   mini2sf with its `.2sflib` sibling and writes `cache-device.tsv` (cold open +
   drain, warm re-opens with a counting native-load check, seek, trailing-silence
   trimming, error propagation, and two 60-skip native-heap bounds: the core
-  ownership path and a synthetic SAVE-section fixture). It gates twice. Its
+  ownership path and a synthetic SAVE-section fixture). Its
   warm-hit / trimming / error / heap assertions fail the test run, and only a
   run that passed them writes anything. The same rows are then written as
-  `results-cache.json`, a SAGE app-defined axis costed by the warm-open wall
-  median, which the wrapper diffs against the device's Baseline like any other
-  axis (recording it on the first run). Run it over a corpus with the wrapper (one
+  `results-cache.json`, a SAGE app-defined axis headlined by the warm-open wall
+  median, which the wrapper keeps like any other axis. Run it over a corpus with the wrapper (one
   device or many; artifacts land in
   `build/perfbench-device/cache/current/<device>/`: `results-cache.json`,
-  `cache-device.tsv`, and `diff-cache.json` once compared):
+  and `cache-device.tsv`):
   ```sh
   scripts/benchmark/device-cache.sh /path/to/corpus
   ```
@@ -182,54 +181,36 @@ This module resolves `:android:logging` to its **release** variant, whose
 `AndroidHatchet` default (`BuildConfig.DEBUG`) would emit nothing, so
 `DeviceBenchmark` constructs `AndroidHatchet(enabled = true)`.
 
-## Gating a regression (`scripts/benchmark/device-<axis>.sh`)
+## Measuring on a device (`scripts/benchmark/device-<axis>.sh`)
 
-The module itself is a measurement; the `scripts/benchmark/device-<axis>.sh`
-scripts are the local **gate** built on top of it — **one script per axis**
+The module itself is the measurement; the `scripts/benchmark/device-<axis>.sh`
+scripts run it — **one script per axis**
 (`audio`, `ui`, `startup`, `cache`); the first three are the matching
 `device-<axis>` task in `scripts/ci/verify.sh` (selected with
-`--device-<axis> <corpus-dir>`). Run the axis you care about; a gate is per-axis,
-so a scrolling regression and an emulator regression are two separate runs.
+`--device-<axis> <corpus-dir>`). Run the axis you care about; each is a separate run.
 
 Each wrapper is a few lines on top of **SAGE's device engine**,
 `sage/testing/perfbench/scripts/device-common.sh` (its README:
 [`sage/testing/perfbench`](../sage/testing/perfbench/README.md)), which does the
-running, comparing and recording described below. Chipbox's part is
+running and result collection described below. Chipbox's part is
 `scripts/benchmark/device-setup.sh`: the corpus argument, and the per-device
 staging hook (SAGE's `PRE_RUN_HOOK`). Keep the wrappers' shape — the literal
-`source "$ROOT/sage/testing/perfbench/scripts/device-common.sh"` line and plain
-`ADDITIONAL_OUT=`/`BASELINE_ENV_VAR=` assignments — because sagefarm reads it to
+`source "$ROOT/sage/testing/perfbench/scripts/device-common.sh"` line and a plain
+`ADDITIONAL_OUT=` assignment — because sagefarm reads it to
 tell this harness from chipbox's earlier one (`scripts/tests/benchmark-scripts-test.sh`
 checks it).
 
 Each takes the host corpus as its (positional) argument — it is what the audio
 axis renders and what every result is pinned to, so use a **small corpus** for
-the audio gate. It runs on **every attached device**: it wakes and portrait-locks
+the audio axis. It runs on **every attached device**: it wakes and portrait-locks
 each one, then the staging hook scans the corpus into a snapshot (once per run,
 into `build/perfbench-device/<axis>/library-snapshot.json`) and pushes the
 corpus + snapshot to each device; then it runs **only that axis's test class**
 (AGP fanning out to all connected devices, in the reused Gradle daemon), and
-diffs each device's `results-<axis>.json` against that device's
-**locally-recorded** baseline with SAGE's `perfbench diff --json`
-(`:sage:testing:perfbench:run`; ratio = baseline ÷ current; below the threshold —
-default `0.95` — is a regression). The report is kept beside the result as
-`current/<device>/diff-<axis>.json`. It fails if any
-one device regresses. The baseline is never committed; the first run (or
-`--record`) writes it under
-`build/perfbench-baseline/device/<model>-<abi>/results-<axis>.json` (or under
-`$CHIPBOX_PERF_BASELINE`), keyed by the
-device's hardware identity so a new device records a fresh baseline rather than
-gating one device's numbers against another's.
-
-`--record` measures **three passes** by default (`--record-runs <n>` changes it)
-and records, per scenario, the pass whose gate metric is the median
-(SAGE's `perfbench baseline`). It keeps that pass's whole entry, so the baseline's p50,
-p90 and frame count all come from one real run. A single recording is one draw
-from a noisy distribution. If it happens to be a fast draw, every later run
-looks like a regression against it. The passes are kept under
-`<baseline>/records/`, and the record step prints each scenario's spread across
-them, so a noisy scenario shows up when it is recorded. A first run with no
-baseline still records its single pass, and flags that it did.
+keeps each device's `results-<axis>.json` under
+`build/perfbench-device/<axis>/current/<device>/`. It only measures: it prints one
+`<device>  measured` line per device with a result, and compares nothing. Comparing
+runs is up to whoever reads the result documents.
 
 A phone attached over two transports at once (mDNS *and* IP) would be run twice
 and collide, so the scripts group the online serials by `ro.serialno` and **skip**
@@ -244,9 +225,9 @@ erasing everyone else's measurement:
   device-state checks (`LOW-BATTERY`, a locked screen) abort that phone's test,
   and AGP then fails the whole `connectedBenchmarkAndroidTest`. The engine keeps
   the task's exit code but still collects the documents the other phones wrote:
-  each of those prints its own `ok`/`REGRESSION` verdict, and a device with no
+  each of those prints its own `measured` line, and a device with no
   document is named in a `flag:` line. The axis still exits `1`, but a healthy
-  phone's cell stays `ok` — a drained battery costs one cell, not the night.
+  phone's cell stays `measured` — a drained battery costs one cell, not the night.
 - **A phone that drops out while staging is dropped, not fatal.** A device whose
   corpus push fails (wireless adb over mDNS flaps) fails the staging hook: it is
   flagged and left out of the run (its document thrown away), the others are
@@ -265,31 +246,28 @@ erasing everyone else's measurement:
 The production-cache probe's wrapper, `scripts/benchmark/device-cache.sh
 <corpus-dir>`, is the same engine with one more step: it copies each device's
 `cache-device.tsv` beside its result. Its test's own assertions are a gate of
-their own (a failing phone writes no result), on top of the Baseline diff.
+their own (a failing phone writes no result).
 
 SAGE's engine adds two options: `--scenario <id>` measures one scenario only
-(never compared or recorded; it writes under `build/perfbench-device/<axis>/scenario-<id>/`),
+(it writes under `build/perfbench-device/<axis>/scenario-<id>/`),
 and `--iterations <n>` sets the measured iterations per scenario (default 5),
 which the ui and startup tests read.
 
 ```sh
-scripts/benchmark/device-audio.sh   /path/to/small-corpus            # gate
-scripts/benchmark/device-ui.sh      /path/to/small-corpus --record   # (re)record the baseline
-scripts/benchmark/device-startup.sh /path/to/small-corpus --threshold 0.97
-scripts/benchmark/device-ui.sh      /path/to/small-corpus --scenario ui.home_scroll   # one scenario, not compared
-scripts/benchmark/device-cache.sh   /path/to/corpus                  # cache probe (asserts + Baseline)
+scripts/benchmark/device-audio.sh   /path/to/small-corpus
+scripts/benchmark/device-ui.sh      /path/to/small-corpus --iterations 3
+scripts/benchmark/device-startup.sh /path/to/small-corpus
+scripts/benchmark/device-ui.sh      /path/to/small-corpus --scenario ui.home_scroll   # one scenario
+scripts/benchmark/device-cache.sh   /path/to/corpus                  # cache probe (asserts + measures)
 scripts/ci/verify.sh --device-ui /path/to/small-corpus                  # the same run inside verify.sh
 ```
 
-Each exits `0` on pass (or when it records a baseline), `2` on a usage error
+Each exits `0` when every ready device produced a result, `2` on a usage error
 (no corpus, an unknown option), `3` when it **skips** —
 no device attached, or a device attached over two transports, each a flag rather
-than a failure — and `1` when its test fails or any device's axis regresses.
+than a failure — and `1` when its test fails or a device produced no result.
 `verify.sh` maps `3` to a flagged `SKIP`, so a machine with no phone attached
-still passes verification. A refusal to compare (a changed corpus, say) is also
-flagged, not failed: re-record the baseline with `--record`. Baselines recorded
-before the move to SAGE's harness (chipbox's own schema, with a `corpus` block
-and no `fixture_hash`) are refused the same way and must be re-recorded.
+still passes verification. `--record`, `--record-runs` and `--threshold` are unknown options (exit `2`).
 
 **Why one axis per process.** Besides being what the axes are for, it is what
 keeps the audio result. The benchmark library's `Outputs` singleton deletes
@@ -348,7 +326,7 @@ collides and reports a misleading `Process crashed` /
 **Known unrelated failure:** the `ui` and `startup` axes can abort at macrobenchmark's
 `dropShaderCache` with `The DROP_SHADER_CACHE broadcast was not received … androidx.profileinstaller
 … is old`. That is the `:apps:android` benchmark variant's profileinstaller version,
-not a regression in the axis under test — don't chase it as a code fault.
+not a fault in the axis under test — don't chase it as a code fault.
 
 When a run fails, **`adb logcat` is the ground truth** — a macrobenchmark failure
 looks opaque from Gradle, but logcat shows the cause: the compilation-mode reset
@@ -406,7 +384,7 @@ the percentiles are pooled over. Each stroke is a `UiObject2.scroll` at a
 density-scaled constant speed that pauses before lifting, so the list never
 flings. Each stroke waits for idle, and each cycle must end back at the top
 (`"Play All"` visible), which is also checked before every measured pass. A
-pass that starts anywhere else fails the run rather than recording a different
+pass that starts anywhere else fails the run rather than measuring a different
 workload. The setup block runs one unmeasured cycle after navigating, so the
 first iteration sees the same warm image cache as the rest. Each pass runs six
 cycles, so the scenario pools enough frames for stable percentiles. The earlier

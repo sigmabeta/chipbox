@@ -136,18 +136,18 @@ scripts/ci/verify.sh --web                    # opt-in web suite (WASM bundle + 
   build cache off, prints a fingerprint of the box, and reduces it to one index. Compare
   two machines with `--baseline <results.json>` — never quote an index without its
   scenario set and `--repeat`. It is not part of CI; it is a measurement, not a gate.
-- The on-device perf gates are `scripts/benchmark/device-<axis>.sh` (the
+- The on-device perf benchmarks are `scripts/benchmark/device-<axis>.sh` (the
   `device-<axis>` tasks in `scripts/ci/verify.sh --device-<axis> <corpus-dir>`), one per
   axis (audio/ui/startup): the only tasks that aren't CI. Each runs just its axis's
   test class over the corpus you pass (use a **small** one — the audio axis renders
   every file) on **every attached device** (so no serial is pinned, which keeps the
-  Gradle daemon in play), diffs each device against its own **local** baseline
-  (`build/perfbench-baseline/device/<model>-<abi>/`), and fails on a regression or a
-  test failure — but a missing device (or one attached over two transports) is a
+  Gradle daemon in play), keeps each device's result under
+  `build/perfbench-device/<axis>/current/<model>-<abi>/`, and fails on a failed
+  measurement or test — but a missing device (or one attached over two transports) is a
   flagged `SKIP`, not a failure. One axis per process is deliberate: a later
   macrobenchmark would otherwise wipe an earlier non-macrobenchmark axis's result.
   The wrappers run on SAGE's perfbench harness (`sage/testing/perfbench`: its
-  `device-common.sh`, result schema, `diff` and `baseline`); chipbox adds only the
+  `device-common.sh` and the result schema); chipbox adds only the
   corpus staging (`scripts/benchmark/device-setup.sh`) and its `audio`/`cache` axes.
   See `benchmark/README.md`.
 
