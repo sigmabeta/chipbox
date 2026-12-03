@@ -9,8 +9,7 @@ import net.sigmabeta.chipbox.scanner.state.ScanFailureKind
 import net.sigmabeta.chipbox.scanner.state.ScannerState
 import net.sigmabeta.chipbox.strings.api.ChipboxStringId
 import net.sigmabeta.sage.logging.BluntHatchet
-import net.sigmabeta.sage.ui.SageStringId
-import net.sigmabeta.sage.ui.StringProvider
+import net.sigmabeta.sage.testing.FakeStringProvider
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -24,7 +23,7 @@ class RealScanFailureNotifRecorderTest {
         val recorder = RealScanFailureNotifRecorder(
             scanner = scanner,
             notifManager = notifManager,
-            stringProvider = stubStringProvider(),
+            stringProvider = FakeStringProvider.prefixed(),
             hatchet = BluntHatchet(),
             dispatcher = UnconfinedTestDispatcher(testScheduler),
         )
@@ -48,7 +47,7 @@ class RealScanFailureNotifRecorderTest {
         val recorder = RealScanFailureNotifRecorder(
             scanner = scanner,
             notifManager = notifManager,
-            stringProvider = stubStringProvider(),
+            stringProvider = FakeStringProvider.prefixed(),
             hatchet = BluntHatchet(),
             dispatcher = UnconfinedTestDispatcher(testScheduler),
         )
@@ -68,12 +67,5 @@ class RealScanFailureNotifRecorderTest {
         )
 
         recorder.release()
-    }
-
-    private fun stubStringProvider() = object : StringProvider {
-        override fun getString(string: SageStringId): String = string.toString()
-        override fun getStringOneArg(string: SageStringId, arg: String): String = "$string:$arg"
-        override fun getStringOneInt(string: SageStringId, arg: Int): String = string.toString()
-        override fun getStringTwoArgs(string: SageStringId, first: String, second: String): String = string.toString()
     }
 }

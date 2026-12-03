@@ -14,7 +14,7 @@ includes `:real` to actually render the screen (`:api` is just the route key).
 
 | File | What it is |
 | --- | --- |
-| `BrowseByGameViewModel.kt` | `BrowseByGameViewModel : ChipboxListViewModel<BrowseByGameState>`. `@Inject` + `@ContributesIntoMap(AppScope, binding<ViewModel>())` + `@ViewModelKey`; ctor takes `Repository` + `StringProvider` + `Hatchet` (no route args, no `Director`). Windowed pagination over `repository.getAllGames(limit, offset)` with a single in-flight `pageJob`; `loadInitial`/`loadNextPage`/`loadPreviousPage` reducers. `handleAction` navigates to `GameDetail` on tap and handles `SageAction.LoadMoreRequested`/`LoadPreviousRequested` plus a test-only `InitWithPageNumber` seam. |
+| `BrowseByGameViewModel.kt` | `BrowseByGameViewModel : ChipboxListViewModel<BrowseByGameState>`. `@Inject` + `@ContributesIntoMap(AppScope, binding<ViewModel>())` + `@ViewModelKey`; ctor takes `Repository` + `StringProvider` + `Hatchet` (no route args, no `Director`). Windowed pagination over `repository.getAllGames(limit, offset)` through SAGE's `PagedWindowController` (one request at a time, rows distinct by id, rows kept when a page fails, stops at a short or empty page, page numbers clamped to the `Int` range), mirrored into `state.window`. `handleAction` navigates to `GameDetail` on tap and handles `SageAction.LoadMoreRequested`/`LoadPreviousRequested` plus a test-only `InitWithPageNumber` seam. |
 | `BrowseByGameRoute.kt` | `@Composable BrowseByGameRoute(onEvent, modifier)` — resolves the VM via `metroViewModel()` and renders it through `ChipboxListEntry`. |
 | `BrowseByGameViewModelTest.kt` | `commonTest` coverage of LCE mapping, navigation, and the paging window (over `repository.fake`). |
 

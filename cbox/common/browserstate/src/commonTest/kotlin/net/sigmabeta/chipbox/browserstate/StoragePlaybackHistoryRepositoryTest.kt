@@ -10,6 +10,7 @@ import net.sigmabeta.chipbox.history.PlayCount
 import net.sigmabeta.chipbox.models.Artist
 import net.sigmabeta.chipbox.models.Platform
 import net.sigmabeta.chipbox.models.Track
+import net.sigmabeta.sage.testing.FakeStorage
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -186,7 +187,7 @@ class StoragePlaybackHistoryRepositoryTest {
         val external = BrowserStateCodecs.playHistory.encode(
             PlayHistoryState(plays = listOf(PlayHistoryEntry(trackId = 77L, gameId = 1L, timeMs = 5L))),
         )
-        storage.writeFromOtherTab(BrowserStateKeys.PLAYBACK_HISTORY, external)
+        storage.writeExternally(BrowserStateKeys.PLAYBACK_HISTORY, external)
 
         assertEquals(listOf(emptyList(), listOf(77L)), seen)
     }

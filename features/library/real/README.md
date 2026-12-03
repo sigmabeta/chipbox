@@ -33,7 +33,7 @@ depend on `:features:library:api` for the route key. This module `api`-exposes
 ```kotlin
 // Registered in cbox/common/appui/api/.../ChipboxScreens.kt:
 @Composable
-fun LibraryRoute(onEvent: (ChipboxEvent) -> Unit, modifier: Modifier = Modifier) {
+fun LibraryRoute(onEvent: (SageEvent) -> Unit, modifier: Modifier = Modifier) {
     val viewModel: LibraryViewModel = metroViewModel()
     ChipboxListEntry(viewModel, onEvent, modifier)
 }

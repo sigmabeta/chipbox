@@ -13,7 +13,7 @@ matrix. It produces no production code — only golden images checked under
 | File | What it is |
 | --- | --- |
 | `RescanStatus.kt` | Two `@DevicePreviews` composables: `RescanStatus` (a mid-scan `SCANNING` state with added/updated/removed change rows) and `RescanStatusIdle` (the default empty/IDLE state). Both call `ListScreenPreview(screenState = …)`. |
-| `RescanStatusScreenshots.kt` | `@RunWith(Parameterized)` Paparazzi test with `rescanStatusScreen` / `rescanStatusScreenIdle`, snapshotting the previews over `INTERESTING_DEVICES`. |
+| `RescanStatusScreenshots.kt` | `ScreenshotTest` subclass (Paparazzi) with `rescanStatusScreen` / `rescanStatusScreenIdle`, snapshotting the previews over `ScreenshotDevices.matrix`. |
 
 ## Why depend on this module
 
@@ -44,15 +44,12 @@ The test drives these previews:
 
 ```kotlin
 @Test
-fun rescanStatusScreen() {
-    paparazzi.unsafeUpdateConfig(deviceConfig = deviceConfig)
-    paparazzi.snapshot { RescanStatus(syntheticWidthClass = deviceConfig.toWidthClass()) }
-}
+fun rescanStatusScreen() = snapshot { RescanStatus(syntheticWidthClass = widthClass) }
 ```
 
 ## Module facts
 
-- **Plugin:** `chipbox.screenshot`
+- **Plugin:** `sage.screenshot`
 - **Targets:** Android only
 - **Source set:** `src/main/java` (previews) and `src/test/java` (Paparazzi test); goldens in `src/test/snapshots/`
 - **SAGE/module dependencies:** `:features:rescan-status:api`

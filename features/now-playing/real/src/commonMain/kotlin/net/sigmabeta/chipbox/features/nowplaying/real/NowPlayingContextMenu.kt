@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -17,7 +16,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import net.sigmabeta.sage.ui.composables.IconNameListItem
-import net.sigmabeta.sage.ui.composables.utils.ImageSize
 import net.sigmabeta.chipbox.player.common.RepeatMode
 import net.sigmabeta.sage.appcomm.ActionSink
 import net.sigmabeta.sage.appcomm.SageAction
@@ -179,9 +177,8 @@ private fun TagContent(tag: NowPlayingTag) {
             imageVector = iconFor(tag.kind).vector(),
             contentDescription = null,
             tint = MaterialTheme.colorScheme.onBackground,
-            modifier = Modifier
-                .size(ImageSize.THUMBNAIL.size)
-                .padding(end = 8.dp),
+            // The same insets as IconNameListItem's icon, so it lines up with the back row above.
+            modifier = Modifier.padding(start = 4.dp, end = 12.dp),
         )
         Text(
             text = tag.value,

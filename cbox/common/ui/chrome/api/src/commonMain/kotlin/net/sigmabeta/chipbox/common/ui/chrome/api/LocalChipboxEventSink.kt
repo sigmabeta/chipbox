@@ -2,6 +2,7 @@ package net.sigmabeta.chipbox.common.ui.chrome.api
 
 import androidx.compose.runtime.staticCompositionLocalOf
 import net.sigmabeta.chipbox.appcomm.ChipboxEvent
+import net.sigmabeta.sage.appcomm.SageEvent
 
 /**
  * Per-screen sink for [ChipboxEvent]s emitted by feature ViewModels. Provided at the appui
@@ -10,6 +11,6 @@ import net.sigmabeta.chipbox.appcomm.ChipboxEvent
  * app-level handler. Consumed inside the anonymous Voyager `Screen` wrappers that adapt
  * each feature's `XxxRoute(onEvent)` to the parameter-free `Screen.Content()` contract.
  */
-val LocalChipboxEventSink = staticCompositionLocalOf<(ChipboxEvent) -> Unit> {
+val LocalChipboxEventSink = staticCompositionLocalOf<(SageEvent) -> Unit> {
     error("LocalChipboxEventSink not provided")
 }

@@ -7,12 +7,11 @@ import dev.zacsweers.metro.ContributesTo
 import dev.zacsweers.metro.Named
 import dev.zacsweers.metro.Provides
 import dev.zacsweers.metro.SingleIn
+import net.sigmabeta.sage.ui.MapStringProvider
 import java.io.File
 import javax.sound.sampled.AudioSystem
 import javax.sound.sampled.DataLine
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import net.sigmabeta.chipbox.contentsource.ContentSource
@@ -33,15 +32,12 @@ import net.sigmabeta.chipbox.debug.DebugSettingsManager
 import net.sigmabeta.chipbox.debug.GeneratorSource
 import net.sigmabeta.chipbox.debug.SpeakerSource
 import net.sigmabeta.chipbox.debug.real.RealDebugSettingsManager
-import net.sigmabeta.chipbox.jvm.JvmStorage
-import net.sigmabeta.chipbox.jvm.logging.JvmHatchet
 import net.sigmabeta.chipbox.contentsource.LocalFileContentSource
 import net.sigmabeta.chipbox.player.resampler.Resampler
 import net.sigmabeta.chipbox.player.speaker.Speaker
 import net.sigmabeta.chipbox.player.speaker.file.FileSpeaker
 import net.sigmabeta.chipbox.player.speaker.real.SourceDataLineSpeaker
 import net.sigmabeta.chipbox.player.speaker.text.TextSpeaker
-import net.sigmabeta.chipbox.strings.real.ChipboxStringProvider
 import net.sigmabeta.chipbox.strings.real.loadChipboxStrings
 import net.sigmabeta.chipbox.player.buffer.BufferDebugSource
 import net.sigmabeta.chipbox.player.buffer.ConsumerBufferManager
@@ -75,6 +71,8 @@ import net.sigmabeta.chipbox.settings.real.RealChipboxSettingsManager
 import net.sigmabeta.sage.appinfo.AppInfo
 import net.sigmabeta.sage.di.AppScope
 import net.sigmabeta.sage.logging.Hatchet
+import net.sigmabeta.sage.logging.JvmHatchet
+import net.sigmabeta.sage.storage.common.PropertiesFileStorage
 import net.sigmabeta.sage.storage.common.Storage
 import net.sigmabeta.sage.ui.StringProvider
 import okio.FileSystem
@@ -99,9 +97,9 @@ import okio.Path.Companion.toPath
 @BindingContainer
 @ContributesTo(AppScope::class)
 object HatchetModule {
-    // JvmHatchet mirrors AndroidHatchet (caller-derived tag, Thr/Msg body, Log.* severity ints).
-    // Routed through stdout/stderr instead of logcat.
-    @Provides @SingleIn(AppScope::class) fun provideHatchet(): Hatchet = JvmHatchet()
+    // SAGE's JvmHatchet mirrors AndroidHatchet (caller-derived tag, Thr/Msg body, Log.* severity
+    // ints), routed through stdout/stderr instead of logcat.
+    @Provides @SingleIn(AppScope::class) fun provideHatchet(): Hatchet = JvmHatchet(fallbackTag = "Chipbox")
 }
 
 @BindingContainer
@@ -109,7 +107,7 @@ object HatchetModule {
 object JvmStringsModule {
     // Single multiplatform source: cbox/common/strings/real's composeResources, preloaded once.
     @Provides @SingleIn(AppScope::class)
-    fun provideStringProvider(): StringProvider = runBlocking { ChipboxStringProvider(loadChipboxStrings()) }
+    fun provideStringProvider(): StringProvider = runBlocking { MapStringProvider(loadChipboxStrings()) }
 }
 
 @BindingContainer
@@ -254,17 +252,6 @@ object JvmBufferModule {
     // diagnostics through this — the Android side binds it the same way in BufferModule.
     @Provides @SingleIn(AppScope::class)
     fun provideBufferDebugSource(impl: RealBufferManager): BufferDebugSource = impl
-}
-
-@BindingContainer
-@ContributesTo(AppScope::class)
-object JvmCoroutinesModule {
-    // App-lifetime scope on the computation dispatcher — the JVM analog of sage.android's
-    // CoroutinesModule (which the JVM target can't use; it's sage.android). Currently only
-    // RealDebugInfoManager injects a CoroutineScope; SupervisorJob so one failing debug-info
-    // child flow can't cancel the whole scope.
-    @Provides @SingleIn(AppScope::class)
-    fun provideCoroutineScope(): CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 }
 
 @BindingContainer
@@ -462,8 +449,15 @@ object JvmSpeakerModule {
 @ContributesTo(AppScope::class)
 object JvmStorageModule {
     @Provides @SingleIn(AppScope::class)
-    fun provideStorage(@Named("workDir") workDir: File): Storage = JvmStorage(File(workDir, "settings.properties"))
+    fun provideStorage(@Named("workDir") workDir: File): Storage = desktopSettingsStorage(workDir)
 }
+
+/**
+ * The desktop settings file. Its name, its `string.`/`int.` key layout and its header are user data
+ * from before SAGE's backend replaced chipbox's own, so they must not change.
+ */
+internal fun desktopSettingsStorage(workDir: File): Storage =
+    PropertiesFileStorage(File(workDir, "settings.properties"), header = "Chipbox desktop settings")
 
 @BindingContainer
 @ContributesTo(AppScope::class)

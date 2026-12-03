@@ -6,7 +6,7 @@ import kotlin.test.Test
 
 /**
  * The detail screens build their section headers from real string resources (via the preloaded
- * [net.sigmabeta.chipbox.strings.real.ChipboxStringProvider]), so assert each header reads what it
+ * [net.sigmabeta.sage.ui.MapStringProvider]), so assert each header reads what it
  * should: GameDetail → "Songs" + "Artists"; ArtistDetail → "Songs" + "Games".
  */
 class SectionHeaderTest {

@@ -13,7 +13,7 @@ the app constructs these directly with a crash directory and `AppInfo` / `Hatche
 
 | File | What it is |
 | --- | --- |
-| `RealCrashReporter.kt` | Implements `CrashReporter`. `install()` (idempotent via `AtomicBoolean`) registers the handler; on crash it writes each report to its own `crash-<ts>.json` via a temp file + atomic move (plain rename fallback), prunes to the most recent 20, then delegates to the previous handler. Writes are fully synchronous because the async `Storage` can't promise bytes hit disk in a dying process. |
+| `RealCrashReporter.kt` | Implements `CrashReporter`. `install()` (idempotent via `AtomicBoolean`) registers the handler; on crash it writes each report to its own `crash-<ts>.json` through SAGE's `AtomicFiles` (temp file + atomic move; a failed write leaves no temp file), prunes to the most recent 20, then delegates to the previous handler. Writes are fully synchronous because the async `Storage` can't promise bytes hit disk in a dying process. |
 | `RealCrashReportStore.kt` | Implements `CrashReportStore` over the same directory. Decodes with `ignoreUnknownKeys` (forward-compatible) and skips/logs corrupt files so one bad write can't hide every other crash. |
 | `CrashReportFiles.kt` | `internal` shared naming scheme (`crash-<ts>.json`, list helper) so writer and reader can't drift on what a report file is called. |
 
@@ -41,4 +41,4 @@ val crashes: List<CrashReport> = store.list()
 - **Plugin:** `sage.kmp` + `kotlin.serialization` + `chipbox.kmp.test`
 - **Targets:** Android + JVM (no JS — the impls are JVM-only)
 - **Source set:** `src/main/java` (`jvmSharedMain`); tests in `jvmTest`
-- **SAGE/module dependencies:** `:cbox:common:crash:api` (api); `kotlinx-serialization-json`, `sage.common.appinfo`, `sage.common.logging` (impl)
+- **SAGE/module dependencies:** `:cbox:common:crash:api` (api); `kotlinx-serialization-json`, `sage.common.appinfo`, `sage.common.logging`, `sage.common.atomic.files` (jvmSharedMain, impl)

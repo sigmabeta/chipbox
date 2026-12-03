@@ -41,6 +41,7 @@ kotlin {
 
         named("commonTest") {
             dependencies {
+                implementation(libs.sage.testing.testSupport)
                 implementation(projects.cbox.common.contentsource.fake)
                 implementation(projects.cbox.common.scanner.fake)
             }

@@ -19,7 +19,7 @@ import net.sigmabeta.sage.appcomm.LCE
 import net.sigmabeta.sage.appcomm.SageAction
 import net.sigmabeta.sage.components.EditTextListModel
 import net.sigmabeta.sage.logging.BluntHatchet
-import net.sigmabeta.sage.ui.SageStringId
+import net.sigmabeta.sage.testing.FakeStringProvider
 import net.sigmabeta.sage.ui.StringProvider
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
@@ -49,7 +49,7 @@ class PlaylistDetailViewModelTest {
                 2L to trackOf(2L, "Second"),
             ),
         )
-        val vm = PlaylistDetailViewModel(id, repository, playlists, FakeDirector(), stubStringProvider(), BluntHatchet())
+        val vm = PlaylistDetailViewModel(id, repository, playlists, FakeDirector(), FakeStringProvider.ids(), BluntHatchet())
 
         val state = vm.state.first { (it.tracks as? LCE.Content)?.data?.isNotEmpty() == true }
         // Order follows the playlist's positions (2 then 1), not the id order.
@@ -64,7 +64,7 @@ class PlaylistDetailViewModelTest {
             repository = FakeRepository(emptyMap()),
             playlists = FakePlaylistsRepository(),
             director = FakeDirector(),
-            stringProvider = stubStringProvider(),
+            stringProvider = FakeStringProvider.ids(),
             hatchet = BluntHatchet(),
         )
 
@@ -219,7 +219,7 @@ class PlaylistDetailViewModelTest {
             isEditing = true,
             isRenaming = true,
         )
-        return state.toListItems(stubStringProvider()).filterIsInstance<EditTextListModel>().single()
+        return state.toListItems(FakeStringProvider.ids()).filterIsInstance<EditTextListModel>().single()
     }
 
     // ---- helpers ----
@@ -236,7 +236,7 @@ class PlaylistDetailViewModelTest {
         val id = playlists.seed("Mix", trackIds)
         val repository = FakeRepository(trackIds.associateWith { trackOf(it, "Track $it") })
         val director = FakeDirector()
-        val vm = PlaylistDetailViewModel(id, repository, playlists, director, stubStringProvider(), BluntHatchet())
+        val vm = PlaylistDetailViewModel(id, repository, playlists, director, FakeStringProvider.ids(), BluntHatchet())
         return Seeded(vm, playlists, id, director)
     }
 
@@ -254,11 +254,4 @@ class PlaylistDetailViewModelTest {
         artists = null,
         platform = Platform.OTHER,
     )
-
-    private fun stubStringProvider() = object : StringProvider {
-        override fun getString(string: SageStringId): String = string.toString()
-        override fun getStringOneArg(string: SageStringId, arg: String): String = string.toString()
-        override fun getStringOneInt(string: SageStringId, arg: Int): String = string.toString()
-        override fun getStringTwoArgs(string: SageStringId, first: String, second: String): String = string.toString()
-    }
 }

@@ -7,6 +7,9 @@ import kotlin.math.roundToInt
 import net.sigmabeta.chipbox.abrender.EmulatorBank
 import net.sigmabeta.chipbox.abrender.SelectedTrack
 import net.sigmabeta.chipbox.abrender.walkCorpus
+import net.sigmabeta.sage.perfbench.PerfResult
+import net.sigmabeta.sage.perfbench.PerfbenchJson
+import net.sigmabeta.sage.perfbench.RESULTS_FILE_NAME
 
 private const val MILLIS_PER_SECOND = 1000L
 private const val NANOS_PER_SECOND = 1_000_000_000.0
@@ -20,6 +23,11 @@ private const val UNKNOWN = "unknown"
  * times N renders and reduces them to one RTF keyed by the file's corpus-relative path. A file that
  * fails to render is recorded as an errored result rather than dropped, so a run never silently
  * shrinks. The write-and-measure loop is exactly [EmulatorBank.render] — no new render seam.
+ *
+ * The result is a SAGE perfbench document: the audio axis as an app-defined axis, the host facts
+ * mapped onto SAGE's fingerprint (and kept whole in the provenance), and the corpus manifest in the
+ * provenance and the fixture hash, so SAGE's `diff` refuses a run over a different corpus or from a
+ * device.
  */
 fun runAudio(args: AudioArgs): PerfResult {
     args.outDir.mkdirs()
@@ -51,23 +59,27 @@ fun runAudio(args: AudioArgs): PerfResult {
 
     val repoRoot = resolveRepoRoot()
     val (chipboxCommit, sageCommit) = if (repoRoot != null) projectCommits(repoRoot) else UNKNOWN to UNKNOWN
-    val result = PerfResult(
+    val host = SystemHostEnvironment.detect()
+    val result = chipboxResult(
         generated = OffsetDateTime.now().toString(),
-        config = PerfConfig(scenarios = results.map { it.path }),
-        machine = hostFingerprint(SystemHostEnvironment.detect(), chipboxCommit, sageCommit),
-        corpus = CorpusRef(
-            root = root.absolutePath,
-            manifest = corpusManifest(root, measuredFiles),
+        scenarios = results.map { it.path },
+        machine = hostMachine(host, chipboxCommit),
+        provenance = ChipboxProvenance(
+            machineClass = MachineClass.HOST,
+            chipboxCommit = chipboxCommit,
+            sageCommit = sageCommit,
+            corpus = CorpusRef(root = root.absolutePath, manifest = corpusManifest(root, measuredFiles)),
+            host = host,
         ),
         axes = mapOf(
-            "audio" to AudioAxis(
+            AUDIO_AXIS to audioAxis(
                 config = AudioAxisConfig(sampleSeconds = args.sampleSeconds, repeats = args.repeat),
                 results = results,
             ),
         ),
     )
     val outFile = File(args.outDir, RESULTS_FILE_NAME)
-    outFile.writeText(PerfbenchJson.encodeToString(result))
+    outFile.writeText(PerfbenchJson.encodeToString(PerfResult.serializer(), result))
     println("Wrote $outFile")
     return result
 }

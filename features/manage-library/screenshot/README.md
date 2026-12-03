@@ -13,7 +13,7 @@ production code.
 | File | What it is |
 | --- | --- |
 | `preview/ManageLibrary.kt` | `@DevicePreviews` composables `ManageLibrary` (a populated `ManageLibraryState` with three folders) and `ManageLibraryEmpty` (a default empty `ManageLibraryState`), each wrapped in `ListScreenPreview`. |
-| `preview/ManageLibraryScreenshots.kt` | Parameterized Paparazzi test (`manageLibraryScreen`, `manageLibraryScreenEmpty`) that snapshots those previews over `INTERESTING_DEVICES`. |
+| `preview/ManageLibraryScreenshots.kt` | `ScreenshotTest` subclass (`manageLibraryScreen`, `manageLibraryScreenEmpty`) that snapshots those previews over `ScreenshotDevices.matrix`. |
 
 ## Why depend on this module
 
@@ -36,7 +36,7 @@ intend to re-record.
 
 ## Module facts
 
-- **Plugin:** `chipbox.plugins.screenshot`
+- **Plugin:** `sage.screenshot`
 - **Targets:** Android only (Paparazzi runs on the JVM unit-test classpath)
 - **Source set:** `src/main/java` (preview composables) + `src/test/java`
   (Paparazzi tests); goldens under `src/test/snapshots/images` (git-LFS)

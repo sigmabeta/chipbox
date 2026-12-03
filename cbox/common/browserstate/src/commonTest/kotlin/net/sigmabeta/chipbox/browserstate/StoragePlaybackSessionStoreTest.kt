@@ -9,6 +9,7 @@ import kotlinx.serialization.json.Json
 import net.sigmabeta.chipbox.player.common.RepeatMode
 import net.sigmabeta.chipbox.player.common.SessionType
 import net.sigmabeta.chipbox.player.persistence.SessionSnapshot
+import net.sigmabeta.sage.testing.FakeStorage
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull

@@ -23,7 +23,6 @@ scanner, playback, and app layers reuse. It does **not** apply `sage.compose.kmp
 - `RsnArchive.kt` — RSN files are solid-RAR archives bundling a game's SPC rips. `rsnSpcMembers(bytes)` returns the `.spc` members in stable subsong order (case-insensitive by name), dropping non-SPC and directory entries. The single source of truth for member ordering, shared by the scanner's `RsnReader` and the playback staging layer. Constants `RSN_EXTENSION` / `RSN_MEMBER_EXTENSION`.
 
 **App data dir** (JVM, `src/main/java`)
-- `AppDataDir.kt` — `appDataDir(xdgName, nativeName)` resolves a JVM app's data directory per-OS (Windows `%LOCALAPPDATA%`, macOS `Library/Application Support`, Linux XDG `~/.local/share`). `resolveAppDataDir(...)` is the pure, testable core (all inputs are parameters).
 
 ## Why depend on this module
 
@@ -47,17 +46,12 @@ val members = rsnSpcMembers(rsnBytes) ?: return
 val spcAtIndex = members[subsong].bytes
 ```
 
-```kotlin
-// JVM apps: resolve the per-OS data directory.
-val dir = appDataDir(xdgName = "chipbox", nativeName = "Chipbox")
-```
-
 ## Module facts
 
 - **Plugin:** `sage.kmp` + `sage.kmp.js`
 - **Targets:** Android + JVM; JS (Node) when built with `-Psage.js`
 - **Source set:** `commonMain` (helpers + `expect`), `src/main/java`
-  (`jvmSharedMain` actuals: dispatchers, `unrar`, `AppDataDir`), `jsMain`
+  (`jvmSharedMain` actuals: dispatchers, `unrar`), `jsMain`
   (JS actuals / stubs)
 - **SAGE/module dependencies:** none (leaf). External libs:
   `api(libs.kotlinx.coroutines.core)` (common); `chipbox.junrar` (`jvmSharedMain`)

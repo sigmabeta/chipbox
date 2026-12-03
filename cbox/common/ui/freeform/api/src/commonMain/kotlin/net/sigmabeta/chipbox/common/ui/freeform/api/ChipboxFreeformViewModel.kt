@@ -14,9 +14,9 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
-import net.sigmabeta.chipbox.appcomm.ChipboxEvent
 import net.sigmabeta.sage.appcomm.ActionSink
 import net.sigmabeta.sage.appcomm.SageAction
+import net.sigmabeta.sage.appcomm.SageEvent
 import net.sigmabeta.sage.freeform.FreeformState
 import net.sigmabeta.sage.freeform.FreeformStateActual
 import net.sigmabeta.sage.logging.Hatchet
@@ -73,12 +73,15 @@ abstract class ChipboxFreeformViewModel<S : FreeformState<Model>, Model>(
     // (Concretely: NowPlaying fires NavigateBack the instant it sees an IDLE/STOPPED player, e.g.
     // when Android recreates the screen against a fresh, sessionless Director after a process
     // kill.) Single-consumer is fine — exactly one collector forwards these to the host.
-    private val _events = Channel<ChipboxEvent>(Channel.BUFFERED)
+    private val _events = Channel<SageEvent>(Channel.BUFFERED)
 
-    /** One-shot effects. Collected by [ChipboxFreeformEntry] and forwarded to the host. */
-    val events: Flow<ChipboxEvent> = _events.receiveAsFlow()
+    /**
+     * One-shot effects: `ChipboxEvent`s and SAGE's own ([SageEvent.NavigateBack],
+     * [SageEvent.ShowSnackbar]). Collected by [ChipboxFreeformEntry] and forwarded to the host.
+     */
+    val events: Flow<SageEvent> = _events.receiveAsFlow()
 
-    protected fun emit(event: ChipboxEvent) {
+    protected fun emit(event: SageEvent) {
         _events.trySend(event)
     }
 

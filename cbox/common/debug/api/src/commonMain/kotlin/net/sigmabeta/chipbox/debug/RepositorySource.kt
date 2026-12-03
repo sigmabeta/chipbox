@@ -16,9 +16,5 @@ enum class RepositorySource {
 
     companion object {
         val DEFAULT: RepositorySource = REAL
-
-        /** Parses a persisted [value] back into a [RepositorySource], falling back to [DEFAULT]. */
-        fun fromStorageValue(value: String?): RepositorySource =
-            entries.firstOrNull { it.name == value } ?: DEFAULT
     }
 }

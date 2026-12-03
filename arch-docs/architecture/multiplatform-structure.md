@@ -37,6 +37,8 @@ A logical module splits into variants by suffix:
 - `:fake` — test doubles, KMP, consumed from `commonTest`.
 - `:native` — Android-only companion that runs CMake via `externalNativeBuild`
   and packs the `.so` into the APK. Lives under `cbox/android/player/emulators/<emu>/native`.
+- `:route` — just the route key, where a feature's `:api` reaches Coil and a Node-tested module
+  (`:cbox:common:webroutes`) needs the key. `:api` re-exports it.
 - `:screenshot` — Paparazzi snapshot tests (Android-only). Lives under `features/<x>/screenshot`.
 
 ## Source sets — where code physically lives
@@ -91,7 +93,7 @@ Chipbox plugins (in `build-logic/convention/src/main/kotlin/`, applied as
   `runtimeOnly` android dep.
 - `chipbox.emulator.native` — `sage.android`; derives the CMake path from the
   directory name.
-- `chipbox.screenshot` — `sage.android` + `sage.compose.android` + Paparazzi.
+- `sage.screenshot` (SAGE's plugin, not a chipbox one) — `sage.android` + `sage.compose.android` + Paparazzi. A screenshot module names its previews and resource modules in `sageScreenshot { }`.
 - `chipbox.kmp.test` — adds `kotlin("test")` + coroutines-test to `commonTest`.
 - `chipbox.build.identity` (in `build-logic/git/`, no dependencies) — exposes
   `buildIdentity.branch()` / `buildIdentity.shortCommit(dir)` read from `.git`
@@ -141,13 +143,14 @@ not a top-level `dependencies {}` block (the common KMP gotcha). For
 
 ## Apps
 
-- `apps/android` — the Android app. Plugin: `com.android.application` (NOT KMP).
+- `apps/android` — the Android app. Plugin: `sage.compose.android.app`
+  (`com.android.application` underneath; NOT KMP).
   Builds the Metro `@DependencyGraph`, hosts the shared Compose UI
   (`cbox/common/appui/api`), depends on every `features/*/real`.
 - `apps/jvm` — desktop (Compose Multiplatform window via `--args="gui"`) +
   headless CLI render modes (`scan`/`play`/single-file). `sage.jvm + application`.
   Host-builds native libs via CMake into `apps/jvm/libs`. Has its own Metro graph
-  + JVM impls (`JvmStorage`, `JvmStringProvider`, etc.).
+  + JVM impls (`JvmModules`, etc.).
 - `apps/cli` — Mordant TUI scanner/organizer; scanning is pure Kotlin and the
   distribution neither ships nor loads `libvgmstream` (ticket 13 removed the
   last native-lib staging). See `apps/cli/README.md`.

@@ -22,18 +22,17 @@ kotlin {
                 implementation(projects.cbox.common.models.api)
                 implementation(projects.cbox.common.player.common.api)
                 implementation(projects.cbox.common.player.director.api)
-                // EXPERIMENT: inline setlist mode resolves queue ids to Track metadata.
+                // Inline setlist mode resolves queue ids to Track metadata.
                 implementation(projects.cbox.common.repository.api)
                 implementation(projects.cbox.common.favorites.api)
 
                 implementation(libs.sage.common.appcomm)
-                // EXPERIMENT: drag-to-reorder for the inline setlist (same lib sage's
-                // ReorderableScreen uses). Productionizing would extract a shared reorderable
-                // column rather than spread this dependency.
-                implementation(libs.reorderable)
                 implementation(libs.sage.common.freeform)
                 implementation(libs.sage.common.images)
                 implementation(libs.sage.common.ui.components)
+                implementation(libs.sage.common.time)
+                implementation(libs.sage.common.ui.composables)
+                implementation(libs.sage.common.ui.listScreens)
                 implementation(libs.sage.common.ui.strings)
                 // Icon.vector() renders the sage Icon set for the whole transport/error UI.
                 implementation(libs.sage.common.ui.iconsReal)
@@ -42,6 +41,7 @@ kotlin {
 
         named("commonTest") {
             dependencies {
+                implementation(libs.sage.testing.testSupport)
                 implementation(projects.cbox.common.player.director.fake)
                 implementation(projects.cbox.common.repository.fake)
                 implementation(projects.cbox.common.favorites.fake)

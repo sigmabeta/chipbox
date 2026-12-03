@@ -18,7 +18,7 @@ import net.sigmabeta.chipbox.crash.real.RealCrashReportStore
 import net.sigmabeta.chipbox.features.home.module.HomeDay
 import net.sigmabeta.chipbox.features.home.module.ScanRefreshInterval
 import net.sigmabeta.chipbox.repository.SampleSeed
-import net.sigmabeta.chipbox.strings.real.ChipboxStringProvider
+import net.sigmabeta.sage.ui.MapStringProvider
 import java.io.File
 import net.sigmabeta.chipbox.strings.real.loadChipboxStrings
 import net.sigmabeta.sage.analytics.Analytics
@@ -38,7 +38,7 @@ object AndroidAppModule {
     // one-time app-scope construction reading bundled resources, off the UI critical path.
     @Provides
     @SingleIn(AppScope::class)
-    fun provideStringProvider(): StringProvider = runBlocking { ChipboxStringProvider(loadChipboxStrings()) }
+    fun provideStringProvider(): StringProvider = runBlocking { MapStringProvider(loadChipboxStrings()) }
 
     // Throttle the Home scan-status card to a calm cadence; the scanner heartbeats per file.
     @Provides

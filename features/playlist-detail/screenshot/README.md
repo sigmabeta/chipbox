@@ -12,7 +12,7 @@ the interesting devices and themes.
 | File | What it is |
 | --- | --- |
 | `preview/PlaylistDetail.kt` | `@DevicePreviews` composables for each state — content, empty, editing, renaming, confirming-delete, and not-found — each calling `ListScreenPreview(screenState = ...)`. |
-| `preview/PlaylistDetailScreenshots.kt` | `@RunWith(Parameterized)` Paparazzi test; one `@Test` per preview, parameterized over `INTERESTING_DEVICES`. |
+| `preview/PlaylistDetailScreenshots.kt` | `ScreenshotTest` subclass (Paparazzi); one `@Test` per preview, parameterized over `ScreenshotDevices.matrix`. |
 
 ## Why depend on this module
 
@@ -30,7 +30,7 @@ playlist-detail UI against unintended visual changes. It depends on
 
 ## Module facts
 
-- **Plugin:** `chipbox.screenshot`
+- **Plugin:** `sage.screenshot`
 - **Targets:** Android only
 - **Source set:** `src/main/java` (previews), `src/test/java` (Paparazzi test)
 - **SAGE/module dependencies:** `:features:playlist-detail:api`

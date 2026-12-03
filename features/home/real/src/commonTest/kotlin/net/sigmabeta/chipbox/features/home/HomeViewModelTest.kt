@@ -49,12 +49,12 @@ import net.sigmabeta.chipbox.scanner.state.ScannerState
 import net.sigmabeta.chipbox.strings.api.ChipboxStringId
 import net.sigmabeta.sage.appcomm.LCE
 import net.sigmabeta.sage.appcomm.SageAction
+import net.sigmabeta.sage.appcomm.SageEvent
 import net.sigmabeta.sage.components.CtaListModel
 import net.sigmabeta.sage.components.EmptyStateListModel
 import net.sigmabeta.sage.components.SectionListModel
 import net.sigmabeta.sage.logging.BluntHatchet
-import net.sigmabeta.sage.ui.SageStringId
-import net.sigmabeta.sage.ui.StringProvider
+import net.sigmabeta.sage.testing.FakeStringProvider
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
@@ -257,7 +257,7 @@ class HomeViewModelTest {
     fun `empty home with no folders shows the add-your-first-folder state plus an add CTA`() = runTest {
         val vm = newVm(librarySource = FakeLibrarySource(initial = emptyList()))
         val state = vm.state.first { it.hasTracks == false }
-        val container = state.toListItems(stubStringProvider()).filterIsInstance<SectionListModel>().single()
+        val container = state.toListItems(FakeStringProvider.ids()).filterIsInstance<SectionListModel>().single()
         assertEquals(EMPTY_STATE_MAX_WIDTH_DP_EXPECTED, container.maxContentWidthDp)
         val emptyState = container.sectionItems.filterIsInstance<EmptyStateListModel>().single()
         assertEquals(ChipboxStringId.HOME_EMPTY_NO_FOLDERS.toString(), emptyState.explanation)
@@ -270,7 +270,7 @@ class HomeViewModelTest {
         val source = FakeLibrarySource(initial = listOf(LibraryLocationInfo("/music", "Music")))
         val vm = newVm(librarySource = source)
         val state = vm.state.first { it.hasTracks == false && it.libraryFolderCount == 1 }
-        val container = state.toListItems(stubStringProvider()).filterIsInstance<SectionListModel>().single()
+        val container = state.toListItems(FakeStringProvider.ids()).filterIsInstance<SectionListModel>().single()
         val emptyState = container.sectionItems.filterIsInstance<EmptyStateListModel>().single()
         assertEquals(ChipboxStringId.HOME_EMPTY_FOLDERS_EMPTY.toString(), emptyState.explanation)
         val ctaActions = container.sectionItems.filterIsInstance<CtaListModel>().map { it.clickAction }
@@ -281,7 +281,7 @@ class HomeViewModelTest {
     fun `no empty state once the library has tracks`() = runTest {
         val vm = newVm(repository = repoWithTracks(flowOf(Data.Succeeded(listOf(trackOf(1L))))))
         val state = vm.state.first { it.hasTracks == true }
-        assertTrue(state.toListItems(stubStringProvider()).none { it is SectionListModel })
+        assertTrue(state.toListItems(FakeStringProvider.ids()).none { it is SectionListModel })
     }
 
     @Test
@@ -291,7 +291,7 @@ class HomeViewModelTest {
         // Default repository reports no tracks, so the empty state wins over the module's content.
         val vm = newVm(modules = modules)
         val state = vm.state.first { it.hasTracks == false }
-        assertTrue(state.toListItems(stubStringProvider()).any { it is SectionListModel })
+        assertTrue(state.toListItems(FakeStringProvider.ids()).any { it is SectionListModel })
     }
 
     // ---- helpers ----
@@ -316,7 +316,7 @@ class HomeViewModelTest {
         librarySource = librarySource,
         scanner = scanner,
         notifManager = notifManager,
-        stringProvider = stubStringProvider(),
+        stringProvider = FakeStringProvider.ids(),
         hatchet = BluntHatchet(),
     )
 
@@ -331,7 +331,7 @@ class HomeViewModelTest {
     private suspend fun CoroutineScope.collectAndDispatch(
         vm: HomeViewModel,
         action: HomeAction,
-    ): ChipboxEvent = async(start = CoroutineStart.UNDISPATCHED) { vm.events.first() }
+    ): SageEvent = async(start = CoroutineStart.UNDISPATCHED) { vm.events.first() }
         .also { vm.sendAction(action) }
         .await()
 
@@ -383,13 +383,6 @@ class HomeViewModelTest {
         }
 
     private fun repoWithEverythingEmpty(): Repository = FakeRepository(emptyMap())
-
-    private fun stubStringProvider() = object : StringProvider {
-        override fun getString(string: SageStringId): String = string.toString()
-        override fun getStringOneArg(string: SageStringId, arg: String): String = string.toString()
-        override fun getStringOneInt(string: SageStringId, arg: Int): String = string.toString()
-        override fun getStringTwoArgs(string: SageStringId, first: String, second: String): String = string.toString()
-    }
 
     // Suppress unused for symmetry with BrowseByGameViewModelTest's helper kit; will be wanted
     // once HomeViewModel grows error/loading-path tests.

@@ -28,7 +28,10 @@ the `ServerChipboxGraph` Metro graph and is a leaf — nothing depends on it.
   `installDist`/`distZip`/`distTar` artifacts always bundle the production JS —
   which requires `-Psage.js=true` (apps/js is gated behind it) plus the web
   flags (`-Dorg.gradle.isolated-projects=false
-  -Dorg.gradle.configureondemand=false --no-parallel`) or they fail loudly.
+  -Dorg.gradle.configureondemand=false --no-parallel`). Without `-Psage.js` the
+  bundle copy has no source and is skipped, so the distribution ships with no
+  UI (the copy task's error guard never runs). The wiring is `sage.server.web`:
+  the bundle arrives as a variant of `:apps:js` through a project dependency.
 - **Health / readiness:** `GET /api/health` returns
   `{ok, state:{status,timeInSeconds,failedFile?}, games, tracks, tracksFailed}`.
   `ok` is false only for a failed scan; `status` is `unknown|idle|scanning|complete|failed`.
@@ -266,15 +269,14 @@ function, so the tested stack is the shipped stack.
 | --- | --- |
 | `Main.kt` | Entry point: config → graph → background scan → Ktor/Netty server. |
 | `ServerApplication.kt` | `configureChipboxServer`: the plugin + routing stack shared by `main()` and the route tests (order: API routes, JSON API 404, SPA fallback). |
-| `ServerConfig.kt` | Env-var-sourced runtime config; fails fast (exit 64) on a missing library dir. |
+| `ServerConfig.kt` | Env-var-sourced runtime config, read through SAGE's `EnvReader` (`:common:server-support`); fails fast (exit 64) on a missing library dir. The startup no-auth warning uses SAGE's textual `isLoopbackHost`. |
 | `di/ServerChipboxGraph.kt` | `@DependencyGraph(AppScope)` root; accessors for repository, scanner, content sources, app scope. Factory takes `dbPath` + `workDir`. |
 | `di/ServerModules.kt` | Binding containers composing the DB/scanner/repository/coroutines wiring. |
-| `http/LibraryRoutes.kt`, `http/FileRoutes.kt`, `http/StaticRoutes.kt` | The `/api` JSON endpoints (paging + validation), file streaming (`/api/files/{trackId}`, chain files, covers/photos), and SPA-fallback static serving. The fallback serves `index.html` only for app-shaped routes; a missing asset (anything under `/wasm/` or with a filename extension) is a real 404, so a missing WASM module fires the loader's `<script>` error instead of parsing HTML as JavaScript. |
-| `http/ApiNotFoundRoutes.kt` | Catch-all JSON 404 for unmatched `/api` paths, installed before the SPA fallback. |
+| `http/LibraryRoutes.kt`, `http/FileRoutes.kt`, `http/StaticRoutes.kt` | The `/api` JSON endpoints (paging + validation), file streaming (`/api/files/{trackId}`, chain files, covers/photos), and SPA-fallback static serving (SAGE's `spaBundle` over a `ClasspathSource` at `static/`, with chipbox's asset rule). The fallback serves `index.html` only for app-shaped routes; a missing asset (anything under `/wasm/` or with a dot in its file name) is a real 404, a path with a `..` segment is a 404 whatever it names, so a missing WASM module fires the loader's `<script>` error instead of parsing HTML as JavaScript. |
+| `http/ApiNotFoundRoutes.kt` | Catch-all JSON 404 (`{"error":"Not found"}`) for unmatched `/api` paths, every method, via SAGE's `apiNotFound`; installed with the SPA fallback. |
 | `http/Health.kt` | `/api/health`: maps the live `ScannerState` to the shared `HealthStatus` wire model (no host paths). |
 | `http/ImageResizer.kt`, `http/PublicUrls.kt`, `http/DataFlowDrain.kt` | Thumbnail resizing, public URL rewriting, repository `Data`-flow draining helper. |
 | `scanner/ServerRsnExtractor.kt` | Content-addressed RSN→SPC extraction + post-scan orphan pruning. |
-| `logging/ServerHatchet.kt` | `Hatchet` impl routing through the server's logger. |
 
 ## Module facts
 
@@ -283,7 +285,7 @@ function, so the tested stack is the shipped stack.
 - **Source set:** `src/main/java` (`jvmSharedMain`); tests in `src/test/kotlin`.
 - **SAGE/module dependencies:** `cbox/common` `scanner`, `repository`,
   `database`, `contentsource(.file)`, `readers`, `models`, `utils`, `strings`.
-  `sage.common.di` / `logging` / `ui.strings`; Ktor server (netty,
+  `sage.common.di` / `logging` / `ui.strings` / `server.support`; Ktor server (netty,
   content-negotiation, status-pages, cors, partial-content, auto-head,
   call-logging), kotlinx serialization/coroutines, bundled SQLite, logback,
   okio. No emulator or native library dependency: scanning is pure Kotlin and

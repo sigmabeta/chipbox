@@ -2,7 +2,7 @@ package net.sigmabeta.chipbox.jvm.mediasession
 
 import net.sigmabeta.chipbox.player.common.RepeatMode
 import net.sigmabeta.chipbox.player.director.fake.FakeDirector
-import net.sigmabeta.sage.logging.Hatchet
+import net.sigmabeta.sage.logging.BluntHatchet
 import org.freedesktop.dbus.DBusPath
 import org.freedesktop.dbus.types.Variant
 import kotlin.test.Test
@@ -17,7 +17,7 @@ import kotlin.test.assertTrue
 class MprisMediaControlsTest {
 
     private val director = FakeDirector()
-    private val controls = MprisMediaControls(director, NoopHatchet)
+    private val controls = MprisMediaControls(director, BluntHatchet())
 
     @Test
     fun `Play Pause Stop Next Previous forward to the director`() {
@@ -87,14 +87,5 @@ class MprisMediaControlsTest {
     @Test
     fun `GetAll exposes the player interface properties`() {
         assertTrue(controls.GetAll(PLAYER_IFACE).containsKey("CanControl"))
-    }
-
-    private object NoopHatchet : Hatchet {
-        override fun v(message: String) = Unit
-        override fun d(message: String) = Unit
-        override fun i(message: String) = Unit
-        override fun w(message: String) = Unit
-        override fun e(message: String) = Unit
-        override fun log(severity: Int, message: String) = Unit
     }
 }

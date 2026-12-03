@@ -1,100 +1,46 @@
-import org.gradle.caching.http.HttpBuildCache
+// SAGE's settings plugin owns what every SAGE app repeats: the sage/local.properties copy, plugin and
+// library repositories (FAIL_ON_PROJECT_REPOS), the `libs` catalog from sage/gradle/libs.versions.toml
+// and TYPESAFE_PROJECT_ACCESSORS. A settings plugin can only come from a build included through
+// pluginManagement, and that build is its own (sage-settings), separate from sage-build-logic.
+pluginManagement {
+    includeBuild("sage/sage-build-logic/sage-settings")
+}
 
-val sageLocalProps = file("sage/local.properties")
-if (!sageLocalProps.exists()) {
-    val rootLocalProps = file("local.properties")
-    if (rootLocalProps.exists()) {
-        sageLocalProps.writeText(rootLocalProps.readText())
-    }
+plugins {
+    id("sage.settings")
+}
+
+sageSettings {
+    // Develocity Build Scans on the free public service (scans.gradle.com): published from CI only
+    // (tagged CI); locally nothing is uploaded unless you pass `--scan`. In this composite build the
+    // root build owns the scan and the sage submodule's own Develocity plugin defers to it.
+    publishBuildScansOnCi()
+
+    // The self-hosted gradle/build-cache-node behind Caddy (TLS) at sebacloud.org. Everyone reads
+    // anonymously; only CI pushes, and only with GRADLE_CACHE_PASSWORD set. GRADLE_CACHE_USER is
+    // optional: unset or blank means the node's write user, "ci". The local cache stays on (default).
+    remoteBuildCache("https://gradle.sebacloud.org/cache/")
 }
 
 includeBuild("build-logic")
 includeBuild("sage/sage-build-logic")
 includeBuild("sage")
 
-pluginManagement {
-    repositories {
-        google()
-        mavenCentral()
-        gradlePluginPortal()
-    }
-}
-
-plugins {
-    // Develocity Build Scans. The `sage` submodule pins its own (3.17.3) for standalone
-    // builds, but in this composite build the root build owns the scan and sage's plugin
-    // defers to it — so this must stay on the latest Gradle-9-compatible line, not match sage.
-    id("com.gradle.develocity") version "4.4.2"
-}
-
-develocity {
-    buildScan {
-        // Free public Build Scan service (scans.gradle.com) — accept its terms non-interactively.
-        termsOfUseUrl = "https://gradle.com/help/legal-terms-of-use"
-        termsOfUseAgree = "yes"
-
-        // Auto-publish on CI only — GitHub Actions (and most CI) export CI in the environment.
-        // Locally nothing is uploaded unless you pass `--scan`, which overrides this predicate
-        // and always publishes. Reading via providers keeps it configuration-cache safe.
-        val isCi = providers.environmentVariable("CI").isPresent
-        publishing.onlyIf { isCi }
-        // Tag the CI-published scans so they're filterable apart from any local `--scan` runs.
-        if (isCi) tag("CI")
-    }
-}
-
-buildCache {
-    // Local cache: fast within-build / same-machine reuse, kept on.
-    local {
-        isEnabled = true
-    }
-    // Remote: the self-hosted gradle/build-cache-node behind Caddy (TLS) at sebacloud.org.
-    remote<HttpBuildCache> {
-        setUrl("https://gradle.sebacloud.org/cache/")
-
-        // Trust boundary — only CI pushes; everyone else reads anonymously. The node grants
-        // anonymous read, so local dev needs no credentials. GitHub Actions exports CI in the env;
-        // pushing additionally requires the write password, so a misconfigured CI can't half-push.
-        // All reads go through providers to stay configuration-cache safe.
-        val ciPassword = providers.environmentVariable("GRADLE_CACHE_PASSWORD")
-        isPush = providers.environmentVariable("CI").isPresent && ciPassword.isPresent
-        if (isPush) {
-            credentials {
-                // GRADLE_CACHE_USER is optional — the node's write user is "ci" (CircleCI never set
-                // the var, so it defaulted to "ci"). On Actions the env is passed through from a
-                // possibly-unset secret, so it can arrive present-but-blank; treat blank as unset.
-                username = providers.environmentVariable("GRADLE_CACHE_USER").orElse("ci").get().ifBlank { "ci" }
-                password = ciPassword.get()
-            }
-        }
-    }
-}
-
 dependencyResolutionManagement {
-    repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
-    repositories {
-        google()
-        mavenCentral()
-    }
     versionCatalogs {
-        create("libs") {
-            from(files("$settingsDir/sage/gradle/libs.versions.toml"))
-        }
-        // Chipbox's own convention plugins live in a chipbox-owned catalog (not sage's), applied
-        // as `alias(chipbox.plugins.<name>)`.
+        // Chipbox's own convention plugins live in a chipbox-owned catalog (not sage's `libs`, which
+        // sage.settings creates), applied as `alias(chipbox.plugins.<name>)`.
         create("chipbox") {
             from(files("$settingsDir/gradle/chipbox.versions.toml"))
         }
     }
 }
 
-enableFeaturePreview("TYPESAFE_PROJECT_ACCESSORS")
-
-// ktlint + detekt are applied per-module by the SAGE base plugins (`sage.android`/`jvm`/`kmp` →
-// `configureKtlint()`/`configureDetekt()` in sage-build-logic, via `alias(libs.plugins.*) apply
-// false` on the root classpath) — there is no settings-level `chipbox.lint` convention. A module on
-// a non-SAGE plugin gets no lint from them, so it must apply ktlint/detekt itself — `:benchmark`
-// (`com.android.test`) does exactly that in `benchmark/build.gradle.kts`. The root project has no
+// ktlint + detekt are applied per-module by the SAGE plugins (`sage.android`/`jvm`/`kmp`, the app's
+// `sage.compose.android.app` and the benchmark's `sage.android.benchmark` → `configureKtlint()`/
+// `configureDetekt()` in sage-build-logic, via `alias(libs.plugins.*) apply false` on the root
+// classpath) — there is no settings-level `chipbox.lint` convention. A module on a non-SAGE plugin
+// gets no lint from them, so it must apply ktlint/detekt itself. The root project has no
 // hand-written sources to lint.
 rootProject.name = "Chipbox"
 
@@ -251,7 +197,6 @@ include(
     ":cbox:common:ui:fonts:api",
     ":cbox:common:ui:fonts:real",
     ":cbox:common:ui:theme:api",
-    ":cbox:common:ui:vm:api",
     ":cbox:common:utils:api",
 
     ":features:browse-all-tracks:api",
@@ -292,6 +237,7 @@ include(
     ":features:playlists:screenshot",
     ":features:playlist-detail:api",
     ":features:playlist-detail:real",
+    ":features:playlist-detail:route",
     ":features:playlist-detail:screenshot",
     ":features:folder-picker:api",
     ":features:folder-picker:real",
@@ -313,6 +259,7 @@ include(
     ":features:crash-log:real",
     ":features:component-library:api",
     ":features:component-library:real",
+    ":features:component-library:route",
     ":features:search:api",
     ":features:search:real",
     ":features:search:screenshot",

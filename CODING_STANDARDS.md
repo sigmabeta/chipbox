@@ -32,7 +32,7 @@ hears through a screen reader) is user-facing, even in a debug-only tool.
 
 The mechanical part is `scripts/ci/check-user-facing-strings.sh`, run by CI's
 `static-analysis` job and by `scripts/ci/verify.sh static-analysis`. It fails on a
-literal first argument to `ChipboxEvent.ShowSnackbar(...)` in a main source set
+literal first argument to `SageEvent.ShowSnackbar(...)` in a main source set
 and reports `file:line`; the script header lists its exclusions (tests,
 screenshots/previews, logs). Other user-facing shapes (`Notif(description = …)`,
 error strings, empty states) are not checked mechanically yet — the rule still

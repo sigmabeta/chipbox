@@ -14,6 +14,8 @@ kotlin {
         named("commonMain") {
             dependencies {
                 api(libs.kotlinx.coroutines.core)
+                // ThemeMode is part of ChipboxSettingsManager's signature.
+                api(libs.sage.common.settings.general)
             }
         }
     }

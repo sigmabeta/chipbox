@@ -9,13 +9,14 @@ import androidx.benchmark.macro.StartupMode
 import androidx.benchmark.macro.StartupTimingMetric
 import androidx.benchmark.macro.macrobenchmarkWithStartupMode
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import net.sigmabeta.chipbox.perfbench.PerfConfig
-import net.sigmabeta.chipbox.perfbench.StartupAxis
-import net.sigmabeta.chipbox.perfbench.StartupAxisConfig
-import net.sigmabeta.chipbox.perfbench.StartupMeasurement
-import net.sigmabeta.chipbox.perfbench.StartupResult
 import net.sigmabeta.chipbox.perfbench.StartupScenario
-import net.sigmabeta.chipbox.perfbench.startupResult
+import net.sigmabeta.sage.perfbench.STARTUP_CLASS
+import net.sigmabeta.sage.perfbench.StartupAxis
+import net.sigmabeta.sage.perfbench.StartupAxisConfig
+import net.sigmabeta.sage.perfbench.StartupMeasurement
+import net.sigmabeta.sage.perfbench.StartupResult
+import net.sigmabeta.sage.perfbench.device.lockPortrait
+import net.sigmabeta.sage.perfbench.startupResult
 import org.junit.Test
 import org.junit.runner.RunWith
 
@@ -48,21 +49,21 @@ class LibraryStartupBenchmark {
             // Probe the device facts (including the thermal status "at start") before the measured
             // loop; the fingerprint must not record the post-run thermal state.
             val environment = DeviceBenchmark.environment()
-            val results = StartupScenario.all.map { scenario ->
+            val args = DeviceBenchmark.benchArgs()
+            val scenarios = selectedScenarios(args.scenario)
+            val results = scenarios.map { scenario ->
                 DeviceBenchmark.section(scenario.id) {
-                    startup(scenario = scenario)
+                    startup(scenario = scenario, iterations = args.iterations)
                 }
             }
 
             DeviceBenchmark.write(
                 DeviceBenchmark.perfResult(
                     environment = environment,
-                    config = PerfConfig(
-                        scenarios = StartupScenario.all.map { it.id },
-                    ),
+                    scenarios = scenarios.map { it.id },
                     axes = mapOf(
-                        "startup" to StartupAxis(
-                            config = StartupAxisConfig(iterations = DeviceBenchmark.ITERATIONS),
+                        STARTUP_CLASS to StartupAxis(
+                            config = StartupAxisConfig(iterations = args.iterations),
                             results = results,
                         ),
                     ),
@@ -73,10 +74,20 @@ class LibraryStartupBenchmark {
         }
     }
 
+    /**
+     * Every scenario, or the one `device-startup.sh --scenario <id>` named (SAGE's scenario
+     * instrumentation argument). An id that names no startup scenario fails rather than measuring
+     * nothing.
+     */
+    private fun selectedScenarios(id: String?): List<StartupScenario> {
+        if (id == null) return StartupScenario.all
+        return listOf(StartupScenario.fromId(id) ?: error("Unknown startup scenario id '$id' (from --scenario)"))
+    }
+
     /** Runs one measured startup scenario and returns its time-to-first-content result. */
     @SuppressLint("RestrictedApi")
     @OptIn(ExperimentalMetricApi::class, ExperimentalBenchmarkConfigApi::class)
-    private fun startup(scenario: StartupScenario): StartupResult {
+    private fun startup(scenario: StartupScenario, iterations: Int): StartupResult {
         val mode = when (scenario) {
             StartupScenario.COLD -> StartupMode.COLD
             StartupScenario.WARM -> StartupMode.WARM
@@ -89,12 +100,12 @@ class LibraryStartupBenchmark {
             packageName = DeviceBenchmark.TARGET_PACKAGE,
             metrics = listOf(StartupTimingMetric()),
             compilationMode = CompilationMode.DEFAULT,
-            iterations = DeviceBenchmark.ITERATIONS,
+            iterations = iterations,
             experimentalConfig = null,
             startupMode = mode,
             setupBlock = {
                 DeviceBenchmark.grantStorageAccess(device)
-                DeviceBenchmark.lockPortrait(device)
+                lockPortrait(device)
                 pressHome()
             },
         ) {

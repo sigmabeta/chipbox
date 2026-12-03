@@ -14,7 +14,8 @@ class DirectorRequestTest {
     fun clickingASongStartsPlayback() = runChipboxUiTest {
         startAtScreen(GameDetail(gameId("Iron Quest")))
 
-        // "Castle 36" is one of Iron Quest's tracks.
+        // "Castle 36" is one of Iron Quest's tracks; on a phone it is below the fold.
+        scrollToText("Castle 36")
         click("Castle 36")
 
         assertDirectorReceived<SessionRequest.Start>()

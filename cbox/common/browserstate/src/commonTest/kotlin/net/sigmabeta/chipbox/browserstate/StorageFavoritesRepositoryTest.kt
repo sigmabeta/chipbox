@@ -6,6 +6,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
+import net.sigmabeta.sage.testing.FakeStorage
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -88,7 +89,7 @@ class StorageFavoritesRepositoryTest {
         val external = BrowserStateCodecs.favorites.encode(
             FavoritesState(tracks = listOf(FavoriteEntry(id = 77L, favoritedAtMs = 5L))),
         )
-        storage.writeFromOtherTab(BrowserStateKeys.FAVORITES, external)
+        storage.writeExternally(BrowserStateKeys.FAVORITES, external)
 
         assertEquals(listOf(emptyList(), listOf(77L)), seen)
     }

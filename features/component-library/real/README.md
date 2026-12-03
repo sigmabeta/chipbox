@@ -12,9 +12,9 @@ section (gated behind `shouldShowDebug`). There is no `:screenshot` companion fo
 
 ## Contents
 
-- **ViewModel** — `ComponentLibraryViewModel` (`@ContributesIntoMap` + `@ViewModelKey` + `@Inject`), a `ChipboxListViewModel<ComponentLibraryState>`. `handleAction` forwards SAGE's `ComponentLibraryAction`s to the pure `config.reduce(action)` and ignores everything else.
+- **ViewModel** — `ComponentLibraryViewModel` (`@ContributesIntoMap` + `@ViewModelKey` + `@Inject`), SAGE's `ComponentLibraryViewModel` opened on `chipboxComponentLibraryState()`. SAGE's one forwards `ComponentLibraryAction`s to the pure `config.reduce(action)` and ignores everything else; this subclass only adds the verbose per-action log line. It is not a `ChipboxListViewModel`, so the route renders it through `ChipboxListEntry`'s `ListViewModel` overload.
 - **Route** — `ComponentLibraryRoute` collects `uiStateActual` and renders `ComponentLibraryHost(state.listItems) { ChipboxListEntry(...) }`. The host reads the live style from the catalog's carrier row, forces `LocalInspectionMode` (so synthetic `SourceInfo`s draw preview art) and keeps the app's `contentFor`/`previewImage`.
-- **Tests** — `ComponentLibraryViewModelTest` (action changes config, column type follows layout, Chipbox cards present, no duplicate ids).
+- **Tests** — `ComponentLibraryViewModelTest` (action changes config, Chipbox title, column type follows layout, Chipbox cards present, no duplicate ids).
 
 ## Why depend on this module
 

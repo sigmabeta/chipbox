@@ -20,14 +20,13 @@ both places.
 - `ChipboxUiTest.kt` — the entry point `runChipboxUiTest { ... }` and the `ChipboxUiTest` class. Launches the shell, then exposes the verbs specs use: navigation (`startAtScreen`, `startFromSession`), seeding (`seedGame`, `seedPlaylist`, `favoriteTrack`, lookups like `gameId`/`trackId`/`artistId`), scan driving (`beginScan`/`scanReadingFile`/`completeScan`/`failScan`), interaction (`click*`, `typeSearch`, `clickTag`), and typed assertions (`assertTitle`, `assert*ItemDisplayed`, `assertSectionHeader`, `assertContentDescription`, `assertNavigationEvent*`, `assertDirectorReceived*`, `assertStartedSession`).
 
 **Test app graph + DI**
-- `harness/TestAppGraph.kt` — a Metro `@DependencyGraph(AppScope::class)` (extends `ViewModelGraph`) that provides the leaf bindings a real screen's ViewModel needs, all backed by fakes: `RandomMemoryRepository` (deterministic seed-1234 library of 10 games / 50 tracks / 5 artists), `FakeDirector`, `CountingScanner`, fake favorites/playlists/settings/debug repos, a `FakeFileSystem`, the **real** `ChipboxStringProvider` (preloaded via `loadChipboxStrings()`), and `ScanRefreshInterval(0)` (disables the Home scan-status card's `sample` throttle so scan assertions don't race the next sampled frame). `createTestAppGraph()` builds a fresh one per test.
-- `harness/TestMetroViewModelFactory.kt` — the test-graph `MetroViewModelFactory` backing `metroViewModel<T>()` in hosted screens; same shape as the apps' factories, populated by every `@ContributesIntoMap` ViewModel on the test classpath.
+- `harness/TestAppGraph.kt` — a Metro `@DependencyGraph(AppScope::class)` (extends `ViewModelGraph`) that provides the leaf bindings a real screen's ViewModel needs, all backed by fakes: `RandomMemoryRepository` (deterministic seed-1234 library of 10 games / 50 tracks / 5 artists), `FakeDirector`, `CountingScanner`, fake favorites/playlists/settings/debug repos, a `FakeFileSystem`, the **real** composeResources-backed `StringProvider` (a `MapStringProvider` preloaded via `loadChipboxStrings()`), and `ScanRefreshInterval(0)` (disables the Home scan-status card's `sample` throttle so scan assertions don't race the next sampled frame). `createTestAppGraph()` builds a fresh one per test.
+- `TestAppGraph` lists SAGE's opt-in `ViewModelFactoryBindings` container, which binds the `MetroViewModelFactory` backing `metroViewModel<T>()` in hosted screens, populated by every `@ContributesIntoMap` ViewModel on the test classpath.
 
-**Failure artifacts**
-- `harness/FailureArtifacts.kt` — on any failure, dumps a semantics-tree text file and a PNG screenshot of the live scene before rethrowing (PNG encoded with only `java.util.zip`/`java.io` so it works on both JVM and device). Best-effort, never masks the real failure; paths logged via `Hatchet`.
+**Host, shared verbs, failure artifacts, observe delay**
+- All of these come from SAGE's `:testing:uitest-harness` (`runSageUiTest`, `SageUiTest`): the lifecycle/ViewModel-store/logger host, `click*`/`assert*`/`waitForContent*`/`scrollToTag` verbs, the semantics-dump + PNG failure artifacts (desktop `build/uitest-failures`; device AGP `additionalTestOutputDir`), and the observe delay. `ChipboxUiTest` extends `SageUiTest` and adds only chipbox's seeding and domain verbs. The delay is still set with `-Pchipbox.uitest.actionDelayMs` (`sageComposeUiTest { propertyPrefix("chipbox.uitest") }`).
 
-**Platform seam** (`expect`-style, one actual per target)
-- `harness/PlatformSeam.kt` (`jvmTestPlatform`, desktop) and `harness/PlatformSeam.kt` (`androidDeviceTest`, on-device) — `platformArtifactDir()` (where failure artifacts go: desktop `build/` dir / tmpdir, device AGP `additionalTestOutputDir` / external files) and `platformTestArgument(key)` (system property on desktop, instrumentation arg on-device). The desktop seam is in `src/jvmTestPlatform` and added only to `jvmTest`, not mirrored to the device tree.
+- `harness/DeviceContext.kt` (`androidDeviceTest` only) — chipbox's own binding: contributes the instrumentation's target `Context` to the test graph, which the Android-only bindings on the device classpath (the folder picker's storage-volume provider) need.
 
 **Test specs** (`src/jvmTest/*Test.kt`, mirrored to `androidDeviceTest`)
 - The actual UI test cases — do not modify them. They cover browse flows (`BrowseAllTracksTest`, `BrowseByArtistTest`, `BrowseByGameTest`, `BrowseByPlatformTest`, `GamesForPlatformTest`, `GameDetailHarnessTest`), playlists (`PlaylistsTest`, `PlaylistDetailTest`, `AddToPlaylistTest`), playback (`NowPlayingTest`, `NowPlayingTransportTest`, `MiniPlayerTransportTest`, `PlaybackStatusTest`, `DirectorRequestTest`), `SearchTest`, `FavoritesTest`, `SettingsTest`, library/management (`LibraryTest`, `ManageLibraryTest`, `FolderPickerTest`), scan status (`RescanStatusTest`, `ScanStatusModuleTest`), debug screens (`CrashLogTest`, `ErrorLogTest`, `ComponentLibraryTest`), the full shell (`FullShellHarnessTest`, `StartAtScreenTest`, `SmokeTest`), and supporting fixtures (`SectionHeaderTest`, `ClickItemTest`, `SecondScreenDataTest`, `RandomMemoryRepositoryTest`).
@@ -44,6 +43,9 @@ ViewModel) plus the `:fake` repositories and the real string provider, so the
 ```sh
 # Desktop (JVM unit-test tree)
 ./gradlew :cbox:common:uitest:jvmTest
+
+# Desktop at a phone's layout size (Pixel 7 here; take the system bars off the height)
+./gradlew :cbox:common:uitest:jvmTest -Pchipbox.uitest.viewport=1080x2220@2.625
 
 # On-device (instrumented), with an observe-delay to watch each action
 ./gradlew :cbox:common:uitest:connectedAndroidDeviceTest -Pchipbox.uitest.actionDelayMs=1500
@@ -71,8 +73,7 @@ instrumentation arg on-device). On desktop, failure artifacts land in
   `chipbox.plugins.kmp.test`
 - **Targets:** Android device-test (`androidDeviceTest`) + JVM (`jvmTest`); no JS
 - **Source set:** `jvmTest` (canonical specs + harness, mirrored to
-  `androidDeviceTest`), `jvmTestPlatform` (desktop platform seam, JVM only),
-  `androidDeviceTest` (device platform seam)
+  `androidDeviceTest`), `androidDeviceTest` (`DeviceContext.kt`, device only)
 - **SAGE/module dependencies:** `appui.api`; `capabilities.api`; feature `:real`/`:api`
   (`gameDetail`, `artistDetail`, `favorites`, `playlists`, `playlistDetail`);
   the `:api` + `:fake` pairs for repository, history, favorites, playlists,

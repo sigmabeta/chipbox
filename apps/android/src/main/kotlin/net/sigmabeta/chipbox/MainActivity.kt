@@ -10,21 +10,25 @@ import android.os.Bundle
 import android.view.KeyEvent
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
-import androidx.activity.enableEdgeToEdge
+import androidx.activity.viewModels
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.lifecycle.lifecycleScope
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 import com.google.common.util.concurrent.ListenableFuture
 import com.google.common.util.concurrent.MoreExecutors
 import dev.zacsweers.metrox.viewmodel.LocalMetroViewModelFactory
-import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.launch
 import net.sigmabeta.chipbox.common.appui.api.ChipboxAppUi
+import net.sigmabeta.chipbox.common.appui.api.ChipboxAppUiViewModel
 import net.sigmabeta.chipbox.common.ui.components.api.ProvideChipboxText
 import net.sigmabeta.chipbox.services.api.ChipboxPlaybackService
+import net.sigmabeta.sage.android.firstcontent.firstContentReporter
 import net.sigmabeta.sage.ui.composables.subs.LocalFirstContentReporter
 import net.sigmabeta.sage.ui.perf.LocalLogger
+import net.sigmabeta.sage.ui.themes.ThemedSystemBars
 
 class MainActivity : ComponentActivity() {
     private var controllerFuture: ListenableFuture<MediaController>? = null
@@ -34,25 +38,32 @@ class MainActivity : ComponentActivity() {
     // — the "first content" the device startup macrobenchmark measures (StartupTimingMetric's
     // `timeToFullDisplayMs`). A fresh guard per Activity instance, so every warm relaunch reports
     // again. Outside the benchmark build the reporter is null and costs nothing.
-    private val firstContentReporter: (() -> Unit)? = if (BuildConfig.BENCHMARK) {
-        val reported = AtomicBoolean(false)
-        val report: () -> Unit = { if (reported.compareAndSet(false, true)) reportFullyDrawn() }
-        report
-    } else {
-        null
-    }
+    private val firstContentReporter = firstContentReporter(enabled = BuildConfig.BENCHMARK)
 
     // Hardware-keyboard back keys (Escape/Backspace) for parity with desktop. onKeyDown is reached
     // only when the focused view didn't consume the key, so a focused text field keeps Backspace
     // for editing. extraBufferCapacity = 1 lets tryEmit deliver to the shell's collector.
     private val backKeyEvents = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
 
+    private val systemBars = ThemedSystemBars(this)
+
+    // The same instance the Compose tree gets from metroViewModel<ChipboxAppUiViewModel>(): both go
+    // through ViewModelProvider on this activity's store with the Metro factory and the default key
+    // (the class name), so this one only reads the shared theme choice, never a second copy.
+    private val appUiViewModel: ChipboxAppUiViewModel by viewModels {
+        (application as ChipboxApplication).appGraph.metroViewModelFactory
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         // Must run before super.onCreate so the platform splash (Theme.Chipbox.Starting)
         // is handed off to postSplashScreenTheme instead of leaving its window visible.
         installSplashScreen()
-        enableEdgeToEdge()
+        systemBars.enable()
         super.onCreate(savedInstanceState)
+        // Status/navigation bar icons follow the app's own theme setting, not just the system's.
+        lifecycleScope.launch {
+            appUiViewModel.themeMode.collect { systemBars.setDarkTheme(it.darkOverride) }
+        }
         val appGraph = (application as ChipboxApplication).appGraph
         setContent {
             ProvideChipboxText(stringProvider = appGraph.stringProvider) {

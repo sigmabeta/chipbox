@@ -1,18 +1,20 @@
 package net.sigmabeta.chipbox.crash.real
 
-import net.sigmabeta.chipbox.crash.CrashReport
-import net.sigmabeta.sage.appinfo.AppInfo
-import net.sigmabeta.sage.logging.Hatchet
-import net.sigmabeta.sage.logging.HatchetError
 import java.io.File
 import java.nio.file.Files
-import kotlinx.serialization.json.Json
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
+import kotlinx.serialization.json.Json
+import net.sigmabeta.chipbox.crash.CrashReport
+import net.sigmabeta.sage.appinfo.AppInfo
+import net.sigmabeta.sage.logging.Hatchet
+import net.sigmabeta.sage.logging.HatchetError
+import net.sigmabeta.sage.logging.RecentErrors
+import net.sigmabeta.sage.testing.RecordingHatchet
 
 /**
  * Tests [RealCrashReporter]. The reporter mutates process-global state (the default uncaught
@@ -37,8 +39,10 @@ class RealCrashReporterTest {
 
     @Test
     fun `serializes a full crash report with stack trace and recent errors`() {
-        val hatchet = FakeHatchet(
-            listOf(HatchetError(timestamp = 100L, tag = "Loader", thread = "io", message = "load failed")),
+        val hatchet = RecordingHatchet(
+            RecentErrors().apply {
+                add(HatchetError(timestamp = 100L, tag = "Loader", thread = "io", message = "load failed"))
+            },
         )
         val reporter = newReporter(hatchet = hatchet, now = { 12_345L })
         reporter.install()
@@ -100,8 +104,22 @@ class RealCrashReporterTest {
         assertTrue("crash-24.json" in remaining, "the newest report should survive")
     }
 
+    @Test
+    fun `a failed write leaves no temporary file behind`() {
+        // A non-empty directory squatting on the report's name makes the final move fail.
+        val blocker = File(crashDir, "crash-5.json").apply { mkdirs() }
+        File(blocker, "occupied").writeText("x")
+        val reporter = newReporter(now = { 5L })
+        reporter.install()
+
+        currentHandler().uncaughtException(Thread.currentThread(), RuntimeException("boom"))
+
+        val leftovers = crashDir.listFiles()!!.filter { it != blocker }
+        assertTrue(leftovers.isEmpty(), "a failed write must not strand a temp file: $leftovers")
+    }
+
     private fun newReporter(
-        hatchet: Hatchet = FakeHatchet(emptyList()),
+        hatchet: Hatchet = RecordingHatchet(),
         now: () -> Long = { 0L },
     ) = RealCrashReporter(
         crashDir = crashDir,
@@ -122,14 +140,5 @@ class RealCrashReporterTest {
     private fun readReport(file: File): CrashReport {
         assertTrue(file.exists(), "expected a crash report at ${file.name}")
         return Json.decodeFromString(CrashReport.serializer(), file.readText())
-    }
-
-    private class FakeHatchet(override val recentErrors: List<HatchetError>) : Hatchet {
-        override fun v(message: String) = Unit
-        override fun d(message: String) = Unit
-        override fun i(message: String) = Unit
-        override fun w(message: String) = Unit
-        override fun e(message: String) = Unit
-        override fun log(severity: Int, message: String) = Unit
     }
 }

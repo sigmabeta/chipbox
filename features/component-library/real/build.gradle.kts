@@ -17,5 +17,11 @@ kotlin {
                 implementation(libs.sage.common.ui.component.library)
             }
         }
+
+        named("commonTest") {
+            dependencies {
+                implementation(libs.sage.testing.testSupport)
+            }
+        }
     }
 }

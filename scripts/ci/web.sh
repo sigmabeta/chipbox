@@ -56,6 +56,9 @@ GRADLE_FLAGS=(
   -Dorg.gradle.isolated-projects=false
   -Dorg.gradle.configureondemand=false
   --no-parallel
+  # Same cap as CI's web job: on a many-core machine the default links a dozen-plus JS test
+  # executables at once and exhausts the Kotlin daemon's heap.
+  --max-workers=4
   --build-cache
   --console=plain
 )

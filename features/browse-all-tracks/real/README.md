@@ -14,7 +14,7 @@ it's what the app actually includes to show the screen; the screen is a plain
 
 | File | What it is |
 | --- | --- |
-| `BrowseAllTracksViewModel.kt` | `@Inject @ContributesIntoMap(AppScope, binding<ViewModel>()) @ViewModelKey` plain `ChipboxListViewModel<BrowseAllTracksState>`. Windowed pagination via `repository.getAllTracks(withGame = true, limit, offset)` behind a single in-flight `pageJob`; `loadInitial`/`loadNextPage`/`loadPreviousPage` reducers; observes `director.metadataState()` for the playing track; `handleAction` starts an `ALL_TRACKS` session and handles `LoadMore`/`LoadPrevious`/`InitWithPageNumber`. No `@Assisted`/route args. |
+| `BrowseAllTracksViewModel.kt` | `@Inject @ContributesIntoMap(AppScope, binding<ViewModel>()) @ViewModelKey` plain `ChipboxListViewModel<BrowseAllTracksState>`. Windowed pagination via `repository.getAllTracks(withGame = true, limit, offset)` through SAGE's `PagedWindowController` (one request at a time, rows distinct by id, rows kept when a page fails, stops at a short or empty page, page numbers clamped to the `Int` range), mirrored into `state.window`; observes `director.metadataState()` for the playing track; `handleAction` starts an `ALL_TRACKS` session and handles `LoadMore`/`LoadPrevious`/`InitWithPageNumber`. No `@Assisted`/route args. |
 | `BrowseAllTracksRoute.kt` | `@Composable BrowseAllTracksRoute(onEvent, modifier)` → `metroViewModel<BrowseAllTracksViewModel>()` → `ChipboxListEntry`. Plain `metroViewModel` since there are no route args. |
 | `BrowseAllTracksViewModelTest.kt` | (commonTest) Drives the ViewModel over `FakeRepository`/`FakeDirector` — paging, playback, and the `InitWithPageNumber` prepend seam. |
 

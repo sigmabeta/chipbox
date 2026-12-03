@@ -11,9 +11,12 @@ BrowseByGame grid, Home, the BrowseAllTracks list, and artist detail — and rec
 frame timing + the Compose trace sections each screen emits (`ui` axis); another
 measures cold and warm startup up to first content (`startup` axis); a third
 renders **every supported file in the pushed corpus** through the raw emulator
-core and reports real-time factor (`audio` axis). Each assembles a perfbench
-result (device fingerprint + axis) with
-[`:testing:perfbench-core`](../testing/perfbench-core/README.md); the audio axis reuses
+core and reports real-time factor (`audio` axis); a fourth probes the production
+PCM cache (`cache` axis). Each assembles a SAGE perfbench result (device
+fingerprint + axis + chipbox's fixture hash and provenance) with
+[`:testing:perfbench-core`](../testing/perfbench-core/README.md) and writes it with
+SAGE's [`perfbench-device`](../sage/testing/perfbench-device/README.md) helpers;
+the audio axis reuses
 the render engine from
 [`:testing:abrender-core`](../testing/abrender-core/README.md). It's a leaf — nothing
 depends on it.
@@ -52,19 +55,22 @@ startup, before the UI composes:
 
 Each benchmark also grants **itself** All Files Access (the same `appops` grant,
 on its own package) so it can hash the pushed corpus + snapshot and record them
-in every result's **corpus block** — the ordered `{path, sha256, bytes}` manifest
-and the snapshot hash. That makes a device run *corpus-pinned*: the `diff` guard
-refuses a baseline measured over a different corpus. The device-side read of
-shared storage is only verifiable on hardware.
+in every result's **corpus block** (under `provenance.corpus`) — the ordered
+`{path, sha256, bytes}` manifest and the snapshot hash. The snapshot hash is also
+the result's `fixture_hash`, which makes a device run *corpus-pinned*: SAGE's
+`diff` refuses a baseline seeded from a different snapshot. The device-side read
+of shared storage is only verifiable on hardware.
 
 The UI and startup benchmarks need **auto-rotate off**: their scenarios drive
 portrait layouts, and a phone lying on its side with auto-rotate on turns the app
 to landscape, where e.g. Browse by Game has no vertical scroller.
-`scripts/benchmark/device-common.sh` (and sagefarm) turn it off and pin the
+SAGE's device script (`sage/testing/perfbench/scripts/device-common.sh`, behind
+`scripts/benchmark/device-<axis>.sh`, and sagefarm) turns it off and pins the
 natural rotation before the run starts
 (`settings put system accelerometer_rotation 0`, `user_rotation 0`), and nothing
 turns it back on, so the phone stays locked. Each benchmark's `setupBlock` sets
-the same lock again, which holds it during a bare Gradle run. That in-test lock
+the same lock again (SAGE's `lockPortrait`, which also wakes the screen), which
+holds it during a bare Gradle run. That in-test lock
 can't outlast the test: UiAutomation restores the rotation state it saw at
 connect when it disconnects. For a bare Gradle run on a phone that may have
 auto-rotate on, lock it first:
@@ -84,43 +90,58 @@ adb shell settings put system user_rotation 0
   debuggable, which made every audio-axis RTF 2–6× too low (libgme SPC on a
   Pixel 7: about 40× debuggable, 235× not). Audio and cache results from before
   that change can't be compared with later ones.
+- **R8:** the app's `benchmark` variant inherits `release`, so it is now **minified
+  and resource-shrunk** (R8 shrink/optimize/obfuscate) like the shipped APK. That's
+  deliberate — it measures what ships — but **baselines recorded before R8 was
+  enabled (2026-11) aren't comparable** for the `ui` and `startup` axes (different
+  dex, code layout and baseline-profile matching); re-record them. The `audio` and
+  `cache` axes run in this module's own, unminified process, so they're unaffected.
+  Trace-section names are string literals and survive obfuscation.
 - **Run:** `./gradlew :benchmark:connectedBenchmarkAndroidTest` on a **physical
   device** — numbers aren't representative on an emulator
   (`androidx.benchmark.suppressErrors = EMULATOR` lets it run there anyway, but
   flip that off for real measurements).
 - **Per-axis results:** each test method writes its own artifact to the run's
   additional test output dir, named for the axis it measured —
-  `results-ui.json`, `results-startup.json`, and `results-audio.json` — so no
-  axis overwrites another.
+  `results-ui.json`, `results-startup.json`, `results-audio.json` and
+  `results-cache.json` — so no axis overwrites another (SAGE's `writeResult`).
   They're pulled to
   `benchmark/build/outputs/connected_android_test_additional_output/.../`
   alongside the per-iteration Perfetto traces (which open directly in
-  <https://ui.perfetto.dev>). Each file carries the axis the test measured, plus
-  the device fingerprint (manufacturer/model, Android build, ABI, thermal status
-  at start, and the Chipbox + sage commits stamped in at build time), and the
-  **corpus block** — the manifest of the pushed corpus and the hash of the
-  snapshot the library was seeded from.
-- **Production cache probe:** `DeviceCacheBenchmark` has no perfbench axis —
+  <https://ui.perfetto.dev>). Each file is a SAGE perfbench document (see
+  [`:testing:perfbench-core`](../testing/perfbench-core/README.md)): the axis the
+  test measured, SAGE's device fingerprint (manufacturer/model, Android build,
+  ABI, thermal status at start, the app's version name), the `fixture_hash` (the
+  snapshot hash), and chipbox's `provenance`: the Chipbox + sage commits stamped
+  in at build time and the **corpus block** — the manifest of the pushed corpus
+  and the hash of the snapshot the library was seeded from.
+- **Production cache probe:** `DeviceCacheBenchmark` measures the `cache` axis —
   it drives the real `RealPcmTrackSourceFactory`/`CachingPcmSource` over a
   mini2sf with its `.2sflib` sibling and writes `cache-device.tsv` (cold open +
   drain, warm re-opens with a counting native-load check, seek, trailing-silence
   trimming, error propagation, and two 60-skip native-heap bounds: the core
-  ownership path and a synthetic SAVE-section fixture). It is self-gating: the
-  warm-hit / trimming / error / heap assertions fail the test run, so its exit
-  status is the gate. Run it over a pushed corpus with the wrapper (one device
-  or many; artifacts land in `build/perfbench-device/cache/<device>/`):
+  ownership path and a synthetic SAVE-section fixture). It gates twice. Its
+  warm-hit / trimming / error / heap assertions fail the test run, and only a
+  run that passed them writes anything. The same rows are then written as
+  `results-cache.json`, a SAGE app-defined axis costed by the warm-open wall
+  median, which the wrapper diffs against the device's Baseline like any other
+  axis (recording it on the first run). Run it over a corpus with the wrapper (one
+  device or many; artifacts land in
+  `build/perfbench-device/cache/current/<device>/`: `results-cache.json`,
+  `cache-device.tsv`, and `diff-cache.json` once compared):
   ```sh
   scripts/benchmark/device-cache.sh /path/to/corpus
   ```
-  or directly (the corpus must already be at `/sdcard/Music/chipbox-test/corpus`):
+  or directly (the corpus and the snapshot must already be under
+  `/sdcard/Music/chipbox-test/`, as for the other axes):
   ```sh
   ./gradlew -Pandroid.testInstrumentationRunnerArguments.class=\
     net.sigmabeta.chipbox.benchmark.DeviceCacheBenchmark \
     :benchmark:connectedBenchmarkAndroidTest
   ```
-  It needs the same pushed corpus as the audio axis (the wrapper stages it;
-  `scripts/benchmark/device-common.sh` can stage it too, but the probe needs no
-  snapshot).
+  It needs the same pushed corpus and snapshot as the other axes (the wrapper
+  stages both; the snapshot pins its result like every axis's). sagefarm does not
+  run this axis.
 
 ## Progress logging
 
@@ -165,28 +186,44 @@ This module resolves `:android:logging` to its **release** variant, whose
 
 The module itself is a measurement; the `scripts/benchmark/device-<axis>.sh`
 scripts are the local **gate** built on top of it — **one script per axis**
-(`audio`, `ui`, `startup`), each the matching `device-<axis>` task in
-`scripts/ci/verify.sh` (selected with `--device-<axis> <corpus-dir>`). Run the axis
-you care about; a gate is per-axis, so a scrolling regression and an emulator
-regression are two separate runs.
+(`audio`, `ui`, `startup`, `cache`); the first three are the matching
+`device-<axis>` task in `scripts/ci/verify.sh` (selected with
+`--device-<axis> <corpus-dir>`). Run the axis you care about; a gate is per-axis,
+so a scrolling regression and an emulator regression are two separate runs.
+
+Each wrapper is a few lines on top of **SAGE's device engine**,
+`sage/testing/perfbench/scripts/device-common.sh` (its README:
+[`sage/testing/perfbench`](../sage/testing/perfbench/README.md)), which does the
+running, comparing and recording described below. Chipbox's part is
+`scripts/benchmark/device-setup.sh`: the corpus argument, and the per-device
+staging hook (SAGE's `PRE_RUN_HOOK`). Keep the wrappers' shape — the literal
+`source "$ROOT/sage/testing/perfbench/scripts/device-common.sh"` line and plain
+`ADDITIONAL_OUT=`/`BASELINE_ENV_VAR=` assignments — because sagefarm reads it to
+tell this harness from chipbox's earlier one (`scripts/tests/benchmark-scripts-test.sh`
+checks it).
 
 Each takes the host corpus as its (positional) argument — it is what the audio
 axis renders and what every result is pinned to, so use a **small corpus** for
-the audio gate. It runs on **every attached device**: it scans the corpus into a
-snapshot, pushes the corpus + snapshot to each device, runs **only that axis's
-test class** (AGP fanning out to all connected devices, in the reused Gradle
-daemon), then diffs each device's `results-<axis>.json` against that device's
-**locally-recorded** baseline with `perfbench diff --json` (ratio = baseline ÷
-current; below the threshold — default `0.95` — is a regression). It fails if any
+the audio gate. It runs on **every attached device**: it wakes and portrait-locks
+each one, then the staging hook scans the corpus into a snapshot (once per run,
+into `build/perfbench-device/<axis>/library-snapshot.json`) and pushes the
+corpus + snapshot to each device; then it runs **only that axis's test class**
+(AGP fanning out to all connected devices, in the reused Gradle daemon), and
+diffs each device's `results-<axis>.json` against that device's
+**locally-recorded** baseline with SAGE's `perfbench diff --json`
+(`:sage:testing:perfbench:run`; ratio = baseline ÷ current; below the threshold —
+default `0.95` — is a regression). The report is kept beside the result as
+`current/<device>/diff-<axis>.json`. It fails if any
 one device regresses. The baseline is never committed; the first run (or
 `--record`) writes it under
-`build/perfbench-baseline/device/<model>-<abi>/results-<axis>.json`, keyed by the
+`build/perfbench-baseline/device/<model>-<abi>/results-<axis>.json` (or under
+`$CHIPBOX_PERF_BASELINE`), keyed by the
 device's hardware identity so a new device records a fresh baseline rather than
 gating one device's numbers against another's.
 
 `--record` measures **three passes** by default (`--record-runs <n>` changes it)
 and records, per scenario, the pass whose gate metric is the median
-(`perfbench baseline`). It keeps that pass's whole entry, so the baseline's p50,
+(SAGE's `perfbench baseline`). It keeps that pass's whole entry, so the baseline's p50,
 p90 and frame count all come from one real run. A single recording is one draw
 from a noisy distribution. If it happens to be a fast draw, every later run
 looks like a regression against it. The passes are kept under
@@ -210,9 +247,11 @@ erasing everyone else's measurement:
   each of those prints its own `ok`/`REGRESSION` verdict, and a device with no
   document is named in a `flag:` line. The axis still exits `1`, but a healthy
   phone's cell stays `ok` — a drained battery costs one cell, not the night.
-- **A phone that drops out while staging is dropped, not fatal.** The corpus
-  push used to `die` on the first device that vanished (wireless adb over mDNS
-  flaps); now that device is flagged and left out of the run.
+- **A phone that drops out while staging is dropped, not fatal.** A device whose
+  corpus push fails (wireless adb over mDNS flaps) fails the staging hook: it is
+  flagged and left out of the run (its document thrown away), the others are
+  measured, and the axis exits `1`. A failed snapshot scan stages no device, so
+  nothing is measured.
 - **A sleeping phone is woken first.** A dozing screen draws nothing, so a
   startup axis never sees first content and a scroll axis records no frames. The
   engine runs `svc power stayon true`, `KEYCODE_WAKEUP` and `wm dismiss-keyguard`
@@ -223,24 +262,34 @@ erasing everyone else's measurement:
   device's `additionaltestoutput.benchmark.message_*.txt` and quotes the
   macrobenchmark refusal in the flag, so a failed cell names its cause.
 
-The production-cache probe has its own wrapper on the same convention —
-`scripts/benchmark/device-cache.sh <corpus-dir>` — but no baseline: the test's
-own assertions are the gate.
+The production-cache probe's wrapper, `scripts/benchmark/device-cache.sh
+<corpus-dir>`, is the same engine with one more step: it copies each device's
+`cache-device.tsv` beside its result. Its test's own assertions are a gate of
+their own (a failing phone writes no result), on top of the Baseline diff.
+
+SAGE's engine adds two options: `--scenario <id>` measures one scenario only
+(never compared or recorded; it writes under `build/perfbench-device/<axis>/scenario-<id>/`),
+and `--iterations <n>` sets the measured iterations per scenario (default 5),
+which the ui and startup tests read.
 
 ```sh
 scripts/benchmark/device-audio.sh   /path/to/small-corpus            # gate
 scripts/benchmark/device-ui.sh      /path/to/small-corpus --record   # (re)record the baseline
 scripts/benchmark/device-startup.sh /path/to/small-corpus --threshold 0.97
-scripts/benchmark/device-cache.sh   /path/to/corpus                  # self-gating cache probe
+scripts/benchmark/device-ui.sh      /path/to/small-corpus --scenario ui.home_scroll   # one scenario, not compared
+scripts/benchmark/device-cache.sh   /path/to/corpus                  # cache probe (asserts + Baseline)
 scripts/ci/verify.sh --device-ui /path/to/small-corpus                  # the same run inside verify.sh
 ```
 
-Each exits `0` on pass (or when it records a baseline), `3` when it **skips** —
+Each exits `0` on pass (or when it records a baseline), `2` on a usage error
+(no corpus, an unknown option), `3` when it **skips** —
 no device attached, or a device attached over two transports, each a flag rather
 than a failure — and `1` when its test fails or any device's axis regresses.
 `verify.sh` maps `3` to a flagged `SKIP`, so a machine with no phone attached
 still passes verification. A refusal to compare (a changed corpus, say) is also
-flagged, not failed: re-record the baseline with `--record`.
+flagged, not failed: re-record the baseline with `--record`. Baselines recorded
+before the move to SAGE's harness (chipbox's own schema, with a `corpus` block
+and no `fixture_hash`) are refused the same way and must be re-recorded.
 
 **Why one axis per process.** Besides being what the axes are for, it is what
 keeps the audio result. The benchmark library's `Outputs` singleton deletes
@@ -423,10 +472,11 @@ across machines.
 
 | File | What it is |
 | --- | --- |
-| `DeviceBenchmark.kt` | shared device-side plumbing: target package, device fingerprint facts, build-stamped commits, the corpus pin (manifest + snapshot hash) read from shared storage, the corpus/snapshot paths, the per-axis result sink, and the `Hatchet`-backed `beginTest`/`endTest`/`section` progress logging. |
+| `DeviceBenchmark.kt` | shared device-side plumbing: target package, the run options SAGE's device script passes (`benchArgs()`: iterations, one scenario), the device facts (SAGE's `probeEnvironment`), build-stamped commits, the corpus pin (manifest + snapshot hash) read from shared storage, the corpus/snapshot paths, the chipbox result shell (`perfResult`: fingerprint, fixture hash, provenance), the per-axis result sink (SAGE's `writeResult`), and the `Hatchet`-backed `beginTest`/`endTest`/`section` progress logging. |
 | `DeviceAudioBenchmark.kt` | `audioRealTimeFactor` — walks the pushed corpus and times raw-core renders file by file, reporting real-time factor (`audio` axis + device fingerprint), written to `results-audio.json`. |
-| `UiScrollBenchmark.kt` | `scrollScenarios` — WARM-startup benchmark that opens each core surface (BrowseByGame, Home, BrowseAllTracks, artist detail via the snapshot's most-credited artist), scrolls its vertical list, then maps every scenario's macrobenchmark result into one perfbench `results-ui.json` (`ui` axis + device fingerprint). A `scenario` instrumentation argument narrows it to one scenario for tuning. |
-| `LibraryStartupBenchmark.kt` | `coldAndWarmStartup` — measures cold and warm launches up to first content and reports time-to-first-content percentiles (`startup` axis + device fingerprint), written to `results-startup.json`. |
+| `UiScrollBenchmark.kt` | `scrollScenarios` — WARM-startup benchmark that opens each core surface (BrowseByGame, Home, BrowseAllTracks, artist detail via the snapshot's most-credited artist), scrolls its vertical list, then maps every scenario's macrobenchmark result into one perfbench `results-ui.json` (`ui` axis + device fingerprint). The scenario instrumentation argument (`net.sigmabeta.sage.perfbench.scenario`, or `scenario`) narrows it to one scenario for tuning. |
+| `DeviceCacheBenchmark.kt` | `productionCacheColdWarmSeekTrimAndMemory` — the production PCM-cache probe; asserts its own bounds, then writes `cache-device.tsv` and the same rows as `results-cache.json` (`cache` axis). |
+| `LibraryStartupBenchmark.kt` | `coldAndWarmStartup` — measures cold and warm launches up to first content and reports time-to-first-content percentiles (`startup` axis + device fingerprint), written to `results-startup.json`. The scenario argument narrows it to `startup.cold` or `startup.warm`. |
 | `src/main/AndroidManifest.xml` | Test manifest. |
 
 ## Trace sections
@@ -444,14 +494,17 @@ records none, and its metrics list omits them rather than reporting a zero.
 
 ## Module facts
 
-- **Plugin:** `android.test`.
+- **Plugin:** `sage.android.benchmark` (`com.android.test` with the runner, self-instrumentation,
+  detekt + ktlint and the non-debuggable `benchmark` build type).
 - **Targets:** Android only (instrumentation test, `minSdk 26` / `targetSdk 36`).
 - **Source set:** `src/main/java`.
 - **Packaging:** the audio axis's arm64/x86_64 emulator `.so`s are packaged into
   the test APK (extracted at install). Stray core-less ABIs are excluded so the
   install resolves an ABI that actually has the cores.
 - **SAGE/module dependencies:** [`testing:perfbench-core`](../testing/perfbench-core/README.md)
-  (the result schema / math), [`testing:abrender-core`](../testing/abrender-core/README.md)
+  (chipbox's axes, corpus pin and provenance over SAGE's result schema / math),
+  SAGE's `testing:perfbench-device` (device probe, portrait lock, run options,
+  result writer), [`testing:abrender-core`](../testing/abrender-core/README.md)
   (the reused raw-core render engine for the audio axis), and
   `sage:android:logging` (the `AndroidHatchet` the axes log progress through). The
   cache probe also needs the production path it measures:

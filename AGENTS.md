@@ -71,7 +71,9 @@ it when a load-bearing fact stops being true.
   moves**; hoist to `commonMain` incrementally.
 - **Module suffixes**: `:api` (interfaces/types/route keys, KMP), `:real`
   (impl), `:di` (Metro bindings), `:fake` (test doubles), `:native`
-  (Android-only CMake companion for a JNI core), `:screenshot` (Paparazzi).
+  (Android-only CMake companion for a JNI core), `:screenshot` (Paparazzi),
+  `:route` (a route key alone, where the feature's `:api` reaches Coil; see
+  `:cbox:common:webroutes`).
 - **Scanning is pure Kotlin; playback is native.** A library scan parses
   chiptune and in-scope streamed headers in `:cbox:common:readers:api` and never
   loads `libvgmstream`; playback (GUI/Android/JS) still does. Unknown streamed
@@ -106,13 +108,9 @@ scripts/ci/verify.sh --web                    # opt-in web suite (WASM bundle + 
 - Gradle prints thousands of task lines: redirect a long run to a file and grep it
   (`./gradlew … > /tmp/build.log 2>&1`) rather than pulling them into context.
 - **Always verify screenshots via `scripts/dev/paparazzi-diff.sh`**, never by invoking
-  the Gradle tasks directly: it re-renders, ranks the most-divergent snapshots,
-  writes `golden | new | diff` montages under `build/paparazzi-review/`, and
-  reverts the goldens afterward (non-destructive). After running it, **report a
-  summary back**: how many goldens diverged, the worst AE% offenders, and whether
-  the change is expected — note that `--top N` only ranks the loudest N, so cross-
-  check the full set with `git status` rather than trusting the ranked list as the
-  total.
+  the Gradle tasks directly. **Presenting screenshots to the user for review:** use
+  its montages, following "Presenting screenshots for review" in
+  [`sage/CODING_STANDARDS.md`](sage/CODING_STANDARDS.md#presenting-screenshots-for-review).
 - Under the hood `verifyPaparazziDebug` *checks* goldens and `testDebugUnitTest`
   *records* (overwrites) them (git-LFS) — only re-record (`--keep`, or the record
   task) when a visual change is intentional.
@@ -148,6 +146,9 @@ scripts/ci/verify.sh --web                    # opt-in web suite (WASM bundle + 
   test failure — but a missing device (or one attached over two transports) is a
   flagged `SKIP`, not a failure. One axis per process is deliberate: a later
   macrobenchmark would otherwise wipe an earlier non-macrobenchmark axis's result.
+  The wrappers run on SAGE's perfbench harness (`sage/testing/perfbench`: its
+  `device-common.sh`, result schema, `diff` and `baseline`); chipbox adds only the
+  corpus staging (`scripts/benchmark/device-setup.sh`) and its `audio`/`cache` axes.
   See `benchmark/README.md`.
 
 ## Worktrees

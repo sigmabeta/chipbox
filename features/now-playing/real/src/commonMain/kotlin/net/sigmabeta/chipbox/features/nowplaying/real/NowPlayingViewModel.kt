@@ -31,6 +31,7 @@ import net.sigmabeta.chipbox.player.director.SetlistEntry
 import net.sigmabeta.chipbox.repository.Repository
 import net.sigmabeta.chipbox.common.ui.freeform.api.ChipboxFreeformViewModel
 import net.sigmabeta.sage.appcomm.SageAction
+import net.sigmabeta.sage.appcomm.SageEvent
 import net.sigmabeta.sage.di.AppScope
 import net.sigmabeta.sage.logging.Hatchet
 import net.sigmabeta.sage.ui.StringProvider
@@ -97,7 +98,7 @@ class NowPlayingViewModel @Inject constructor(
                 // the common cause is Android killing the app's process and later recreating this
                 // screen against a brand-new, sessionless Director.
                 if (track == null) {
-                    emit(ChipboxEvent.NavigateBack)
+                    emit(SageEvent.NavigateBack(source = "NowPlaying"))
                 }
                 updateState { it.copy(track = track) }
             }
@@ -178,14 +179,16 @@ class NowPlayingViewModel @Inject constructor(
                     emit(ChipboxEvent.NavigateTo(Playlists(trackIds, suggestedSetlistName())))
                 }
 
-            NowPlayingAction.BackClicked -> emit(ChipboxEvent.NavigateBack)
+            NowPlayingAction.BackClicked -> emit(SageEvent.NavigateBack(source = "NowPlaying"))
 
             NowPlayingAction.PlayerSettingsClicked -> emit(
                 // Placeholder until a real Player Settings destination screen exists.
-                ChipboxEvent.ShowSnackbar(
+                SageEvent.ShowSnackbar(
                     stringProvider.getString(
                         ChipboxStringId.NOW_PLAYING_SNACKBAR_PLAYER_SETTINGS_COMING_SOON
-                    )
+                    ),
+                    withDismissAction = true,
+                    source = "NowPlaying",
                 )
             )
 

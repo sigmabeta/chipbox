@@ -21,12 +21,12 @@ import net.sigmabeta.chipbox.scanner.real.RealScanner
 import net.sigmabeta.chipbox.scanner.state.ScannerState
 import net.sigmabeta.chipbox.server.http.toHealthStatus
 import net.sigmabeta.chipbox.server.testing.RealRepository
-import net.sigmabeta.chipbox.server.testing.RecordingHatchet
 import net.sigmabeta.chipbox.server.testing.allGames
 import net.sigmabeta.chipbox.server.testing.allTracks
 import net.sigmabeta.chipbox.server.testing.spcFile
 import net.sigmabeta.chipbox.server.testing.tempDir
 import net.sigmabeta.sage.logging.Hatchet
+import net.sigmabeta.sage.testing.RecordingHatchet
 import okio.FileSystem
 import okio.Path.Companion.toOkioPath
 

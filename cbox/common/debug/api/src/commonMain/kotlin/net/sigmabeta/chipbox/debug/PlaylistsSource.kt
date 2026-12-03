@@ -14,8 +14,5 @@ enum class PlaylistsSource {
 
     companion object {
         val DEFAULT: PlaylistsSource = REAL
-
-        fun fromStorageValue(value: String?): PlaylistsSource =
-            entries.firstOrNull { it.name == value } ?: DEFAULT
     }
 }

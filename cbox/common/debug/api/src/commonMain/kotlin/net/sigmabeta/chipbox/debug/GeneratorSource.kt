@@ -14,8 +14,5 @@ enum class GeneratorSource {
 
     companion object {
         val DEFAULT: GeneratorSource = REAL
-
-        fun fromStorageValue(value: String?): GeneratorSource =
-            entries.firstOrNull { it.name == value } ?: DEFAULT
     }
 }

@@ -2,7 +2,7 @@ package net.sigmabeta.chipbox.features.folderpicker
 
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import net.sigmabeta.chipbox.appcomm.ChipboxEvent
+import net.sigmabeta.sage.appcomm.SageEvent
 
 /**
  * `expect`/`actual` because the picker's initial directory differs per OS: Android lands the
@@ -12,6 +12,6 @@ import net.sigmabeta.chipbox.appcomm.ChipboxEvent
  */
 @Composable
 expect fun FolderPickerRoute(
-    onEvent: (ChipboxEvent) -> Unit,
+    onEvent: (SageEvent) -> Unit,
     modifier: Modifier = Modifier,
 )

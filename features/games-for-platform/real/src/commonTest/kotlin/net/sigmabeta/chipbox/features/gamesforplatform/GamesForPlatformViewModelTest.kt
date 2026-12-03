@@ -22,9 +22,9 @@ import net.sigmabeta.chipbox.repository.Data
 import net.sigmabeta.chipbox.repository.Repository
 import net.sigmabeta.chipbox.repository.fake.FakeRepository
 import net.sigmabeta.sage.appcomm.LCE
+import net.sigmabeta.sage.appcomm.SageEvent
 import net.sigmabeta.sage.logging.BluntHatchet
-import net.sigmabeta.sage.ui.SageStringId
-import net.sigmabeta.sage.ui.StringProvider
+import net.sigmabeta.sage.testing.FakeStringProvider
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
@@ -116,7 +116,7 @@ class GamesForPlatformViewModelTest {
         platform = platform,
         repository = repository,
         director = director,
-        stringProvider = stubStringProvider(),
+        stringProvider = FakeStringProvider.ids(),
         hatchet = BluntHatchet(),
     )
 
@@ -134,17 +134,10 @@ class GamesForPlatformViewModelTest {
     private suspend fun CoroutineScope.collectAndDispatch(
         vm: GamesForPlatformViewModel,
         action: GamesForPlatformAction,
-    ): ChipboxEvent = async(start = CoroutineStart.UNDISPATCHED) { vm.events.first() }
+    ): SageEvent = async(start = CoroutineStart.UNDISPATCHED) { vm.events.first() }
         .also { vm.sendAction(action) }
         .await()
 
     private fun gameOf(id: Long, title: String): Game =
         Game(id = id, title = title, photoUrl = null, artists = null, tracks = null)
-
-    private fun stubStringProvider() = object : StringProvider {
-        override fun getString(string: SageStringId): String = string.toString()
-        override fun getStringOneArg(string: SageStringId, arg: String): String = string.toString()
-        override fun getStringOneInt(string: SageStringId, arg: Int): String = string.toString()
-        override fun getStringTwoArgs(string: SageStringId, first: String, second: String): String = string.toString()
-    }
 }

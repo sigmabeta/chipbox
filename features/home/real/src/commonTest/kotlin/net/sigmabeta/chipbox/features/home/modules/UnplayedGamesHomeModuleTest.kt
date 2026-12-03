@@ -1,8 +1,5 @@
 package net.sigmabeta.chipbox.features.home.modules
 
-import kotlin.test.Test
-import kotlin.test.assertEquals
-import kotlin.test.assertTrue
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
@@ -16,8 +13,10 @@ import net.sigmabeta.chipbox.repository.fake.FakeRepository
 import net.sigmabeta.chipbox.scanner.fake.CountingScanner
 import net.sigmabeta.chipbox.scanner.state.ScannerState
 import net.sigmabeta.sage.appcomm.LCE
-import net.sigmabeta.sage.ui.SageStringId
-import net.sigmabeta.sage.ui.StringProvider
+import net.sigmabeta.sage.testing.FakeStringProvider
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 
 class UnplayedGamesHomeModuleTest {
 
@@ -53,7 +52,7 @@ class UnplayedGamesHomeModuleTest {
             }
         }
         val history = FakePlaybackHistoryRepository().apply { playedGameIds = listOf(1L, 2L) }
-        val module = UnplayedGamesHomeModule(repo, history, idleScanner(), stubStringProvider())
+        val module = UnplayedGamesHomeModule(repo, history, idleScanner(), FakeStringProvider.ids())
 
         module.state().first()
         assertEquals(listOf(1L, 2L), captured)
@@ -67,13 +66,13 @@ class UnplayedGamesHomeModuleTest {
             repoWith(flowOf(Data.Succeeded(listOf(gameOf(1L))))),
             FakePlaybackHistoryRepository(),
             scanner,
-            stubStringProvider(),
+            FakeStringProvider.ids(),
         )
         assertEquals(LCE.Uninitialized, module.state().first())
     }
 
     private fun moduleWith(flow: Flow<Data<List<Game>>>) =
-        UnplayedGamesHomeModule(repoWith(flow), FakePlaybackHistoryRepository(), idleScanner(), stubStringProvider())
+        UnplayedGamesHomeModule(repoWith(flow), FakePlaybackHistoryRepository(), idleScanner(), FakeStringProvider.ids())
 
     private fun repoWith(flow: Flow<Data<List<Game>>>): Repository =
         object : Repository by FakeRepository(emptyMap()) {
@@ -83,13 +82,6 @@ class UnplayedGamesHomeModuleTest {
     private fun idleScanner() = CountingScanner(UnconfinedTestDispatcher())
 
     private fun gameOf(id: Long) = Game(id = id, title = "g$id", photoUrl = null, artists = null, tracks = null)
-
-    private fun stubStringProvider() = object : StringProvider {
-        override fun getString(string: SageStringId): String = string.toString()
-        override fun getStringOneArg(string: SageStringId, arg: String): String = string.toString()
-        override fun getStringOneInt(string: SageStringId, arg: Int): String = string.toString()
-        override fun getStringTwoArgs(string: SageStringId, first: String, second: String): String = string.toString()
-    }
 
     private companion object {
         const val ID_OFFSET = 9_000_000_000L

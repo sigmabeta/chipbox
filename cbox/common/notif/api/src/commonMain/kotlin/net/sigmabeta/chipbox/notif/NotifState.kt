@@ -1,9 +1,6 @@
 package net.sigmabeta.chipbox.notif
 
-import kotlinx.serialization.Serializable
+import net.sigmabeta.chipbox.strings.api.ChipboxStringId
 
-/** The persisted set of active notifications, keyed by [Notif.id]. */
-@Serializable
-data class NotifState(
-    val notifs: Map<Long, Notif> = emptyMap(),
-)
+/** The persisted set of active notifications, keyed by their id. */
+typealias NotifState = net.sigmabeta.sage.notif.NotifState<ChipboxStringId, NotifCategory>

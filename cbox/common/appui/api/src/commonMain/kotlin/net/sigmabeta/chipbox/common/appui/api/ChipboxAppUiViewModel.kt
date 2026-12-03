@@ -17,15 +17,15 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
-import net.sigmabeta.chipbox.appcomm.ChipboxEvent
 import net.sigmabeta.chipbox.debug.DebugSettingsManager
 import net.sigmabeta.chipbox.debug.ImageLoaderSource
 import net.sigmabeta.chipbox.settings.ChipboxSettingsManager
-import net.sigmabeta.chipbox.settings.ThemeMode
 import net.sigmabeta.chipbox.ui.fonts.ChipboxFont
+import net.sigmabeta.sage.appcomm.SageEvent
 import net.sigmabeta.sage.appinfo.AppInfo
 import net.sigmabeta.sage.di.AppScope
 import net.sigmabeta.sage.logging.Hatchet
+import net.sigmabeta.sage.settings.ThemeMode
 
 @ContributesIntoMap(AppScope::class, binding = binding<ViewModel>())
 @ViewModelKey
@@ -90,7 +90,7 @@ class ChipboxAppUiViewModel @Inject constructor(
         _currentRoute.value = key
     }
 
-    private val _effects = MutableSharedFlow<ChipboxEvent>(
+    private val _effects = MutableSharedFlow<SageEvent>(
         replay = 0,
         extraBufferCapacity = EFFECTS_BUFFER,
         onBufferOverflow = BufferOverflow.DROP_OLDEST,
@@ -103,16 +103,26 @@ class ChipboxAppUiViewModel @Inject constructor(
      * (e.g. "ignore RequestMiniPlayerVisibility while NowPlaying is on top") live
      * here, in one place, instead of in the host's event-application layer.
      */
-    val effects: SharedFlow<ChipboxEvent> = _effects.asSharedFlow()
+    val effects: SharedFlow<SageEvent> = _effects.asSharedFlow()
 
     /**
-     * Single entry point for every [ChipboxEvent] that escapes a screen. Subclasses of
-     * policy go here; for now everything is forwarded verbatim to [effects].
+     * Single entry point for every event that escapes a screen: a
+     * [net.sigmabeta.chipbox.appcomm.ChipboxEvent] or one of SAGE's ([SageEvent.NavigateBack],
+     * [SageEvent.ShowSnackbar]). Subclasses of policy go here; for now everything is forwarded
+     * verbatim to [effects].
      */
-    fun handleEvent(event: ChipboxEvent) {
+    fun handleEvent(event: SageEvent) {
         hatchet.v("${this::class.simpleName} event: $event")
         // Future: filter / transform / drop based on `currentRoute` or other VM state.
         _effects.tryEmit(event)
+    }
+
+    /**
+     * Logs an event the host has no handler for. [SageEvent] is open, so the host's dispatch over
+     * it cannot be exhaustive; a SAGE event chipbox does not act on lands here instead of vanishing.
+     */
+    fun logUnhandledEvent(event: SageEvent) {
+        hatchet.w("${this::class.simpleName} unhandled event: $event")
     }
 }
 

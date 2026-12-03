@@ -27,6 +27,7 @@ import net.sigmabeta.chipbox.repository.FolderSnapshot
 import net.sigmabeta.chipbox.repository.GameWriteOutcome
 import net.sigmabeta.chipbox.repository.RawGame
 import net.sigmabeta.chipbox.repository.Repository
+import net.sigmabeta.sage.connectivity.HttpException
 
 /**
  * Browser-side [Repository] that fans every read call out to the chipbox-server JSON API. Base
@@ -323,6 +324,9 @@ class RemoteRepository(
      * 404) or any non-JSON page (a proxy error, an old server's SPA fallback) becomes a real
      * message instead of a `JsonDecodingException`. The body is only read on the failure path:
      * a successful response is still decoded by Ktor's configured content-negotiation decoder.
+     * The thrown [HttpException] carries the status as its `code`; its message is already
+     * user-facing (the server's `{"error": …}` body when there is one), so flows emit it verbatim
+     * as `Data.Failed`.
      */
     private suspend inline fun <reified T> HttpResponse.bodyOrThrow(): T {
         val content = contentType()?.toString()
@@ -334,11 +338,12 @@ class RemoteRepository(
             } catch (_: Throwable) {
                 null
             }
-            throw ApiResponseException(
+            throw HttpException(
+                status.value,
                 apiErrorMessage(status.value, content, body) ?: "HTTP ${status.value}",
             )
         }
-        apiErrorMessage(status.value, content, body = null)?.let { throw ApiResponseException(it) }
+        apiErrorMessage(status.value, content, body = null)?.let { throw HttpException(status.value, it) }
         return body()
     }
 
@@ -373,10 +378,3 @@ class RemoteRepository(
         }
     }
 }
-
-/**
- * A non-2xx (or non-JSON success) API response. Its message is already user-facing — it comes from
- * the server's standard `{"error": …}` body when there is one — so flows can emit it verbatim as
- * `Data.Failed`.
- */
-private class ApiResponseException(message: String) : Exception(message)

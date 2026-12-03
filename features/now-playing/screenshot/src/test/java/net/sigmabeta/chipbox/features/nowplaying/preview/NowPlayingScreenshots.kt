@@ -1,100 +1,51 @@
 package net.sigmabeta.chipbox.features.nowplaying.preview
 
-import app.cash.paparazzi.DeviceConfig
-import app.cash.paparazzi.Paparazzi
-import net.sigmabeta.chipbox.ui.previews.PreviewTestUtils.INTERESTING_DEVICES
-import net.sigmabeta.chipbox.ui.previews.PreviewTestUtils.SUFFIX_TESTNAME
-import net.sigmabeta.chipbox.ui.previews.toWidthClass
-import org.junit.Rule
+import net.sigmabeta.sage.testing.screenshot.ScreenshotTest
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.junit.runners.Parameterized
 
-@RunWith(Parameterized::class)
-class NowPlayingScreenshots(
-    private val deviceConfig: DeviceConfig,
-    private val category: String,
-    private val width: String,
-    private val height: String,
-) {
-    @get:Rule
-    val paparazzi = Paparazzi()
-
+class NowPlayingScreenshots : ScreenshotTest() {
     @Test
-    fun nowPlayingPlaying() {
-        paparazzi.unsafeUpdateConfig(deviceConfig = deviceConfig)
-        paparazzi.snapshot {
-            NowPlayingPlaying(syntheticWidthClass = deviceConfig.toWidthClass())
-        }
+    fun nowPlayingPlaying() = snapshot {
+        NowPlayingPlaying(syntheticWidthClass = widthClass)
     }
 
     @Test
-    fun nowPlayingPaused() {
-        paparazzi.unsafeUpdateConfig(deviceConfig = deviceConfig)
-        paparazzi.snapshot {
-            NowPlayingPaused(syntheticWidthClass = deviceConfig.toWidthClass())
-        }
+    fun nowPlayingPaused() = snapshot {
+        NowPlayingPaused(syntheticWidthClass = widthClass)
     }
 
     @Test
-    fun nowPlayingBuffering() {
-        paparazzi.unsafeUpdateConfig(deviceConfig = deviceConfig)
-        paparazzi.snapshot {
-            NowPlayingBuffering(syntheticWidthClass = deviceConfig.toWidthClass())
-        }
+    fun nowPlayingBuffering() = snapshot {
+        NowPlayingBuffering(syntheticWidthClass = widthClass)
     }
 
     @Test
-    fun nowPlayingError() {
-        paparazzi.unsafeUpdateConfig(deviceConfig = deviceConfig)
-        paparazzi.snapshot {
-            NowPlayingError(syntheticWidthClass = deviceConfig.toWidthClass())
-        }
+    fun nowPlayingError() = snapshot {
+        NowPlayingError(syntheticWidthClass = widthClass)
     }
 
     @Test
-    fun nowPlayingLinks() {
-        paparazzi.unsafeUpdateConfig(deviceConfig = deviceConfig)
-        paparazzi.snapshot {
-            NowPlayingLinks(syntheticWidthClass = deviceConfig.toWidthClass())
-        }
+    fun nowPlayingLinks() = snapshot {
+        NowPlayingLinks(syntheticWidthClass = widthClass)
     }
 
     @Test
-    fun nowPlayingTagDetail() {
-        paparazzi.unsafeUpdateConfig(deviceConfig = deviceConfig)
-        paparazzi.snapshot {
-            NowPlayingTagDetail(syntheticWidthClass = deviceConfig.toWidthClass())
-        }
+    fun nowPlayingTagDetail() = snapshot {
+        NowPlayingTagDetail(syntheticWidthClass = widthClass)
     }
 
     @Test
-    fun nowPlayingArtists() {
-        paparazzi.unsafeUpdateConfig(deviceConfig = deviceConfig)
-        paparazzi.snapshot {
-            NowPlayingArtists(syntheticWidthClass = deviceConfig.toWidthClass())
-        }
+    fun nowPlayingArtists() = snapshot {
+        NowPlayingArtists(syntheticWidthClass = widthClass)
     }
 
     @Test
-    fun nowPlayingControls() {
-        paparazzi.unsafeUpdateConfig(deviceConfig = deviceConfig)
-        paparazzi.snapshot {
-            NowPlayingControls(syntheticWidthClass = deviceConfig.toWidthClass())
-        }
+    fun nowPlayingControls() = snapshot {
+        NowPlayingControls(syntheticWidthClass = widthClass)
     }
 
     @Test
-    fun nowPlayingControlsFavorited() {
-        paparazzi.unsafeUpdateConfig(deviceConfig = deviceConfig)
-        paparazzi.snapshot {
-            NowPlayingControlsFavorited(syntheticWidthClass = deviceConfig.toWidthClass())
-        }
-    }
-
-    companion object {
-        @JvmStatic
-        @Parameterized.Parameters(name = SUFFIX_TESTNAME)
-        fun getDeviceConfig(): Iterable<Array<Any>> = INTERESTING_DEVICES
+    fun nowPlayingControlsFavorited() = snapshot {
+        NowPlayingControlsFavorited(syntheticWidthClass = widthClass)
     }
 }

@@ -16,36 +16,20 @@ sealed interface ShellTarget {
 }
 
 /**
- * The shell's side of [BrowserNavigation]. The host holds this after `onShellReady` and calls it
- * when the browser changes the URL; `navigateTo` is the only way in, so the shell decides whether a
- * target is a tab switch, a pop within the active stack, or a push.
+ * The shell's side of the browser bridge, over [ShellTarget]. The host holds this after `onShellReady`
+ * and calls it when the browser changes the URL; `navigateTo` is the only way in, so the shell decides
+ * whether a target is a tab switch, a pop within the active stack, or a push.
  */
-interface ShellNavigation {
-    fun navigateTo(target: ShellTarget)
-}
+typealias ShellNavigation = net.sigmabeta.sage.webshell.ShellNavigation<ShellTarget>
 
 /**
- * Web-only browser-history seam: the shell reports its navigation to the host, and the host drives
- * the shell when the browser's Back/Forward buttons change the URL. Desktop and Android pass null
- * (the default) and are unchanged.
- *
- * Contract:
- * - [onShellReady] fires once, after the tab and deep navigators exist. The host applies the initial
- *   URL (deep link / refresh) and canonicalises it; it must not treat this call as user navigation.
- * - [onTargetChanged] reports the shell's resulting location. `push = true` is a forward navigation
- *   (new history entry); `push = false` means an in-app pop already happened and the host should
- *   replace the current entry. Hosts ignore both while applying a `popstate`.
- * - [onBackRequested] asks the host to route an in-app Back (Escape / up arrow / device back) through
- *   browser history. Returning true means the host owns it: it will call `history.back()` and apply
- *   the resulting `popstate`. Returning false means "no app history behind this entry"; the shell
- *   pops normally.
- * - [onShellDisposed] lets the host stop driving a torn-down shell (host teardown/tests).
+ * Web-only browser-history seam, SAGE's `BrowserNavigation` over [ShellTarget]: the shell reports its
+ * navigation to the host (`onRouteChanged`), and the host drives the shell when the browser's
+ * Back/Forward buttons change the URL. Desktop and Android pass null (the default) and are unchanged.
+ * The contract is documented on SAGE's interface; in short, `onShellReady` applies the initial URL,
+ * `onRouteChanged(push = true)` is a forward navigation and `push = false` an in-app pop, and
+ * `onBackRequested` returning true means the host owns Back through browser history.
  */
-interface BrowserNavigation {
-    fun onShellReady(shell: ShellNavigation)
-    fun onTargetChanged(target: ShellTarget, push: Boolean)
-    fun onBackRequested(): Boolean
-    fun onShellDisposed() {}
-}
+typealias BrowserNavigation = net.sigmabeta.sage.webshell.BrowserNavigation<ShellTarget>
 
 internal val LocalBrowserNavigation = staticCompositionLocalOf<BrowserNavigation?> { null }

@@ -9,7 +9,9 @@ plugins {
 //
 // `sage.compose.kmp` must NOT be applied here: Compose's JS distribution ships Skiko only for
 // browsers/WASM, so a Node import fails before a test can run (see
-// arch-docs/architecture/web-app.md, Testing).
+// arch-docs/architecture/web-app.md, Testing). Coil must not be on this graph either, even
+// transitively: its JS module is initialised eagerly, so it survives dead-code elimination and
+// imports Skiko. Depend on a feature's `:route` where its `:api` State reaches Coil.
 kotlin {
     android {
         namespace = "net.sigmabeta.chipbox.webroutes"
@@ -32,7 +34,7 @@ kotlin {
                 implementation(projects.features.errorLog.api)
                 implementation(projects.features.favorites.api)
                 implementation(projects.features.playlists.api)
-                implementation(projects.features.playlistDetail.api)
+                implementation(projects.features.playlistDetail.route)
                 implementation(projects.features.browseByGame.api)
                 implementation(projects.features.browseByArtist.api)
                 implementation(projects.features.browseByPlatform.api)
@@ -51,7 +53,7 @@ kotlin {
                 implementation(projects.features.rescanStatus.api)
                 implementation(projects.features.playbackStatus.api)
                 implementation(projects.features.crashLog.api)
-                implementation(projects.features.componentLibrary.api)
+                implementation(projects.features.componentLibrary.route)
             }
         }
     }

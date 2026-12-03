@@ -16,10 +16,9 @@ feature screen; this module provides the VM base and the Route's rendering half.
 
 | File | What it is |
 | --- | --- |
-| `ChipboxListViewModel.kt` | The base VM class every list feature extends. `abstract class ChipboxListViewModel<S : ListState> : ChipboxViewModel(), ActionSink`. Holds immutable typed `state: StateFlow<S>`, derives `uiStateActual: StateFlow<ListStateActual>` via `S.toActual(stringProvider)` (eagerly started), exposes `events: SharedFlow<ChipboxEvent>` (one-shot effects) and `showDebug`. Subclasses call `protected updateState { it.copy(...) }` and `protected emit(event)`; `final sendAction()` logs each action then dispatches to the `abstract handleAction(SageAction)`. The deliberately-thin replacement for SAGE's `ListViewModelBrain`. |
-| `ChipboxListEntry.kt` | `@Composable ChipboxListEntry(viewModel, onEvent, modifier)` — the rendering half of a Route. Forwards `events` to `onEvent`, runs `ScreenLifecycleEffect`, sets the title bar, then `BoxWithConstraints` measures width → `WidthClass` (COMPACT/MEDIUM/EXPANDED at 600/840 dp breakpoints) → column count via `state.columnType.numberOfColumns(...)`. Renders `GridScreen` (>1 column; honors `ColumnType.Staggered`) or `ListScreen` (1 column), passing the VM itself as the `ActionSink`. |
+| `ChipboxListViewModel.kt` | The base VM class every list feature extends. `abstract class ChipboxListViewModel<S : ListState>(initialState, stringProvider, hatchet) : ListViewModel<S>()`, a thin layer over SAGE's `ListViewModel`. The base owns typed `state: StateFlow<S>`, derives `uiStateActual: StateFlow<ListStateActual>` off the main thread, carries the `SageEvent` stream, and drops a `Resume`/`Pause` that doesn't change foreground state (so resume side effects run once per foreground entry). This class adds the constructor shape, `events` (= `uiEvents`, typed `SageEvent`), `showDebug`, `protected emit(event)`, and a `final sendAction()` that logs each action before the base dispatches it to `abstract handleAction(SageAction)`. |
+| `ChipboxListEntry.kt` | `@Composable ChipboxListEntry(viewModel, onEvent, modifier)` — the rendering half of a Route. Forwards `events` to `onEvent`, runs SAGE's `ScreenLifecycleEffect` (`:common:ui:voyager`; Resume/Pause from `LocalScreenLifecycleOwner`), sets the title bar, then `BoxWithConstraints` measures the content width (not the window: chipbox sits inside the nav rail and insets) → `WidthClass.fromDp(maxWidth)` (COMPACT/MEDIUM/EXPANDED at 600/840 dp) and hands it to SAGE's `AdaptiveListScreen`, which renders a `GridScreen` for more than one column (honoring `ColumnType.Staggered`) and a `ListScreen` otherwise, including a column wider than the screen (zero columns). Passes the VM itself as the `ActionSink`. A second overload takes any SAGE `ListViewModel` (plus `showDebug`, default false) for screens whose ViewModel comes straight from SAGE, such as the component gallery. |
 | `ChipboxReorderableEntry.kt` | Drag-reorder sibling of `ChipboxListEntry` (single column, no grid). Same event/lifecycle/title plumbing, but renders SAGE's `ReorderableScreen`. Its `itemContent` peels wrappers outside-in: `DismissibleListModel` → `SwipeToRemoveBox`, `DraggableListModel` → `DraggableListItem` with a drag handle, else a plain row. Reorder needs no wiring here — `ReorderableScreen` emits `SageAction.Reorder` to the VM's `handleAction` on drop. |
-| `ScreenLifecycleEffect.kt` | Centralized screen-lifecycle → active-VM dispatch. `ScreenLifecycleEffect(actionSink)` reads `LocalScreenLifecycleOwner` (a `staticCompositionLocalOf<LifecycleOwner?>` defaulting to `null`) and, via `LifecycleResumeEffect`, sends `SageAction.Resume` on ON_RESUME and `SageAction.Pause` on ON_PAUSE/dispose. No-ops outside the app shell (e.g. previews / isolated Route tests), so they don't crash on an absent lifecycle owner. |
 
 ## Why depend on this module
 
@@ -55,7 +54,7 @@ class LibraryViewModel @Inject constructor(
 
 // :real — the Route
 @Composable
-fun LibraryRoute(onEvent: (ChipboxEvent) -> Unit, modifier: Modifier = Modifier) {
+fun LibraryRoute(onEvent: (SageEvent) -> Unit, modifier: Modifier = Modifier) {
     val viewModel: LibraryViewModel = metroViewModel()
     ChipboxListEntry(viewModel, onEvent, modifier)
 }
@@ -66,4 +65,4 @@ fun LibraryRoute(onEvent: (ChipboxEvent) -> Unit, modifier: Modifier = Modifier)
 - **Plugin:** `sage.kmp` + `sage.kmp.js` + `sage.compose.kmp`
 - **Targets:** Android + JVM; JS (Node) when built with `-Psage.js`
 - **Source set:** `commonMain`
-- **SAGE/module dependencies:** SAGE `common.list`, `common.appcomm`, `common.ui.strings`, `common.ui.components`, `common.logging`, `common.ui.listScreens` (impl); `androidx.lifecycle.viewmodel` + `runtimeCompose`. Project: `:cbox:common:appcomm:api`, `:cbox:common:ui:vm:api` (api), `:cbox:common:ui:chrome:api`, `:cbox:common:ui:components:api` (impl).
+- **SAGE/module dependencies:** SAGE `common.list`, `common.appcomm`, `common.ui.strings`, `common.ui.components`, `common.logging`, `common.ui.listScreens` (impl); `common.ui.voyager` (impl, `ScreenLifecycleEffect`); `androidx.lifecycle.viewmodel`. Project: `:cbox:common:appcomm:api` (api), `:cbox:common:ui:chrome:api`, `:cbox:common:ui:components:api` (impl).

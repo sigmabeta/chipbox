@@ -5,7 +5,11 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasScrollToNodeAction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.runComposeUiTest
 import androidx.lifecycle.ViewModelStore
 import androidx.lifecycle.ViewModelStoreOwner
@@ -20,6 +24,7 @@ import net.sigmabeta.chipbox.models.Game
 import net.sigmabeta.chipbox.repository.Data
 import net.sigmabeta.chipbox.common.ui.components.api.ProvideChipboxText
 import net.sigmabeta.chipbox.ui.theme.api.ChipboxTheme
+import net.sigmabeta.chipbox.uitest.harness.PhoneViewport
 import net.sigmabeta.chipbox.uitest.harness.createTestAppGraph
 import net.sigmabeta.sage.ui.perf.LocalLogger
 import kotlin.test.Test
@@ -53,19 +58,21 @@ class GameDetailHarnessTest {
         val titleBarController = TitleBarController()
 
         setContent {
-            ChipboxTheme {
-                ProvideChipboxText(stringProvider = graph.stringProvider) {
-                    CompositionLocalProvider(
-                        LocalMetroViewModelFactory provides graph.metroViewModelFactory,
-                        LocalViewModelStoreOwner provides storeOwner,
-                        LocalTitleBarController provides titleBarController,
-                        LocalLogger provides graph.hatchet,
-                    ) {
-                        Column {
-                            // The screen pushes its title to the TitleBarController (no top bar here),
-                            // so render it as a node the assertion can find.
-                            Text(titleBarController.state.title.orEmpty())
-                            GameDetailRoute(gameId = gameId, onEvent = {})
+            PhoneViewport(PhoneViewport.fromProperty()) {
+                ChipboxTheme {
+                    ProvideChipboxText(stringProvider = graph.stringProvider) {
+                        CompositionLocalProvider(
+                            LocalMetroViewModelFactory provides graph.metroViewModelFactory,
+                            LocalViewModelStoreOwner provides storeOwner,
+                            LocalTitleBarController provides titleBarController,
+                            LocalLogger provides graph.hatchet,
+                        ) {
+                            Column {
+                                // The screen pushes its title to the TitleBarController (no top bar here),
+                                // so render it as a node the assertion can find.
+                                Text(titleBarController.state.title.orEmpty())
+                                GameDetailRoute(gameId = gameId, onEvent = {})
+                            }
                         }
                     }
                 }
@@ -75,6 +82,8 @@ class GameDetailHarnessTest {
         waitForIdle()
 
         onNodeWithText("Iron Quest").assertIsDisplayed()
+        // On a phone the songs are below the fold.
+        onAllNodes(hasScrollToNodeAction()).onFirst().performScrollToNode(hasText("Castle 36"))
         onNodeWithText("Castle 36").assertIsDisplayed()
     }
 }

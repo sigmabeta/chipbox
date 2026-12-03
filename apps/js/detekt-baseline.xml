@@ -2,7 +2,6 @@
 <SmellBaseline>
   <ManuallySuppressedIssues/>
   <CurrentIssues>
-    <ID>ClassNaming:WebHatchet.kt$console</ID>
     <ID>LongMethod:JsMain.kt$fun main()</ID>
     <ID>LongMethod:WasmModuleLoader.kt$private fun &lt;T : Any&gt; injectAndInstantiate( name: String, loaderUrl: String, factoryName: String, factory: () -&gt; Promise&lt;T&gt;, ): Promise&lt;T&gt;</ID>
     <ID>LoopWithTooManyJumpStatements:MemfsMirror.kt$for</ID>
@@ -28,9 +27,6 @@
     <ID>MatchingDeclarationName:VgmWasm.kt$ChipboxVgmModule</ID>
     <ID>MatchingDeclarationName:VgmstreamWasm.kt$ChipboxVgmstreamModule</ID>
     <ID>MaxLineLength:WebMediaSession.kt$WebMediaSession$director.request(SessionRequest.Seek((currentPositionMs() - (offsetSec * MILLIS_PER_SECOND).toLong()).coerceAtLeast(0L)))</ID>
-    <ID>ReturnCount:BrowserHistoryNavigation.kt$BrowserHistoryNavigation$override fun onTargetChanged(target: ShellTarget, push: Boolean)</ID>
-    <ID>ReturnCount:BrowserHistoryNavigation.kt$BrowserHistoryNavigation$private fun withApiOverride(url: String): String</ID>
-    <ID>ReturnCount:BrowserHistoryNavigation.kt$private fun readDepth(state: dynamic): Int</ID>
     <ID>ReturnCount:WasmGbaEmulator.kt$WasmGbaEmulator$override fun generateBufferInternal(buffer: ShortArray, framesPerBuffer: Int): Int</ID>
     <ID>ReturnCount:WasmGbaEmulator.kt$WasmGbaEmulator$override fun loadTrackInternal(path: String)</ID>
     <ID>ReturnCount:WasmGmeEmulator.kt$WasmGmeEmulator$override fun generateBufferInternal(buffer: ShortArray, framesPerBuffer: Int): Int</ID>

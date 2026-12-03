@@ -12,7 +12,7 @@ KMP so the desktop UI builds the same screen.
 | --- | --- |
 | `CrashLog.kt` | `@Serializable data object CrashLog` — the route key for the crash-log screen. |
 | `CrashLogState.kt` | Maps each `CrashReport` to a `CollapsibleDetailsListModel` — a one-line summary title (`"IllegalStateException · 2026-06-07 14:23:01"`) plus expandable detail items (message, build metadata, stack trace, recent-log tail). Empty list renders an `EmptyStateListModel`. |
-| `CrashTimestamp.kt` | `expect fun formatCrashTimestamp(epochMs)` — wall-clock date + time; JVM/Android actuals use `java.time`, JS returns the raw epoch. |
+| `CrashTimestamp.kt` | `formatCrashTimestamp(epochMs, zone)` — wall-clock date + time (`yyyy-MM-dd HH:mm:ss`) via SAGE's `formatTimestamp`; common code, so the browser formats it too. |
 
 ## Why depend on this module
 

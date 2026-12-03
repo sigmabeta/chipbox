@@ -55,7 +55,7 @@ for its context-menu navigation targets.)
 NowPlaying -> NowPlayingScreen   // a TablessScreen whose content() calls:
 
 @Composable
-fun NowPlayingRoute(onEvent: (ChipboxEvent) -> Unit, modifier: Modifier = Modifier)
+fun NowPlayingRoute(onEvent: (SageEvent) -> Unit, modifier: Modifier = Modifier)
 ```
 
 The ViewModel is resolved with `metroViewModel<NowPlayingViewModel>()` inside the

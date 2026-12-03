@@ -27,11 +27,11 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import dev.zacsweers.metrox.viewmodel.assistedMetroViewModel
-import net.sigmabeta.chipbox.appcomm.ChipboxEvent
 import net.sigmabeta.sage.ui.composables.CrossfadeText
 import net.sigmabeta.chipbox.common.ui.list.api.ChipboxListEntry
 import net.sigmabeta.chipbox.strings.api.ChipboxStringId
 import net.sigmabeta.chipbox.strings.api.text
+import net.sigmabeta.sage.appcomm.SageEvent
 
 /**
  * Android actual. The bespoke picker browses (and the scanner later reads) raw filesystem paths,
@@ -41,7 +41,7 @@ import net.sigmabeta.chipbox.strings.api.text
  */
 @Composable
 actual fun FolderPickerRoute(
-    onEvent: (ChipboxEvent) -> Unit,
+    onEvent: (SageEvent) -> Unit,
     modifier: Modifier,
 ) {
     val context = LocalContext.current

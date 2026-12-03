@@ -24,6 +24,7 @@ kotlin {
 
         named("commonTest") {
             dependencies {
+                implementation(libs.sage.testing.testSupport)
                 implementation(kotlin("test"))
                 implementation(libs.okio.fakefilesystem)
                 // okio-fakefilesystem 3.9.1 was built against pre-0.7 kotlinx-datetime — see

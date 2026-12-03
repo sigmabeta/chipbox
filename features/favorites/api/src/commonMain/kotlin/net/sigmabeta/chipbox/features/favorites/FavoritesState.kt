@@ -15,8 +15,11 @@ import net.sigmabeta.sage.components.TitleBarModel
 import net.sigmabeta.sage.images.SourceInfo
 import net.sigmabeta.sage.list.ColumnType
 import net.sigmabeta.sage.list.ListState
+import net.sigmabeta.sage.time.ClockHours
+import net.sigmabeta.sage.time.formatClock
 import net.sigmabeta.sage.ui.Icon
 import net.sigmabeta.sage.ui.StringProvider
+import kotlin.time.Duration.Companion.milliseconds
 
 data class FavoritesState(
     val tracks: LCE<List<Track>> = LCE.Content(emptyList()),
@@ -67,7 +70,7 @@ data class FavoritesState(
         dataId = track.id + ID_PREFIX_TRACKS,
         name = track.title,
         caption = track.game?.title.orEmpty(),
-        value = formatTrackLength(track.trackLengthMs),
+        value = formatClock(track.trackLengthMs.milliseconds, ClockHours.Never),
         clickAction = FavoritesAction.TrackClicked(index),
         active = track.id == playingTrackId,
     )
@@ -133,13 +136,6 @@ data class FavoritesState(
         return loadedTracks.isEmpty() && loadedGames.isEmpty() && loadedArtists.isEmpty()
     }
 
-    private fun formatTrackLength(millis: Long): String {
-        val totalSeconds = millis / MILLIS_PER_SECOND
-        val minutes = totalSeconds / SECONDS_PER_MINUTE
-        val seconds = totalSeconds % SECONDS_PER_MINUTE
-        return "$minutes:${seconds.toString().padStart(2, '0')}"
-    }
-
     companion object {
         private const val SECTION_NAME_TRACKS = "section.tracks"
         private const val SECTION_NAME_GAMES = "section.games"
@@ -151,9 +147,6 @@ data class FavoritesState(
         // 3:4 — IGDB serves covers at 528×704. Kept literal because the feature layer doesn't
         // depend on the cbox UI module where CoverArtConstants lives.
         private const val GAME_COVER_ASPECT_RATIO = 0.75f
-
-        private const val MILLIS_PER_SECOND = 1_000L
-        private const val SECONDS_PER_MINUTE = 60L
 
         private const val ID_PREFIX_TRACKS = 1_000_000L
         private const val ID_PREFIX_GAMES = 1_000_000_000L

@@ -16,8 +16,9 @@ produces the installable app.
   from the applicationId at runtime so the two installs don't collide.
 - **Build:** `./gradlew :apps:android:assembleDebug` (the debug APK; `release`
   and a profiling `benchmark` variant are also configured). Release version
-  code/name are derived from the latest git tag via the `git.version` plugin
-  (release builds only; debug uses the `versionCode = 1` / `0.1.0` fallbacks).
+  code/name are derived from the latest git tag via the `git.version` plugin and
+  `ChipboxVersioning` (`build-logic/versioning`) — release builds only, and only in a
+  checkout whose `.git` is a directory (the plugin rejects a linked worktree); debug uses the `versionCode = 1` / `0.1.0` fallbacks.
 - The **`benchmark` variant** also seeds its library from a snapshot pushed to
   shared external storage (`/sdcard/Music/chipbox-test/`) at startup — see
   [`BenchmarkLibrarySeed`](src/main/kotlin/net/sigmabeta/chipbox/BenchmarkLibrarySeed.kt)
@@ -25,6 +26,26 @@ produces the installable app.
   it to that variant. That variant also reports itself fully drawn the first time a
   grid cell composes (via `LocalFirstContentReporter`), so the `:benchmark` startup
   scenario can measure time-to-first-content.
+- **R8:** `release` (and `benchmark`, which inherits it) is minified with resource
+  shrinking: `isMinifyEnabled`/`isShrinkResources`, `proguard-android-optimize.txt` +
+  [`proguard-rules.pro`](proguard-rules.pro). Debug is untouched. The rules file lists
+  only what the libraries' own consumer rules don't cover, each with its reason:
+  line numbers + `SourceFile` for crash reports, readable names for `Throwable`s,
+  resamplers and generator/speaker event types (the playback status screen and error
+  messages show their `simpleName`), and Voyager screens. The JNI emulators need no
+  extra rule — the optimize defaults keep native-method classes/names, and the native
+  code makes no JNI upcalls. If a change adds `external` funs, reflection
+  (`Class.forName`, `getIdentifier`), `ServiceLoader`, or a persisted/displayed class
+  name, re-audit and add a rule.
+- **Retracing crashes:** the release build writes
+  `apps/android/build/outputs/mapping/release/mapping.txt`; CI gzips it as
+  `chipbox-<version>-mapping.txt.gz` (`scripts/ci/rename-release-apk.sh`), uploads it as
+  the `release-mapping` artifact, and publishes it with the GitHub Release assets. To
+  de-obfuscate a stack trace from a crash report (`CrashReport.stackTrace`) saved as
+  `trace.txt`: `gunzip chipbox-<version>-mapping.txt.gz`, then
+  `retrace mapping.txt trace.txt` (`cmdline-tools/latest/bin/retrace`, or
+  `java -jar r8.jar retrace`). Use the mapping from the **same version** as the crashing
+  APK.
 - Don't boot an AVD to verify — build + lint, then hand device testing to the user.
 
 ## Entry points
@@ -35,7 +56,8 @@ produces the installable app.
   `ArtworkProviderGraph` / `ChipboxServiceGraph` faces that the
   `ContentProvider` / playback service cast to.
 - `MainActivity` — the single `ComponentActivity`. Installs the splash, enables
-  edge-to-edge, provides `LocalMetroViewModelFactory` / `LocalChipboxStringProvider`
+  edge-to-edge (`ThemedSystemBars`, whose icon colours follow the app's own
+  theme setting via `ChipboxAppUiViewModel.themeMode`), provides `LocalMetroViewModelFactory` / `LocalChipboxStringProvider`
   / `LocalLogger`, mounts `ChipboxAppUi`, binds the `MediaController` to
   `ChipboxPlaybackService` in `onStart`, and routes hardware back keys
   (Escape/Backspace) into the shell.
@@ -48,7 +70,7 @@ accessors the entry points read (`repository`, `director`, `libraryBrowser`,
 `crashReporter`, etc.), and binds `Context` from `Application`. `AndroidAppModule`
 is the `@ContributesTo(AppScope::class)` `@BindingContainer` supplying the
 Android-specific bindings (`AndroidHatchet`, `NoopAnalytics`, `AppInfo` from
-`BuildConfig`, crash dir/reporter/store, `ChipboxStringProvider`,
+`BuildConfig`, crash dir/reporter/store, the `MapStringProvider`-backed `StringProvider`,
 `LocalFileContentSource` as `LibrarySource`, `FileSystem.SYSTEM`). Every other
 binding comes from the contributed `:di` modules listed in `dependencies {}`.
 
@@ -61,13 +83,13 @@ binding comes from the contributed `:di` modules listed in `dependencies {}`.
 | `MainActivity.kt` | Single `ComponentActivity`; mounts `ChipboxAppUi`, binds the media service. |
 | `di/ChipboxAppGraph.kt` | `@DependencyGraph(AppScope)` root extending `ViewModelGraph`. |
 | `di/AndroidAppModule.kt` | `@ContributesTo(AppScope)` `@BindingContainer` with Android-specific bindings. |
-| `di/ChipboxMetroViewModelFactory.kt` | Metro-backed `ViewModelProvider.Factory` for `metroViewModel<T>()`. |
 | `src/main/AndroidManifest.xml` | Permissions (storage, foreground-service media playback), the launcher activity, Android Auto descriptor. |
 | `src/main/res/`, `src/debug/res/` | Launcher icons, themes, colors, splash theme, strings. |
 
 ## Module facts
 
-- **Plugin:** `android.application` + `compose.compiler` + `metro` + `detekt` +
+- **Plugin:** `sage.compose.android.app` (AGP application + Compose, SDK levels,
+  Java/Kotlin 17, detekt + ktlint, `<variant>PrintTestApk`) + `metro` +
   `git.version`. Metro runs `interop.includeDagger()` so the Dagger-shaped
   `@Inject`/`@Provides`/`@Module` annotations on contributed modules keep working.
 - **Targets:** Android only.

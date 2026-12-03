@@ -29,10 +29,8 @@ dependencies {
     compileOnly(libs.android.gradlePlugin)
     compileOnly(libs.kotlin.gradlePlugin)
     // implementation, not compileOnly: applied by id at runtime — ChipboxFeatureApiPlugin applies
-    // kotlin serialization; ChipboxScreenshotPlugin applies paparazzi — so their classes must be on
-    // the runtime classpath, not just compile.
+    // kotlin serialization — so its classes must be on the runtime classpath, not just compile.
     implementation(libs.kotlin.serialization.gradlePlugin)
-    implementation(libs.paparazzi)
     // ChipboxFeatureRealPlugin applies Metro and configures MetroPluginExtension (KT-82395 gate).
     implementation(libs.metro.gradlePlugin)
 }
@@ -58,10 +56,6 @@ gradlePlugin {
         register("chipboxNativeHost") {
             id = "chipbox.native.host"
             implementationClass = "ChipboxNativeHostPlugin"
-        }
-        register("chipboxScreenshot") {
-            id = "chipbox.screenshot"
-            implementationClass = "ChipboxScreenshotPlugin"
         }
         register("chipboxKmpTest") {
             id = "chipbox.kmp.test"

@@ -3,9 +3,7 @@ plugins {
     alias(chipbox.plugins.kmp.test)
 }
 
-// ViewModel/State + the ErrorLogRoute composable are all commonMain. The only platform split is
-// the timestamp formatter (ErrorTimestamp): java.time on the shared JVM/Android source set, an
-// epoch-string stub on the enforcement-only JS target (which has no debug UI).
+// ViewModel/State + the ErrorLogRoute composable are all commonMain.
 kotlin {
     sourceSets {
         named("commonMain") {
@@ -17,6 +15,12 @@ kotlin {
                 implementation(projects.cbox.common.strings.api)
 
                 implementation(libs.sage.common.ui.components)
+            }
+        }
+
+        named("commonTest") {
+            dependencies {
+                implementation(libs.sage.testing.testSupport)
             }
         }
     }

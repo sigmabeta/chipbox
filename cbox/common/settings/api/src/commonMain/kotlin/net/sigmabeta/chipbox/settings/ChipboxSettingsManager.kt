@@ -1,6 +1,7 @@
 package net.sigmabeta.chipbox.settings
 
 import kotlinx.coroutines.flow.Flow
+import net.sigmabeta.sage.settings.ThemeMode
 
 interface ChipboxSettingsManager {
     fun getBrandFont(): Flow<String?>

@@ -16,9 +16,9 @@ import net.sigmabeta.chipbox.contentsource.fake.FakeLibrarySource
 import net.sigmabeta.chipbox.features.rescanstatus.RescanStatus
 import net.sigmabeta.chipbox.scanner.fake.CountingScanner
 import net.sigmabeta.chipbox.strings.api.ChipboxStringId
+import net.sigmabeta.sage.appcomm.SageEvent
 import net.sigmabeta.sage.logging.BluntHatchet
-import net.sigmabeta.sage.ui.SageStringId
-import net.sigmabeta.sage.ui.StringProvider
+import net.sigmabeta.sage.testing.FakeStringProvider
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
@@ -119,7 +119,7 @@ class ManageLibraryViewModelTest {
         )
 
         assertEquals(listOf("file:///music/PSX"), source.removedLocations)
-        assertTrue(event is ChipboxEvent.ShowSnackbar)
+        assertTrue(event is SageEvent.ShowSnackbar)
         assertEquals("${ChipboxStringId.MANAGE_LIBRARY_SNACKBAR_FOLDER_REMOVED}", event.message)
     }
 
@@ -131,7 +131,7 @@ class ManageLibraryViewModelTest {
     ) = ManageLibraryViewModel(
         librarySource = source,
         scanner = scanner,
-        stringProvider = stubStringProvider(),
+        stringProvider = FakeStringProvider.ids(),
         hatchet = BluntHatchet(),
     )
 
@@ -139,14 +139,7 @@ class ManageLibraryViewModelTest {
     private suspend fun CoroutineScope.collectAndDispatch(
         vm: ManageLibraryViewModel,
         action: ManageLibraryAction,
-    ): ChipboxEvent = async(start = CoroutineStart.UNDISPATCHED) { vm.events.first() }
+    ): SageEvent = async(start = CoroutineStart.UNDISPATCHED) { vm.events.first() }
         .also { vm.sendAction(action) }
         .await()
-
-    private fun stubStringProvider() = object : StringProvider {
-        override fun getString(string: SageStringId): String = string.toString()
-        override fun getStringOneArg(string: SageStringId, arg: String): String = string.toString()
-        override fun getStringOneInt(string: SageStringId, arg: Int): String = string.toString()
-        override fun getStringTwoArgs(string: SageStringId, first: String, second: String): String = string.toString()
-    }
 }

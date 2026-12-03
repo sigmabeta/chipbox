@@ -6,7 +6,7 @@
 
 This is the host UI module shared by Android `MainActivity` and JVM
 `DesktopMain`. It owns the outer Voyager `Navigator`, the three root tabs
-(Home / Library / Search) with their per-tab back stacks, the `TopAppBar` +
+(Home / Library / Search) with their per-tab back stacks, the top bar (SAGE's `SageTopBar`) +
 `NavigationSuiteScaffold` + mini-player chrome, the back-routing logic (system
 back, up arrow, mouse back-button, keyboard Escape/Backspace), and the
 `screenFor(destination)` table that turns each feature's route key into a
@@ -38,22 +38,33 @@ Grouped by role (commonMain unless noted):
   route key (`ComponentLibrary`) mapped to one screen: SAGE's gallery switches layouts in place.
 
 - **Browser-history seam** — `BrowserNavigation.kt`: `ShellTab`, `ShellTarget`
-  (`Tab` / `Deep`), `ShellNavigation` (host → shell: apply a decoded target), and
-  `BrowserNavigation` (shell → host: report a forward push or an in-place pop, ask
-  whether browser history owns an in-app Back, announce readiness). Provided by
+  (`Tab` / `Deep`), and typealiases of SAGE's web-shell interfaces over `ShellTarget`:
+  `ShellNavigation` (host → shell: apply a decoded target) and `BrowserNavigation`
+  (shell → host: `onRouteChanged` reports a forward push or an in-place pop, ask
+  whether browser history owns an in-app Back, announce readiness).
+  `ChipboxBrowserNavigation.kt`: `chipboxBrowserNavigation(history, capabilities)` builds the
+  bridge, SAGE's `BrowserHistoryBridge` with Chipbox's route codec (`:cbox:common:webroutes`),
+  the `chipbox` state tag and `?api=` kept on every written URL; the web host passes it in. Provided by
   `ChipboxAppUi(browserNavigation = …)`; null on desktop/Android and in UI tests that
   don't assert URLs, so their behaviour is unchanged.
 
 - **Shell / chrome** — `ChipboxNavHost.kt`: `ChipboxTabsScreen` (root of the
-  outer Navigator) renders the `TopAppBar`, `NavigationSuiteScaffold`
+  outer Navigator) renders `ChipboxTopBar`, `NavigationSuiteScaffold`
   (bar vs. rail by width), mini-player overlay, the `TabNavigator`, the single
-  `LocalAppActionSink` back handler, tab-switch animation (`AnimatedCurrentTab`),
-  the nav items, and `buildOuterSink(...)`.
+  `LocalAppActionSink` back handler, tab-switch animation (`AnimatedCurrentTab`, SAGE's tab-switch spec stretched by `LocalAnimationScale`),
+  the nav items, and `buildOuterSink(...)`. The bar re-expands on every route change through
+  SAGE's `ReExpandTopBarOnRouteChange`.
+
+- **Top bar** — `ChipboxTopBar.kt`: SAGE's `SageTopBar` with a centred title, a back arrow or
+  the menu button at the start, both named for accessibility
+  (`ACCY_CDESC_TOPBAR_BACK` / `ACCY_CDESC_TOPBAR_MENU`). `ChipboxTopBarTest` pins the names
+  and the centring.
 
 - **ViewModel** — `ChipboxAppUiViewModel.kt`: `@ContributesIntoMap` singleton VM
   that exposes theme mode, brand/plain fonts, `isDebugBuild`, and
   `forceFakeImages` as `StateFlow`s for the theme, tracks `currentRoute`, and
-  forwards screen `ChipboxEvent`s through `handleEvent` → `effects`. Also
+  forwards screen events (`SageEvent`s; chipbox's own are `ChipboxEvent`s) through
+  `handleEvent` → `effects`. Also
   declares `LocalChipboxAppUiViewModel` so the shell reaches the same instance.
 
 - **Navigation / screen registration** — `ChipboxScreens.kt`: `screenFor(destination)`
@@ -75,12 +86,11 @@ Grouped by role (commonMain unless noted):
   `PlatformBackKeys.kt` (`LocalPlatformBackKeys`).
 
 - **Platform expect/actual** — `BackMouseButton.kt` (`Modifier.backMouseButton`;
-  JVM/JS watch the pointer back-button, Android is a passthrough since it arrives
-  as `KEYCODE_BACK`) and `PerScreenViewModelStore.kt`
-  (`WithPerScreenViewModelStore(screen, content)`; Android passthrough,
-  JVM/JS hang a `ViewModelStore` off a Voyager `ScreenModel` so each `Screen`
-  keeps its own VM across navigation). Actuals live in `androidMain` / `jvmMain` /
-  `jsMain`.
+  JVM is SAGE's `backMouseButton` (`:common:ui:desktop-window`), JS watches the pointer
+  back-button itself, Android is a passthrough since it arrives as `KEYCODE_BACK`).
+  Actuals live in `androidMain` / `jvmMain` / `jsMain`.
+  The per-screen `ViewModelStore` (`WithPerScreenViewModelStore`) and
+  `LocalScreenLifecycleOwner` come from SAGE's `:common:ui:voyager`.
 
 - **Tests** — `commonTest/ChipboxAppUiViewModelTest.kt` covers the VM's flows
   and `handleEvent`; `commonTest/AppCapabilitiesPolicyTest.kt` covers the
@@ -142,7 +152,7 @@ internal fun screenFor(destination: Any): Screen = when (destination) {
 - **Targets:** Android + JVM; JS (Node) when built with `-Psage.js` (`jsTest`
   disabled — Skiko/Node, see `build.gradle.kts`)
 - **Source set:** `commonMain` (most code) + `androidMain` / `jvmMain` / `jsMain`
-  (`backMouseButton` + `WithPerScreenViewModelStore` actuals) + `commonTest`
+  (`backMouseButton` actuals) + `commonTest`
 - **SAGE/module dependencies:** every feature `:real` wired as `api()` (home,
   library, search, settings, nowplaying, browse-*, favorites, playlists,
   game/artist-detail, manage-library, folder-picker, rescan-status, and the

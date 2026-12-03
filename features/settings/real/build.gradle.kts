@@ -43,6 +43,7 @@ kotlin {
 
                 implementation(libs.sage.common.appinfo)
                 implementation(libs.sage.common.ui.components)
+                implementation(libs.sage.common.time)
                 implementation(libs.kotlinx.collections.immutable)
             }
         }
@@ -63,6 +64,7 @@ kotlin {
 
         named("commonTest") {
             dependencies {
+                implementation(libs.sage.testing.testSupport)
                 implementation(projects.cbox.common.settings.fake)
                 implementation(projects.cbox.common.debug.fake)
                 implementation(projects.cbox.common.repository.fake)

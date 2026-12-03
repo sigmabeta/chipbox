@@ -7,10 +7,9 @@ import dev.zacsweers.metro.ContributesTo
 import dev.zacsweers.metro.Named
 import dev.zacsweers.metro.Provides
 import dev.zacsweers.metro.SingleIn
+import net.sigmabeta.sage.ui.MapStringProvider
 import java.io.File
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.runBlocking
 import net.sigmabeta.chipbox.contentsource.ContentSource
 import net.sigmabeta.chipbox.contentsource.ContentSourceRegistry
@@ -24,12 +23,12 @@ import net.sigmabeta.chipbox.repository.database.DatabaseRepository
 import net.sigmabeta.chipbox.scanner.RsnExtractor
 import net.sigmabeta.chipbox.scanner.Scanner
 import net.sigmabeta.chipbox.scanner.real.RealScanner
-import net.sigmabeta.chipbox.server.logging.ServerHatchet
 import net.sigmabeta.chipbox.server.scanner.ServerRsnExtractor
-import net.sigmabeta.chipbox.strings.real.ChipboxStringProvider
 import net.sigmabeta.chipbox.strings.real.loadChipboxStrings
 import net.sigmabeta.sage.di.AppScope
 import net.sigmabeta.sage.logging.Hatchet
+import net.sigmabeta.sage.logging.RoutedHatchet
+import net.sigmabeta.sage.logging.Severity
 import net.sigmabeta.sage.ui.StringProvider
 import okio.FileSystem
 import okio.Path.Companion.toOkioPath
@@ -39,7 +38,7 @@ import okio.Path.Companion.toOkioPath
  * almost a copy/paste, but stripped of every player/buffer/emulator/generator/speaker/UI module
  * (the server doesn't decode audio; the browser will). Differences from the desktop graph:
  *
- *  - **No HatchetModule from JvmHatchet** — uses [ServerHatchet] (routes through stdout/stderr;
+ *  - **No HatchetModule from JvmHatchet** — uses a SAGE `RoutedHatchet` (routes through stdout/stderr;
  *    no per-frame stack-walk that the desktop JvmHatchet does, since the server log volume is
  *    much lower than the desktop UI's).
  *  - **No JvmStorageModule / SettingsModule / AppInfoModule** — the server has no settings UI;
@@ -54,7 +53,13 @@ import okio.Path.Companion.toOkioPath
 @BindingContainer
 @ContributesTo(AppScope::class)
 object ServerHatchetModule {
-    @Provides @SingleIn(AppScope::class) fun provideHatchet(): Hatchet = ServerHatchet()
+    @Provides @SingleIn(AppScope::class)
+    fun provideHatchet(): Hatchet = RoutedHatchet(tag = SERVER_TAG, thread = "server") { severity, message ->
+        val sink = if (severity >= Severity.WARN) System.err else System.out
+        sink.println("${Severity.letter(severity)}/$SERVER_TAG: $message")
+    }
+
+    private const val SERVER_TAG = "chipbox-server"
 }
 
 @BindingContainer
@@ -63,7 +68,7 @@ object ServerStringsModule {
     // Single multiplatform source: cbox/common/strings/real's composeResources, preloaded once.
     // The scanner pulls localized platform names through StringProvider when bucketing tracks.
     @Provides @SingleIn(AppScope::class)
-    fun provideStringProvider(): StringProvider = runBlocking { ChipboxStringProvider(loadChipboxStrings()) }
+    fun provideStringProvider(): StringProvider = runBlocking { MapStringProvider(loadChipboxStrings()) }
 }
 
 @BindingContainer
@@ -114,15 +119,6 @@ object ServerContentSourceModule {
     @Provides @SingleIn(AppScope::class)
     fun provideContentSourceRegistry(impl: LocalFileContentSource): ContentSourceRegistry =
         ContentSourceRegistry(setOf<ContentSource>(impl))
-}
-
-@BindingContainer
-@ContributesTo(AppScope::class)
-object ServerCoroutinesModule {
-    // App-lifetime scope for background work (the startup scan). SupervisorJob keeps one failing
-    // child from cancelling siblings — same shape as JvmCoroutinesModule.
-    @Provides @SingleIn(AppScope::class)
-    fun provideCoroutineScope(): CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 }
 
 @BindingContainer

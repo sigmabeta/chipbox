@@ -70,12 +70,12 @@ acceptance checklist.
 
 ## Entry point
 
-`JsMain.kt`'s `main()` builds a `WebHatchet` + Coil image loader, then in a
+`JsMain.kt`'s `main()` builds a SAGE `ConsoleHatchet` + Coil image loader, then in a
 `MainScope().launch` preloads i18n strings (suspend), builds the
 `WebChipboxGraph`, installs the browser `WebMediaSession`, starts playback-history
 recording, restores the saved playback session (paused) and registers the
 page-teardown flush, wires Escape→back and arrow-key→focus handling, creates the
-`BrowserHistoryNavigation` bridge (`pushState`/`popstate` ↔ Voyager routes),
+`chipboxBrowserNavigation` bridge (`pushState`/`popstate` ↔ Voyager routes, SAGE's `BrowserHistoryBridge`),
 removes the `index.html` splash, and mounts `ChipboxAppUi` in a
 `ComposeViewport`.
 
@@ -86,7 +86,7 @@ removes the `index.html` splash, and mounts `ChipboxAppUi` in a
   `StringProvider`; exposes `appInfo` + `appCapabilities` to the entry point),
   `di/WebModules.kt` (binds real localStorage settings/favorites/playlists/
   history/session, the real playback chain, a web `AppInfo` generated from git,
-  and the web `AppCapabilities`), `di/WebMetroViewModelFactory.kt`.
+  and the web `AppCapabilities`). The graph lists SAGE's `ViewModelFactoryBindings`, `AppScopeBindings` and `AllDefaultDispatcherBindings` containers.
 - **Inert admin bindings:** `inert/NoopScanner.kt` + `inert/EmptyLibrarySource.kt`.
   The shared view models still take a `Scanner`/`LibrarySource`, but on web the
   server owns the library: these report idle/empty and never scan or persist a
@@ -94,7 +94,8 @@ removes the `index.html` splash, and mounts `ChipboxAppUi` in a
   point (Settings library section, Home empty-state CTAs, folder-picker/scan
   navigation) out of the UI, so the bindings are graph closure only — not test
   fakes.
-- **Build identity:** `generateWebBuildInfo` (in `build.gradle.kts`) writes
+- **Build identity:** `generateWebBuildInfo` (registered by `sage.js.app`, configured by the
+  `sageJsApp { }` block in `build.gradle.kts`) writes
   `WebBuildInfo.kt` at build time. Deterministic inputs (`CHIPBOX_BUILD_VERSION`,
   `CHIPBOX_BUILD_VERSION_CODE`, `CHIPBOX_BUILD_COMMIT`, `CHIPBOX_BUILD_BRANCH`,
   `CHIPBOX_BUILD_TIME_MS` env vars, or the `chipbox.build.*` Gradle properties)
@@ -111,13 +112,12 @@ removes the `index.html` splash, and mounts `ChipboxAppUi` in a
   classified by the shared `apiErrorMessage`, so a JSON 404 or an HTML page
   becomes a real error message instead of a deserialization failure),
   `contentsource/HttpContentSource.kt`,
-  `storage/LocalStorageStorage.kt` (sage `Storage` over `window.localStorage`),
+  (settings use sage's `LocalStorageStorage` over `window.localStorage`, bound in `WebSettingsModule`),
   `cbox/common/browserstate` (versioned favorites/playlists, bounded play
   history, recent searches, and the playback-session store; keys `chipbox.favorites` /
   `chipbox.playlists` / `chipbox.playback_history` / `chipbox.search_history` /
   `playback.session.snapshot`), `mediasession/WebMediaSession.kt`,
-  `image/WebImageLoader.kt`, `speaker/WebAudioSpeaker.kt`,
-  `analytics/WebAnalytics.kt`, `logging/WebHatchet.kt`.
+  `image/WebImageLoader.kt`, `speaker/WebAudioSpeaker.kt`.
   - `WebAudioSpeaker` implements `Speaker.prepareForPlayback()`, called
     synchronously from `RealDirector.request` for Start/Play/PlayPosition, to
     create and resume the `AudioContext` inside the user gesture (Safari). Its
@@ -138,14 +138,16 @@ removes the `index.html` splash, and mounts `ChipboxAppUi` in a
   - `WebMediaSession` wraps handler installation, metadata writes, and position
     writes in `runCatching`: unsupported actions (Safari `NotSupportedError`)
     must not abort `JsMain` mounting or kill the playback collector.
-- **Browser navigation:** `navigation/BrowserHistoryNavigation.kt` implements the
-  shared `BrowserNavigation` seam. Every in-app push/tab switch pushes a history
+- **Browser navigation:** `JsMain` builds `chipboxBrowserNavigation(WindowHistory(), capabilities)`
+  (`:cbox:common:appui:api`: SAGE's `BrowserHistoryBridge` with Chipbox's route codec; `WindowHistory`
+  is SAGE's `window.history` adapter) and hands it to the shell as its `BrowserNavigation`. Every in-app push/tab switch pushes a history
   entry, an in-app pop replaces the current one, `popstate` decodes the URL with
   `:cbox:common:webroutes` and drives the shell (tab switch or typed pop/push),
   and the initial load canonicalises its URL with `replaceState` (unknown paths
   become `/`). `?api=` is preserved on every write. Back/Forward are the source of
   truth; Escape/up-arrow/device back run through `history.back()` whenever the
-  entry has an app entry behind it.
+  entry has an app entry behind it. Escape comes from SAGE's `installEscapeListener` (ignored while a
+  text input has focus) and the splash is removed with `removeSplashElement()`.
 - **Playback persistence:** the shared `RealPlaybackHistoryRecorder` writes
   qualifying plays to `StoragePlaybackHistoryRepository` (newest 500); the
   shared `RealPlaybackSessionPersister` restores the queue/track/position
@@ -171,11 +173,15 @@ removes the `index.html` splash, and mounts `ChipboxAppUi` in a
 
 ## Module facts
 
-- **Plugin:** `kotlin("multiplatform")` (classpath, unversioned) +
+- **Plugin:** `sage.js.app` (raw Kotlin Multiplatform with one browser executable,
+  bundle `chipbox.js`, ktlint + detekt over `jsMain`, `generateWebBuildInfo`, and the
+  production/development bundle variants `apps/server` consumes) +
   `compose.compiler` + `compose.multiplatform` + `metro` +
   `kotlin.serialization`. `sage.kmp` / `sage.compose.kmp` are deliberately **not**
   applied (they'd force a `jvm()` + Android target a single-target executable
-  doesn't want).
+  doesn't want). The WASM emulator tasks and `verifyWebBundle` stay in the module;
+  the root applies `sage/gradle/js-toolchain.gradle.kts` (system Node/Yarn) and keeps
+  the yarn resolutions.
 - **Targets:** JS (browser), only when built with `-Psage.js`.
 - **Source set:** `src/jsMain/kotlin` (+ `src/jsMain/resources`).
 - **SAGE/module dependencies:** `cbox/common` `appui`, `webroutes` (route↔URL

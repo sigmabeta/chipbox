@@ -35,7 +35,7 @@ data class SearchState(
     val history: LCE<List<SearchHistory>> = LCE.Uninitialized,
 ) : ListState() {
 
-    // Top bar is hidden for this screen (the in-screen SearchBar owns chrome), so the
+    // Top bar is hidden for this screen (the in-screen search bar owns chrome), so the
     // title is unused — kept for pipeline correctness.
     override fun title(stringProvider: StringProvider) = TitleBarModel()
 

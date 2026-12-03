@@ -10,14 +10,13 @@ import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
-import net.sigmabeta.chipbox.appcomm.ChipboxEvent
 import net.sigmabeta.chipbox.contentsource.LibraryLocationInfo
 import net.sigmabeta.chipbox.contentsource.fake.FakeLibrarySource
 import net.sigmabeta.chipbox.scanner.fake.CountingScanner
 import net.sigmabeta.chipbox.strings.api.ChipboxStringId
+import net.sigmabeta.sage.appcomm.SageEvent
 import net.sigmabeta.sage.logging.BluntHatchet
-import net.sigmabeta.sage.ui.SageStringId
-import net.sigmabeta.sage.ui.StringProvider
+import net.sigmabeta.sage.testing.FakeStringProvider
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
@@ -55,7 +54,7 @@ class FolderPickerOverlapTest {
 
         val event = collectAndDispatch(vm, FolderPickerAction.AddThisFolderClicked)
 
-        assertTrue(event is ChipboxEvent.ShowSnackbar, "the refusal must be visible: $event")
+        assertTrue(event is SageEvent.ShowSnackbar, "the refusal must be visible: $event")
         // The message is a resource, not prose: the id plus the existing root's display name.
         assertEquals("${ChipboxStringId.FOLDER_PICKER_SNACKBAR_OVERLAP}:Music", event.message)
         assertTrue(source.addedLocations.isEmpty(), "a refused location is never committed")
@@ -73,7 +72,7 @@ class FolderPickerOverlapTest {
 
         val event = collectAndDispatch(vm, FolderPickerAction.AddThisFolderClicked)
 
-        assertTrue(event is ChipboxEvent.ShowSnackbar, "the duplicate must be visible: $event")
+        assertTrue(event is SageEvent.ShowSnackbar, "the duplicate must be visible: $event")
         assertTrue(source.addedLocations.isEmpty())
         assertEquals(0, scanner.startCount)
     }
@@ -89,7 +88,7 @@ class FolderPickerOverlapTest {
 
         val event = collectAndDispatch(vm, FolderPickerAction.AddThisFolderClicked)
 
-        assertTrue(event is ChipboxEvent.ShowSnackbar, "the refusal must be visible: $event")
+        assertTrue(event is SageEvent.ShowSnackbar, "the refusal must be visible: $event")
         assertTrue(source.addedLocations.isEmpty())
         assertEquals(0, scanner.startCount)
     }
@@ -106,24 +105,16 @@ class FolderPickerOverlapTest {
         storageVolumeProvider = { emptyList() },
         librarySource = source,
         scanner = scanner,
-        stringProvider = stubStringProvider(),
+        stringProvider = FakeStringProvider.prefixed(),
         hatchet = BluntHatchet(),
     )
 
     private suspend fun CoroutineScope.collectAndDispatch(
         vm: FolderPickerViewModel,
         action: FolderPickerAction,
-    ): ChipboxEvent = async(start = CoroutineStart.UNDISPATCHED) { vm.events.first() }
+    ): SageEvent = async(start = CoroutineStart.UNDISPATCHED) { vm.events.first() }
         .also { vm.sendAction(action) }
         .await()
-
-    private fun stubStringProvider() = object : StringProvider {
-        override fun getString(string: SageStringId): String = string.toString()
-        override fun getStringOneArg(string: SageStringId, arg: String): String = "$string:$arg"
-        override fun getStringOneInt(string: SageStringId, arg: Int): String = string.toString()
-        override fun getStringTwoArgs(string: SageStringId, first: String, second: String): String =
-            string.toString()
-    }
 
     private object EmptyFolderLister : FolderLister {
         override fun list(path: String, showHidden: Boolean): FolderListing =

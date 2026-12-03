@@ -12,7 +12,7 @@ across devices.
 | File | What it is |
 | --- | --- |
 | `preview/BrowseAllTracks.kt` | `@DevicePreviews` `BrowseAllTracks` and `BrowseAllTracksLoading` composables calling `ListScreenPreview(screenState = …)`. Content state is built from `FakeModelGenerator` tracks with a `playingTrackId`; the loading state uses `LCE.Loading`. |
-| `preview/BrowseAllTracksScreenshots.kt` | `@RunWith(Parameterized::class)` Paparazzi test snapshotting `browseAllTracksScreen` and `browseAllTracksScreenLoading` across `INTERESTING_DEVICES`. |
+| `preview/BrowseAllTracksScreenshots.kt` | `ScreenshotTest` subclass (Paparazzi) snapshotting `browseAllTracksScreen` and `browseAllTracksScreenLoading` across `ScreenshotDevices.matrix`. |
 
 ## Why depend on this module
 
@@ -29,7 +29,7 @@ browse-all-tracks screen; the goldens are the regression baseline.
 
 ## Module facts
 
-- **Plugin:** `chipbox.plugins.screenshot`
+- **Plugin:** `sage.screenshot`
 - **Targets:** Android only
 - **Source set:** `src/main/java` (previews) + `src/test/java` (Paparazzi tests)
 - **SAGE/module dependencies:** `implementation` → `:features:browse-all-tracks:api`

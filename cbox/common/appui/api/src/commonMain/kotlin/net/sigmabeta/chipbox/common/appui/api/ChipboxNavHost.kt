@@ -2,39 +2,31 @@ package net.sigmabeta.chipbox.common.appui.api
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
-import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
-import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteScaffold
 import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteScope
 import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteType
-import androidx.compose.material3.rememberTopAppBarState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
@@ -45,9 +37,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import cafe.adriel.voyager.core.screen.Screen
 import cafe.adriel.voyager.core.screen.ScreenKey
@@ -71,25 +61,28 @@ import net.sigmabeta.chipbox.common.ui.chrome.api.LocalChipboxEventSink
 import net.sigmabeta.chipbox.common.ui.chrome.api.LocalChromeController
 import net.sigmabeta.chipbox.common.ui.chrome.api.LocalTitleBarController
 import net.sigmabeta.sage.ui.composables.CrossfadeText
+import net.sigmabeta.sage.ui.composables.LocalAnimationScale
+import net.sigmabeta.sage.ui.composables.tabSwitchSpec
+import net.sigmabeta.sage.ui.composables.tabSwitchTransition
+import net.sigmabeta.sage.ui.composables.ReExpandTopBarOnRouteChange
+import net.sigmabeta.sage.ui.composables.rememberTopBarScroll
+import net.sigmabeta.sage.ui.composables.topBarNestedScroll
+import net.sigmabeta.sage.ui.composables.showSageSnackbar
 import net.sigmabeta.chipbox.webroutes.allowsNavigation
+import net.sigmabeta.sage.appcomm.SageEvent
 import net.sigmabeta.sage.ui.list.LocalListBottomInset
+import net.sigmabeta.sage.ui.list.LocalListSideInsets
 
 private val NAV_RAIL_MIN_WIDTH = 552.dp
 
-// Top-level tab switches: the outgoing tab slides down and fades out while the incoming
-// tab slides in from the left (no fade). Deliberately distinct from the horizontal
-// SlideTransition used for push/pop *within* a tab's hierarchy.
-private const val TAB_SWITCH_ANIM_DURATION_MS = 210
-
-// Cap how far the outgoing tab travels downward, so on tall screens it fades out rather
-// than sliding the full height.
-private val TAB_SWITCH_MAX_SLIDE = 400.dp
+/** The [SageEvent.NavigateBack] source for a back the shell escalates to the outer Navigator. */
+private const val BACK_EVENT_SOURCE = "Shell"
 
 /**
  * Root of the outer Voyager Navigator owned by [ChipboxAppUi]. Renders the chrome
  * (TopAppBar + NavigationSuiteScaffold + PlayerStatus overlay) and a [TabNavigator] for
  * the top-level tabs (Home/Library/Search). Settings is reached via the top-bar
- * hamburger button (see [TopAppBarNavIcon]), pushed onto the active tab's deep stack.
+ * hamburger button (see [ChipboxTopBar]), pushed onto the active tab's deep stack.
  *
  * Deep navigation *within* a tab is handled by each tab's inner Navigator (see
  * `TabNavigatorContent` in [ChipboxScreens]); the inner sink rebind there short-circuits
@@ -185,20 +178,20 @@ internal object ChipboxTabsScreen : Screen {
                             when {
                                 tabNav != null && tabNav.canPop -> {
                                     tabNav.pop()
-                                    currentTarget()?.let { browserNavigation?.onTargetChanged(it, push = false) }
+                                    currentTarget()?.let { browserNavigation?.onRouteChanged(it, push = false) }
                                 }
 
                                 outerTabNav != null &&
                                     outerTabNav.current.key == SearchTab.key -> {
                                     tabNav?.popAll()
                                     outerTabNav.current = HomeTab
-                                    browserNavigation?.onTargetChanged(
+                                    browserNavigation?.onRouteChanged(
                                         ShellTarget.Tab(ShellTab.HOME),
                                         push = false,
                                     )
                                 }
 
-                                else -> outerSink(ChipboxEvent.NavigateBack)
+                                else -> outerSink(SageEvent.NavigateBack(source = BACK_EVENT_SOURCE))
                             }
                         }
                     }
@@ -243,7 +236,7 @@ internal object ChipboxTabsScreen : Screen {
                         activeTabNavigator.destinations[screen.key] = destination
                         navigationObserver?.invoke(destination)
                         navigator.push(screen)
-                        browserNavigation?.onTargetChanged(
+                        browserNavigation?.onRouteChanged(
                             ShellTarget.Deep(destination),
                             push = true,
                         )
@@ -255,8 +248,7 @@ internal object ChipboxTabsScreen : Screen {
         val titleBar = LocalTitleBarController.current.state
         val chrome = LocalChromeController.current.state
 
-        val topAppBarState = rememberTopAppBarState()
-        val scrollBehavior = TopAppBarDefaults.enterAlwaysScrollBehavior(topAppBarState)
+        val topBarScroll = rememberTopBarScroll()
 
         var playerStatusVisible by remember { mutableStateOf(false) }
         val navBarBottomInset =
@@ -318,24 +310,7 @@ internal object ChipboxTabsScreen : Screen {
                     LaunchedEffect(activeRouteKey) {
                         appUiViewModel.setCurrentRoute(activeRouteKey)
                     }
-                    LaunchedEffect(activeRouteKey) {
-                        // Animate (not snap) the bar back to fully extended, reusing the scroll
-                        // behavior's own snap spec so it matches a manual release. contentOffset is
-                        // the scroll accumulator (zeroed up front); heightOffset drives the visible
-                        // height, so we tween that down to 0. Re-keying cancels this coroutine, so a
-                        // fast follow-up navigation restarts the animation from the current height.
-                        topAppBarState.contentOffset = 0f
-                        val spec = scrollBehavior.snapAnimationSpec
-                        if (spec != null) {
-                            animate(
-                                initialValue = topAppBarState.heightOffset,
-                                targetValue = 0f,
-                                animationSpec = spec,
-                            ) { value, _ -> topAppBarState.heightOffset = value }
-                        } else {
-                            topAppBarState.heightOffset = 0f
-                        }
-                    }
+                    ReExpandTopBarOnRouteChange(topBarScroll, activeRouteKey)
 
                     // Selecting a tab clears that tab's stack and starts a new one. We pop the
                     // *outgoing* (currently active) tab to its root before switching: because
@@ -351,7 +326,7 @@ internal object ChipboxTabsScreen : Screen {
                         // Tab roots are history entries too (Library/Search/Home), so Back returns
                         // through them. Re-tapping the selected tab at its root encodes to the same
                         // URL and the host skips a duplicate entry.
-                        browserNavigation?.onTargetChanged(
+                        browserNavigation?.onRouteChanged(
                             ShellTarget.Tab(target.asShellTab()),
                             push = true,
                         )
@@ -367,45 +342,38 @@ internal object ChipboxTabsScreen : Screen {
                     ) {
                         Scaffold(
                             topBar = {
-                                AnimatedVisibility(
+                                ChipboxTopBar(
+                                    title = titleBar.title.orEmpty(),
+                                    shouldShowBack = titleBar.shouldShowBack,
                                     visible = chrome.showTopBar,
-                                    enter = expandVertically() + fadeIn(),
-                                    exit = shrinkVertically() + fadeOut(),
-                                ) {
-                                    TopAppBar(
-                                        title = {
-                                            CrossfadeText(
-                                                text = titleBar.title.orEmpty(),
-                                                textAlign = TextAlign.Center,
-                                                maxLines = 1,
-                                                textModifier = Modifier.basicMarquee(),
-                                            )
-                                        },
-                                        navigationIcon = {
-                                            TopAppBarNavIcon(
-                                                shouldShowBack = titleBar.shouldShowBack,
-                                                onMenu = {
-                                                    activeTabNavigator.navigator?.push(SettingsDeepScreen)
-                                                    activeTabNavigator.destinations[SettingsDeepScreen.key] = Settings
-                                                    browserNavigation?.onTargetChanged(
-                                                        ShellTarget.Deep(Settings),
-                                                        push = true,
-                                                    )
-                                                },
-                                            )
-                                        },
-                                        scrollBehavior = scrollBehavior,
-                                    )
-                                }
+                                    scroll = topBarScroll,
+                                    onBack = { appActionSink.sendAction(SageAction.AppBack) },
+                                    onMenu = {
+                                        activeTabNavigator.navigator?.push(SettingsDeepScreen)
+                                        activeTabNavigator.destinations[SettingsDeepScreen.key] = Settings
+                                        browserNavigation?.onRouteChanged(
+                                            ShellTarget.Deep(Settings),
+                                            push = true,
+                                        )
+                                    },
+                                )
                             },
                             snackbarHost = { SnackbarHost(snackbarHostState) },
                             contentWindowInsets = WindowInsets(0, 0, 0, 0),
-                            modifier = Modifier.nestedScroll(
-                                scrollBehavior.nestedScrollConnection,
-                            ),
+                            modifier = Modifier.topBarNestedScroll(topBarScroll),
                         ) { padding ->
+                            // Lists read raw window insets, not the ones this scaffold consumes, so
+                            // they're told which sides still need clearing for cutouts and a
+                            // landscape navigation bar. While the rail is showing at the start edge
+                            // it (and the TopAppBar, via the insets NavigationSuiteScaffold
+                            // consumes) already clears Start, so only End is left.
+                            val railShowing = chrome.showNavBar && layoutType == NavigationSuiteType.NavigationRail
+                            val sideInsets = WindowInsets.safeDrawing.only(
+                                if (railShowing) WindowInsetsSides.End else WindowInsetsSides.Horizontal,
+                            )
                             CompositionLocalProvider(
                                 LocalListBottomInset provides navHostBottomInset,
+                                LocalListSideInsets provides sideInsets,
                             ) {
                                 Box(
                                     modifier = Modifier
@@ -419,8 +387,13 @@ internal object ChipboxTabsScreen : Screen {
                                         exit = slideOutVertically(targetOffsetY = { it }),
                                         modifier = Modifier
                                             .align(Alignment.BottomCenter)
+                                            // Clears the bottom bar and any side cutout or
+                                            // landscape nav bar. Beside a rail, the Start inset the
+                                            // scaffold already consumed isn't applied twice.
                                             .windowInsetsPadding(
-                                                WindowInsets.navigationBars,
+                                                WindowInsets.safeDrawing.only(
+                                                    WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom,
+                                                ),
                                             ),
                                     ) {
                                         PlayerStatus(
@@ -434,7 +407,7 @@ internal object ChipboxTabsScreen : Screen {
                                                 activeTabNavigator.navigator
                                                     ?.push(NowPlayingScreen)
                                                 activeTabNavigator.destinations[NowPlayingScreen.key] = NowPlaying
-                                                browserNavigation?.onTargetChanged(
+                                                browserNavigation?.onRouteChanged(
                                                     ShellTarget.Deep(NowPlaying),
                                                     push = true,
                                                 )
@@ -455,62 +428,23 @@ internal object ChipboxTabsScreen : Screen {
  * Renders the active tab's content, cross-fading between tabs on switch. Replaces Voyager's
  * [cafe.adriel.voyager.navigator.tab.CurrentTab], which swaps tabs with no transition. We
  * reuse Voyager's per-tab [TabNavigator.saveableState] (keyed by tab) so each tab keeps its
- * own saved state across the animation, exactly as `CurrentTab` does. The fade-through is
- * intentionally different from the in-hierarchy horizontal slide (see
- * [TAB_SWITCH_ANIM_DURATION_MS]).
+ * own saved state across the animation, exactly as `CurrentTab` does. The transition is SAGE's
+ * tab switch (the outgoing tab slides down and fades out while the incoming one slides in from
+ * the start edge), stretched by [LocalAnimationScale]; it is deliberately different from the
+ * in-hierarchy horizontal slide.
  */
 @Composable
-private fun AnimatedCurrentTab(tabNavigator: TabNavigator) {
-    val maxSlidePx = with(LocalDensity.current) { TAB_SWITCH_MAX_SLIDE.roundToPx() }
+internal fun AnimatedCurrentTab(tabNavigator: TabNavigator) {
+    val density = LocalDensity.current
+    val animationScale = LocalAnimationScale.current
     AnimatedContent(
         targetState = tabNavigator.current,
         contentKey = { it.key },
-        transitionSpec = {
-            val enter = slideInHorizontally(
-                animationSpec = tween(durationMillis = TAB_SWITCH_ANIM_DURATION_MS),
-                initialOffsetX = { fullWidth -> -fullWidth },
-            )
-            val exit = slideOutVertically(
-                animationSpec = tween(durationMillis = TAB_SWITCH_ANIM_DURATION_MS),
-                targetOffsetY = { fullHeight -> minOf(fullHeight, maxSlidePx) },
-            ) + fadeOut(
-                animationSpec = tween(durationMillis = TAB_SWITCH_ANIM_DURATION_MS),
-            )
-            enter togetherWith exit
-        },
+        transitionSpec = { tabSwitchTransition(tabSwitchSpec(animationScale), density) },
         label = "TabSwitch",
     ) { tab ->
         tabNavigator.saveableState("currentTab", tab) {
             tab.Content()
-        }
-    }
-}
-
-/**
- * The TopAppBar up arrow reports an `AppBack` to [LocalAppActionSink], which owns the
- * decision of *which* navigator to pop (active tab's deep stack, else the outer Navigator) —
- * the same handler the Android system back feeds via `DeviceBack`. When there's nothing to
- * go back to, the icon is the hamburger menu instead (pushes Settings onto the active
- * tab's deep stack — Settings is no longer a top-level tab).
- */
-@Composable
-private fun TopAppBarNavIcon(shouldShowBack: Boolean, onMenu: () -> Unit) {
-    val appActionSink = LocalAppActionSink.current
-    if (shouldShowBack) {
-        IconButton(
-            onClick = { appActionSink.sendAction(SageAction.AppBack) },
-        ) {
-            Icon(
-                imageVector = SageIcon.Back.vector(),
-                contentDescription = null,
-            )
-        }
-    } else {
-        IconButton(onClick = onMenu) {
-            Icon(
-                imageVector = SageIcon.Menu.vector(),
-                contentDescription = null,
-            )
         }
     }
 }
@@ -537,7 +471,8 @@ private fun navItems(
 }
 
 /**
- * Builds the outer (app-level) [ChipboxEvent] sink. Platform-side effects come in as
+ * Builds the outer (app-level) event sink: [ChipboxEvent]s plus SAGE's own
+ * [SageEvent.NavigateBack] and [SageEvent.ShowSnackbar]. Platform-side effects come in as
  * callbacks ([onOpenUrl], [onCopyToClipboard]) so this composable lives in commonMain;
  * each host app fills in the Android (`Intent.ACTION_VIEW` / `ClipboardManager`) or
  * JVM (`Desktop.browse` / `Toolkit.getDefaultToolkit().systemClipboard`) implementation.
@@ -546,6 +481,10 @@ private fun navItems(
  * override in `TabNavigatorContent` short-circuits these for deep destinations so they
  * stay inside a tab; only screens explicitly pushed onto the outer Navigator
  * (NowPlaying) ride this sink for their own NavigateBack.
+ *
+ * [SageEvent] is open, so the dispatch ends in an `else` that hands anything else to
+ * [onUnhandled] (the host logs it). `OuterSinkTest` names every [ChipboxEvent] so one that falls
+ * through to that `else` fails a test instead of vanishing.
  */
 @Suppress("LongParameterList")
 internal fun buildOuterSink(
@@ -559,22 +498,19 @@ internal fun buildOuterSink(
     onCopyToClipboard: (label: String, text: String) -> Unit,
     onRequestMiniPlayerVisibility: (Boolean) -> Unit,
     onRequestTopBarVisibility: (Boolean) -> Unit,
-): (ChipboxEvent) -> Unit = { event ->
+    onUnhandled: (SageEvent) -> Unit,
+): (SageEvent) -> Unit = { event ->
     when (event) {
         is ChipboxEvent.NavigateTo -> {
             if (capabilities.allowsNavigation(event.destination)) onNavigateTo(event.destination)
         }
 
-        ChipboxEvent.NavigateBack -> onNavigateBack()
+        is SageEvent.NavigateBack -> onNavigateBack()
 
         is ChipboxEvent.OpenUrl -> onOpenUrl(event.url)
 
-        is ChipboxEvent.ShowSnackbar -> snackbarScope.launch {
-            snackbarHostState.showSnackbar(
-                message = event.message,
-                withDismissAction = event.withDismissAction,
-                duration = SnackbarDuration.Short,
-            )
+        is SageEvent.ShowSnackbar -> snackbarScope.launch {
+            snackbarHostState.showSageSnackbar(event, SnackbarDuration.Short)
         }
 
         is ChipboxEvent.CopyToClipboard -> {
@@ -607,6 +543,9 @@ internal fun buildOuterSink(
                 )
             }
         }
+
+        // SageEvent is open: a SAGE event chipbox does not act on is logged, not dropped silently.
+        else -> onUnhandled(event)
     }
 }
 

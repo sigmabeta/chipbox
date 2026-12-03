@@ -33,6 +33,9 @@ fun sha256Hex(path: String): String {
     return toHex(digest.digest())
 }
 
+/** The lowercase hex SHA-256 of [bytes], held in memory (for small inputs such as a manifest digest). */
+fun sha256Hex(bytes: ByteArray): String = toHex(MessageDigest.getInstance("SHA-256").digest(bytes))
+
 /** Lowercase hex of [bytes], two digits each, portable to every supported Android API level. */
 private fun toHex(bytes: ByteArray): String {
     val hex = CharArray(bytes.size * 2)

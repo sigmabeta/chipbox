@@ -12,7 +12,7 @@ public type needed to reach the screen — the implementation lives in `:real`.
 | --- | --- |
 | `BrowseByArtist.kt` | `@Serializable data object BrowseByArtist` — the parameterless Voyager route key, in package `net.sigmabeta.chipbox.features.browsebyartist`. |
 | `BrowseByArtistAction.kt` | `sealed class BrowseByArtistAction : ChipboxAction()` with a single member, `ArtistClicked(id: Long)` — the only user action. |
-| `BrowseByArtistState.kt` | `BrowseByArtistState : ListState()`. `columnType = Regular(160dp)` (a square-cover grid), `paginationType = Standard()`. Holds `LCE<List<Artist>>` plus a sliding paging window (`windowStart`, `hasMoreBefore`, `hasMoreAfter`, `loadingPrevious`, `loadingMore`). Renders inline header/footer paging spinners, a grid of `GridImageListModel` artist photos, and an empty state when loaded-empty. |
+| `BrowseByArtistState.kt` | `BrowseByArtistState : ListState()`. `columnType = Regular(160dp)` (a square-cover grid), `paginationType = Standard()`. Holds one SAGE `PagedWindow<Artist>` (`window`; `artists` reads its content), produced by the ViewModel's `PagedWindowController`. Renders the window through SAGE's `PagedWindow.toListItems` (inline header/footer paging spinners) as a grid of `GridImageListModel` artist photos, and an empty state when loaded-empty. |
 
 ## Why depend on this module
 

@@ -17,15 +17,16 @@ import net.sigmabeta.chipbox.models.Game
 import net.sigmabeta.chipbox.models.Platform
 import net.sigmabeta.chipbox.models.Track
 import net.sigmabeta.chipbox.player.common.SessionType
+import net.sigmabeta.chipbox.player.director.SessionRequest
 import net.sigmabeta.chipbox.player.director.fake.FakeDirector
 import net.sigmabeta.chipbox.repository.Data
 import net.sigmabeta.chipbox.repository.Repository
 import net.sigmabeta.chipbox.repository.fake.FakeRepository
 import net.sigmabeta.sage.appcomm.LCE
 import net.sigmabeta.sage.appcomm.SageAction
+import net.sigmabeta.sage.components.NameCaptionValueListModel
 import net.sigmabeta.sage.logging.BluntHatchet
-import net.sigmabeta.sage.ui.SageStringId
-import net.sigmabeta.sage.ui.StringProvider
+import net.sigmabeta.sage.testing.FakeStringProvider
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
@@ -56,7 +57,7 @@ class BrowseAllTracksViewModelTest {
         val vm = BrowseAllTracksViewModel(
             repository = repoWithTracks(source),
             director = FakeDirector(),
-            stringProvider = stubStringProvider(),
+            stringProvider = FakeStringProvider.ids(),
             hatchet = BluntHatchet(),
         )
         val state = vm.state.first { (it.tracks as? LCE.Content)?.data?.isNotEmpty() == true }
@@ -69,7 +70,7 @@ class BrowseAllTracksViewModelTest {
         val vm = BrowseAllTracksViewModel(
             repository = repoWithTracks(source),
             director = FakeDirector(),
-            stringProvider = stubStringProvider(),
+            stringProvider = FakeStringProvider.ids(),
             hatchet = BluntHatchet(),
         )
         val state = vm.state.first { it.tracks is LCE.Content }
@@ -82,7 +83,7 @@ class BrowseAllTracksViewModelTest {
         val vm = BrowseAllTracksViewModel(
             repository = repoWithTracks(source),
             director = FakeDirector(),
-            stringProvider = stubStringProvider(),
+            stringProvider = FakeStringProvider.ids(),
             hatchet = BluntHatchet(),
         )
         val state = vm.state.first { it.tracks is LCE.Error }
@@ -97,7 +98,7 @@ class BrowseAllTracksViewModelTest {
         val vm = BrowseAllTracksViewModel(
             repository = FakeRepository(emptyMap()),
             director = director,
-            stringProvider = stubStringProvider(),
+            stringProvider = FakeStringProvider.ids(),
             hatchet = BluntHatchet(),
         )
 
@@ -120,14 +121,14 @@ class BrowseAllTracksViewModelTest {
         val vm = BrowseAllTracksViewModel(
             repository = FakeRepository(emptyMap()),
             director = director,
-            stringProvider = stubStringProvider(),
+            stringProvider = FakeStringProvider.ids(),
             hatchet = BluntHatchet(),
         )
 
         // FakeDirector's start(session) is a no-op stub; we can't sniff the session payload
         // through it. Verify the action handler runs without crashing — coverage of the session
         // shape is in RealDirectorTest's session-handling path.
-        vm.sendAction(BrowseAllTracksAction.TrackClicked(position = 3))
+        vm.sendAction(BrowseAllTracksAction.TrackClicked(position = 3, trackId = 4L))
         // No exception = action handler reached the start() call. Sanity check the type too.
         assertTrue(SessionType.ALL_TRACKS == SessionType.ALL_TRACKS)
     }
@@ -138,7 +139,7 @@ class BrowseAllTracksViewModelTest {
         val vm = BrowseAllTracksViewModel(
             repository = FakeRepository(emptyMap()),
             director = director,
-            stringProvider = stubStringProvider(),
+            stringProvider = FakeStringProvider.ids(),
             hatchet = BluntHatchet(),
         )
         vm.sendAction(BrowseAllTracksAction.ShuffleAllClicked)
@@ -153,16 +154,16 @@ class BrowseAllTracksViewModelTest {
 
         // First page loads on init.
         assertEquals(100, vm.contentSize())
-        assertTrue(vm.state.value.hasMoreAfter)
-        assertEquals(false, vm.state.value.hasMoreBefore)
+        assertTrue(vm.state.value.window.hasMoreAfter)
+        assertEquals(false, vm.state.value.window.hasMoreBefore)
 
         vm.sendAction(SageAction.LoadMoreRequested)
         assertEquals(200, vm.contentSize())
-        assertTrue(vm.state.value.hasMoreAfter)
+        assertTrue(vm.state.value.window.hasMoreAfter)
 
         vm.sendAction(SageAction.LoadMoreRequested)
         assertEquals(250, vm.contentSize())
-        assertEquals(false, vm.state.value.hasMoreAfter) // last page was partial
+        assertEquals(false, vm.state.value.window.hasMoreAfter) // last page was partial
 
         // Nothing left below -> request is a no-op.
         vm.sendAction(SageAction.LoadMoreRequested)
@@ -204,29 +205,108 @@ class BrowseAllTracksViewModelTest {
         // Open the window at the second page.
         vm.sendAction(SageAction.InitWithPageNumber(id = 0L, pageNumber = 1L))
         assertEquals(100, vm.contentSize())
-        assertEquals(100, vm.state.value.windowStart)
-        assertTrue(vm.state.value.hasMoreBefore)
+        assertEquals(100, vm.state.value.window.start)
+        assertTrue(vm.state.value.window.hasMoreBefore)
         assertEquals(101L, firstTrackId(vm)) // tracks 101..200
 
         // Prepend the earlier page.
         vm.sendAction(SageAction.LoadPreviousRequested)
         assertEquals(200, vm.contentSize())
-        assertEquals(0, vm.state.value.windowStart)
-        assertEquals(false, vm.state.value.hasMoreBefore)
+        assertEquals(0, vm.state.value.window.start)
+        assertEquals(false, vm.state.value.window.hasMoreBefore)
         assertEquals(1L, firstTrackId(vm)) // window now starts at the top
 
         // And still pages forward off the same window.
         vm.sendAction(SageAction.LoadMoreRequested)
         assertEquals(250, vm.contentSize())
-        assertEquals(false, vm.state.value.hasMoreAfter)
+        assertEquals(false, vm.state.value.window.hasMoreAfter)
+    }
+
+    @Test
+    fun `a track the next page repeats is shown once`() = runTest {
+        // The catalog shifted between page loads (a row was inserted above the page boundary), so
+        // the second page starts with the last track of the first page again.
+        val firstPage = manyTracks(100)
+        val catalog = firstPage + firstPage.last() + manyTracks(150).drop(100)
+        val vm = browseVm(repoOver(catalog))
+
+        vm.sendAction(SageAction.LoadMoreRequested)
+
+        val ids = (vm.state.value.tracks as LCE.Content).data.map { it.id }
+        assertEquals((1L..150L).toList(), ids)
+    }
+
+    @Test
+    fun `clicking a row after a dropped duplicate starts that row's track in catalog order`() = runTest {
+        // Same shifted catalog: catalog position 100 holds track 100 again, so the row for track
+        // 101 sits at window index 100 but catalog position 101.
+        val firstPage = manyTracks(100)
+        val catalog = firstPage + firstPage.last() + manyTracks(150).drop(100)
+        val director = FakeDirector()
+        val vm = BrowseAllTracksViewModel(repoOver(catalog), director, FakeStringProvider.ids(), BluntHatchet())
+        vm.sendAction(SageAction.LoadMoreRequested)
+
+        val row = vm.state.value.toListItems(FakeStringProvider.ids())
+            .single { it.dataId == 101L } as NameCaptionValueListModel
+        vm.sendAction(row.clickAction)
+
+        val session = director.requests.filterIsInstance<SessionRequest.Start>().single().session
+        assertEquals(SessionType.ALL_TRACKS, session.type)
+        assertEquals(false, session.shuffled)
+        // The director starts at startingTrackId when set, else at startingPosition in the
+        // catalog-ordered ALL_TRACKS setlist.
+        val startsAt = session.startingTrackId ?: catalog[checkNotNull(session.startingPosition)].id
+        assertEquals(101L, startsAt)
+    }
+
+    @Test
+    fun `a page number past the Int range opens the last addressable page instead of overflowing`() = runTest {
+        val offsets = mutableListOf<Int>()
+        val repo = object : Repository by FakeRepository(emptyMap()) {
+            override fun getAllTracks(withGame: Boolean, withArtists: Boolean, limit: Int?, offset: Int): Flow<Data<List<Track>>> {
+                offsets += offset
+                return flowOf(Data.Empty)
+            }
+        }
+        val vm = browseVm(repo)
+
+        // Page 30,000,000 of 100 rows starts at row 3,000,000,000, past Int.MAX_VALUE.
+        vm.sendAction(SageAction.InitWithPageNumber(id = 0L, pageNumber = 30_000_000L))
+
+        // The last whole page of 100 rows that ends at or below Int.MAX_VALUE (2,147,483,647).
+        val lastPageStart = 2_147_483_500
+        assertEquals(listOf(0, lastPageStart), offsets)
+        assertEquals(lastPageStart, vm.state.value.window.start)
     }
 
     // ---- helpers ----
 
+    @Test
+    fun `track lengths render as minutes and seconds with minutes growing past an hour`() = runTest {
+        val cases = listOf(
+            0L to "0:00",
+            999L to "0:00",
+            59_000L to "0:59",
+            60_000L to "1:00",
+            125_000L to "2:05",
+            3_599_000L to "59:59",
+            3_600_000L to "60:00",
+            4_000_000L to "66:40",
+        )
+        val tracks = cases.mapIndexed { index, (ms, _) -> trackOf(index + 1L, "Track $index", ms) }
+        val vm = browseVm(repoOver(tracks))
+
+        val shown = vm.state.value.toListItems(FakeStringProvider.ids())
+            .filterIsInstance<NameCaptionValueListModel>()
+            .associate { it.dataId to it.value }
+
+        cases.forEachIndexed { index, (_, expected) -> assertEquals(expected, shown[index + 1L]) }
+    }
+
     private fun browseVm(repo: Repository) = BrowseAllTracksViewModel(
         repository = repo,
         director = FakeDirector(),
-        stringProvider = stubStringProvider(),
+        stringProvider = FakeStringProvider.ids(),
         hatchet = BluntHatchet(),
     )
 
@@ -260,23 +340,16 @@ class BrowseAllTracksViewModelTest {
             override fun getAllTracks(withGame: Boolean, withArtists: Boolean, limit: Int?, offset: Int) = flow
         }
 
-    private fun trackOf(id: Long, title: String): Track = Track(
+    private fun trackOf(id: Long, title: String, lengthMs: Long = 60_000L): Track = Track(
         id = id,
         path = "/library/$title.psf",
         source = "test",
         title = title,
-        trackLengthMs = 60_000L,
+        trackLengthMs = lengthMs,
         trackNumber = 0,
         fadeLengthMs = 0L,
         game = Game(id = 1L, title = "Game", photoUrl = null, artists = null, tracks = null),
         artists = null,
         platform = Platform.OTHER,
     )
-
-    private fun stubStringProvider() = object : StringProvider {
-        override fun getString(string: SageStringId): String = string.toString()
-        override fun getStringOneArg(string: SageStringId, arg: String): String = string.toString()
-        override fun getStringOneInt(string: SageStringId, arg: Int): String = string.toString()
-        override fun getStringTwoArgs(string: SageStringId, first: String, second: String): String = string.toString()
-    }
 }

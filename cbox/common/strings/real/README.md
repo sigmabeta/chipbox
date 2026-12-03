@@ -13,10 +13,10 @@ come from `:cbox:common:strings:api`.
 ## Contents
 
 **Provider implementation** (`commonMain`)
-- `ChipboxStringProvider.kt` — `class ChipboxStringProvider(strings: Map<SageStringId, String>) : StringProvider`. A synchronous, preloaded provider: `loadChipboxStrings()` (`suspend`, called once at startup) reads every `ChipboxStringId`'s text from `Res.allStringResources` into a map (keyed by the lowercased enum name), so non-composable view models resolve text without suspension. `formatChipboxString(...)` is a multiplatform stand-in for `String.format` over the Android-style `%1$s`/`%1$d`/`%s`/`%d` specifiers the strings use.
+- `ChipboxStrings.kt` — `suspend fun loadChipboxStrings(): Map<SageStringId, String>`, called once at startup: reads every `ChipboxStringId` (and SAGE's accessibility ids) from `Res.allStringResources` into a map keyed by the lowercased enum name. Hand the map to SAGE's `MapStringProvider` (`MapStringProvider(loadChipboxStrings())`), so non-composable view models resolve text without suspension. Placeholder formatting (`%1$s`/`%1$d`/`%s`/`%d`) is SAGE's `formatPlaceholders`.
 
 **Preview strings** (`androidMain`)
-- `ChipboxPreviewStrings.kt` — `@Composable rememberChipboxStringProvider()`, the provider for `@Preview` / Paparazzi. Resolves via the `@Composable` `stringResource` API (no `runBlocking` preload). It installs a `ClasspathResourceReader` (reading the packaged `.cvr` files straight off the classpath) via `LocalResourceReader`, because under Paparazzi the Android resource reader's `Context` is unavailable. It probes the classpath once for a sentinel `.cvr`; when the resources aren't reachable (Android Studio Layoutlib previews) it falls back to using the id names as placeholder text. Running apps never reach here — they preload via `loadChipboxStrings()`.
+- `ChipboxPreviewStrings.kt` — `@Composable rememberChipboxStringProvider()`, the provider for `@Preview` / Paparazzi. Resolves via the `@Composable` `stringResource` API (no `runBlocking` preload). It installs a `ClasspathResourceReader` (reading the packaged `.cvr` files straight off the classpath) via `LocalResourceReader`, because under Paparazzi the Android resource reader's `Context` is unavailable. It builds the provider with SAGE's `previewStringProvider`, which probes the classpath for a sentinel `.cvr`; when the resources aren't reachable (Android Studio Layoutlib previews) it falls back to using the id names as placeholder text. Running apps never reach here — they preload via `loadChipboxStrings()`.
 
 **String value resources** (`commonMain/composeResources/values/`)
 - 17 per-feature `strings-*.xml` files, the single source of every UI string value, with `<string name=...>` keys matching the lowercased `ChipboxStringId` enum names: `strings-accessibility.xml`, `strings-appui.xml`, `strings-component-library.xml` (the screen title only: the gallery's own labels live in SAGE), `strings-crash-log.xml`, `strings-error-log.xml`, `strings-favorites.xml`, `strings-folder-picker.xml`, `strings-home.xml`, `strings-library.xml`, `strings-manage-library.xml`, `strings-now-playing.xml`, `strings-platform.xml`, `strings-playback-status.xml`, `strings-playlists.xml`, `strings-rescan-status.xml`, `strings-search.xml`, `strings-settings.xml`.
@@ -48,7 +48,7 @@ modules add to their test classpath so previews resolve real text.
 
 ```kotlin
 // Startup (app or test graph): preload once, then bind synchronously.
-val provider: StringProvider = ChipboxStringProvider(loadChipboxStrings())
+val provider: StringProvider = MapStringProvider(loadChipboxStrings())
 
 // Paparazzi / @Preview (Android):
 @Preview

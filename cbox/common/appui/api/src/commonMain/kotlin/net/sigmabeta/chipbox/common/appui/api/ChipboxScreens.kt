@@ -70,6 +70,8 @@ import net.sigmabeta.chipbox.strings.api.text
 import net.sigmabeta.chipbox.common.ui.chrome.api.LocalChipboxEventSink
 import net.sigmabeta.chipbox.common.ui.chrome.api.LocalChromeController
 import net.sigmabeta.chipbox.common.ui.chrome.api.ScreenChrome
+import net.sigmabeta.sage.appcomm.SageEvent
+import net.sigmabeta.sage.ui.voyager.WithPerScreenViewModelStore
 
 /**
  * Maps a `ChipboxEvent.NavigateTo(destination)` payload (still the existing `data object` /
@@ -256,14 +258,14 @@ private fun TabNavigatorContent(root: Screen, shellTab: ShellTab) {
                     } else {
                         activeTabNavigator.destinations[top.key]?.let(ShellTarget::Deep)
                     }
-                    if (target != null) browserNavigation.onTargetChanged(target, push = false)
+                    if (target != null) browserNavigation.onRouteChanged(target, push = false)
                 }
             }
         }
 
         // Explicit `Unit` return — `navigator.pop()` returns Boolean (true if popped) and
         // `navigator.push()` returns Unit, which Kotlin would otherwise infer as `Any`.
-        val sink: (ChipboxEvent) -> Unit = remember(
+        val sink: (SageEvent) -> Unit = remember(
             navigator,
             outerSink,
             appActionSink,
@@ -282,7 +284,7 @@ private fun TabNavigatorContent(root: Screen, shellTab: ShellTab) {
                             navigator.push(screen)
                             // Mirror the push into the browser URL. The host skips the report when
                             // it is itself applying a popstate (see BrowserNavigation).
-                            browserNavigation?.onTargetChanged(
+                            browserNavigation?.onRouteChanged(
                                 ShellTarget.Deep(event.destination),
                                 push = true,
                             )
@@ -294,7 +296,7 @@ private fun TabNavigatorContent(root: Screen, shellTab: ShellTab) {
                     // TopAppBar up arrow (Search tab root → Home, every other tab root → outer).
                     // On web, browser history is the source of truth: if it has an app entry
                     // behind us, the host runs history.back() and the popstate applies the pop.
-                    ChipboxEvent.NavigateBack -> {
+                    is SageEvent.NavigateBack -> {
                         val browserHandled = browserNavigation?.onBackRequested() == true
                         if (!browserHandled) {
                             if (navigator.pop()) {

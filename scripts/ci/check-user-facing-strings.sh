@@ -5,7 +5,7 @@
 # CODING_STANDARDS.md says every user-facing string goes through `ChipboxStringId` +
 # `strings-*.xml` (resolved via `StringProvider`). The judgement part — what counts as
 # user-facing — stays human. This is the mechanical part: the first argument to
-# `ChipboxEvent.ShowSnackbar(...)` must not be a string literal (including an interpolated
+# `SageEvent.ShowSnackbar(...)` must not be a string literal (including an interpolated
 # template and a multiline call whose literal starts on the next line). It must be an expression
 # such as `stringProvider.getString(...)` / `stringProvider.getStringOneArg(...)`.
 #
@@ -16,12 +16,13 @@
 #   EXCLUDED tests (src/commonTest, src/test, src/*Test — already outside the include list)
 #   EXCLUDED screenshot/Paparazzi code and previews: files in a `screenshot/` module directory,
 #            paths under a `preview/` directory, and `*Preview*.kt` files
-#   EXCLUDED diagnostic logs: only `ChipboxEvent.ShowSnackbar` is inspected, so `hatchet.*`/
+#   EXCLUDED diagnostic logs: only `ShowSnackbar(` (SAGE's snackbar event, qualified as
+#            `SageEvent.ShowSnackbar` or imported bare) is inspected, so `hatchet.*`/
 #            logger calls (exempt per CODING_STANDARDS.md) can never match
 #   NOT YET checked: other user-facing literals (`Notif(description = ...)`, error strings, empty
 #            states). The snackbar is the observed defect; widen this check in a follow-up.
 #
-# Matching is textual and conservative: a commented-out `// ChipboxEvent.ShowSnackbar("...")` is
+# Matching is textual and conservative: a commented-out `// SageEvent.ShowSnackbar("...")` is
 # skipped (full-line comments only), and anything it cannot parse as a literal passes.
 #
 # Output: one `file:line: message` per violation, sorted by path then line. Exit 0 = clean,
@@ -59,7 +60,8 @@ is_excluded() {
   esac
 }
 
-# One stateless pass per file: find each `ChipboxEvent.ShowSnackbar(` occurrence, then look at the
+# One stateless pass per file: find each `ShowSnackbar(` occurrence (not part of a longer identifier,
+# so Material's lower-case `showSnackbar(` never matches), then look at the
 # first non-blank character of its argument list (crossing line breaks). `"` (or `"""`) means a
 # literal; `$file:$line` reports the line of the call, which is what a reviewer opens.
 CHECK_AWK='
@@ -73,12 +75,9 @@ END {
     sub(/^[ \t]+/, "", trimmed)
     if (trimmed ~ /^\/\//) continue
 
-    pos = index(s, "ChipboxEvent.ShowSnackbar")
-    if (pos == 0) continue
+    if (!match(s, /(^|[^A-Za-z0-9_])ShowSnackbar[ \t]*\(/)) continue
 
-    rest = substr(s, pos + length("ChipboxEvent.ShowSnackbar"))
-    if (rest !~ /^[ \t]*\(/) continue
-    sub(/^[ \t]*\(/, "", rest)
+    rest = substr(s, RSTART + RLENGTH)
 
     # The argument may start on a following line (`ShowSnackbar(\n    \"...\"\n)`).
     j = i

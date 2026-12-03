@@ -12,7 +12,7 @@ appearance. Android-only.
 | File | What it is |
 | --- | --- |
 | `preview/GameDetail.kt` | `@DevicePreviews` composables `GameDetail` and `GameDetailLoading` that call `ListScreenPreview(screenState = …)` with a `FakeModelGenerator`-built content state or an `LCE.Loading` state — wrapping the `GameDetailState` object, not the ViewModel. |
-| `preview/GameDetailScreenshots.kt` | `@RunWith(Parameterized::class) GameDetailScreenshots` — snapshots `gameDetailScreen` and `gameDetailScreenLoading` across `INTERESTING_DEVICES`. |
+| `preview/GameDetailScreenshots.kt` | `GameDetailScreenshots` (a `ScreenshotTest`) — snapshots `gameDetailScreen` and `gameDetailScreenLoading` across `ScreenshotDevices.matrix`. |
 
 ## Why depend on this module
 
@@ -29,7 +29,7 @@ changes to the game-detail screen.
 
 ## Module facts
 
-- **Plugin:** `chipbox.plugins.screenshot` (Paparazzi)
+- **Plugin:** `sage.screenshot` (Paparazzi)
 - **Targets:** Android only
 - **Source set:** `src/main/java` (previews) + `src/test/java` (tests)
 - **SAGE/module dependencies:** `implementation` `:features:game-detail:api`

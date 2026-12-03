@@ -6,6 +6,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
+import net.sigmabeta.sage.testing.FakeStorage
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
@@ -136,7 +137,7 @@ class StoragePlaylistsRepositoryTest {
                 playlists = listOf(PlaylistEntry(id = 1L, name = "From another tab", createdAtMs = 1L)),
             ),
         )
-        storage.writeFromOtherTab(BrowserStateKeys.PLAYLISTS, external)
+        storage.writeExternally(BrowserStateKeys.PLAYLISTS, external)
 
         assertEquals(listOf(emptyList(), listOf("From another tab")), seen)
     }

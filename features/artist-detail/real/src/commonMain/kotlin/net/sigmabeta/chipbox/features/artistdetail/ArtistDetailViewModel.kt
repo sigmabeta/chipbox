@@ -33,7 +33,7 @@ class ArtistDetailViewModel(
     private val repository: Repository,
     private val director: Director,
     private val favorites: FavoritesRepository,
-    private val stringProvider: StringProvider,
+    stringProvider: StringProvider,
     hatchet: Hatchet,
 ) : ChipboxListViewModel<ArtistDetailState>(
     ArtistDetailState(),

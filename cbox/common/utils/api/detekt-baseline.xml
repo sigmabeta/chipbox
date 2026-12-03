@@ -1,0 +1,8 @@
+<?xml version="1.0" ?>
+<SmellBaseline>
+  <ManuallySuppressedIssues/>
+  <CurrentIssues>
+    <ID>MagicNumber:ByteArrayExtensions.kt$0xFF</ID>
+    <ID>MagicNumber:NumberFormatting.kt$10</ID>
+  </CurrentIssues>
+</SmellBaseline>

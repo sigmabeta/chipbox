@@ -1,6 +1,8 @@
 plugins {
     alias(chipbox.plugins.feature.real)
     alias(chipbox.plugins.kmp.test)
+    // Only for `compose.uiTest` and `compose.desktop.currentOs`: jvmTest renders SearchContent.
+    alias(libs.plugins.compose.multiplatform)
 }
 
 kotlin {
@@ -23,6 +25,9 @@ kotlin {
                 implementation(libs.sage.common.appcomm)
                 implementation(libs.sage.common.images)
                 implementation(libs.sage.common.ui.components)
+                implementation(libs.sage.common.search)
+                implementation(libs.sage.common.ui.searchScreen)
+                implementation(libs.kotlinx.collections.immutable)
                 implementation(libs.sage.common.ui.strings)
                 implementation(libs.jetbrains.compose.material.icons.extended)
             }
@@ -30,8 +35,19 @@ kotlin {
 
         named("commonTest") {
             dependencies {
+                implementation(libs.sage.testing.testSupport)
                 implementation(projects.cbox.common.repository.fake)
                 implementation(projects.cbox.common.player.director.fake)
+            }
+        }
+
+        // Not commonTest: Compose UI tests need Skiko, which the Node test runner cannot load.
+        named("jvmTest") {
+            dependencies {
+                @OptIn(org.jetbrains.compose.ExperimentalComposeLibrary::class)
+                implementation(compose.uiTest)
+                implementation(compose.desktop.currentOs)
+                implementation(libs.kotlinx.collections.immutable)
             }
         }
     }

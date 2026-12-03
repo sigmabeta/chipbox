@@ -18,8 +18,7 @@ import net.sigmabeta.chipbox.features.favorites.Favorites
 import net.sigmabeta.chipbox.features.playlists.Playlists
 import net.sigmabeta.sage.appcomm.SageAction
 import net.sigmabeta.sage.logging.BluntHatchet
-import net.sigmabeta.sage.ui.SageStringId
-import net.sigmabeta.sage.ui.StringProvider
+import net.sigmabeta.sage.testing.FakeStringProvider
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
@@ -50,42 +49,42 @@ class LibraryViewModelTest {
 
     @Test
     fun `FavoritesClicked emits NavigateTo Favorites`() = runTest {
-        val vm = LibraryViewModel(stubStringProvider(), BluntHatchet())
+        val vm = LibraryViewModel(FakeStringProvider.ids(), BluntHatchet())
         val event = collectAndDispatch(vm, LibraryAction.FavoritesClicked)
         assertEquals(NavigateTo(Favorites), event)
     }
 
     @Test
     fun `PlaylistsClicked emits NavigateTo Playlists`() = runTest {
-        val vm = LibraryViewModel(stubStringProvider(), BluntHatchet())
+        val vm = LibraryViewModel(FakeStringProvider.ids(), BluntHatchet())
         val event = collectAndDispatch(vm, LibraryAction.PlaylistsClicked)
         assertEquals(NavigateTo(Playlists()), event)
     }
 
     @Test
     fun `BrowseByGameClicked emits NavigateTo BrowseByGame`() = runTest {
-        val vm = LibraryViewModel(stubStringProvider(), BluntHatchet())
+        val vm = LibraryViewModel(FakeStringProvider.ids(), BluntHatchet())
         val event = collectAndDispatch(vm, LibraryAction.BrowseByGameClicked)
         assertEquals(NavigateTo(BrowseByGame), event)
     }
 
     @Test
     fun `BrowseByArtistClicked emits NavigateTo BrowseByArtist`() = runTest {
-        val vm = LibraryViewModel(stubStringProvider(), BluntHatchet())
+        val vm = LibraryViewModel(FakeStringProvider.ids(), BluntHatchet())
         val event = collectAndDispatch(vm, LibraryAction.BrowseByArtistClicked)
         assertEquals(NavigateTo(BrowseByArtist), event)
     }
 
     @Test
     fun `BrowseByPlatformClicked emits NavigateTo BrowseByPlatform`() = runTest {
-        val vm = LibraryViewModel(stubStringProvider(), BluntHatchet())
+        val vm = LibraryViewModel(FakeStringProvider.ids(), BluntHatchet())
         val event = collectAndDispatch(vm, LibraryAction.BrowseByPlatformClicked)
         assertEquals(NavigateTo(BrowseByPlatform), event)
     }
 
     @Test
     fun `BrowseAllTracksClicked emits NavigateTo BrowseAllTracks`() = runTest {
-        val vm = LibraryViewModel(stubStringProvider(), BluntHatchet())
+        val vm = LibraryViewModel(FakeStringProvider.ids(), BluntHatchet())
         val event = collectAndDispatch(vm, LibraryAction.BrowseAllTracksClicked)
         assertEquals(NavigateTo(BrowseAllTracks), event)
     }
@@ -94,7 +93,7 @@ class LibraryViewModelTest {
     fun `the initial uiStateActual carries the 6 menu items in declared order`() = runTest {
         // stateIn(Eagerly) on viewModelScope produces a populated uiStateActual immediately.
         // Asserts the row order/title isn't accidentally reshuffled by a future state tweak.
-        val vm = LibraryViewModel(stubStringProvider(), BluntHatchet())
+        val vm = LibraryViewModel(FakeStringProvider.ids(), BluntHatchet())
         val rendered = vm.uiStateActual.first()
         assertEquals(6, rendered.listItems.size, "menu should expose 6 rows")
     }
@@ -108,13 +107,4 @@ class LibraryViewModelTest {
     ) = async(start = CoroutineStart.UNDISPATCHED) { vm.events.first() }
         .also { vm.sendAction(action) }
         .await()
-
-    /** StringProvider that returns the SageStringId's `toString` — keeps assertions
-     *  string-agnostic and avoids depending on the chipbox-strings compose-resources file. */
-    private fun stubStringProvider() = object : StringProvider {
-        override fun getString(string: SageStringId): String = string.toString()
-        override fun getStringOneArg(string: SageStringId, arg: String): String = string.toString()
-        override fun getStringOneInt(string: SageStringId, arg: Int): String = string.toString()
-        override fun getStringTwoArgs(string: SageStringId, first: String, second: String): String = string.toString()
-    }
 }

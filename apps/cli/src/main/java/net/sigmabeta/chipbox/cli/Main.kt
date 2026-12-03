@@ -1,7 +1,7 @@
 package net.sigmabeta.chipbox.cli
 
 import com.github.ajalt.mordant.terminal.Terminal
-import net.sigmabeta.chipbox.utils.appDataDir
+import net.sigmabeta.sage.appdirs.appDataDir
 
 /**
  * Chipbox CLI entry point. Opens the main menu, which drives every action — view / rescan / add /

@@ -12,7 +12,10 @@ import net.sigmabeta.sage.components.NameCaptionValueListModel
 import net.sigmabeta.sage.components.TitleBarModel
 import net.sigmabeta.sage.freeform.FreeformState
 import net.sigmabeta.sage.images.SourceInfo
+import net.sigmabeta.sage.time.ClockHours
+import net.sigmabeta.sage.time.formatClock
 import net.sigmabeta.sage.ui.StringProvider
+import kotlin.time.Duration.Companion.milliseconds
 
 /** A resolved setlist slot: the director's stable [slotId] and [active] flag paired with the
  *  hydrated [track]. The slot id — not the track id — is the row's identity, so a duplicated track
@@ -108,7 +111,7 @@ data class NowPlayingState(
             dataId = slot.slotId,
             name = track.title,
             caption = track.game?.title.orEmpty(),
-            value = formatTrackLength(track.trackLengthMs),
+            value = formatClock(track.trackLengthMs.milliseconds, ClockHours.Never),
             clickAction = NowPlayingAction.SetlistTrackClicked(slot.slotId),
             // The director marks the playing slot — authoritative even when a track id repeats.
             active = slot.active,
@@ -123,13 +126,6 @@ data class NowPlayingState(
         NowPlayingTagKind.DUMP_DATE -> track?.dumpDate
         NowPlayingTagKind.COMMENT -> track?.comment
     }.orEmpty()
-
-    private fun formatTrackLength(millis: Long): String {
-        val totalSeconds = millis / MS_PER_SECOND
-        val minutes = totalSeconds / SECONDS_PER_MINUTE
-        val seconds = totalSeconds % SECONDS_PER_MINUTE
-        return "$minutes:${seconds.toString().padStart(2, '0')}"
-    }
 
     /**
      * First line of the now-playing header — describes the *kind* of session, e.g.
@@ -276,10 +272,5 @@ data class NowPlayingState(
         PlayerState.ERROR,
         PlayerState.IDLE,
         PlayerState.STOPPED -> false
-    }
-
-    private companion object {
-        const val MS_PER_SECOND = 1_000L
-        const val SECONDS_PER_MINUTE = 60L
     }
 }

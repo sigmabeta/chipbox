@@ -15,7 +15,7 @@ locals; the shell that reads them lives in `:cbox:common:appui:api`.
 | `ScreenChrome.kt` | Immutable `data class ScreenChrome(showTopBar, showNavBar, showPlayerStatus)` with a `Default` (all `true`). The desired shell chrome for the visible screen. |
 | `ChromeController.kt` | `@Stable ChromeController` holding a `ScreenChrome` snapshot state (`set(...)` mutates it) + `LocalChromeController`. A screen sets this to hide bars (e.g. NowPlaying hides the top bar and mini-player). |
 | `TitleBarController.kt` | `@Stable TitleBarController` holding a SAGE `TitleBarModel(title, shouldShowBack)` snapshot state + `LocalTitleBarController`. Drives the `TopAppBar` title text and back/menu icon. |
-| `LocalChipboxEventSink.kt` | `LocalChipboxEventSink: (ChipboxEvent) -> Unit` — the per-screen sink feature VMs emit into. Refined per Voyager tab so `NavigateTo`/`NavigateBack` stay in the tab while system events bubble up. |
+| `LocalChipboxEventSink.kt` | `LocalChipboxEventSink: (SageEvent) -> Unit` — the per-screen sink feature VMs emit into (`ChipboxEvent`s plus SAGE's `NavigateBack`/`ShowSnackbar`). Refined per Voyager tab so `ChipboxEvent.NavigateTo`/`SageEvent.NavigateBack` stay in the tab while system events bubble up. |
 
 ## Why depend on this module
 
@@ -33,7 +33,7 @@ shell via `remember { … }` and provided through composition locals.
 // Inside a feature Route: hide the top bar and mini-player for this screen,
 // and set the title-bar text + back affordance.
 @Composable
-fun NowPlayingRoute(onEvent: (ChipboxEvent) -> Unit) {
+fun NowPlayingRoute(onEvent: (SageEvent) -> Unit) {
     val chrome = LocalChromeController.current
     val titleBar = LocalTitleBarController.current
     LaunchedEffect(Unit) {
@@ -41,7 +41,7 @@ fun NowPlayingRoute(onEvent: (ChipboxEvent) -> Unit) {
         titleBar.set(TitleBarModel(title = "Now Playing", shouldShowBack = true))
     }
     // …emit navigation/system events through the per-screen sink:
-    // onEvent(ChipboxEvent.NavigateBack)
+    // onEvent(SageEvent.NavigateBack(source = "NowPlaying"))
 }
 ```
 

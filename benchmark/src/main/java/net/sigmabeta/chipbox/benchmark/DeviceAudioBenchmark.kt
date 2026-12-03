@@ -8,11 +8,11 @@ import java.io.File
 import net.sigmabeta.chipbox.abrender.EmulatorBank
 import net.sigmabeta.chipbox.abrender.SelectedTrack
 import net.sigmabeta.chipbox.abrender.walkCorpus
-import net.sigmabeta.chipbox.perfbench.AudioAxis
+import net.sigmabeta.chipbox.perfbench.AUDIO_AXIS
 import net.sigmabeta.chipbox.perfbench.AudioAxisConfig
 import net.sigmabeta.chipbox.perfbench.AudioMeasurement
 import net.sigmabeta.chipbox.perfbench.AudioResult
-import net.sigmabeta.chipbox.perfbench.PerfConfig
+import net.sigmabeta.chipbox.perfbench.audioAxis
 import net.sigmabeta.chipbox.perfbench.audioResult
 import net.sigmabeta.chipbox.perfbench.corpusRelativePath
 import net.sigmabeta.chipbox.perfbench.erroredAudioResult
@@ -27,8 +27,9 @@ import org.junit.runner.RunWith
  * [audioResult] — identical math to the host axis, only the emulator cores differ (the arm64 `.so`s
  * in this APK rather than the host's x86_64 ones). A file that fails to render is recorded as an
  * errored result rather than dropped, so a run never silently shrinks. It writes `results-audio.json`
- * alongside the UI and startup artifacts, carrying the same device fingerprint + corpus block via
- * [DeviceBenchmark.perfResult].
+ * alongside the UI and startup artifacts, carrying the same device fingerprint, fixture hash and
+ * corpus provenance via [DeviceBenchmark.perfResult]. It is a SAGE app-defined axis ([audioAxis]):
+ * SAGE's diff compares it by render wall median, keyed by path.
  *
  * RTF is the one device axis that is inherently machine-independent, so this is the device ground
  * truth for the host audio measurements. The pushed corpus + snapshot described in the module README
@@ -77,9 +78,9 @@ class DeviceAudioBenchmark {
                 DeviceBenchmark.write(
                     DeviceBenchmark.perfResult(
                         environment = environment,
-                        config = PerfConfig(scenarios = results.map { it.path }),
+                        scenarios = results.map { it.path },
                         axes = mapOf(
-                            "audio" to AudioAxis(
+                            AUDIO_AXIS to audioAxis(
                                 config = AudioAxisConfig(sampleSeconds = SAMPLE_SECONDS, repeats = REPEATS),
                                 results = results,
                             ),

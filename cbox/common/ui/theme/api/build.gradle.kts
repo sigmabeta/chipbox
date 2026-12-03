@@ -2,6 +2,7 @@ plugins {
     alias(libs.plugins.sage.kmp)
     alias(libs.plugins.sage.kmp.js)
     alias(libs.plugins.sage.compose.kmp)
+    alias(chipbox.plugins.kmp.test)
 }
 
 // Shared Chipbox theme — color schemes, typography tokens + builder, and the multiplatform
@@ -21,6 +22,7 @@ kotlin {
         named("commonMain") {
             dependencies {
                 api(projects.cbox.common.ui.fonts.real)
+                implementation(libs.sage.common.ui.typography)
             }
         }
     }

@@ -10,6 +10,8 @@ import net.sigmabeta.chipbox.contentsource.ContentSourceRegistry
 import net.sigmabeta.chipbox.contentsource.LocalFileContentSource
 import net.sigmabeta.chipbox.repository.Repository
 import net.sigmabeta.chipbox.scanner.real.RealScanner
+import net.sigmabeta.sage.coroutines.bindings.AppScopeBindings
+import net.sigmabeta.sage.coroutines.bindings.JvmDispatcherBindings
 import net.sigmabeta.sage.di.AppScope
 import net.sigmabeta.sage.logging.Hatchet
 import net.sigmabeta.sage.ui.StringProvider
@@ -27,7 +29,10 @@ import net.sigmabeta.sage.ui.StringProvider
  * focused on filesystem layout, not policy.
  */
 @SingleIn(AppScope::class)
-@DependencyGraph(AppScope::class)
+@DependencyGraph(
+    AppScope::class,
+    bindingContainers = [JvmDispatcherBindings::class, AppScopeBindings::class],
+)
 interface ServerChipboxGraph {
     val hatchet: Hatchet
     val stringProvider: StringProvider
@@ -37,7 +42,7 @@ interface ServerChipboxGraph {
     val scanner: RealScanner
 
     /**
-     * App-lifetime supervised scope (from `ServerCoroutinesModule`). Main.kt uses it to
+     * App-lifetime supervised scope (from SAGE's `AppScopeBindings`). Main.kt uses it to
      * subscribe to `scanner.state()` for the `/api/health` `scanning` flag — long-running but
      * not tied to a Ktor request.
      */

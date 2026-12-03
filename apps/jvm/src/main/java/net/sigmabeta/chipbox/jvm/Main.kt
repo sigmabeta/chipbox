@@ -5,7 +5,7 @@ import java.io.File
 import kotlinx.coroutines.launch
 import net.sigmabeta.chipbox.jvm.di.JvmChipboxGraph
 import net.sigmabeta.chipbox.jvm.mediasession.createDesktopMediaControls
-import net.sigmabeta.chipbox.utils.appDataDir
+import net.sigmabeta.sage.appdirs.appDataDir
 
 private const val LIBRARY_DB_NAME = "library.sqlite"
 
@@ -28,7 +28,7 @@ fun main() {
  * Desktop equivalent of the Android playback service's restore/observe/teardown wiring: bring the
  * last session back (loaded but paused) on launch, keep the saved snapshot in step with playback,
  * and write a final snapshot on JVM exit so "closed while playing" still resumes next time. The
- * shutdown hook writes synchronously through [net.sigmabeta.chipbox.jvm.JvmStorage] (a window-close
+ * shutdown hook writes synchronously through [net.sigmabeta.sage.storage.common.PropertiesFileStorage] (a window-close
  * runs `exitApplication`, ending the JVM rather than returning to `main`).
  */
 private fun installSessionPersistence(graph: JvmChipboxGraph) {

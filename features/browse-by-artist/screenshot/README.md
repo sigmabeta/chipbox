@@ -12,7 +12,7 @@ visual changes to the artist grid — it ships no production code.
 | File | What it is |
 | --- | --- |
 | `preview/BrowseByArtist.kt` | `@DevicePreviews` composables `BrowseByArtist` and `BrowseByArtistLoading`, each calling `ListScreenPreview(screenState = …)`. Content comes from `FakeModelGenerator` artists; the loading variant uses `LCE.Loading`. These wrap the `BrowseByArtistState` object directly, not the VM. |
-| `preview/BrowseByArtistScreenshots.kt` | `@RunWith(Parameterized::class)` test snapshotting `browseByArtistScreen` and `browseByArtistScreenLoading` across `INTERESTING_DEVICES`. |
+| `preview/BrowseByArtistScreenshots.kt` | `ScreenshotTest` subclass snapshotting `browseByArtistScreen` and `browseByArtistScreenLoading` across `ScreenshotDevices.matrix`. |
 
 ## Why depend on this module
 
@@ -33,7 +33,7 @@ Use `verifyPaparazziDebug` unless you intentionally mean to re-record. Prefer th
 
 ## Module facts
 
-- **Plugin:** `chipbox.plugins.screenshot`
+- **Plugin:** `sage.screenshot`
 - **Targets:** Android only
 - **Source set:** `src/main/java` (previews) + `src/test/java` (Paparazzi tests)
 - **SAGE/module dependencies:** `implementation` → `:features:browse-by-artist:api`

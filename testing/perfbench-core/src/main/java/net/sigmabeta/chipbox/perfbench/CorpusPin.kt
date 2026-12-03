@@ -9,7 +9,8 @@ import java.io.File
  * On the device [corpusRoot] is the rebased copy under shared external storage
  * ([DeviceBenchmarkLayout]); its path is recorded as [`CorpusRef.root`]. Hashing the on-device files
  * (rather than trusting a host-generated sidecar) is what makes the block describe the corpus the
- * app actually read, so the comparability guard refuses a run whose pushed corpus differs.
+ * app actually read. The block goes into the run's provenance, and the snapshot hash becomes its
+ * fixture hash ([fixtureHashOf]), so SAGE's diff refuses a run seeded from a different snapshot.
  *
  * The caller must be able to read shared storage — the macrobenchmark grants itself All Files
  * Access first (see `DeviceBenchmark.grantStorageAccess`); that read is untested by construction and

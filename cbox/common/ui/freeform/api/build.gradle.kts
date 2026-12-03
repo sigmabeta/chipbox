@@ -22,6 +22,8 @@ kotlin {
                 api(projects.cbox.common.ui.list.api)
 
                 implementation(projects.cbox.common.ui.chrome.api)
+                // SAGE's ScreenLifecycleEffect feeds the lifecycle → active-VM Resume/Pause dispatch.
+                implementation(libs.sage.common.ui.voyager)
             }
         }
     }

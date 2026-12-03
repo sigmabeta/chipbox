@@ -2,6 +2,7 @@ package net.sigmabeta.chipbox.uitest
 
 import net.sigmabeta.chipbox.features.artistdetail.ArtistDetail
 import net.sigmabeta.chipbox.features.gamedetail.GameDetail
+import net.sigmabeta.sage.components.WideItemListModel
 import kotlin.test.Test
 
 /**
@@ -20,6 +21,8 @@ class ClickItemTest {
         startAtScreen(GameDetail(gameId))
 
         assertTitle(gameName)
+        // On a phone the artists are below the fold, in a carousel.
+        revealItem<WideItemListModel>(artistName)
         clickWideItem(artistName)
 
         assertNavigationEvent(ArtistDetail(artistId))

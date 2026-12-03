@@ -23,7 +23,7 @@ display a string — it is the multiplatform replacement for Android's
 `stringResource` + `R.string`, so the same code resolves text on Android, JVM,
 and JS. You reference a `ChipboxStringId` and call `.text()`; you never touch
 `R`. The app (`MainActivity` / `DesktopMain`) wires the Metro-graph
-`StringProvider` (a `ChipboxStringProvider` from `:real`) into
+`StringProvider` (a `MapStringProvider` over `loadChipboxStrings()` from `:real`) into
 `LocalChipboxStringProvider` once near the Compose root; everything below reads
 through it.
 

@@ -40,6 +40,7 @@ kotlin {
 
         named("commonTest") {
             dependencies {
+                implementation(libs.sage.testing.testSupport)
                 implementation(projects.cbox.common.contentsource.fake)
                 implementation(projects.cbox.common.scanner.fake)
                 // FakeFileSystem backs OkioFolderLister's tests — keeps them off real disk
