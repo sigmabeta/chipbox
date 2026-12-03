@@ -30,7 +30,7 @@ jobs:
   desktop-linux:
     runs-on: ubuntu-latest
     steps:
-      - uses: sigmabeta/sage/.github/actions/setup@v1
+      - uses: sigmabeta/sage/.github/actions/setup@v2
         with:
           submodules: recursive
           fetch-depth: '0'
@@ -77,7 +77,7 @@ jobs:
   windows-natives:
     runs-on: ubuntu-latest
     steps:
-      - uses: sigmabeta/sage/.github/actions/setup@v1
+      - uses: sigmabeta/sage/.github/actions/setup@v2
         with:
           submodules: recursive
           fetch-depth: '0'
@@ -121,7 +121,7 @@ jobs:
     needs: windows-natives
     runs-on: windows-latest
     steps:
-      - uses: sigmabeta/sage/.github/actions/setup@v1
+      - uses: sigmabeta/sage/.github/actions/setup@v2
         with:
           submodules: recursive
           fetch-depth: '0'
@@ -205,7 +205,7 @@ jobs:
       CHIPBOX_KEYSTORE_PASSWORD: ${{ secrets.CHIPBOX_KEYSTORE_PASSWORD }}
       CHIPBOX_KEY_PASSWORD: ${{ secrets.CHIPBOX_KEY_PASSWORD }}
     steps:
-      - uses: sigmabeta/sage/.github/actions/setup@v1
+      - uses: sigmabeta/sage/.github/actions/setup@v2
         with:
           submodules: recursive
           fetch-depth: '0'
@@ -246,7 +246,7 @@ jobs:
   desktop-macos:
     runs-on: macos-latest
     steps:
-      - uses: sigmabeta/sage/.github/actions/setup@v1
+      - uses: sigmabeta/sage/.github/actions/setup@v2
         with:
           submodules: recursive
           fetch-depth: '0'
@@ -432,11 +432,24 @@ jobs:
             -exec cp {} upload/ \;
           echo "Assets to publish:"; ls -la upload
           [ -n "$(ls -A upload)" ] || { echo "ERROR: no staged artifacts"; exit 1; }
+      # release/** accepts changes only through PRs; this write deploy key is allowed to bypass that rule,
+      # which the Actions app can't be on a personal-account repo. Fail before publishing anything if it
+      # is missing. The value is never printed.
+      - name: Require the release deploy key
+        env:
+          RELEASE_DEPLOY_KEY: ${{ secrets.RELEASE_DEPLOY_KEY }}
+        run: |
+          if [ -z "$RELEASE_DEPLOY_KEY" ]; then
+            echo "ERROR: secret RELEASE_DEPLOY_KEY is not set (write deploy key that may push to release/**)."
+            echo "See arch-docs/release-process.md, Secrets."
+            exit 1
+          fi
       - name: Checkout release branch
         uses: actions/checkout@v4
         with:
           ref: ${{ steps.rel.outputs.branch }}
           path: site-src
+          ssh-key: ${{ secrets.RELEASE_DEPLOY_KEY }} # origin becomes SSH, so the push below uses the deploy key
           fetch-depth: 0 # need the tag's commit to prove it descends from this branch
       # A tag cut from beta (or a detached HEAD) is not a release: it never lands on a line, so the
       # branch can't be diffed/bisected against it and the page refresh has nowhere to go. 3.0.0 was
@@ -463,9 +476,10 @@ jobs:
           echo "Published: ${{ github.server_url }}/${{ github.repository }}/releases/tag/${{ github.ref_name }}"
       # Keep the landing site's download links in sync with this release: regenerate download.md from
       # the published Releases (latest stable + newer prerelease, so a prerelease tag never hides
-      # stable or vice versa), commit it to the release branch, then dispatch the Pages deploy from that same
-      # branch. (A GITHUB_TOKEN commit doesn't trigger the push-based Pages build — hence the explicit
-      # workflow_dispatch, which is exempt from that recursion rule.)
+      # stable or vice versa) and commit it to the release branch. The push uses the deploy key, and unlike
+      # a GITHUB_TOKEN push it does trigger workflows: pages.yml runs on pushes to release/** that touch
+      # docs/**, so the changed download.md deploys Pages by itself. Dispatch pages.yml explicitly only
+      # when nothing was pushed, so each release gets exactly one Pages deploy.
       - name: Refresh + deploy the download page
         env:
           GH_TOKEN: ${{ github.token }}
@@ -474,11 +488,12 @@ jobs:
           cd site-src
           bash scripts/ci/gen-download-page.sh > docs/download.md
           if git diff --quiet -- docs/download.md; then
-            echo "Download page already current for ${{ github.ref_name }}."
+            echo "Download page already current for ${{ github.ref_name }}; dispatching a Pages deploy."
+            gh workflow run pages.yml --ref "${{ steps.rel.outputs.branch }}"
           else
             git config user.name "github-actions[bot]"
             git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
             git commit -am "docs(site): point downloads at ${{ github.ref_name }}"
             git push origin "HEAD:${{ steps.rel.outputs.branch }}"
+            echo "Pushed; pages.yml deploys from that push."
           fi
-          gh workflow run pages.yml --ref "${{ steps.rel.outputs.branch }}"
