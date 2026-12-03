@@ -19,9 +19,9 @@ const val AUDIO_AXIS = "audio"
 const val CACHE_AXIS = "cache"
 
 /**
- * How SAGE compares and baselines an app-defined axis: each `results` entry is keyed by its
- * [idField] string and costed by its numeric [field] (lower is better). Written into the axis object
- * as `primary_metric`; see SAGE's `GenericAxis`.
+ * The headline metric of an app-defined axis: each `results` entry is keyed by its [idField] string
+ * and costed by its numeric [field] (lower is better). Written into the axis object as
+ * `primary_metric`, part of the result document shape; see SAGE's `GenericAxis`.
  */
 @Serializable
 data class PrimaryMetricSpec(
@@ -31,15 +31,14 @@ data class PrimaryMetricSpec(
 )
 
 /**
- * The audio axis's cost: the render wall median, keyed by the corpus-relative path. Not `rtf`: the
- * diff contract is lower-is-better, and RTF is higher-is-better. An errored file has no `median`,
- * so it stays in the scenario set without being compared.
+ * The audio axis's cost: the render wall median, keyed by the corpus-relative path. Not `rtf`: a
+ * primary metric is lower-is-better, and RTF is higher-is-better. An errored file has no `median`.
  */
 val AUDIO_PRIMARY_METRIC = PrimaryMetricSpec(label = "render wall median (s)", field = "median", idField = "path")
 
 /**
  * The cache axis's cost: the median wall time of a warm (complete-cache) open, keyed by scenario.
- * Only the cold/warm scenarios carry it; the memory and error scenarios are recorded but not compared.
+ * Only the cold/warm scenarios carry it; the memory and error scenarios do not.
  */
 val CACHE_PRIMARY_METRIC =
     PrimaryMetricSpec(label = "warm open wall median (s)", field = "warm_wall_median_s", idField = "scenario")
@@ -121,12 +120,12 @@ private data class CacheAxisBody(
 
 /**
  * The audio axis as a SAGE app-defined axis: `config` and `results` exactly as before the move to
- * SAGE's harness, plus the `primary_metric` that tells SAGE's diff and baseline how to compare it.
+ * SAGE's harness, plus the `primary_metric` that names its headline number.
  */
 fun audioAxis(config: AudioAxisConfig, results: List<AudioResult>): GenericAxis =
     GenericAxis(AUDIO_AXIS, encodeBody(AudioAxisBody.serializer(), AudioAxisBody(config, results)))
 
-/** The production-cache probe's scenarios as a SAGE app-defined axis, compared by [CACHE_PRIMARY_METRIC]. */
+/** The production-cache probe's scenarios as a SAGE app-defined axis, headlined by [CACHE_PRIMARY_METRIC]. */
 fun cacheAxis(results: List<CacheResult>): GenericAxis =
     GenericAxis(CACHE_AXIS, encodeBody(CacheAxisBody.serializer(), CacheAxisBody(results)))
 

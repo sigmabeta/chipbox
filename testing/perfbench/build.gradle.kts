@@ -30,7 +30,7 @@ class NativeLibraryPathArgument(
 // directly, so they need the same host-built `.so`s on java.library.path.
 tasks.register<JavaExec>("run") {
     group = "application"
-    description = "Run the perfbench CLI (audio/cache/snapshot/reader-parity; diff/baseline are SAGE's)."
+    description = "Run the perfbench CLI (audio/cache/snapshot/reader-parity)."
     mainClass.set("net.sigmabeta.chipbox.perfbench.MainKt")
     classpath = sourceSets["main"].runtimeClasspath
     standardInput = System.`in`
@@ -52,8 +52,6 @@ configurations.runtimeClasspath {
 
 dependencies {
     implementation(projects.testing.perfbenchCore)
-    // `diff` and `baseline` are SAGE's perfbench commands; this CLI passes them straight through.
-    implementation(libs.sage.testing.perfbench)
     // The raw-emulator-core render path (EmulatorBank) and corpus walker reused unchanged.
     implementation(projects.testing.abrenderCore)
 

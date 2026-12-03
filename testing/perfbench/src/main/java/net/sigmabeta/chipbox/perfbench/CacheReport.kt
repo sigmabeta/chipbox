@@ -26,7 +26,7 @@ internal data class CacheMeasurement(
     val error: String? = null,
 )
 
-/** A [CacheMeasurement] reduced to the numbers a baseline table cites, with warm opens pooled. */
+/** A [CacheMeasurement] reduced to the numbers a summary table cites, with warm opens pooled. */
 internal data class CacheRow(
     val path: String,
     val frames: Long,

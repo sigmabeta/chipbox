@@ -42,7 +42,7 @@ private const val UNSIGNED_SHORT_MASK = 0xFFFFL
  *   `CachedFilePcmSource`; repeats are pooled to a median wall time and time-to-first-frame).
  * - **uncached** (`--uncached`) — the [UncachedPcmTrackSourceFactory] path, i.e. what playback
  *   does when no cache is used: every open stages, loads the native core, and drains a live
- *   `EmulatorPcmSource`. It is the regression axis for "the cache work did not make the uncached
+ *   `EmulatorPcmSource`. It is the comparison axis for "the cache work did not make the uncached
  *   path slower" — the same per-open drain, measured repeatedly.
  *
  * The factory holds every host backend ([hostEmulators], in playback's selection order), each behind
@@ -182,7 +182,7 @@ private fun measureCachedTrack(
 
 /**
  * Repeated uncached opens for one track. Every open stages, loads the native core, and drains a live
- * emulator source; the median (and min/max) per-open wall time is the regression number. A fresh
+ * emulator source; the median (and min/max) per-open wall time is the headline number. A fresh
  * work directory per track keeps staging state out of the other tracks' measurements.
  */
 @Suppress("LongParameterList")

@@ -12,9 +12,6 @@
     <ID>MagicNumber:UiReport.kt$99</ID>
     <ID>MatchingDeclarationName:AudioReport.kt$AudioMeasurement</ID>
     <ID>MatchingDeclarationName:StartupReport.kt$StartupMeasurement</ID>
-    <ID>MaxLineLength:DiffTest.kt$DiffTest$scenarios = listOf(ScenarioComparison("ui.home_scroll", baselineMetric = 12.0, currentMetric = 10.0, ratio = 1.2))</ID>
-    <ID>MaxLineLength:DiffTest.kt$DiffTest$val baseline = result(axes = mapOf("audio" to audioAxis(audio("Chrono Trigger/track.spc", medianSeconds = 3.0))))</ID>
     <ID>MaxLineLength:PerfResultSerializationTest.kt$PerfResultSerializationTest$AudioResult("game/track.spc", rtf = 10.0, cpuSeconds = 1.5, median = 3.0, min = 3.0, max = 3.0, samples = listOf(3.0))</ID>
-    <ID>ReturnCount:Diff.kt$fun compareRuns(baseline: PerfResult, current: PerfResult): DiffOutcome</ID>
   </CurrentIssues>
 </SmellBaseline>

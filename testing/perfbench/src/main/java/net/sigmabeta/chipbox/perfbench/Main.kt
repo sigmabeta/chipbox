@@ -1,24 +1,14 @@
 package net.sigmabeta.chipbox.perfbench
 
-import net.sigmabeta.sage.perfbench.main as sagePerfbench
-
-/** The subcommands SAGE's `perfbench` CLI owns; this one hands them over unchanged. */
-private val SAGE_COMMANDS = setOf("diff", "baseline")
-
 /**
  * `perfbench` — the host-side performance benchmarking CLI. One entry point, one subcommand per
  * axis; the device axes live in the Android `:benchmark` module instead. It ships `audio`,
- * `cache`, `snapshot` and `reader-parity`; `diff` and `baseline` are SAGE's (`:sage:testing:perfbench`),
- * passed through so the same command line works from either task.
+ * `cache`, `snapshot` and `reader-parity`.
  */
 fun main(rawArgs: Array<String>) {
     val command = rawArgs.firstOrNull()
     if (command == null || command in setOf("-h", "--help", "help")) {
         printUsage()
-        return
-    }
-    if (command in SAGE_COMMANDS) {
-        sagePerfbench(rawArgs)
         return
     }
     val options = parseOptions(rawArgs.drop(1))
@@ -69,9 +59,6 @@ private val USAGE = """
           perfbench audio --dir <corpus> [options]
           perfbench cache --dir <corpus> [options]
           perfbench snapshot --dir <corpus> [--out <snapshot>]
-          perfbench diff --a <baseline.json> --b <current.json> [--threshold <ratio>] [--json]
-                         [--out <report.json>] [--refusal-out <reason.txt>]
-          perfbench baseline --runs <a.json,b.json,...> --out <baseline.json> [--summary-out <summary.txt>]
           perfbench reader-parity --dir <corpus> [--reference <tsv>] [--reader <ext>] [--no-padding]
 
         audio — measure real-time factor (RTF) over a corpus. Renders every supported corpus file
@@ -109,12 +96,6 @@ private val USAGE = """
 
           --dir <folder>       corpus root to scan                        (required)
           --out <snapshot>     snapshot file to write                     (default: $DEFAULT_SNAPSHOT_OUT)
-
-        diff, baseline — SAGE's perfbench commands, run unchanged (see sage/testing/perfbench/README.md).
-        diff compares two result files (A = baseline, B = current) per axis, ratio = A ÷ B, and refuses
-        runs with a different scenario set or fixture hash (a different corpus, or a host run against a
-        device run). baseline merges one device's recordings into a Baseline (per scenario, the median
-        recording's whole entry).
 
         reader-parity — dev-only header-reader parity check (not a CI gate). Runs the registered
         reader for each reference row or corpus file and compares its length + padding against the
