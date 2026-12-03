@@ -15,10 +15,9 @@
 # --max-workers is left at the machine default.
 #
 # The `device-*` tasks are the ones CI does NOT mirror: each runs ONE on-device benchmark axis
-# (scripts/benchmark/device-<axis>.sh) and gates it on a performance regression against a
-# locally-recorded baseline. They are opt-in, each takes the host corpus to push
+# (scripts/benchmark/device-<axis>.sh) and measures it. They are opt-in, each takes the host corpus to push
 # (`--device-<axis> <corpus-dir>`) — the audio axis renders every file, so use a small corpus. A
-# missing device is a flag, never a failure; a regressed axis or a failed test DOES fail. Run the axes
+# missing device is a flag, never a failure; a failed measurement or test DOES fail. Run the axes
 # you care about; they are independent (one axis per process, so one can't disturb or delete another).
 #
 # The `web` task mirrors CI's web job (scripts/ci/web.sh): WASM + bundle + bundle assertion +
@@ -40,9 +39,9 @@
 #   scripts/ci/verify.sh                 # run everything
 #   scripts/ci/verify.sh static-analysis unit-test   # run only the named task(s)
 #   scripts/ci/verify.sh --skip-apps     # everything except the heavy app builds (release APK + desktop natives)
-#   scripts/ci/verify.sh --device-audio <corpus-dir>    # also run the on-device audio gate over that corpus
-#   scripts/ci/verify.sh --device-ui <corpus-dir>       # also run the on-device UI-scroll gate
-#   scripts/ci/verify.sh --device-startup <corpus-dir>  # also run the on-device startup gate
+#   scripts/ci/verify.sh --device-audio <corpus-dir>    # also run the on-device audio benchmark over that corpus
+#   scripts/ci/verify.sh --device-ui <corpus-dir>       # also run the on-device UI-scroll benchmark
+#   scripts/ci/verify.sh --device-startup <corpus-dir>  # also run the on-device startup benchmark
 #   scripts/ci/verify.sh --web           # also run the web suite (WASM bundle + jsNodeTest; slow)
 #   scripts/ci/verify.sh --web-image     # also build + smoke the Docker image (needs a daemon)
 #   scripts/ci/verify.sh --rerun         # force every task to re-run (Gradle --rerun-tasks; ignores cache/up-to-date)
