@@ -197,7 +197,7 @@ jobs:
       # jvmTest spins up Compose Desktop windows, so it needs an X display — same xvfb wrapper CI used.
       - name: jvmTest (commonTest JVM target)
         run: xvfb-run -a ./gradlew jvmTest --continue --build-cache --no-daemon --max-workers=2
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: unit-test-results
@@ -215,7 +215,7 @@ jobs:
           cache-password: ${{ secrets.GRADLE_CACHE_PASSWORD }}
       - name: Verify Paparazzi snapshots
         run: ./gradlew verifyPaparazziDebug --continue --build-cache --no-daemon --max-workers=2
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: paparazzi-diffs
@@ -236,7 +236,7 @@ jobs:
           cache-password: ${{ secrets.GRADLE_CACHE_PASSWORD }}
       - name: Android lint (release)
         run: ./gradlew :apps:android:lintRelease --build-cache --no-daemon --max-workers=4 -Pchipbox.skipNative
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: android-lint-report
@@ -299,12 +299,12 @@ jobs:
         run: ./gradlew :apps:android:assembleRelease -PdisablePreDex --build-cache --no-daemon --max-workers=4
       - name: Name APKs by version + ABI
         run: ./scripts/ci/rename-release-apk.sh
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: release-apks
           path: apps/android/build/outputs/apk/release/chipbox-*.apk
       # R8 mapping: needed to retrace obfuscated crash reports from this build.
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: release-mapping
           path: apps/android/build/outputs/apk/release/chipbox-*-mapping.txt.gz
