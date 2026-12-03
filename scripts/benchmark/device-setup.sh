@@ -5,15 +5,14 @@
 # (device-audio.sh, -ui.sh, -startup.sh, -cache.sh), never run directly.
 #
 # A wrapper sets ROOT, AXIS, TEST_CLASS and SAGE's variables (BENCHMARK_TASK, ADDITIONAL_OUT,
-# BASELINE_ENV_VAR, PRE_RUN_HOOK="chipbox_stage_corpus") as plain assignments, sources
+# PRE_RUN_HOOK="chipbox_stage_corpus") as plain assignments, sources
 # `$ROOT/sage/testing/perfbench/scripts/device-common.sh` and then this file, and calls
 # `chipbox_device_main "$@"`. Keep that shape: sagefarm reads the wrapper's `source` line and its
-# ADDITIONAL_OUT/BASELINE_ENV_VAR assignments to tell SAGE's harness from chipbox's earlier one.
+# ADDITIONAL_OUT assignment to tell SAGE's harness from chipbox's earlier one.
 # SAGE's engine does everything that is not chipbox's: it runs the axis's test class on every
 # attached device (AGP fans out), wakes and portrait-locks each phone, skips a phone attached over two
-# transports, diffs each device's result against that device's local Baseline (or records it with
-# --record), and names a phone that produced no document. See sage/testing/perfbench/README.md for its
-# options (--record, --record-runs, --threshold, --scenario, --iterations), exit codes and files.
+# transports, measures once, keeps each device's result, and names a phone that produced no document. See
+# sage/testing/perfbench/README.md for its options (--scenario, --iterations), exit codes and files.
 #
 # What chipbox adds:
 #   - the corpus argument: `device-<axis>.sh <corpus-dir> [options]` (or --corpus <dir>). Every axis
@@ -24,9 +23,6 @@
 #     /sdcard/Music/chipbox-test/ (DeviceBenchmarkLayout) and grant the benchmark All Files Access.
 #     A device whose push fails is named and left out of the run; the others are measured, and the
 #     run exits 1. A failed scan stages no device, so nothing is measured and the run exits 1.
-#
-# Environment:
-#   CHIPBOX_PERF_BASELINE   baseline root (default build/perfbench-baseline/device)
 
 CHIPBOX_REMOTE_ROOT="/sdcard/Music/chipbox-test"
 CHIPBOX_BENCHMARK_PACKAGE="net.sigmabeta.chipbox.benchmark"
@@ -96,7 +92,7 @@ chipbox_device_main() {
       --corpus) [ $# -ge 2 ] || usage "--corpus needs a value"; CHIPBOX_CORPUS="$2"; shift ;;
       --corpus=*) CHIPBOX_CORPUS="${1#--corpus=}" ;;
       # SAGE's options that take a value: pass the value along, so it is never read as the corpus.
-      --record-runs | --threshold | --scenario | --iterations)
+      --scenario | --iterations)
         CHIPBOX_ARGS+=("$1")
         if [ $# -ge 2 ]; then CHIPBOX_ARGS+=("$2"); shift; fi
         ;;
@@ -126,8 +122,7 @@ chipbox_device_main() {
 
 # Copies a per-device artifact the axis's test wrote beside its result (e.g. the cache probe's
 # cache-device.tsv) into that device's current/<label>/, after the run. The label is read from the
-# result next to it, the same way SAGE's engine files the result itself. Prints each copy; with
-# --record, the files are from the last pass, like current/.
+# result next to it, the same way SAGE's engine files the result itself. Prints each copy.
 chipbox_collect_artifact() {
   local name="$1" f dir label
   [ "$CHIPBOX_MEASURED" -eq 1 ] && [ -d "${RUN_DIR:-}/current" ] || return 0
@@ -135,7 +130,7 @@ chipbox_collect_artifact() {
     [ -n "$f" ] || continue
     dir="$(dirname "$f")"
     [ -f "$dir/$RESULT_FILE" ] || continue
-    label="$(basename "$(baseline_dir_for "$dir/$RESULT_FILE")")"
+    label="$(result_label_for "$dir/$RESULT_FILE")"
     [ -d "$RUN_DIR/current/$label" ] || continue
     cp "$f" "$RUN_DIR/current/$label/$name"
     printf '    %-24s %s\n' "$label" "$RUN_DIR/current/$label/$name"
