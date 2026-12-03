@@ -191,11 +191,12 @@ assert_contains "second run: iterations passed on" "$GRADLE_LOG" \
   "-Pandroid.testInstrumentationRunnerArguments.net.sigmabeta.sage.perfbench.iterations=3"
 
 # SAGE's options for the removed comparison are unknown now: refused before anything runs.
-run_axis ui "$CORPUS" --record
-assert_eq "--record: exit" 2 "$RC"
-run_axis ui --threshold 0.9 "$CORPUS"
-assert_eq "--threshold: exit" 2 "$RC"
-assert_not_contains "--threshold: nothing measured" "$GRADLE_LOG" "connectedBenchmarkAndroidTest"
+for opt in --record --threshold; do
+  run_axis ui "$CORPUS" "$opt" 0.9
+  assert_eq "$opt: exit" 2 "$RC"
+  assert_contains "$opt: SAGE's refusal" "$OUT" "unknown option: $opt"
+  assert_not_contains "$opt: nothing measured" "$GRADLE_LOG" "connectedBenchmarkAndroidTest"
+done
 
 run_axis ui "--corpus=$CORPUS" --scenario ui.home_scroll
 assert_eq "scenario: exit" 0 "$RC"

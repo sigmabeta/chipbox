@@ -57,8 +57,8 @@ Each benchmark also grants **itself** All Files Access (the same `appops` grant,
 on its own package) so it can hash the pushed corpus + snapshot and record them
 in every result's **corpus block** (under `provenance.corpus`) — the ordered
 `{path, sha256, bytes}` manifest and the snapshot hash. The snapshot hash is also
-the result's `fixture_hash`, which makes a device run *corpus-pinned*: SAGE's
-the fixture hash is a different one for a different snapshot, so results from different corpora are told apart. The device-side read
+the result's `fixture_hash`, which makes a device run *corpus-pinned*: a different
+snapshot gives a different fixture hash, so results from different corpora are told apart. The device-side read
 of shared storage is only verifiable on hardware.
 
 The UI and startup benchmarks need **auto-rotate off**: their scenarios drive
@@ -216,18 +216,18 @@ A phone attached over two transports at once (mDNS *and* IP) would be run twice
 and collide, so the scripts group the online serials by `ro.serialno` and **skip**
 (enough to `adb disconnect` the duplicate) rather than produce the opaque crash.
 
-### One phone's problem is one phone's cell
+### One phone's problem is one phone's result
 
 A farm runs unattended, so the engine keeps a single device's trouble from
 erasing everyone else's measurement:
 
-- **A refused device fails its own cell, not the axis.** Macrobenchmark's
+- **A refused device fails its own result, not the axis.** Macrobenchmark's
   device-state checks (`LOW-BATTERY`, a locked screen) abort that phone's test,
   and AGP then fails the whole `connectedBenchmarkAndroidTest`. The engine keeps
   the task's exit code but still collects the documents the other phones wrote:
   each of those prints its own `measured` line, and a device with no
   document is named in a `flag:` line. The axis still exits `1`, but a healthy
-  phone's cell stays `measured` — a drained battery costs one cell, not the night.
+  phone's result is kept — a drained battery costs one result, not the night.
 - **A phone that drops out while staging is dropped, not fatal.** A device whose
   corpus push fails (wireless adb over mDNS flaps) fails the staging hook: it is
   flagged and left out of the run (its document thrown away), the others are
@@ -241,7 +241,7 @@ erasing everyone else's measurement:
   time out between iterations.
 - **The reason survives.** For a device with no document, the engine reads that
   device's `additionaltestoutput.benchmark.message_*.txt` and quotes the
-  macrobenchmark refusal in the flag, so a failed cell names its cause.
+  macrobenchmark refusal in the flag, so a failed device names its cause.
 
 The production-cache probe's wrapper, `scripts/benchmark/device-cache.sh
 <corpus-dir>`, is the same engine with one more step: it copies each device's
