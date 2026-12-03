@@ -3,7 +3,7 @@ package net.sigmabeta.chipbox.perfbench
 /**
  * The canonical UI scenarios the device benchmark measures.
  *
- * The [id] is the scenario key stored in a SAGE `UiResult` and matched by a baseline diff; it is stable
+ * The [id] is the scenario key stored in a SAGE `UiResult`; it is stable
  * across runs and devices. Each scenario scrolls one core surface: the BrowseByGame grid, Home's
  * vertical list, the BrowseAllTracks list, and the artist-detail list.
  */

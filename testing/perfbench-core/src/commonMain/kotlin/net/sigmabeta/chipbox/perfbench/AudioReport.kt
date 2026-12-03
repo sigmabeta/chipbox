@@ -40,7 +40,7 @@ fun audioResult(measurement: AudioMeasurement): AudioResult {
 /**
  * One file's [AudioResult] for a render that failed: it carries [error] and has no real-time factor
  * or wall-clock samples. Failures are results, not omissions, so an unattended run never silently
- * shrinks; the diff skips these entries.
+ * shrinks.
  */
 fun erroredAudioResult(path: String, error: String): AudioResult = AudioResult(path = path, error = error)
 

@@ -4,8 +4,7 @@ The host-side home of the Chipbox performance harness: a test-system module
 (`:testing:perfbench`, run via an explicit `run` task — nothing here is shipped)
 that measures **how fast the emulator cores render audio** (real-time factor, RTF)
 over a corpus you supply, measures the **production PCM cache** cold/warm path,
-generates a portable **library snapshot** from that corpus, and diffs two runs
-against each other. It is a
+and generates a portable **library snapshot** from that corpus. It is a
 **measurement, not a gate** — nothing in CI runs it.
 
 Device axes (UI scroll jank, startup) live in the Android `:benchmark` module;
@@ -76,8 +75,8 @@ and returns the cold render's exact PCM (a 64-bit FNV-1a over every sample).
 
 `--uncached` switches the command to `UncachedPcmTrackSourceFactory`: every open
 stages, loads the native core, and drains a live `EmulatorPcmSource`, with no
-cache file involved. That is the "cache bypassed" regression axis (ticket 05
-box 6: the cache work must not slow the path that never uses the cache); it
+cache file involved. That is the "cache bypassed" comparison axis (the cache
+work must not slow the path that never uses the cache); it
 writes `<out>/uncached.tsv` with per-open median/min/max wall time. The same
 `--filter`/`--seconds`/`--repeat` batch is the comparable unit.
 
@@ -177,31 +176,6 @@ After a later ticket registers a reader, the same command reports its exact
 count; iterate on one format with `--reader xa`, and use a raw probe export with
 `--no-padding` when the reference was captured before the scanner padded it.
 
-### `diff` and `baseline` (SAGE's)
-
-Comparing two runs and merging recordings into a Baseline are SAGE's perfbench
-commands ([`sage/testing/perfbench`](../../sage/testing/perfbench/README.md)).
-This CLI passes `diff` and `baseline` straight to SAGE's, so either task runs
-them; `:sage:testing:perfbench:run` is lighter (it needs no native build), and it
-is what the device scripts use:
-
-```sh
-./gradlew :sage:testing:perfbench:run --args="diff --a <baseline.json> --b <current.json> --json --out <report.json>"
-./gradlew :testing:perfbench:run --args="diff --a build/perfbench-baseline/results.json --b build/perfbench/results.json"
-```
-
-Each argument is a result **file** (`results.json`, `results-<axis>.json`); a
-folder is no longer accepted. Ratio = baseline ÷ current over each axis's primary
-cost (audio render wall median, cache warm-open wall median, UI frame p50, startup
-time to first content p50), so **above 1 means B is better**, plus the geometric
-mean per axis and overall. `--json` emits SAGE's report (`axes`,
-`geometric_mean`, `threshold`, `regressed`); scripts should pass `--out` and
-`--refusal-out` and read those files. It **refuses** rather than report a number
-when the scenario sets differ or the fixture hashes differ. A chipbox device run's
-fixture hash is the hash of the library snapshot it was seeded from; a host run's
-is a digest of its machine class and corpus manifest. So a run over a different
-corpus, or a host run against a device run, is refused.
-
 ## Reading the result
 
 RTF = audio duration ÷ wall-clock render time, so **> 1 means faster than real
@@ -225,7 +199,7 @@ CPU, `android_build` the OS and kernel, `app_version` the Chipbox commit), the
 `class: host`, the Chipbox + sage commits, the whole host facts (CPU model and
 cores, OS/kernel, JVM), and the corpus reference with its **manifest** — the
 `{path, sha256, bytes}` of every file the run read (errored files included),
-ordered by path. Compare two runs with [`diff`](#diff-and-baseline-sages).
+ordered by path.
 
 ## Implementation note
 
@@ -242,14 +216,12 @@ them on `java.library.path` with no extra setup.
 The `test` source set covers the CLI seams: the `audio`/`cache`/`snapshot`/
 `reader-parity` arg parsers (`AudioArgsTest`, `CacheArgsTest`, `SnapshotArgsTest`,
 `ReaderParityArgsTest`), the `--filter` glob semantics (`CorpusFilterTest`), the
-pass-through of `diff` and `baseline` to SAGE's CLI over chipbox documents
-(`MainTest`: a compare, a corpus refusal, a median Baseline), the corpus-manifest
+corpus-manifest
 construction and equality (`CorpusManifestTest`), the parity harness's TSV
 parsing/counting and directory run (`ReaderParityCommandTest`), and the scanner →
 snapshot → import round trip (`SnapshotCommandTest`, `SnapshotRoundTripTest`).
 Chipbox's axes, fixture hash and provenance are tested in
-[`:testing:perfbench-core`](../perfbench-core/README.md); SAGE's schema, diff and
-Baseline in SAGE.
+[`:testing:perfbench-core`](../perfbench-core/README.md); SAGE's schema in SAGE.
 
 `benchmarkScriptTest` (part of `check`) runs `scripts/tests/benchmark-scripts-test.sh`:
 the `scripts/benchmark/device-<axis>.sh` wrappers against SAGE's stub `adb` and

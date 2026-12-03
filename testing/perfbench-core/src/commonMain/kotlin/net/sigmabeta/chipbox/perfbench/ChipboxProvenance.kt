@@ -46,8 +46,7 @@ data class CorpusEntry(
 
 /**
  * What chipbox records about a run in SAGE's free-form `provenance` object: the machine class, the
- * two source commits, the corpus block, and, for a host run, the host facts. SAGE never reads it; it
- * round-trips through SAGE's diff and baseline untouched.
+ * two source commits, the corpus block, and, for a host run, the host facts. SAGE never reads it.
  */
 @OptIn(ExperimentalSerializationApi::class)
 @Serializable

@@ -1,11 +1,10 @@
 # perfbench-core — chipbox's side of the perfbench contract
 
-Chipbox's results are SAGE perfbench documents: the schema, the comparison and
-the Baseline merge are SAGE's
+Chipbox's results are SAGE perfbench documents: the schema is SAGE's
 [`perfbench-core`](../../sage/testing/perfbench-core/README.md), re-exported
 from here (`api`). This module holds what is chipbox's: the scenario ids, the two
 **app-defined axes** (`audio`, `cache`), the corpus manifest and pin, the
-**fixture hash** a run is compared by, and the **provenance** chipbox records.
+**fixture hash** that pins a run to its corpus, and the **provenance** chipbox records.
 The JVM CLI [`testing/perfbench`](../perfbench/README.md) writes host results with
 it; the Android `:benchmark` module writes device results.
 
@@ -40,17 +39,16 @@ repository `:api`, not on this harness module.
 - **`audio`** keeps its fields (`config.sample_seconds`/`repeats`; per file
   `path`, `rtf`, `cpu_s`, `median`, `min`, `max`, `samples`, `error`) and declares
   its cost: render wall median, keyed by path. An errored file has no `median`:
-  it stays in the scenario set and is not compared.
+  it stays in the scenario set.
 - **`cache`** is the device production-cache probe's rows (the columns of its
   `cache-device.tsv` as keys), costed by `warm_wall_median_s` and keyed by
-  `scenario`; the memory and error scenarios are carried but not compared.
+  `scenario`; the memory and error scenarios are carried but are not the headline.
 - **Fixture hash.** A device run's is the SHA-256 of the library snapshot it was
   seeded from (`provenance.corpus.snapshot_hash`), the value the device farm has
   always tagged a run's corpus with. A host run has no snapshot, so its hash is a
-  digest of its machine class and corpus manifest. SAGE's diff refuses runs whose
-  hashes differ, so a run over a different corpus, or a host run against a device
-  run, is never compared. (A device run's manifest no longer takes part on its
-  own: two device runs seeded from byte-identical snapshots compare.)
+  digest of its machine class and corpus manifest. A different corpus, or a host run against a device run, therefore
+  carries a different hash. (A device run's manifest takes no part on its
+  own: two device runs seeded from byte-identical snapshots share one.)
 - **Host runs.** SAGE's fingerprint is a device's, so a host run maps its facts
   onto it (`manufacturer` `host`, `model` the CPU, `android_build` OS + kernel,
   `abi`/`thermal_status` `unknown`, `app_version` the chipbox commit) and keeps
@@ -102,13 +100,11 @@ val audio = audioResult(
     ),
 )
 
-// Write, read, compare and merge with SAGE.
+// Write and read with SAGE.
 val json = PerfbenchJson.encodeToString(PerfResult.serializer(), result)
 val back = PerfbenchJson.decodeFromString(PerfResult.serializer(), json)
 back.axes.getValue(AUDIO_AXIS).audioResults()
 back.chipboxProvenance()?.corpus?.manifest
-compareRuns(baseline, current)          // DiffOutcome.Compared / Refused
-medianBaseline(listOf(run1, run2, run3))
 ```
 
 `libs.kotlinx.serialization.json` and SAGE's perfbench-core are `api`
@@ -118,14 +114,7 @@ generated serializers must be resolvable by any consumer.
 ## Tests
 
 `src/test/java` (the JVM tests) exercises chipbox's axes through SAGE's harness:
-`ChipboxDiffTest` (SAGE's `compareRuns` over chipbox runs: audio by render
-median keyed by path with errored files skipped, ui/startup with chipbox's
-scenario ids, cache by warm-open median, and the refusals for a host run against
-a device run, a different snapshot, a different or reordered host manifest, an
-audio path-set difference, and every file errored), `ChipboxBaselineTest`
-(`medianBaseline` keeps the median recording's whole audio entry, an errored
-entry, the newest run's fingerprint/fixture hash/provenance, and refuses mixed
-snapshots), and `ChipboxResultTest` (the document's keys, which a farm job reads:
+`ChipboxResultTest` (the document's keys, which a farm job reads:
 top level, fingerprint, provenance and corpus block, the audio and cache axes,
 the host block; the round trip; and the fixture hash). Also: the `/proc/cpuinfo`
 parser, the SHA-256 file hash (against a known-good literal), the corpus path /
