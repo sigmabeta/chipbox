@@ -417,9 +417,13 @@ jobs:
           LINE="$(printf '%s' "${{ github.ref_name }}" | grep -oE '^[0-9]+\.[0-9]+' || true)"
           [ -n "$LINE" ] || { echo "ERROR: tag ${{ github.ref_name }} has no major.minor prefix"; exit 1; }
           echo "branch=release/$LINE" >> "$GITHUB_OUTPUT"
+      # Only the release-* artifacts carry assets. Downloading everything also pulls the
+      # docker/build-push-action build records (*.dockerbuild), and a failed download of one of
+      # those sank the 3.0.1-beta01 publish.
       - uses: actions/download-artifact@v4
         with:
           path: dist
+          pattern: release-*
       - name: Collect assets
         run: |
           mkdir -p upload

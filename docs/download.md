@@ -41,32 +41,32 @@ may have rough edges. Older builds are on the [releases page](https://github.com
         library, but going back to an older stable APK means uninstalling first, which clears
         favorites, playlists and history.
 
-    Version **[3.0.1-alpha](https://github.com/sigmabeta/chipbox/releases/tag/3.0.1-alpha)**. See its release page for the changelog and every asset.
+    Version **[3.0.1-beta02](https://github.com/sigmabeta/chipbox/releases/tag/3.0.1-beta02)**. See its release page for the changelog and every asset.
 
     ### Android
 
     Android 8.0 (API 26) or newer. The universal APK runs on any device; the
     per-architecture builds are smaller.
 
-    [:material-android: Download APK (universal) :material-download:](https://github.com/sigmabeta/chipbox/releases/download/3.0.1-alpha/chipbox-3.0.1-alpha.0-universal.apk){ .md-button .md-button--primary }
+    [:material-android: Download APK (universal) :material-download:](https://github.com/sigmabeta/chipbox/releases/download/3.0.1-beta02/chipbox-3.0.1-beta02.0-universal.apk){ .md-button .md-button--primary }
     [Build it yourself](build.md){ .md-button }
 
-    Smaller per-architecture builds: [arm64-v8a](https://github.com/sigmabeta/chipbox/releases/download/3.0.1-alpha/chipbox-3.0.1-alpha.0-arm64-v8a.apk) · [x86_64](https://github.com/sigmabeta/chipbox/releases/download/3.0.1-alpha/chipbox-3.0.1-alpha.0-x86_64.apk).
+    Smaller per-architecture builds: [arm64-v8a](https://github.com/sigmabeta/chipbox/releases/download/3.0.1-beta02/chipbox-3.0.1-beta02.0-arm64-v8a.apk) · [x86_64](https://github.com/sigmabeta/chipbox/releases/download/3.0.1-beta02/chipbox-3.0.1-beta02.0-x86_64.apk).
 
     ### Desktop
 
     Self-contained installers with a bundled Java runtime, so theres
     #### Windows
 
-    [:material-microsoft-windows: Download .msi :material-download:](https://github.com/sigmabeta/chipbox/releases/download/3.0.1-alpha/chipbox-3.0.1-alpha-x64.msi){ .md-button .md-button--primary }
+    [:material-microsoft-windows: Download .msi :material-download:](https://github.com/sigmabeta/chipbox/releases/download/3.0.1-beta02/chipbox-3.0.1-beta02-x64.msi){ .md-button .md-button--primary }
 
     #### Linux
 
-    [:material-debian: .deb (Debian / Ubuntu) :material-download:](https://github.com/sigmabeta/chipbox/releases/download/3.0.1-alpha/chipbox-3.0.1-alpha-amd64.deb){ .md-button .md-button--primary }
-    [:material-redhat: .rpm (Fedora / RHEL) :material-download:](https://github.com/sigmabeta/chipbox/releases/download/3.0.1-alpha/chipbox-3.0.1-alpha-x86_64.rpm){ .md-button }
+    [:material-debian: .deb (Debian / Ubuntu) :material-download:](https://github.com/sigmabeta/chipbox/releases/download/3.0.1-beta02/chipbox-3.0.1-beta02-amd64.deb){ .md-button .md-button--primary }
+    [:material-redhat: .rpm (Fedora / RHEL) :material-download:](https://github.com/sigmabeta/chipbox/releases/download/3.0.1-beta02/chipbox-3.0.1-beta02-x86_64.rpm){ .md-button }
 
     #### macOS
 
-    [:material-apple: Download .dmg :material-download:](https://github.com/sigmabeta/chipbox/releases/download/3.0.1-alpha/chipbox-3.0.1-alpha-arm64.dmg){ .md-button .md-button--primary }
+    [:material-apple: Download .dmg :material-download:](https://github.com/sigmabeta/chipbox/releases/download/3.0.1-beta02/chipbox-3.0.1-beta02-arm64.dmg){ .md-button .md-button--primary }
 
 Prefer to build from source? See **[Build from source](build.md)**.
