@@ -192,7 +192,7 @@ assert_contains "second run: iterations passed on" "$GRADLE_LOG" \
 
 # SAGE's options for the removed comparison are unknown now: refused before anything runs.
 for opt in --record --threshold; do
-  run_axis ui "$CORPUS" "$opt" 0.9
+  run_axis ui "$CORPUS" "$opt"
   assert_eq "$opt: exit" 2 "$RC"
   assert_contains "$opt: SAGE's refusal" "$OUT" "unknown option: $opt"
   assert_not_contains "$opt: nothing measured" "$GRADLE_LOG" "connectedBenchmarkAndroidTest"
