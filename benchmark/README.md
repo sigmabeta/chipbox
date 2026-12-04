@@ -163,8 +163,10 @@ attribute pairs (`key=value`). The sections are:
   pair per corpus file, and `write-result`.
 - **ui** — one `section=<UiScenario id>` pair per scenario, e.g.
   `section=ui.browse_by_game_scroll`.
-- **startup** — one `section=<StartupScenario id>` pair per cold/warm scenario,
-  e.g. `section=startup.cold`.
+- **startup** — logged by SAGE's `DeviceBench` under the `SageBench` tag, with the
+  same `[bench]` label: one `test=<coldStartup|warmStartup>` pair and one
+  `section=<StartupScenario id> axis=startup` pair per scenario, e.g.
+  `section=startup.cold`.
 - **cache probe** — `grant-storage`, `walk-corpus`, then
   `cache-cold-warm-seek`, `cache-trailing-silence`, `cache-error-propagation`,
   `cache-sustained-load` (with `sustained-core` / `sustained-save` fixtures), and
@@ -430,6 +432,15 @@ library grid showing its first items: in the `benchmark` build type the app call
 `timeToFullDisplayMs`. The same snapshot seeding described below must have run, so
 the grid has items to show.
 
+The scenarios run on SAGE's `DeviceBench.startup`, which keeps each measured launch
+open until a grid cell (a clickable node with a described image and a caption) is on
+screen, then for a short trace tail. Without that wait the trace could close before
+the RenderThread slice of the frame after `reportFullyDrawn()`, and the metric fails
+with `No RT frame slice associated with UI thread frame slice ends after
+reportFullyDrawn` (seen on a slow Android 11 tablet). chipbox supplies only the
+scenario specs, the storage grant before each launch, and its fixture hash and
+provenance (`DeviceBenchmark.benchApp()`).
+
 ## Audio axis
 
 `DeviceAudioBenchmark` measures the **audio** axis: real-time factor for **every
@@ -450,11 +461,11 @@ across machines.
 
 | File | What it is |
 | --- | --- |
-| `DeviceBenchmark.kt` | shared device-side plumbing: target package, the run options SAGE's device script passes (`benchArgs()`: iterations, one scenario), the device facts (SAGE's `probeEnvironment`), build-stamped commits, the corpus pin (manifest + snapshot hash) read from shared storage, the corpus/snapshot paths, the chipbox result shell (`perfResult`: fingerprint, fixture hash, provenance), the per-axis result sink (SAGE's `writeResult`), and the `Hatchet`-backed `beginTest`/`endTest`/`section` progress logging. |
+| `DeviceBenchmark.kt` | shared device-side plumbing: target package, the run options SAGE's device script passes (`benchArgs()`: iterations, one scenario), the device facts (SAGE's `probeEnvironment`), build-stamped commits, the corpus pin (manifest + snapshot hash) read from shared storage, the corpus/snapshot paths, the chipbox result shell (`perfResult`: fingerprint, fixture hash, provenance) and the same facts as a SAGE `BenchApp` (`benchApp()`), the per-axis result sink (SAGE's `writeResult`), and the `Hatchet`-backed `beginTest`/`endTest`/`section` progress logging. |
 | `DeviceAudioBenchmark.kt` | `audioRealTimeFactor` — walks the pushed corpus and times raw-core renders file by file, reporting real-time factor (`audio` axis + device fingerprint), written to `results-audio.json`. |
 | `UiScrollBenchmark.kt` | `scrollScenarios` — WARM-startup benchmark that opens each core surface (BrowseByGame, Home, BrowseAllTracks, artist detail via the snapshot's most-credited artist), scrolls its vertical list, then maps every scenario's macrobenchmark result into one perfbench `results-ui.json` (`ui` axis + device fingerprint). The scenario instrumentation argument (`net.sigmabeta.sage.perfbench.scenario`, or `scenario`) narrows it to one scenario for tuning. |
 | `DeviceCacheBenchmark.kt` | `productionCacheColdWarmSeekTrimAndMemory` — the production PCM-cache probe; asserts its own bounds, then writes `cache-device.tsv` and the same rows as `results-cache.json` (`cache` axis). |
-| `LibraryStartupBenchmark.kt` | `coldAndWarmStartup` — measures cold and warm launches up to first content and reports time-to-first-content percentiles (`startup` axis + device fingerprint), written to `results-startup.json`. The scenario argument narrows it to `startup.cold` or `startup.warm`. |
+| `LibraryStartupBenchmark.kt` | `coldAndWarmStartup` — SAGE's `DeviceBench.startup` over the cold and warm specs: measures launches up to first content and reports time-to-first-content percentiles (`startup` axis + device fingerprint), written to `results-startup.json`. The scenario argument narrows it to `startup.cold` or `startup.warm`. |
 | `src/main/AndroidManifest.xml` | Test manifest. |
 
 ## Trace sections
