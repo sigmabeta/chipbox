@@ -10,11 +10,13 @@ import net.sigmabeta.chipbox.perfbench.DeviceBenchmarkLayout
 import net.sigmabeta.chipbox.perfbench.MachineClass
 import net.sigmabeta.chipbox.perfbench.chipboxResult
 import net.sigmabeta.chipbox.perfbench.corpusPin
+import net.sigmabeta.chipbox.perfbench.fixtureHashOf
 import net.sigmabeta.sage.android.logging.AndroidHatchet
 import net.sigmabeta.sage.logging.Hatchet
 import net.sigmabeta.sage.perfbench.Axis
 import net.sigmabeta.sage.perfbench.DeviceEnvironment
 import net.sigmabeta.sage.perfbench.PerfResult
+import net.sigmabeta.sage.perfbench.device.BenchApp
 import net.sigmabeta.sage.perfbench.device.BenchArgs
 import net.sigmabeta.sage.perfbench.device.artifactFile
 import net.sigmabeta.sage.perfbench.device.probeEnvironment
@@ -151,19 +153,36 @@ internal object DeviceBenchmark {
         environment: DeviceEnvironment,
         scenarios: List<String>,
         axes: Map<String, Axis>,
-    ): PerfResult {
+    ): PerfResult = chipboxResult(
+        generated = OffsetDateTime.now().toString(),
+        scenarios = scenarios,
+        machine = deviceFingerprint(environment),
+        provenance = provenance(),
+        axes = axes,
+    )
+
+    /**
+     * chipbox as SAGE's `DeviceBench` sees it: the target package, and the same fixture hash and
+     * provenance [perfResult] writes. Both are read when the result is written, after the measured
+     * launches have granted storage access; the corpus is hashed once, for both.
+     */
+    fun benchApp(): BenchApp {
+        val provenance by lazy { provenance() }
+        return BenchApp(
+            targetPackage = TARGET_PACKAGE,
+            fixtureHash = { fixtureHashOf(provenance) },
+            provenance = { provenance.toJson() },
+        )
+    }
+
+    /** chipbox's provenance for a device run: the build-stamped commits and the corpus pin. */
+    private fun provenance(): ChipboxProvenance {
         val (chipboxCommit, sageCommit) = commits()
-        return chipboxResult(
-            generated = OffsetDateTime.now().toString(),
-            scenarios = scenarios,
-            machine = deviceFingerprint(environment),
-            provenance = ChipboxProvenance(
-                machineClass = MachineClass.DEVICE,
-                chipboxCommit = chipboxCommit,
-                sageCommit = sageCommit,
-                corpus = corpusPin(corpusRoot(), snapshotFile()),
-            ),
-            axes = axes,
+        return ChipboxProvenance(
+            machineClass = MachineClass.DEVICE,
+            chipboxCommit = chipboxCommit,
+            sageCommit = sageCommit,
+            corpus = corpusPin(corpusRoot(), snapshotFile()),
         )
     }
 
