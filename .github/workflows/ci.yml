@@ -28,7 +28,7 @@ jobs:
     # chipbox's own run around Gradle as pre/post scripts. Secrets are listed one by one, never inherited.
     permissions:
       contents: read
-    uses: sigmabeta/sage/.github/workflows/static-analysis.yml@v2
+    uses: sigmabeta/sage/.github/workflows/static-analysis.yml@v3
     with:
       submodules: recursive
       fetch-depth: '0'
@@ -57,7 +57,7 @@ jobs:
     needs: static-analysis
     runs-on: ubuntu-latest
     steps:
-      - uses: sigmabeta/sage/.github/actions/setup@v2
+      - uses: sigmabeta/sage/.github/actions/setup@v3
         with:
           submodules: recursive
           fetch-depth: '0'
@@ -160,7 +160,7 @@ jobs:
     needs: static-analysis
     runs-on: ubuntu-latest
     steps:
-      - uses: sigmabeta/sage/.github/actions/setup@v2
+      - uses: sigmabeta/sage/.github/actions/setup@v3
         with:
           submodules: recursive
           fetch-depth: '0'
@@ -176,7 +176,7 @@ jobs:
     needs: static-analysis
     runs-on: ubuntu-latest
     steps:
-      - uses: sigmabeta/sage/.github/actions/setup@v2
+      - uses: sigmabeta/sage/.github/actions/setup@v3
         with:
           submodules: recursive
           fetch-depth: '0'
@@ -191,7 +191,7 @@ jobs:
     needs: static-analysis
     runs-on: ubuntu-latest
     steps:
-      - uses: sigmabeta/sage/.github/actions/setup@v2
+      - uses: sigmabeta/sage/.github/actions/setup@v3
         with:
           submodules: recursive
           fetch-depth: '0'
@@ -209,7 +209,7 @@ jobs:
   screenshot:
     runs-on: ubuntu-latest
     steps:
-      - uses: sigmabeta/sage/.github/actions/setup@v2
+      - uses: sigmabeta/sage/.github/actions/setup@v3
         with:
           submodules: recursive
           fetch-depth: '0'
@@ -231,7 +231,7 @@ jobs:
     needs: shared-build
     runs-on: ubuntu-latest
     steps:
-      - uses: sigmabeta/sage/.github/actions/setup@v2
+      - uses: sigmabeta/sage/.github/actions/setup@v3
         with:
           submodules: recursive
           fetch-depth: '0'
@@ -251,7 +251,7 @@ jobs:
     needs: shared-build
     runs-on: ubuntu-latest
     steps:
-      - uses: sigmabeta/sage/.github/actions/setup@v2
+      - uses: sigmabeta/sage/.github/actions/setup@v3
         with:
           submodules: recursive
           fetch-depth: '0'
@@ -275,7 +275,7 @@ jobs:
       CHIPBOX_KEYSTORE_PASSWORD: ${{ secrets.CHIPBOX_KEYSTORE_PASSWORD }}
       CHIPBOX_KEY_PASSWORD: ${{ secrets.CHIPBOX_KEY_PASSWORD }}
     steps:
-      - uses: sigmabeta/sage/.github/actions/setup@v2
+      - uses: sigmabeta/sage/.github/actions/setup@v3
         with:
           submodules: recursive
           fetch-depth: '0'
