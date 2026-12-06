@@ -118,15 +118,18 @@ Two version strings, on purpose:
 - **Filename** = the **full tag**, e.g. `chipbox-3.0.0-beta06-x64.msi`. jpackage
   names files by the numeric version, so a "Label installers…" step renames them.
 
-The **APKs** are versioned independently by the app-versioning plugin
-(`scripts/ci/rename-release-apk.sh` → `chipbox-<tag>.<commits>-<abi>.apk`, e.g.
-`chipbox-3.0.0-beta06.0-universal.apk` — the `.0` is commits-since-tag).
+The **APKs** are versioned from the latest git tag by SAGE: `sage.compose.android.app`
+applies the app-versioning plugin with SAGE's standard layout, so `apps/android` has no
+versioning code of its own (`scripts/ci/rename-release-apk.sh` →
+`chipbox-<tag>.<commits>-<abi>.apk`, e.g. `chipbox-3.0.0-beta06.0-universal.apk` — the
+`.0` is commits-since-tag). Only release builds are versioned this way; debug builds are
+`versionCode = 1` / `0.1.0`, and a release build with no reachable tag fails.
 
-The APK **versionCode** packs the tag into place-value tiers (`ChipboxVersioning` in
-`build-logic/versioning`, a layout on SAGE's versioning helper, called from
-`apps/android/build.gradle.kts`). Commits are counted from the latest tag; changing the
-layout must keep every past tag's code (`ChipboxVersioningTest`, run with
-`./gradlew -p build-logic :versioning:test`). The prerelease tier is banded by stage so a later
+The APK **versionCode** packs the tag into place-value tiers (SAGE's standard layout, with
+the Android platform digit 1). Commits are counted from the latest tag (at most 99), and
+the last digit is the branch: `SAGE_BRANCH`, else `GITHUB_REF_NAME`, gives `release` 9,
+`beta` 8 and anything else (tag pushes, PRs, local builds) 7. The layout is frozen in
+SAGE: its `StandardLayoutTest` pins every past chipbox tag's code. The prerelease tier is banded by stage so a later
 stage always outranks an earlier one — Android refuses to install a lower
 versionCode over a higher one, so getting this wrong forces users to uninstall
 (losing favorites/playlists/history):

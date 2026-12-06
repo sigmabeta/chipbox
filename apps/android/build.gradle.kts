@@ -1,13 +1,10 @@
 plugins {
     // AGP application + Compose, SDK levels, Java/Kotlin 17, detekt + ktlint (root configs, per-module
-    // baseline) and `<variant>PrintTestApk`. Everything app-specific stays below.
+    // baseline) and `<variant>PrintTestApk`. It also versions release builds from the latest git tag
+    // (SAGE's standard layout, name "<tag>.<commits>"); debug builds get versionCode 1 / "0.1.0".
+    // Everything app-specific stays below.
     alias(libs.plugins.sage.compose.android.app)
     alias(libs.plugins.metro)
-    // Derives versionCode/versionName from the latest git tag for release builds (see the
-    // appVersioning {} block below). Same plugin VGLS uses; coords live in sage's catalog.
-    alias(libs.plugins.git.version)
-    // Chipbox's version code layout (ChipboxVersioning) on SAGE's helper, for the block below.
-    id("chipbox.app.versioning")
     // Build identity (BUILD_BRANCH) from `.git` files instead of a configuration-time git process.
     id("chipbox.build.identity")
 }
@@ -33,10 +30,6 @@ android {
 
     defaultConfig {
         applicationId = "net.sigmabeta.chipbox"
-        // Fallback values for debug builds. Release builds have these overridden from the
-        // latest git tag by the appVersioning {} block (releaseBuildOnly = true).
-        versionCode = 1
-        versionName = "0.1.0"
 
         buildConfigField("long", "BUILD_TIME_MS", "${System.currentTimeMillis()}L")
         // Branch from the working copy's `.git` (short commit when HEAD is detached); "unknown"
@@ -197,24 +190,6 @@ dependencies {
 
     implementation(libs.metrox.viewmodel)
     implementation(libs.metrox.viewmodel.compose)
-}
-
-// Version code / name derived from the latest git tag, structured the same way VGLS does it:
-// the human-readable name is "<tag>.<commits-since-tag>", and the integer code packs the version
-// components into fixed place-value slots so it strictly increases across builds and branches.
-// The layout is ChipboxVersioning (build-logic/versioning) on SAGE's versioning helper.
-// Release builds only — debug keeps the defaultConfig fallbacks above so local installs don't need
-// git history / tags.
-appVersioning {
-    releaseBuildOnly.set(true)
-
-    overrideVersionCode { gitTag, providers, _ ->
-        ChipboxVersioning.versionCode(gitTag.rawTagName, gitTag.commitsSinceLatestTag, providers)
-    }
-
-    overrideVersionName { gitTag, _, _ ->
-        ChipboxVersioning.versionName(gitTag.rawTagName, gitTag.commitsSinceLatestTag)
-    }
 }
 
 // One-shot dependency warm-up for CI's `setup` job (moved here from the root build for Isolated

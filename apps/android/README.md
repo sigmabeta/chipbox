@@ -15,10 +15,11 @@ produces the installable app.
   alongside a release build; the artwork `ContentProvider` authority is derived
   from the applicationId at runtime so the two installs don't collide.
 - **Build:** `./gradlew :apps:android:assembleDebug` (the debug APK; `release`
-  and a profiling `benchmark` variant are also configured). Release version
-  code/name are derived from the latest git tag via the `git.version` plugin and
-  `ChipboxVersioning` (`build-logic/versioning`) — release builds only, and only in a
-  checkout whose `.git` is a directory (the plugin rejects a linked worktree); debug uses the `versionCode = 1` / `0.1.0` fallbacks.
+  and a profiling `benchmark` variant are also configured). Versioning comes from
+  SAGE: `sage.compose.android.app` derives the release version code (SAGE's standard
+  layout) and name (`<tag>.<commits>`) from the latest git tag — release builds only,
+  and only in a checkout whose `.git` is a directory (the app-versioning plugin rejects
+  a linked worktree); debug builds get `versionCode = 1` / `0.1.0`.
 - The **`benchmark` variant** also seeds its library from a snapshot pushed to
   shared external storage (`/sdcard/Music/chipbox-test/`) at startup — see
   [`BenchmarkLibrarySeed`](src/main/kotlin/net/sigmabeta/chipbox/BenchmarkLibrarySeed.kt)
@@ -89,8 +90,8 @@ binding comes from the contributed `:di` modules listed in `dependencies {}`.
 ## Module facts
 
 - **Plugin:** `sage.compose.android.app` (AGP application + Compose, SDK levels,
-  Java/Kotlin 17, detekt + ktlint, `<variant>PrintTestApk`) + `metro` +
-  `git.version`. Metro runs `interop.includeDagger()` so the Dagger-shaped
+  Java/Kotlin 17, detekt + ktlint, `<variant>PrintTestApk`, git-tag release
+  versioning) + `metro`. Metro runs `interop.includeDagger()` so the Dagger-shaped
   `@Inject`/`@Provides`/`@Module` annotations on contributed modules keep working.
 - **Targets:** Android only.
 - **Source set:** `src/main/kotlin` (+ `src/main/res`, `src/debug/res`).

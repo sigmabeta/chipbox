@@ -72,7 +72,7 @@ VERIFY_GRADLE_FLAGS=(--build-cache --configuration-cache --console=plain)
 # static-analysis also runs the non-Gradle checks CI's static-analysis job adds around Gradle (see
 # verify_static_analysis), reported under the one task name; any failure fails it.
 # The apk/release-jvm tasks build native on purpose. apk builds the RELEASE variant, as CI and
-# release.yml do, so release-only config (the appVersioning versionCode logic) is exercised; without
+# release.yml do, so release-only config (SAGE's git-tag versionCode logic) is exercised; without
 # the CHIPBOX_KEY_* signing env it falls back to debug signing, so it builds on any machine. release-jvm builds the desktop emulator natives
 # (chipboxHostNativeLibs); the full jpackage packaging (createDistributable / .deb / .rpm) is CI-only,
 # since jpackage needs a full JDK a dev JBR may lack. Otherwise this matches CI.
