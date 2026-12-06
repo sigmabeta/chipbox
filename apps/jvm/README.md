@@ -65,17 +65,18 @@ the default, the restore and that rule.
 
 ## Version
 
-Versioning comes from SAGE: the module applies `sage.app.versioning` and reads
-`sageAppVersion.desktop`, the latest git tag's version (`git describe --tags --long`).
+Versioning comes from SAGE: the module applies `sage.desktop.app` (the `sageDesktopApp { }`
+block in `build.gradle.kts`), which reads the latest git tag (`git describe --tags --long`).
 
-- The installers' `packageVersion` is its numeric `MAJOR.MINOR.PATCH` (jpackage rejects a
-  pre-release label).
-- The in-app version (`AppInfo`, shown in Settings) is its name `<tag>.<commits>` and code
-  (platform digit 2). `generateDesktopVersionResource` writes them to
-  `net/sigmabeta/chipbox/jvm/version.properties` on the runtime classpath, and
-  `DesktopVersion` reads it.
-- Without a reachable tag the version is `0.0.0` (package `1.0.0`) and the build logs a
-  warning.
+- The installers' `packageVersion` is the tag's numeric `MAJOR.MINOR.PATCH` (jpackage rejects
+  a pre-release label). The plugin sets it on the jpackage tasks; the build script doesn't.
+- `generateDesktopBuildInfo` generates `net.sigmabeta.chipbox.jvm.DesktopBuildInfo`:
+  `VERSION_NAME` (`<tag>.<commits>`), `VERSION_CODE` (platform digit 2), `BUILD_TIME_MS` (the
+  commit's time), `BUILD_BRANCH` and `BUILD_COMMIT`. `JvmAppInfoModule` builds `AppInfo` (shown
+  in Settings) from it.
+- Builds without `.git` can pass the values as `CHIPBOX_BUILD_VERSION`, `_VERSION_CODE`,
+  `_BRANCH`, `_COMMIT`, `_TIME_MS` (or `-Pchipbox.build.*`). Without either the version is
+  `0.0.0` / `0` (package `1.0.0`), the branch `desktop`, and the build logs a warning.
 
 ## Verification status (host, x86-64 Linux)
 

@@ -1,7 +1,8 @@
 plugins {
     alias(libs.plugins.sage.jvm)
-    // `sageAppVersion.desktop`: the version from the latest git tag (SAGE's standard layout, platform 2).
-    alias(libs.plugins.sage.app.versioning)
+    // The desktop app's version and build identity from SAGE: generates DesktopBuildInfo (see
+    // sageDesktopApp below) and versions the jpackage tasks from the latest git tag.
+    alias(libs.plugins.sage.desktop.app)
     // Host emulator native build (shared cacheable CMake task; provides `chipboxHostNativeLibs`).
     alias(chipbox.plugins.native.host)
     alias(libs.plugins.metro)
@@ -57,23 +58,18 @@ val hostOsResourceDir: String = when {
     org.gradle.internal.os.OperatingSystem.current().isMacOsX -> "macos"
     else -> "linux"
 }
-// The desktop version comes from SAGE, read from the latest git tag (`git describe`): the name is
-// "<tag>.<commits>", and jpackage gets the tag's numeric MAJOR.MINOR.PATCH (it rejects a pre-release
-// label). Without a reachable tag it falls back to 0.0.0 / package 1.0.0 and logs a warning.
-val desktopVersion = sageAppVersion.desktop
-
-// The in-app version (AppInfo, shown in Settings) is read at runtime from a generated resource, so the
-// version never becomes a compile input. The provider is evaluated when the task runs, which keeps this
-// configuration-cache safe and up to date on every new commit or tag.
-val desktopVersionResourceDir: Provider<Directory> = layout.buildDirectory.dir("generated/desktop-version")
-val generateDesktopVersionResource by tasks.registering(WriteProperties::class) {
-    description = "Writes the desktop app's version name and code for JvmAppInfoModule to read."
-    destinationFile = desktopVersionResourceDir.map { it.file("net/sigmabeta/chipbox/jvm/version.properties") }
-    property("versionName", desktopVersion.map { it.name })
-    property("versionCode", desktopVersion.map { it.code })
-}
-sourceSets.main {
-    resources.srcDir(files(desktopVersionResourceDir).builtBy(generateDesktopVersionResource))
+// SAGE generates `DesktopBuildInfo` (version name/code, commit time, branch, commit) into this module's
+// main source set; JvmAppInfoModule reads it. The version is the latest git tag's: "<tag>.<commits>" and
+// the standard code with platform digit 2. The overrides share the web app's names (CHIPBOX_BUILD_* /
+// -Pchipbox.build.*) for builds without `.git`; without either it falls back to 0.0.0 / 0 and the
+// branch "desktop", and the build logs a warning. The installers' packageVersion (the tag's numeric
+// MAJOR.MINOR.PATCH, as jpackage requires) is set by the plugin, lazily, so no git runs while the build
+// configures (scripts/ci/verify-no-config-git.sh).
+sageDesktopApp {
+    buildInfoPackage.set("net.sigmabeta.chipbox.jvm")
+    overrideEnvironmentPrefix.set("CHIPBOX_BUILD")
+    overridePropertyPrefix.set("chipbox.build")
+    fallbackBranch.set("desktop")
 }
 
 val appResourcesRoot: Provider<Directory> = layout.buildDirectory.dir("jpackage-resources")
@@ -124,7 +120,7 @@ compose.desktop {
                 org.jetbrains.compose.desktop.application.dsl.TargetFormat.Dmg,
             )
             packageName = "chipbox"
-            // packageVersion is SAGE's desktop version, set on the jpackage tasks below (lazily).
+            // No packageVersion: sage.desktop.app sets it from the latest git tag.
             // Bundle the full JDK runtime: the app pulls in modules (java.sql via sqlite, java.naming,
             // java.desktop via Swing/AWT, the unix-socket transport) that module inference can miss
             // and would surface only as runtime ClassNotFound. Trim later via suggestRuntimeModules.
@@ -152,18 +148,6 @@ compose.desktop {
                 iconFile.set(project.file("icons/chipbox.icns"))
             }
         }
-    }
-}
-
-// The installers' version. Compose's DSL `packageVersion` is a plain String, so assigning
-// `desktopVersion.get()` there would run `git describe` while every build configures, which
-// scripts/ci/verify-no-config-git.sh forbids. The jpackage tasks' own property takes a provider, so
-// git runs only when a packaging task needs the value. Compose registers these tasks in its own
-// afterEvaluate and sets packageVersion from the DSL as it does; this afterEvaluate is added later
-// (the plugin is applied above), so its configureEach runs after Compose's and wins.
-afterEvaluate {
-    tasks.withType<org.jetbrains.compose.desktop.application.tasks.AbstractJPackageTask>().configureEach {
-        packageVersion.set(desktopVersion.map { it.packageVersion })
     }
 }
 

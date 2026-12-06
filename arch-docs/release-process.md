@@ -113,11 +113,11 @@ Two version strings, on purpose:
 - **Embedded OS-package version** (`.deb`/`.rpm` `Version`, `.msi` `ProductVersion`)
   = the tag's **numeric prefix** only, e.g. `3.0.0`. jpackage / rpm / msi version
   fields reject a prerelease suffix, so `-beta06` **cannot** go here. `apps/jvm` takes
-  it from SAGE's desktop version (`sageAppVersion.desktop`, `sage.app.versioning`), read
-  from the latest tag with `git describe`; nothing passes it on the command line.
-  Without a reachable tag it falls back to `1.0.0` and logs a warning.
+  it from SAGE's `sage.desktop.app`, which reads the latest tag with `git describe`;
+  nothing passes it on the command line. Without a reachable tag it falls back to
+  `1.0.0` and logs a warning.
 - **In-app desktop version** (Settings) = SAGE's desktop name `<tag>.<commits>`, the
-  same form as the APK's, written by `apps/jvm` into a generated resource.
+  same form as the APK's, from the generated `DesktopBuildInfo`.
 - **Filename** = the **full tag**, e.g. `chipbox-3.0.0-beta06-x64.msi`. jpackage
   names files by the numeric version, so a "Label installers…" step renames them.
 
