@@ -120,12 +120,22 @@ jobs:
           } >> "$GITHUB_OUTPUT"
       # `.dockerignore` excludes `.git`, so the image can't run `git describe`; resolve the same
       # identity here and pass it as build args (the Dockerfile's deterministic inputs).
+      # The version is SAGE's standard name, `<tag>.<commits>`, from the same `git describe --tags
+      # --long` SAGE reads (`3.0.1-beta02-11-gabc1234` → `3.0.1-beta02.11`); without a tag it stays
+      # blank and the build uses its fallback. The code is still the commit count: SAGE's web code
+      # (standard layout, platform 3) is computed in Gradle and has no shell form.
       - name: Resolve web build identity
         id: buildinfo
         run: |
           set -euo pipefail
+          describe="$(git describe --tags --long 2>/dev/null || true)"
+          version=""
+          if [ -n "$describe" ]; then
+            base="${describe%-g*}"
+            version="${base%-*}.${base##*-}"
+          fi
           {
-            echo "version=$(git describe --tags --always --dirty)"
+            echo "version=$version"
             echo "version_code=$(git rev-list --count HEAD)"
             echo "commit=$(git rev-parse --short HEAD)"
             echo "branch=$(git rev-parse --abbrev-ref HEAD)"

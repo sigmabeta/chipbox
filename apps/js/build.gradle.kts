@@ -14,10 +14,11 @@ plugins {
 
 // Build identity for the browser app. The Settings/About rows read `AppInfo`, which on JS comes from
 // the generated `WebBuildInfo` object (the twin of Android's BuildConfig fields), regenerated on every
-// build from git describe/commit count/branch/short commit/commit time. A checkout without `.git` (the
-// Docker build context, a source tarball) passes the identity in instead: CHIPBOX_BUILD_VERSION,
-// _VERSION_CODE, _BRANCH, _COMMIT, _TIME_MS, else -Pchipbox.build.version, .versionCode, .branch,
-// .commit, .timeMs; without either it falls back to 0.0.0-web / 0 / unknown / unknown.
+// build. The version comes from SAGE: the latest git tag's `<tag>.<commits>` name and standard-layout
+// code (platform 3), plus branch/short commit/commit time. A checkout without `.git` (the Docker build
+// context, a source tarball) passes the identity in instead: CHIPBOX_BUILD_VERSION, _VERSION_CODE,
+// _BRANCH, _COMMIT, _TIME_MS, else -Pchipbox.build.version, .versionCode, .branch, .commit, .timeMs;
+// without either it falls back to SAGE's 0.0.0 / 0 and unknown / unknown.
 sageJsApp {
     outputFileName.set("chipbox.js")
     buildInfoPackage.set("net.sigmabeta.chipbox.js")
