@@ -30,10 +30,12 @@ system, more platforms, no second migration later.
 
 ## Carries over unchanged
 
-- **Remote Gradle build cache** (`gradle.sebacloud.org`): HTTP, anonymous read.
-  Push needs `CI=true` (Actions sets it) + `GRADLE_CACHE_USER`/`GRADLE_CACHE_PASSWORD`.
+- **Remote Gradle build cache**: HTTP, anonymous read. Its URL is the
+  `GRADLE_CACHE_URL` repository variable; SAGE's `sage.settings` turns the cache on
+  when it is set. Push needs `CI=true` (Actions sets it) +
+  `GRADLE_CACHE_USER`/`GRADLE_CACHE_PASSWORD`.
 - All Gradle logic: APK splits, native build-logic, `chipbox.jks` (committed),
-  appVersioning tag derivation.
+  git-tag version derivation (now SAGE's).
 
 ## Job mapping
 
