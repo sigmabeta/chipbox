@@ -242,24 +242,21 @@ Manual, in one commit (there is no automated digest bot):
 
 ### Build identity
 
-`.dockerignore` excludes `.git`, so the image cannot run `git describe`. Pass the
-checkout's identity as build args (CI does this automatically); without them the
-image reports the neutral `0.0.0` dev version. The version is SAGE's standard name,
-`<tag>.<commits>`, from `git describe --tags --long`:
+`.dockerignore` excludes `.git`, so the image cannot read its version from git. Pass
+the checkout's identity as build args (CI does this automatically); without them the
+image reports the neutral `0.0.0` dev version. The version name and code are SAGE's
+web version (`<tag>.<commits>` and the standard code with platform digit 3), which
+`printAppVersion` prints without configuring any Kotlin/JS:
 
 ```sh
-d="$(git describe --tags --long)"; b="${d%-g*}"
+eval "$(./gradlew -q :apps:jvm:printAppVersion --platform=web | grep -E '^(name|code)=')"
 docker build -t chipbox-server:dev \
-  --build-arg CHIPBOX_BUILD_VERSION="${b%-*}.${b##*-}" \
-  --build-arg CHIPBOX_BUILD_VERSION_CODE="$(git rev-list --count HEAD)" \
+  --build-arg CHIPBOX_BUILD_VERSION="$name" \
+  --build-arg CHIPBOX_BUILD_VERSION_CODE="$code" \
   --build-arg CHIPBOX_BUILD_COMMIT="$(git rev-parse --short HEAD)" \
   --build-arg CHIPBOX_BUILD_BRANCH="$(git rev-parse --abbrev-ref HEAD)" \
   --build-arg CHIPBOX_BUILD_TIME_MS="$(( $(git log -1 --format=%ct) * 1000 ))" .
 ```
-
-The version code passed here (and by CI) is the commit count, not the code a
-build with `.git` derives (SAGE's standard layout, platform digit 3): that code is
-computed in Gradle and has no shell form.
 
 The same values appear in Settings → About (and the browser console at startup).
 The env vars take precedence over git, so a source tarball/Docker build reports

@@ -269,10 +269,15 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@v4
+      # SAGE's setup (full checkout with tags, Java, Gradle) only so the buildinfo step can run
+      # printAppVersion. No Android SDK and no LFS: nothing here builds Android or reads goldens. No
+      # cache credentials either: this job consumes no secrets (verify-docker-release.sh), and one
+      # configuration-only Gradle run only reads the cache, which is anonymous.
+      - uses: sigmabeta/sage/.github/actions/setup@v4
         with:
-          submodules: recursive
-          fetch-depth: 0
+          android-packages: ''
+          lfs: 'false'
+          cache-url: ${{ vars.GRADLE_CACHE_URL }}
       # arm64 binfmt so the TARGETPLATFORM runtime stage (JRE/apt) can run on the amd64 runner.
       - uses: docker/setup-qemu-action@v3
         with:
@@ -288,25 +293,18 @@ jobs:
             echo "yarn=$(cat docker/yarn-version)"
             echo "emsdk=$(cat docker/emsdk-version)"
           } >> "$GITHUB_OUTPUT"
-      # `.dockerignore` excludes `.git`, so the image can't run `git describe`; resolve the same
-      # identity here and pass it as build args (the Dockerfile's deterministic inputs).
-      # The version is SAGE's standard name, `<tag>.<commits>`, from the same `git describe --tags
-      # --long` SAGE reads (`3.0.1-beta02-11-gabc1234` → `3.0.1-beta02.11`); without a tag it stays
-      # blank and the build uses its fallback. The code is still the commit count: SAGE's web code
-      # (standard layout, platform 3) is computed in Gradle and has no shell form.
+      # `.dockerignore` excludes `.git`, so the image can't read its version from git; resolve the
+      # identity here and pass it as build args (the Dockerfile's deterministic inputs). The version
+      # name and code are SAGE's web version (`<tag>.<commits>`, standard layout with platform digit 3),
+      # printed by `printAppVersion` without configuring any Kotlin/JS. The grep keeps only its
+      # `name=`/`code=` lines, so nothing else Gradle might print to stdout (a wrapper download) can
+      # reach $GITHUB_OUTPUT, and fails the step if they are missing.
       - name: Resolve web build identity
         id: buildinfo
         run: |
           set -euo pipefail
-          describe="$(git describe --tags --long 2>/dev/null || true)"
-          version=""
-          if [ -n "$describe" ]; then
-            base="${describe%-g*}"
-            version="${base%-*}.${base##*-}"
-          fi
+          ./gradlew -q :apps:jvm:printAppVersion --platform=web | grep -E '^(name|code)=' >> "$GITHUB_OUTPUT"
           {
-            echo "version=$version"
-            echo "version_code=$(git rev-list --count HEAD)"
             echo "commit=$(git rev-parse --short HEAD)"
             echo "branch=$(git rev-parse --abbrev-ref HEAD)"
             echo "time_ms=$(( $(git log -1 --format=%ct) * 1000 ))"
@@ -322,8 +320,8 @@ jobs:
             NODE_VERSION=${{ steps.pins.outputs.node }}
             YARN_VERSION=${{ steps.pins.outputs.yarn }}
             EMSDK_VERSION=${{ steps.pins.outputs.emsdk }}
-            CHIPBOX_BUILD_VERSION=${{ steps.buildinfo.outputs.version }}
-            CHIPBOX_BUILD_VERSION_CODE=${{ steps.buildinfo.outputs.version_code }}
+            CHIPBOX_BUILD_VERSION=${{ steps.buildinfo.outputs.name }}
+            CHIPBOX_BUILD_VERSION_CODE=${{ steps.buildinfo.outputs.code }}
             CHIPBOX_BUILD_COMMIT=${{ steps.buildinfo.outputs.commit }}
             CHIPBOX_BUILD_BRANCH=${{ steps.buildinfo.outputs.branch }}
             CHIPBOX_BUILD_TIME_MS=${{ steps.buildinfo.outputs.time_ms }}
@@ -351,8 +349,8 @@ jobs:
             NODE_VERSION=${{ steps.pins.outputs.node }}
             YARN_VERSION=${{ steps.pins.outputs.yarn }}
             EMSDK_VERSION=${{ steps.pins.outputs.emsdk }}
-            CHIPBOX_BUILD_VERSION=${{ steps.buildinfo.outputs.version }}
-            CHIPBOX_BUILD_VERSION_CODE=${{ steps.buildinfo.outputs.version_code }}
+            CHIPBOX_BUILD_VERSION=${{ steps.buildinfo.outputs.name }}
+            CHIPBOX_BUILD_VERSION_CODE=${{ steps.buildinfo.outputs.code }}
             CHIPBOX_BUILD_COMMIT=${{ steps.buildinfo.outputs.commit }}
             CHIPBOX_BUILD_BRANCH=${{ steps.buildinfo.outputs.branch }}
             CHIPBOX_BUILD_TIME_MS=${{ steps.buildinfo.outputs.time_ms }}
@@ -371,8 +369,8 @@ jobs:
             NODE_VERSION=${{ steps.pins.outputs.node }}
             YARN_VERSION=${{ steps.pins.outputs.yarn }}
             EMSDK_VERSION=${{ steps.pins.outputs.emsdk }}
-            CHIPBOX_BUILD_VERSION=${{ steps.buildinfo.outputs.version }}
-            CHIPBOX_BUILD_VERSION_CODE=${{ steps.buildinfo.outputs.version_code }}
+            CHIPBOX_BUILD_VERSION=${{ steps.buildinfo.outputs.name }}
+            CHIPBOX_BUILD_VERSION_CODE=${{ steps.buildinfo.outputs.code }}
             CHIPBOX_BUILD_COMMIT=${{ steps.buildinfo.outputs.commit }}
             CHIPBOX_BUILD_BRANCH=${{ steps.buildinfo.outputs.branch }}
             CHIPBOX_BUILD_TIME_MS=${{ steps.buildinfo.outputs.time_ms }}
