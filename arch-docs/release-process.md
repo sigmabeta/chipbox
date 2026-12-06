@@ -204,7 +204,13 @@ Set as GitHub Actions repo secrets:
 | Secret | Used by | Notes |
 |---|---|---|
 | `CHIPBOX_KEY_ALIAS` / `CHIPBOX_KEYSTORE_PASSWORD` / `CHIPBOX_KEY_PASSWORD` | `android-apk` | release APK signing; absent → debug-signed |
-| `GRADLE_CACHE_USER` / `GRADLE_CACHE_PASSWORD` | all Gradle jobs | remote build-cache **push** (anonymous read always works). The node's write user is `ci`; leave `GRADLE_CACHE_USER` unset/blank to use that default (`sageSettings { remoteBuildCache(...) }` in `settings.gradle.kts` treats blank as `ci`). |
+| `GRADLE_CACHE_USER` / `GRADLE_CACHE_PASSWORD` | all Gradle jobs | remote build-cache **push** (anonymous read always works). The node's write user is `ci`; leave `GRADLE_CACHE_USER` unset/blank to use that default (SAGE's `sage.settings` treats blank as `ci`). |
+
+The cache's URL is not a secret: it is the `GRADLE_CACHE_URL` **repository variable**
+(Settings → Secrets and variables → Actions → Variables), e.g.
+`https://cache.example/cache/`. Both workflows pass it to SAGE's setup action
+(`cache-url`) and export it as workflow `env`; `sage.settings` turns the remote cache on
+when it is set. Unset, builds run with the local cache only.
 | `RELEASE_DEPLOY_KEY` | `publish` | private half of a repo **deploy key with write access**, allowed to bypass the `release/**` PR-only rule; used to push the refreshed download page. `publish` fails early if unset. |
 
 Releases publish via the built-in `GITHUB_TOKEN` — **no PAT**; only the download-page push uses the deploy key.
