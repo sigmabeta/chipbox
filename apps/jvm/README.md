@@ -63,6 +63,20 @@ stored data; the default is 800 × 600) and `DesktopMain.kt` wires Escape/Backsp
 maximized session does not make the next launch screen-sized. `DesktopWindowTest` pins the keys,
 the default, the restore and that rule.
 
+## Version
+
+Versioning comes from SAGE: the module applies `sage.app.versioning` and reads
+`sageAppVersion.desktop`, the latest git tag's version (`git describe --tags --long`).
+
+- The installers' `packageVersion` is its numeric `MAJOR.MINOR.PATCH` (jpackage rejects a
+  pre-release label).
+- The in-app version (`AppInfo`, shown in Settings) is its name `<tag>.<commits>` and code
+  (platform digit 2). `generateDesktopVersionResource` writes them to
+  `net/sigmabeta/chipbox/jvm/version.properties` on the runtime classpath, and
+  `DesktopVersion` reads it.
+- Without a reachable tag the version is `0.0.0` (package `1.0.0`) and the build logs a
+  warning.
+
 ## Verification status (host, x86-64 Linux)
 
 All seven decode real, audible audio end-to-end on the JVM target via

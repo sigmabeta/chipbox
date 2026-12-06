@@ -40,19 +40,13 @@ jobs:
       # jpackage's .deb step. rpm: jpackage's .rpm step (rpmbuild). Temurin 21 ships jpackage itself.
       - name: Install toolchains (native build + jpackage deb/rpm)
         run: sudo apt-get update && sudo apt-get install -y build-essential fakeroot binutils rpm
-      # jpackage demands a strict numeric version (X.Y.Z); sanitize the tag to its numeric prefix
-      # (3.0.0-beta04 → 3.0.0). Non-tag dispatch runs fall back to 1.0.0 (never published; macOS
-      # jpackage rejects a zero major, and 1.0.0 is valid everywhere).
+      # jpackage demands a strict numeric version (X.Y.Z): apps/jvm takes it from SAGE's desktop version,
+      # the latest tag's numbers without the pre-release label (3.0.0-beta04 → 3.0.0).
       - name: Build Linux installers (.deb / .rpm)
-        run: |
-          VERSION="$(printf '%s' "${{ github.ref_name }}" | grep -oE '^[0-9]+\.[0-9]+\.[0-9]+' || echo '1.0.0')"
-          echo "jpackage app-version (embedded OS-package metadata): $VERSION"
-          ./gradlew :apps:jvm:packageDeb :apps:jvm:packageRpm \
-            -Pchipbox.jvm.packageVersion="$VERSION" \
-            --build-cache --no-daemon --max-workers=4
+        run: ./gradlew :apps:jvm:packageDeb :apps:jvm:packageRpm --build-cache --no-daemon --max-workers=4
       # jpackage names files by the numeric app-version; relabel with the full version name (the tag),
-      # e.g. chipbox-3.0.0-beta04-amd64.deb. The embedded deb/rpm Version stays the numeric $VERSION
-      # above — those fields reject a prerelease suffix, so the full name only lives in the filename.
+      # e.g. chipbox-3.0.0-beta04-amd64.deb. The embedded deb/rpm Version stays numeric — those
+      # fields reject a prerelease suffix, so the full name only lives in the filename.
       - name: Label installers with the full version name
         env:
           VERSION_NAME: ${{ github.ref_name }}
@@ -174,10 +168,7 @@ jobs:
       - name: Build Windows installer (.msi)
         shell: bash
         run: |
-          VERSION="$(printf '%s' "${{ github.ref_name }}" | grep -oE '^[0-9]+\.[0-9]+\.[0-9]+' || echo '1.0.0')"
-          echo "jpackage version: $VERSION"
           ./gradlew :apps:jvm:packageMsi \
-            -Pchipbox.jvm.packageVersion="$VERSION" \
             -Pchipbox.jvm.prebuiltNativeDir=prebuilt-natives \
             -Pchipbox.jvm.nativeTarget=windows-x64 \
             -Pchipbox.jvm.nativeJdk="$JAVA_HOME" \
@@ -258,12 +249,7 @@ jobs:
       # resolveNativeHostTarget defaults to MACOS on this runner and the native JDK (darwin JNI headers)
       # is the runner's own, so no -Pchipbox.jvm.nativeTarget / nativeJdk needed.
       - name: Build macOS installer (.dmg)
-        run: |
-          VERSION="$(printf '%s' "${{ github.ref_name }}" | grep -oE '^[0-9]+\.[0-9]+\.[0-9]+' || echo '1.0.0')"
-          echo "jpackage app-version: $VERSION"
-          ./gradlew :apps:jvm:packageDmg \
-            -Pchipbox.jvm.packageVersion="$VERSION" \
-            --build-cache --no-daemon --max-workers=4
+        run: ./gradlew :apps:jvm:packageDmg --build-cache --no-daemon --max-workers=4
       # jpackage writes its real error to a log file, not stdout — surface it so a failure is diagnosable.
       - name: Show jpackage logs on failure
         if: failure()
