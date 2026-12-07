@@ -473,7 +473,7 @@ private external class AudioWorkletNode(context: AudioContext, name: String) {
 }
 
 private suspend fun <T> Promise<T>.await(label: String): T = suspendCancellableCoroutine { cont ->
-    then(
+    val _ = then(
         { value ->
             cont.resume(value)
             undefined
@@ -487,7 +487,7 @@ private suspend fun <T> Promise<T>.await(label: String): T = suspendCancellableC
 
 /** Fire-and-forget promise whose rejection is logged instead of becoming an unhandled rejection. */
 private fun Promise<*>.ignoreFailure(label: String, hatchet: Hatchet) {
-    then(
+    val _ = then(
         { undefined },
         { err ->
             hatchet.w("WebAudioSpeaker: $label was rejected: $err")

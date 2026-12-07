@@ -98,7 +98,7 @@ class WebMediaSession(
         action: String,
         handler: (MediaSessionActionDetails?) -> Unit,
     ) {
-        runCatching { session.setActionHandler(action, handler) }
+        val _ = runCatching { session.setActionHandler(action, handler) }
     }
 
     private var lastPlaybackState: ChipboxPlaybackState? = null
@@ -108,7 +108,7 @@ class WebMediaSession(
     private fun updateMetadata(session: MediaSession, track: Track?) {
         // MediaMetadata construction and the assignment can both throw on partial/legacy
         // implementations; metadata is cosmetic and must never break playback.
-        runCatching {
+        val _ = runCatching {
             if (track == null) {
                 session.metadata = null
                 return
@@ -137,7 +137,7 @@ class WebMediaSession(
         // Same rationale as updateMetadata: playbackState/setPositionState throw for unsupported
         // values (e.g. a position past the declared duration), and that must not cancel the
         // playbackState collector.
-        runCatching {
+        val _ = runCatching {
             lastPlaybackState = playback
             val isPaused = playback.state == PlayerState.PAUSED
             session.playbackState = when (playback.state) {
