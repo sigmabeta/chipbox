@@ -2,9 +2,9 @@
 <SmellBaseline>
   <ManuallySuppressedIssues/>
   <CurrentIssues>
-    <ID>MaxLineLength:RescanStatusViewModelTest.kt$RescanStatusViewModelTest$assertTrue(state.toListItems(FakeStringProvider.ids()).none { it is LabelValueListModel &amp;&amp; it.value == "stale.spc" })</ID>
-    <ID>MaxLineLength:RescanStatusViewModelTest.kt$RescanStatusViewModelTest$fun</ID>
-    <ID>MaxLineLength:RescanStatusViewModelTest.kt$RescanStatusViewModelTest$scanner.pushEvent(ScannerEvent.GameFoundEvent(id = 1L, name = "Chrono Trigger", trackCount = 60, imageUrl = "u"))</ID>
-    <ID>MaxLineLength:RescanStatusViewModelTest.kt$RescanStatusViewModelTest$scanner.pushState(ScannerState.Complete(timeInSeconds = 60, gamesFound = 10, tracksFound = 200, tracksFailed = 4))</ID>
+    <ID>MaxLineLength:RescanStatusViewModelTest.kt:RescanStatusViewModelTest$assertTrue(state.toListItems(FakeStringProvider.ids()).none { it is LabelValueListModel &amp;&amp; it.value == "stale.spc" })</ID>
+    <ID>MaxLineLength:RescanStatusViewModelTest.kt:RescanStatusViewModelTest$fun</ID>
+    <ID>MaxLineLength:RescanStatusViewModelTest.kt:RescanStatusViewModelTest$scanner.pushEvent(ScannerEvent.GameFoundEvent(id = 1L, name = "Chrono Trigger", trackCount = 60, imageUrl = "u"))</ID>
+    <ID>MaxLineLength:RescanStatusViewModelTest.kt:RescanStatusViewModelTest$scanner.pushState(ScannerState.Complete(timeInSeconds = 60, gamesFound = 10, tracksFound = 200, tracksFailed = 4))</ID>
   </CurrentIssues>
 </SmellBaseline>

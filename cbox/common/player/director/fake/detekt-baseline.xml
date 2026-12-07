@@ -2,7 +2,7 @@
 <SmellBaseline>
   <ManuallySuppressedIssues/>
   <CurrentIssues>
-    <ID>MaxLineLength:FakeDirector.kt$FakeDirector$val playPositionCalls: List&lt;Int&gt; get() = requests.filterIsInstance&lt;SessionRequest.PlayPosition&gt;().map { it.position }</ID>
-    <ID>MaxLineLength:FakeDirector.kt$FakeDirector$val setShuffledCalls: List&lt;Boolean&gt; get() = requests.filterIsInstance&lt;SessionRequest.SetShuffled&gt;().map { it.shuffled }</ID>
+    <ID>MaxLineLength:FakeDirector.kt:FakeDirector$val playPositionCalls: List&lt;Int&gt; get() = requests.filterIsInstance&lt;SessionRequest.PlayPosition&gt;().map { it.position }</ID>
+    <ID>MaxLineLength:FakeDirector.kt:FakeDirector$val setShuffledCalls: List&lt;Boolean&gt; get() = requests.filterIsInstance&lt;SessionRequest.SetShuffled&gt;().map { it.shuffled }</ID>
   </CurrentIssues>
 </SmellBaseline>

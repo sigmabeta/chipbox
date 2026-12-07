@@ -2,6 +2,6 @@
 <SmellBaseline>
   <ManuallySuppressedIssues/>
   <CurrentIssues>
-    <ID>MaxLineLength:ResamplerTest.kt$ResamplerTest$val fresh = runWhole(impls().first { it::class == r::class }, sine(inFrames, 500.0, 44100), inFrames, 44100, 48000)</ID>
+    <ID>MaxLineLength:ResamplerTest.kt:ResamplerTest$val fresh = runWhole(impls().first { it::class == r::class }, sine(inFrames, 500.0, 44100), inFrames, 44100, 48000)</ID>
   </CurrentIssues>
 </SmellBaseline>

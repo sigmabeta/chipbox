@@ -2,6 +2,6 @@
 <SmellBaseline>
   <ManuallySuppressedIssues/>
   <CurrentIssues>
-    <ID>ReturnCount:FavoritesState.kt$FavoritesState$private fun isEverythingEmpty(): Boolean</ID>
+    <ID>ReturnCount:FavoritesState.kt:FavoritesState$private fun isEverythingEmpty: Boolean</ID>
   </CurrentIssues>
 </SmellBaseline>

@@ -2,6 +2,6 @@
 <SmellBaseline>
   <ManuallySuppressedIssues/>
   <CurrentIssues>
-    <ID>MaxLineLength:BrowseAllTracksViewModelTest.kt$BrowseAllTracksViewModelTest.&lt;no name provided&gt;$override</ID>
+    <ID>MaxLineLength:BrowseAllTracksViewModelTest.kt:BrowseAllTracksViewModelTest.&lt;no name provided&gt;$override</ID>
   </CurrentIssues>
 </SmellBaseline>

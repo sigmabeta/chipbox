@@ -2,6 +2,6 @@
 <SmellBaseline>
   <ManuallySuppressedIssues/>
   <CurrentIssues>
-    <ID>ReturnCount:FakeEmulator.kt$FakeEmulator$override fun generateBufferInternal( buffer: ShortArray, framesPerBuffer: Int, ): Int</ID>
+    <ID>ReturnCount:FakeEmulator.kt:FakeEmulator$override fun generateBufferInternal: Int</ID>
   </CurrentIssues>
 </SmellBaseline>

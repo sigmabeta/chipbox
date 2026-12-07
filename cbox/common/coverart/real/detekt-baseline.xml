@@ -2,11 +2,13 @@
 <SmellBaseline>
   <ManuallySuppressedIssues/>
   <CurrentIssues>
-    <ID>MaxLineLength:IgdbLinkFileTest.kt$IgdbLinkFileTest$assertEquals(matchedLineFirst, matchedLineSecond, "the Matched timestamp must stay put on a non-refresh re-write")</ID>
-    <ID>MaxLineLength:IgdbLinkFileTest.kt$IgdbLinkFileTest$link.writeInto(folders = listOf(folder), title = "My Game", platforms = setOf(Platform.PSX), match = match, refreshDate = false, now = later)</ID>
-    <ID>MaxLineLength:IgdbLinkFileTest.kt$IgdbLinkFileTest$link.writeInto(folders = listOf(folder), title = "My Game", platforms = setOf(Platform.PSX), match = match, refreshDate = true, now = later)</ID>
-    <ID>MaxLineLength:IgdbLinkFileTest.kt$IgdbLinkFileTest$link.writeInto(folders = listOf(folder), title = "My Game", platforms = setOf(Platform.PSX), match = match, refreshDate = true, now = now)</ID>
-    <ID>MaxLineLength:IgdbLinkFileTest.kt$IgdbLinkFileTest$link.writeInto(folders = listOf(folder), title = "Obscure Title", platforms = emptySet(), match = match, refreshDate = true, now = now)</ID>
-    <ID>MaxLineLength:IgdbLinkFileTest.kt$IgdbLinkFileTest$link.writeInto(folders = listOf(folderB), title = "n", platforms = emptySet(), match = match, refreshDate = true, now = now)</ID>
+    <ID>MaxLineLength:IgdbLinkFileTest.kt:IgdbLinkFileTest$assertEquals(matchedLineFirst, matchedLineSecond, "the Matched timestamp must stay put on a non-refresh re-write")</ID>
+    <ID>MaxLineLength:IgdbLinkFileTest.kt:IgdbLinkFileTest$link.writeInto(folders = listOf(folder), title = "My Game", platforms = setOf(Platform.PSX), match = match, refreshDate = false, now = later)</ID>
+    <ID>MaxLineLength:IgdbLinkFileTest.kt:IgdbLinkFileTest$link.writeInto(folders = listOf(folder), title = "My Game", platforms = setOf(Platform.PSX), match = match, refreshDate = true, now = later)</ID>
+    <ID>MaxLineLength:IgdbLinkFileTest.kt:IgdbLinkFileTest$link.writeInto(folders = listOf(folder), title = "My Game", platforms = setOf(Platform.PSX), match = match, refreshDate = true, now = now)</ID>
+    <ID>MaxLineLength:IgdbLinkFileTest.kt:IgdbLinkFileTest$link.writeInto(folders = listOf(folder), title = "Obscure Title", platforms = emptySet(), match = match, refreshDate = true, now = now)</ID>
+    <ID>MaxLineLength:IgdbLinkFileTest.kt:IgdbLinkFileTest$link.writeInto(folders = listOf(folderB), title = "n", platforms = emptySet(), match = match, refreshDate = true, now = now)</ID>
+    <ID>StringShouldBeRawString:CoverArtOverridesTest.kt:CoverArtOverridesTest$"\"imageId\": \"i\""</ID>
+    <ID>StringShouldBeRawString:IgdbClient.kt:IgdbClient.Companion$"\\s*\\([^)]*\\)"</ID>
   </CurrentIssues>
 </SmellBaseline>
