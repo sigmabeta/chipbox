@@ -94,7 +94,6 @@ class OverlappingLocationsScanTest {
         )
 
         assertIs<ScannerState.Complete>(scan(source, RecordingRepository(), RecordingHatchet()))
-        Unit
     }
 
     private suspend fun scan(
