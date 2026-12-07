@@ -16,10 +16,10 @@ plugins {
 // Consume every host-built emulator .so from apps/jvm via a named consumable configuration rather
 // than reading project(":apps:jvm").layout directly (forbidden under Isolated Projects). Resolving
 // this configuration yields the output directory and pulls its `builtBy` task as a dependency.
-val jvmNativeLibsDeps: Configuration by configurations.dependencyScope("jvmNativeLibsDeps")
-val jvmNativeLibs: Configuration by configurations.resolvable("jvmNativeLibs") {
+val jvmNativeLibsDeps: Configuration = configurations.dependencyScope("jvmNativeLibsDeps").get()
+val jvmNativeLibs: Configuration = configurations.resolvable("jvmNativeLibs") {
     extendsFrom(jvmNativeLibsDeps)
-}
+}.get()
 dependencies {
     add(jvmNativeLibsDeps.name, project(path = ":apps:jvm", configuration = "hostNativeLibsElements"))
 }
