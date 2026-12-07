@@ -18,7 +18,6 @@ REPO="$(cd "$HERE/../.." && pwd)"
 app_test_init "$REPO"
 
 app_test_new_app run
-app_test_stub scripts/ci/check-user-facing-strings.sh STUB_STRINGS_RC
 app_test_stub scripts/ci/check-vendored-changes.sh STUB_VENDOR_RC
 app_test_stub scripts/ci/verify-no-config-git.sh STUB_NOCFG_RC
 app_test_stub scripts/ci/verify-docker-release.sh STUB_DOCKER_RC
@@ -50,7 +49,8 @@ assert_contains "--rerun" "$CALLS" "--rerun-tasks"
 # ---- static-analysis: three script steps + gradle, first failure wins
 app_test_run -- static-analysis
 assert_rc "sa rc" 0 "$RC"
-assert_contains "sa strings" "$CALLS" "check-user-facing-strings"
+assert_contains "sa strings" "$(cat "$APP/build/verification/logs/static-analysis.log")" \
+  "check-user-facing-strings.sh --string-id-type ChipboxStringId"
 assert_contains "sa vendored" "$CALLS" "check-vendored-changes"
 assert_contains "sa gradle" "$CALLS" "gradlew ktlintCheck detekt --continue -Pchipbox.skipNative --build-cache"
 assert_contains "sa nocfg" "$CALLS" "verify-no-config-git"

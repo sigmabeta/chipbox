@@ -36,7 +36,7 @@ jobs:
       gradle-args: --continue --build-cache --no-daemon --max-workers=2 -Pchipbox.skipNative
       pre-script: |
         scripts/ci/verify-docker-release.sh
-        scripts/ci/check-user-facing-strings.sh
+        sage/scripts/check-user-facing-strings.sh --string-id-type ChipboxStringId
       # The build identity reads `.git` files instead of launching a git process at configuration
       # time (build-logic/git, ticket 21). That fix only had a manual proof; this step is the gate:
       # a fake `git` first on PATH records any invocation while Gradle configures :apps:android and

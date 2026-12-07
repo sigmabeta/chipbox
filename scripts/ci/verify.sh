@@ -169,8 +169,8 @@ verify_device() {
 # whichever step fails.
 verify_static_analysis() {
   local strings_rc vendor_rc rc git_rc
-  echo "── scripts/ci/check-user-facing-strings.sh"
-  scripts/ci/check-user-facing-strings.sh
+  echo "── sage/scripts/check-user-facing-strings.sh --string-id-type ChipboxStringId"
+  sage/scripts/check-user-facing-strings.sh --string-id-type ChipboxStringId
   strings_rc=$?
   echo "── scripts/ci/check-vendored-changes.sh"
   scripts/ci/check-vendored-changes.sh
