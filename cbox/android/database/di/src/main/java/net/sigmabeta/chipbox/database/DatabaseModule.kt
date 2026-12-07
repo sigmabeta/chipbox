@@ -20,6 +20,6 @@ object DatabaseModule {
             "chipbox-room-database"
         )
         .addMigrations(MIGRATION_11_12)
-        .fallbackToDestructiveMigration()
+        .fallbackToDestructiveMigration(dropAllTables = true)
         .build()
 }
