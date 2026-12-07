@@ -39,8 +39,9 @@ produces the installable app.
   (`Class.forName`, `getIdentifier`), `ServiceLoader`, or a persisted/displayed class
   name, re-audit and add a rule.
 - **Retracing crashes:** the release build writes
-  `apps/android/build/outputs/mapping/release/mapping.txt`; CI gzips it as
-  `chipbox-<version>-mapping.txt.gz` (`scripts/ci/rename-release-apk.sh`), uploads it as
+  `apps/android/build/outputs/mapping/release/mapping.txt`; SAGE's `collectReleaseApks` gzips it
+  as `chipbox-<version>-mapping.txt.gz` under `apps/android/build/outputs/release-apks/`, CI
+  uploads it as
   the `release-mapping` artifact, and publishes it with the GitHub Release assets. To
   de-obfuscate a stack trace from a crash report (`CrashReport.stackTrace`) saved as
   `trace.txt`: `gunzip chipbox-<version>-mapping.txt.gz`, then

@@ -71,8 +71,10 @@ VERIFY_GRADLE_FLAGS=(--build-cache --configuration-cache --console=plain)
 # (AGP's externalNativeBuild isn't cacheable, so building native in lint is pure duplicated cost).
 # static-analysis also runs the non-Gradle checks CI's static-analysis job adds around Gradle (see
 # verify_static_analysis), reported under the one task name; any failure fails it.
-# The apk/release-jvm tasks build native on purpose. apk builds the RELEASE variant, as CI and
-# release.yml do, so release-only config (SAGE's git-tag versionCode logic) is exercised; without
+# The apk/release-jvm tasks build native on purpose. apk runs SAGE's collectReleaseApks (which
+# assembles the RELEASE variant and names the APKs and R8 mapping by version and ABI under
+# build/outputs/release-apks), as CI and release.yml do, so release-only config (SAGE's git-tag
+# versionCode logic) is exercised; without
 # the CHIPBOX_KEY_* signing env it falls back to debug signing, so it builds on any machine. release-jvm builds the desktop emulator natives
 # (chipboxHostNativeLibs); the full jpackage packaging (createDistributable / .deb / .rpm) is CI-only,
 # since jpackage needs a full JDK a dev JBR may lack. Otherwise this matches CI.
@@ -90,7 +92,7 @@ VERIFY_TASKS=(
   "web-image|shell|scripts/ci/web.sh image"
   "android-lint|gradle|:apps:android:lintRelease -Pchipbox.skipNative"
   "release-jvm|gradle|:apps:jvm:chipboxHostNativeLibs"
-  "apk|gradle|:apps:android:assembleRelease"
+  "apk|gradle|:apps:android:collectReleaseApks"
 )
 VERIFY_OPT_IN="web web-image"
 VERIFY_HEAVY="release-jvm apk web web-image"
@@ -190,8 +192,8 @@ verify_static_analysis() {
 verify_collect() {
   # Paparazzi failure / diff images live under build/paparazzi, not build/reports.
   if verify_ran screenshot; then verify_collect_tree build/paparazzi paparazzi; fi
-  if verify_ran apk && [ -d apps/android/build/outputs/apk/release ]; then
-    mkdir -p "$VERIFY_OUT_DIR/apk"; cp -r apps/android/build/outputs/apk/release/. "$VERIFY_OUT_DIR/apk/"
+  if verify_ran apk && [ -d apps/android/build/outputs/release-apks ]; then
+    mkdir -p "$VERIFY_OUT_DIR/apk"; cp -r apps/android/build/outputs/release-apks/. "$VERIFY_OUT_DIR/apk/"
   fi
   if verify_ran release-jvm && [ -d apps/jvm/build/jvm-native/libs ]; then
     mkdir -p "$VERIFY_OUT_DIR/jvm-native"; cp -r apps/jvm/build/jvm-native/libs/. "$VERIFY_OUT_DIR/jvm-native/"
