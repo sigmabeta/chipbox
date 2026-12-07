@@ -9,13 +9,19 @@
 # `providers.exec { commandLine("git", …) }` would only show up as a slower configure.
 #
 # This gate puts a fake `git` first on PATH that records its argv and exits non-zero, then configures
-# `:apps:android` and `:benchmark` twice against a throwaway project cache dir, so the pair is cold
-# then reused and the developer's real configuration cache is untouched:
+# `:apps:android` and `:benchmark` three times against a throwaway project cache dir, so the last run
+# is reused and the developer's real configuration cache is untouched:
 #
 #   1. cold   — no configuration-cache entry, so every configuration-time reader really runs;
-#   2. reused — the entry is restored, proving the no-git property survives a cache round-trip.
+#   2. warm   — configures again and records the state the cold run left behind;
+#   3. reused — the entry is restored, proving the no-git property survives a cache round-trip.
 #
-# Both runs must succeed and the recorded argv must stay empty (the argv is printed when it is not).
+# The warm run is needed because SAGE writes its lint configuration to
+# `<project cache>/sage/sage-lint.xml` during configuration. The cold run creates the file, and the
+# entry it stores records that creation, so it cannot be reused once the file exists; the warm run
+# stores an entry that can. (Only a throwaway cache dir starts without the file — a real one keeps it.)
+#
+# Every run must succeed and the recorded argv must stay empty (the argv is printed when it is not).
 # The shim is used once by this script first: a shim that never records (e.g. PATH not reaching the
 # build) would make the gate pass vacuously.
 #
@@ -24,8 +30,8 @@
 # build already needs. `--no-daemon` is deliberate: a long-lived daemon keeps the environment it
 # was started with, so the PATH shim would not reach `providers.exec` (a forked process) on a
 # machine whose daemon is already warm. A single-use daemon inherits this shell's PATH.
-# Budget: the cold run configures two modules (~10-25 s on a warm plugin/build cache); the reused
-# run is a few seconds. Target well under a minute on a warm machine.
+# Budget: the cold and warm runs configure two modules (~10-25 s each on a warm plugin/build cache);
+# the reused run is a few seconds. Target well under two minutes on a warm machine.
 #
 # Usage: scripts/ci/verify-no-config-git.sh
 # Exit codes: 0 = pass, 1 = git ran at configuration time or a Gradle run failed, 2 = bad setup.
@@ -110,14 +116,18 @@ cold_out="$work/cold.log"
 run_one cold "$cold_out"
 cold_seconds=$run_elapsed
 
+warm_out="$work/warm.log"
+run_one warm "$warm_out"
+warm_seconds=$run_elapsed
+
 reuse_out="$work/reuse.log"
 run_one reused "$reuse_out"
 reuse_seconds=$run_elapsed
 
-# Run 2 must actually reuse the entry; a silently cold second run still proves no-git, but the
+# Run 3 must actually reuse the entry; a silently cold last run still proves no-git, but the
 # "reused" half would stop testing what it claims (and the budget assumes the cache hit).
 if [ "$failures" -eq 0 ] && ! grep -q "Reusing configuration cache" "$reuse_out"; then
-  echo "FAIL: the second run did not report a configuration-cache reuse:" >&2
+  echo "FAIL: the third run did not report a configuration-cache reuse:" >&2
   cache_lines="$(grep -Ei "configuration cache" "$reuse_out" | tail -n 5)"
   if [ -n "$cache_lines" ]; then
     printf '%s\n' "$cache_lines" | sed 's/^/    /' >&2
@@ -129,9 +139,9 @@ fi
 
 if [ "$failures" -ne 0 ]; then
   echo "no-config-git invariant FAILED ($failures failure(s)); Gradle output kept in $work" >&2
-  trap - EXIT # keep $work/ (cold.log, reuse.log) for the failure report
+  trap - EXIT # keep $work/ (cold.log, warm.log, reuse.log) for the failure report
   exit 1
 fi
 
 echo "no-config-git invariant OK: 0 git processes while configuring :apps:android + :benchmark" \
-  "(cold ${cold_seconds}s, reused ${reuse_seconds}s)"
+  "(cold ${cold_seconds}s, warm ${warm_seconds}s, reused ${reuse_seconds}s)"
