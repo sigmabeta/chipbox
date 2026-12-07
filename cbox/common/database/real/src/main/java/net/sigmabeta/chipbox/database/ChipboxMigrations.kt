@@ -26,5 +26,24 @@ val MIGRATION_11_12 = object : Migration(SCHEMA_V11, SCHEMA_V12) {
     }
 }
 
+/**
+ * v12 -> v13: index the artistId side of the two artist join tables (their composite primary keys
+ * only cover the other column). Adding an index changes no rows, so the library survives the
+ * upgrade instead of falling through to `fallbackToDestructiveMigration`. Room validates indices
+ * by name after migrating, so these must stay the names it derives for `Index("artistId")`:
+ * `index_<table>_<column>`.
+ */
+val MIGRATION_12_13 = object : Migration(SCHEMA_V12, SCHEMA_V13) {
+    override fun migrate(connection: SQLiteConnection) {
+        connection.execSQL(
+            "CREATE INDEX IF NOT EXISTS `index_game_artist_join_artistId` ON `game_artist_join` (`artistId`)"
+        )
+        connection.execSQL(
+            "CREATE INDEX IF NOT EXISTS `index_track_artist_join_artistId` ON `track_artist_join` (`artistId`)"
+        )
+    }
+}
+
 private const val SCHEMA_V11 = 11
 private const val SCHEMA_V12 = 12
+private const val SCHEMA_V13 = 13
