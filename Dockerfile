@@ -85,13 +85,15 @@ RUN set -eux; \
     npm install -g "yarn@${YARN_VERSION}"; \
     node --version; yarn --version
 
-# emsdk: pinned tag, installed + activated once in the image.
+# emsdk: pinned tag, installed + activated once in the image, with the zlib port prebuilt because
+# vgm's CMake configure needs it (see scripts/ci/install-emsdk.sh).
 RUN set -eux; \
     git clone --depth 1 --branch "${EMSDK_VERSION}" \
         https://github.com/emscripten-core/emsdk.git /opt/emsdk; \
     /opt/emsdk/emsdk install "${EMSDK_VERSION}"; \
     /opt/emsdk/emsdk activate "${EMSDK_VERSION}"; \
-    test -x /opt/emsdk/upstream/emscripten/emcc
+    test -x /opt/emsdk/upstream/emscripten/emcc; \
+    /opt/emsdk/upstream/emscripten/embuilder build zlib
 ENV EMSDK=/opt/emsdk
 
 WORKDIR /src
