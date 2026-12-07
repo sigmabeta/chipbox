@@ -86,9 +86,13 @@ the `ServerChipboxGraph` Metro graph and is a leaf — nothing depends on it.
   do not set `java.library.path`. Scanning only opens bytes and parses headers;
   it never reaches a decoder.
 - **Docker image:** the deployment artifact is the root `Dockerfile` (multi-stage:
-  JDK 21 + Node 22/Yarn + pinned emsdk builds the bundle/WASM on `$BUILDPLATFORM`;
-  a JRE 21 runtime runs non-root on glibc). The image ships no native library —
-  scanning is pure Kotlin. Build with the `sage` submodule checked out:
+  the `build` stage — JDK 21 + Node 22/Yarn + pinned emsdk — builds the bundle/WASM
+  on `$BUILDPLATFORM`; `runtime-base` is a JRE 21 that runs non-root on glibc). The
+  default `runtime` target builds from source; the `smoke` target instead copies an
+  `installDist` passed as the `dist` build context, which is how CI builds the image
+  once (`docs/build.md` → "Two targets: build once in CI"). The image ships no
+  native library — scanning is pure Kotlin. Build with the `sage` submodule checked
+  out:
   ```sh
   git submodule update --init --recursive
   docker build -t chipbox-server:dev .
@@ -132,8 +136,8 @@ the `ServerChipboxGraph` Metro graph and is a leaf — nothing depends on it.
   builds the arm64 image natively, avoiding QEMU. Both forms contain the same
   per-arch images.
 
-  The web/WASM stage runs once on the build host (`$BUILDPLATFORM`); the
-  per-arch runtime stage is only a JRE + distribution copy, so the arm64 half
+  The `build` stage runs once on the build host (`$BUILDPLATFORM`); the
+  per-arch `runtime-base` is only a JRE + distribution copy, so the arm64 half
   does not run Gradle or emsdk under QEMU. For a runnable local image, build one
   platform with `--load` and smoke it (the script checks `/api/health`, the SPA,
   and all nine WASM loader/WASM pairs):
@@ -145,7 +149,8 @@ the `ServerChipboxGraph` Metro graph and is a leaf — nothing depends on it.
   scripts/ci/web-image-smoke.sh chipbox-server:arm64 --platform linux/arm64 --contents-only
   ```
 
-  The image is built for amd64 on PRs and both amd64/arm64 on release. It is
+  The image is built for amd64 on PRs (`smoke`, from the runner's distribution)
+  and both amd64/arm64 on release (`runtime`, from source). It is
   **not published to any registry**, has **no registry credentials or push
   step**, and there is **no public distribution** in v1 — the OCI tar is a
   local/release artifact only. There is **no authentication**: run it on
