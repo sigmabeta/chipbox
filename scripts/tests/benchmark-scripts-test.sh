@@ -4,37 +4,31 @@
 # device-setup.sh, over SAGE's sage/testing/perfbench/scripts/device-common.sh) without a phone or a
 # build.
 #
-# Runs the real wrappers and the real SAGE engine in a throwaway app root, under /bin/bash (macOS's is
-# 3.2, the oldest they must run on), against SAGE's stub `adb` and `gradlew`
-# (sage/testing/perfbench/scripts/test/stubs/) wrapped by thin chipbox stubs: the gradlew one answers
-# `perfbench snapshot` and writes the cache probe's TSV, the adb one can fail a device's push. All
-# devices and serials are fake. SAGE's own tests cover the engine (measuring, refusals, exit
-# codes); these cover what chipbox adds: the corpus argument, the per-device staging hook, the
-# snapshot scan, and the cache probe's TSV.
+# Uses SAGE's shared script-test harness (sage/scripts/app-test) for the scratch directory, the
+# throwaway HOME and the assertions, and runs the real wrappers and the real SAGE engine in a
+# throwaway app root under /bin/bash (macOS's is 3.2, the oldest they must run on), against SAGE's
+# stub `adb` and `gradlew` (sage/testing/perfbench/scripts/test/stubs/) wrapped by thin chipbox stubs:
+# the gradlew one answers `perfbench snapshot` and writes the cache probe's TSV, the adb one can fail
+# a device's push. All devices and serials are fake. SAGE's own tests cover the engine (measuring,
+# refusals, exit codes); these cover what chipbox adds: the corpus argument, the per-device staging
+# hook, the snapshot scan, and the cache probe's TSV.
 #
 # Usage: /bin/bash scripts/tests/benchmark-scripts-test.sh   (also `./gradlew :testing:perfbench:benchmarkScriptTest`)
 set -uo pipefail
 
-REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-SAGE_STUBS="$REPO/sage/testing/perfbench/scripts/test/stubs"
-TMP="$(mktemp -d)"
-trap 'rm -rf "$TMP"' EXIT
-TMP="$(cd "$TMP" && pwd)"
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+REPO="$(cd "$HERE/../.." && pwd)"
+# shellcheck source=/dev/null
+. "$REPO/sage/scripts/app-test/harness.sh"
 
-PASSED=0
-FAILED=0
-ok() { PASSED=$((PASSED + 1)); }
-bad() { FAILED=$((FAILED + 1)); echo "FAIL: $*" >&2; }
-assert_eq() { if [ "$2" = "$3" ]; then ok; else bad "$1: expected '$2', got '$3'"; fi; }
-assert_contains() { case "$2" in *"$3"*) ok ;; *) bad "$1: expected to contain '$3' in:"$'\n'"$2" ;; esac; }
-assert_not_contains() { case "$2" in *"$3"*) bad "$1: expected NOT to contain '$3' in:"$'\n'"$2" ;; *) ok ;; esac; }
-assert_file() { if [ -f "$2" ]; then ok; else bad "$1: missing file $2"; fi; }
-assert_no_file() { if [ -e "$2" ]; then bad "$1: unexpected file $2"; else ok; fi; }
+app_test_init "$REPO"
+
+SAGE_STUBS="$APP_TEST_SAGE/testing/perfbench/scripts/test/stubs"
 
 # new_case <name>: a fresh app root holding the real wrappers and SAGE engine, stub adb + gradlew, and
 # a two-file corpus. No devices until add_device.
 new_case() {
-  CASE_DIR="$TMP/$1"
+  CASE_DIR="$APP_TEST_TMP/$1"
   APP="$CASE_DIR/app"
   CORPUS="$CASE_DIR/corpus"
   export STUB_DIR="$CASE_DIR/stub"
@@ -45,8 +39,8 @@ new_case() {
   : >"$STUB_DIR/gradle.log"
   echo spc >"$CORPUS/Game/a.spc"
   echo nsf >"$CORPUS/Game/b.nsf"
-  cp "$REPO"/scripts/benchmark/*.sh "$APP/scripts/benchmark/"
-  cp "$REPO/sage/testing/perfbench/scripts/device-common.sh" "$APP/sage/testing/perfbench/scripts/"
+  cp "$APP_TEST_ROOT"/scripts/benchmark/*.sh "$APP/scripts/benchmark/"
+  cp "$APP_TEST_SAGE/testing/perfbench/scripts/device-common.sh" "$APP/sage/testing/perfbench/scripts/"
   cp "$SAGE_STUBS/adb" "$CASE_DIR/bin/sage-adb"
   cp "$SAGE_STUBS/gradlew" "$APP/sage-gradlew"
   write_stubs
@@ -123,7 +117,7 @@ count() { printf '%s\n' "$1" | grep -c -- "$2"; }
 # to the same default device-common.sh uses when the wrapper omits it.
 FARM_SOURCE='^[[:space:]]*(source|\.)[[:space:]]+["'"'"']?[^[:space:]]*sage/testing/perfbench/scripts/device-common\.sh'
 for axis in audio ui startup cache; do
-  w="$REPO/scripts/benchmark/device-$axis.sh"
+  w="$APP_TEST_ROOT/scripts/benchmark/device-$axis.sh"
   assert_eq "$axis wrapper sources SAGE's engine by a line sagefarm recognises" 1 \
     "$(grep -cE "$FARM_SOURCE" "$w")"
   assert_eq "$axis wrapper leaves ADDITIONAL_OUT to SAGE's default" 0 \
@@ -245,5 +239,4 @@ assert_contains "cache: test class" "$GRADLE_LOG" "class=net.sigmabeta.chipbox.b
 run_axis cache
 assert_eq "cache without corpus: exit" 2 "$RC"
 
-echo "benchmark-scripts-test: $PASSED passed, $FAILED failed"
-[ "$FAILED" -eq 0 ]
+app_test_summary
