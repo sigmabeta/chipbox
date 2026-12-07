@@ -9,7 +9,8 @@ import net.sigmabeta.sage.list.DelayManager
 import net.sigmabeta.sage.list.SageScheduler
 
 @SingleIn(AppScope::class)
-class ChipboxScheduler @Inject constructor(
+@Inject
+class ChipboxScheduler(
     override val coroutineScope: CoroutineScope,
     override val dispatchers: SageDispatchers,
     override val delayManager: DelayManager = object : DelayManager {

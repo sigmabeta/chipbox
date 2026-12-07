@@ -36,7 +36,8 @@ import net.sigmabeta.sage.ui.StringProvider
  * within the last [MAX_AGE_MS] (4 days), so the row reflects current listening and quietly retires
  * once it goes stale — matching VGLS's RecentSongsModule freshness rule.
  */
-class RecentlyPlayedGamesHomeModule @Inject constructor(
+@Inject
+class RecentlyPlayedGamesHomeModule(
     private val repository: Repository,
     private val historyRepository: PlaybackHistoryRepository,
     private val scanner: Scanner,

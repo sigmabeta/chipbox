@@ -40,7 +40,8 @@ import net.sigmabeta.sage.ui.StringProvider
 
 @ContributesIntoMap(AppScope::class, binding = binding<ViewModel>())
 @ViewModelKey
-class SettingsViewModel @Inject constructor(
+@Inject
+class SettingsViewModel(
     private val capabilities: AppCapabilities,
     private val settingsManager: ChipboxSettingsManager,
     private val debugSettingsManager: DebugSettingsManager,

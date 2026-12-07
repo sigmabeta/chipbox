@@ -81,7 +81,7 @@ class TracksForArtistViewModel(
     }
 
     @AssistedFactory
-    @ManualViewModelAssistedFactoryKey(Factory::class)
+    @ManualViewModelAssistedFactoryKey
     @ContributesIntoMap(AppScope::class)
     fun interface Factory : ManualViewModelAssistedFactory {
         fun create(@Assisted artistId: Long, @Assisted artistName: String): TracksForArtistViewModel

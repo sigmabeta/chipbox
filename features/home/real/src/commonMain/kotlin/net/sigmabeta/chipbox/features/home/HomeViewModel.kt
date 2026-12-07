@@ -38,7 +38,8 @@ import net.sigmabeta.sage.ui.StringProvider
 
 @ContributesIntoMap(AppScope::class, binding = binding<ViewModel>())
 @ViewModelKey
-class HomeViewModel @Inject constructor(
+@Inject
+class HomeViewModel(
     private val capabilities: AppCapabilities,
     modules: Set<HomeModule>,
     private val repository: Repository,

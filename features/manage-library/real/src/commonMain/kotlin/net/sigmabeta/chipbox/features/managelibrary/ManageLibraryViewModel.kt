@@ -21,7 +21,8 @@ import net.sigmabeta.sage.ui.StringProvider
 
 @ContributesIntoMap(AppScope::class, binding = binding<ViewModel>())
 @ViewModelKey
-class ManageLibraryViewModel @Inject constructor(
+@Inject
+class ManageLibraryViewModel(
     private val librarySource: LibrarySource,
     private val scanner: Scanner,
     stringProvider: StringProvider,

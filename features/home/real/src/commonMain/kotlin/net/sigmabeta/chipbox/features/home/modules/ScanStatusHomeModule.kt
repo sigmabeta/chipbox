@@ -42,7 +42,8 @@ import net.sigmabeta.sage.ui.StringProvider
  * carried through every emission, so none are lost. A refresh interval of `0` disables the throttle
  * (the UI-test harness supplies `0`).
  */
-class ScanStatusHomeModule @Inject constructor(
+@Inject
+class ScanStatusHomeModule(
     private val scanner: Scanner,
     private val stringProvider: StringProvider,
     private val refreshInterval: ScanRefreshInterval,

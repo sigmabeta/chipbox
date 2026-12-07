@@ -27,7 +27,8 @@ import net.sigmabeta.sage.ui.StringProvider
  * [net.sigmabeta.chipbox.features.home.HomeState] renders it full-width (per the single-item
  * special case) rather than as a one-card horizontal scroller.
  */
-class NowPlayingHomeModule @Inject constructor(
+@Inject
+class NowPlayingHomeModule(
     private val director: Director,
     private val stringProvider: StringProvider,
 ) : HomeModule {

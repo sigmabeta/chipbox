@@ -14,7 +14,8 @@ import net.sigmabeta.sage.ui.StringProvider
 
 @ContributesIntoMap(AppScope::class, binding = binding<ViewModel>())
 @ViewModelKey
-class CrashLogViewModel @Inject constructor(
+@Inject
+class CrashLogViewModel(
     stringProvider: StringProvider,
     hatchet: Hatchet,
     crashReportStore: CrashReportStore,

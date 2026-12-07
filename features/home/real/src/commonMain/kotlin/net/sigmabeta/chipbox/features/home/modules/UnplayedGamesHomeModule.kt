@@ -32,7 +32,8 @@ import net.sigmabeta.sage.ui.StringProvider
  * Hidden while a scan runs (the library is a moving, partial target) and once every game has been
  * played (nothing left to discover).
  */
-class UnplayedGamesHomeModule @Inject constructor(
+@Inject
+class UnplayedGamesHomeModule(
     private val repository: Repository,
     private val historyRepository: PlaybackHistoryRepository,
     private val scanner: Scanner,

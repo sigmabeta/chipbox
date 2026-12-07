@@ -27,7 +27,8 @@ import net.sigmabeta.sage.ui.StringProvider
  * library's artists (for name + photo). Hidden until at least [MIN_ITEMS] artists have been played
  * more than once. Artist cells are square (the default 1f aspect), unlike the 3:4 game covers.
  */
-class MostPlayedArtistsHomeModule @Inject constructor(
+@Inject
+class MostPlayedArtistsHomeModule(
     private val repository: Repository,
     private val historyRepository: PlaybackHistoryRepository,
     private val scanner: Scanner,

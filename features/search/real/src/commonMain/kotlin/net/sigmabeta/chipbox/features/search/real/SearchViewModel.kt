@@ -42,7 +42,8 @@ private const val OP_ARTISTS = "search.artists"
 
 @ContributesIntoMap(AppScope::class, binding = binding<ViewModel>())
 @ViewModelKey
-class SearchViewModel @Inject constructor(
+@Inject
+class SearchViewModel(
     private val repository: Repository,
     private val director: Director,
     stringProvider: StringProvider,
