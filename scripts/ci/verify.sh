@@ -76,8 +76,9 @@ VERIFY_GRADLE_FLAGS=(--build-cache --configuration-cache --console=plain)
 # the CHIPBOX_KEY_* signing env it falls back to debug signing, so it builds on any machine. release-jvm builds the desktop emulator natives
 # (chipboxHostNativeLibs); the full jpackage packaging (createDistributable / .deb / .rpm) is CI-only,
 # since jpackage needs a full JDK a dev JBR may lack. Otherwise this matches CI.
-# web, web-image and the device-* axes are opt-in (VERIFY_OPT_IN): they SKIP (exit 3) when their
-# toolchain, daemon or device is unavailable, so a bare machine stays green.
+# web, web-image and the device-* axes are opt-in (VERIFY_OPT_IN, and verify_device_tasks for the
+# axes): they SKIP (exit 3) when their toolchain, daemon or device is unavailable, so a bare machine
+# stays green.
 VERIFY_TASKS=(
   "static-analysis|fn|verify_static_analysis"
   "docker-release|shell|scripts/ci/verify-docker-release.sh"
@@ -90,13 +91,17 @@ VERIFY_TASKS=(
   "android-lint|gradle|:apps:android:lintRelease -Pchipbox.skipNative"
   "release-jvm|gradle|:apps:jvm:chipboxHostNativeLibs"
   "apk|gradle|:apps:android:assembleRelease"
-  "device-audio|fn|verify_device audio"
-  "device-ui|fn|verify_device ui"
-  "device-startup|fn|verify_device startup"
 )
-VERIFY_OPT_IN="web web-image device-audio device-ui device-startup"
+VERIFY_OPT_IN="web web-image"
 VERIFY_HEAVY="release-jvm apk web web-image"
 VERIFY_FLAGS=("--web|web" "--web-image|web-image")
+
+# The on-device axes: one opt-in task each, running scripts/benchmark/device-<axis>.sh through
+# verify_device so the flag's corpus reaches it. SAGE's runner collects each axis's results and adds
+# its summary line, so this file needs no device entry in verify_collect or verify_describe.
+VERIFY_DEVICE_KIND=fn
+VERIFY_DEVICE_COMMAND='verify_device %s'
+verify_device_tasks audio ui startup
 
 # The on-device tasks run scripts/benchmark/device-<axis>.sh, not Gradle. Each axis is selected by its
 # own flag, which also carries the host corpus to push. One variable per axis rather than `declare -A`:
@@ -191,22 +196,12 @@ verify_collect() {
   if verify_ran release-jvm && [ -d apps/jvm/build/jvm-native/libs ]; then
     mkdir -p "$VERIFY_OUT_DIR/jvm-native"; cp -r apps/jvm/build/jvm-native/libs/. "$VERIFY_OUT_DIR/jvm-native/"
   fi
-  local axis
-  for axis in "${DEVICE_AXES[@]}"; do
-    if verify_ran "device-$axis" && [ -d "build/perfbench-device/$axis/current" ]; then
-      mkdir -p "$VERIFY_OUT_DIR/device-$axis"
-      cp -r "build/perfbench-device/$axis/current/." "$VERIFY_OUT_DIR/device-$axis/"
-    fi
-  done
 }
 
 verify_describe() {
   verify_desc paparazzi    "screenshot diff/failure images (per module)"
   verify_desc apk          "release APKs, debug-signed unless CHIPBOX_KEY_* is set (apps/android)"
   verify_desc jvm-native   "desktop emulator native libs (apps/jvm)"
-  verify_desc device-audio   "on-device audio-axis result (only when --device-audio ran)"
-  verify_desc device-ui      "on-device ui-axis result (only when --device-ui ran)"
-  verify_desc device-startup "on-device startup-axis result (only when --device-startup ran)"
 }
 
 verify_main "$@"

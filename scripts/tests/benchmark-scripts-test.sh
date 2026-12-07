@@ -118,14 +118,16 @@ run_axis() {
 count() { printf '%s\n' "$1" | grep -c -- "$2"; }
 
 # ---- the wrapper shape sagefarm reads ----------------------------------------
-# sagefarm tells SAGE's harness from chipbox's earlier one by the wrapper's literal `source` line, and
-# reads ADDITIONAL_OUT as a plain assignment (a variable in it is refused).
+# sagefarm tells SAGE's harness from chipbox's earlier one by the wrapper's literal `source` line
+# (HarnessForms.kt's SOURCES_SAGE_SCRIPT), and resolves ADDITIONAL_OUT from the wrapper, falling back
+# to the same default device-common.sh uses when the wrapper omits it.
+FARM_SOURCE='^[[:space:]]*(source|\.)[[:space:]]+["'"'"']?[^[:space:]]*sage/testing/perfbench/scripts/device-common\.sh'
 for axis in audio ui startup cache; do
   w="$REPO/scripts/benchmark/device-$axis.sh"
-  assert_eq "$axis wrapper sources SAGE's engine by its literal path" 1 \
-    "$(grep -cx 'source "$ROOT/sage/testing/perfbench/scripts/device-common.sh"' "$w")"
-  assert_eq "$axis wrapper ADDITIONAL_OUT is a plain assignment" 1 \
-    "$(grep -cx 'ADDITIONAL_OUT="benchmark/build/outputs/connected_android_test_additional_output"' "$w")"
+  assert_eq "$axis wrapper sources SAGE's engine by a line sagefarm recognises" 1 \
+    "$(grep -cE "$FARM_SOURCE" "$w")"
+  assert_eq "$axis wrapper leaves ADDITIONAL_OUT to SAGE's default" 0 \
+    "$(grep -c 'ADDITIONAL_OUT' "$w")"
   assert_eq "$axis wrapper sets no Baseline variable" 0 "$(grep -c 'BASELINE' "$w")"
 done
 
