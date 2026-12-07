@@ -117,6 +117,12 @@ android {
     buildFeatures {
         buildConfig = true
     }
+
+    lint {
+        // Library folders are read by raw path, so the app asks for All Files Access by design (see
+        // the manifest); the Play policy warning is about a store listing, not this build.
+        disable += "ScopedStorage"
+    }
 }
 
 dependencies {
