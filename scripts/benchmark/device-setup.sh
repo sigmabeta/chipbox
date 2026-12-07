@@ -4,11 +4,11 @@
 # (sage/testing/perfbench/scripts/device-common.sh). Sourced by the per-axis wrappers
 # (device-audio.sh, -ui.sh, -startup.sh, -cache.sh), never run directly.
 #
-# A wrapper sets ROOT, AXIS, TEST_CLASS and SAGE's variables (BENCHMARK_TASK, ADDITIONAL_OUT,
-# PRE_RUN_HOOK="chipbox_stage_corpus") as plain assignments, sources
-# `$ROOT/sage/testing/perfbench/scripts/device-common.sh` and then this file, and calls
-# `chipbox_device_main "$@"`. Keep that shape: sagefarm reads the wrapper's `source` line and its
-# ADDITIONAL_OUT assignment to tell SAGE's harness from chipbox's earlier one.
+# A wrapper sets AXIS, TEST_CLASS and PRE_RUN_HOOK="chipbox_stage_corpus", sources
+# `sage/testing/perfbench/scripts/device-common.sh` from its own directory (that file fills in ROOT,
+# BENCHMARK_TASK and ADDITIONAL_OUT) and then this file, and calls `chipbox_device_main "$@"`. Keep
+# that shape: sagefarm reads the wrapper's `source` line to tell SAGE's harness from chipbox's earlier
+# one.
 # SAGE's engine does everything that is not chipbox's: it runs the axis's test class on every
 # attached device (AGP fans out), wakes and portrait-locks each phone, skips a phone attached over two
 # transports, measures once, keeps each device's result, and names a phone that produced no document. See

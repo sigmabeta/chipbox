@@ -32,7 +32,7 @@ jobs:
   desktop-linux:
     runs-on: ubuntu-latest
     steps:
-      - uses: sigmabeta/sage/.github/actions/setup@v4
+      - uses: sigmabeta/sage/.github/actions/setup@v5
         with:
           android-native: 'false'
           cache-url: ${{ vars.GRADLE_CACHE_URL }}
@@ -73,7 +73,7 @@ jobs:
   windows-natives:
     runs-on: ubuntu-latest
     steps:
-      - uses: sigmabeta/sage/.github/actions/setup@v4
+      - uses: sigmabeta/sage/.github/actions/setup@v5
         with:
           android-native: 'false'
           cache-url: ${{ vars.GRADLE_CACHE_URL }}
@@ -117,7 +117,7 @@ jobs:
     needs: windows-natives
     runs-on: windows-latest
     steps:
-      - uses: sigmabeta/sage/.github/actions/setup@v4
+      - uses: sigmabeta/sage/.github/actions/setup@v5
         with:
           android-native: 'false'
           cache-url: ${{ vars.GRADLE_CACHE_URL }}
@@ -198,25 +198,23 @@ jobs:
       CHIPBOX_KEYSTORE_PASSWORD: ${{ secrets.CHIPBOX_KEYSTORE_PASSWORD }}
       CHIPBOX_KEY_PASSWORD: ${{ secrets.CHIPBOX_KEY_PASSWORD }}
     steps:
-      - uses: sigmabeta/sage/.github/actions/setup@v4
+      - uses: sigmabeta/sage/.github/actions/setup@v5
         with:
           cache-url: ${{ vars.GRADLE_CACHE_URL }}
           cache-user: ${{ secrets.GRADLE_CACHE_USER }}
           cache-password: ${{ secrets.GRADLE_CACHE_PASSWORD }}
-      - name: Assemble release (split APKs)
-        run: ./gradlew :apps:android:assembleRelease -PdisablePreDex --build-cache --no-daemon --max-workers=4
-      - name: Name APKs by version + ABI
-        run: ./scripts/ci/rename-release-apk.sh
+      - name: Assemble and name release APKs (split, by version + ABI)
+        run: ./gradlew :apps:android:collectReleaseApks -PdisablePreDex --build-cache --no-daemon --max-workers=4
       - uses: actions/upload-artifact@v4
         with:
           name: release-apks
           compression-level: 0 # APKs (zip-based) are already compressed
-          path: apps/android/build/outputs/apk/release/chipbox-*.apk
+          path: apps/android/build/outputs/release-apks/chipbox-*.apk
       # R8 mapping: needed to retrace obfuscated crash reports from this build.
       - uses: actions/upload-artifact@v4
         with:
           name: release-mapping
-          path: apps/android/build/outputs/apk/release/chipbox-*-mapping.txt.gz
+          path: apps/android/build/outputs/release-apks/chipbox-*-mapping.txt.gz
 
   # macOS .dmg. Unlike Windows, this builds natively on macos-latest: the emulator cores compile to
   # .dylib with the runner's clang, and jpackage packages the .dmg. macos-latest is Apple Silicon, so
@@ -224,7 +222,7 @@ jobs:
   desktop-macos:
     runs-on: macos-latest
     steps:
-      - uses: sigmabeta/sage/.github/actions/setup@v4
+      - uses: sigmabeta/sage/.github/actions/setup@v5
         with:
           android-native: 'false'
           cache-url: ${{ vars.GRADLE_CACHE_URL }}

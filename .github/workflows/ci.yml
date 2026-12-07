@@ -30,13 +30,13 @@ jobs:
     # chipbox's own run around Gradle as pre/post scripts. Secrets are listed one by one, never inherited.
     permissions:
       contents: read
-    uses: sigmabeta/sage/.github/workflows/static-analysis.yml@v4
+    uses: sigmabeta/sage/.github/workflows/static-analysis.yml@v5
     with:
       tasks: ktlintCheck detekt
       gradle-args: --continue --build-cache --no-daemon --max-workers=2 -Pchipbox.skipNative
       pre-script: |
         scripts/ci/verify-docker-release.sh
-        scripts/ci/check-user-facing-strings.sh
+        sage/scripts/check-user-facing-strings.sh --string-id-type ChipboxStringId
       # The build identity reads `.git` files instead of launching a git process at configuration
       # time (build-logic/git, ticket 21). That fix only had a manual proof; this step is the gate:
       # a fake `git` first on PATH records any invocation while Gradle configures :apps:android and
@@ -165,7 +165,7 @@ jobs:
     needs: static-analysis
     runs-on: ubuntu-latest
     steps:
-      - uses: sigmabeta/sage/.github/actions/setup@v4
+      - uses: sigmabeta/sage/.github/actions/setup@v5
         with:
           android-native: 'false'
           cache-url: ${{ vars.GRADLE_CACHE_URL }}
@@ -181,7 +181,7 @@ jobs:
     needs: static-analysis
     runs-on: ubuntu-latest
     steps:
-      - uses: sigmabeta/sage/.github/actions/setup@v4
+      - uses: sigmabeta/sage/.github/actions/setup@v5
         with:
           android-native: 'false'
           cache-url: ${{ vars.GRADLE_CACHE_URL }}
@@ -196,7 +196,7 @@ jobs:
     needs: static-analysis
     runs-on: ubuntu-latest
     steps:
-      - uses: sigmabeta/sage/.github/actions/setup@v4
+      - uses: sigmabeta/sage/.github/actions/setup@v5
         with:
           android-native: 'false'
           cache-url: ${{ vars.GRADLE_CACHE_URL }}
@@ -214,7 +214,7 @@ jobs:
   screenshot:
     runs-on: ubuntu-latest
     steps:
-      - uses: sigmabeta/sage/.github/actions/setup@v4
+      - uses: sigmabeta/sage/.github/actions/setup@v5
         with:
           android-native: 'false'
           cache-url: ${{ vars.GRADLE_CACHE_URL }}
@@ -235,7 +235,7 @@ jobs:
     needs: shared-build
     runs-on: ubuntu-latest
     steps:
-      - uses: sigmabeta/sage/.github/actions/setup@v4
+      - uses: sigmabeta/sage/.github/actions/setup@v5
         with:
           android-native: 'false'
           cache-url: ${{ vars.GRADLE_CACHE_URL }}
@@ -255,7 +255,7 @@ jobs:
     needs: shared-build
     runs-on: ubuntu-latest
     steps:
-      - uses: sigmabeta/sage/.github/actions/setup@v4
+      - uses: sigmabeta/sage/.github/actions/setup@v5
         with:
           android-native: 'false'
           cache-url: ${{ vars.GRADLE_CACHE_URL }}
@@ -279,21 +279,19 @@ jobs:
       CHIPBOX_KEYSTORE_PASSWORD: ${{ secrets.CHIPBOX_KEYSTORE_PASSWORD }}
       CHIPBOX_KEY_PASSWORD: ${{ secrets.CHIPBOX_KEY_PASSWORD }}
     steps:
-      - uses: sigmabeta/sage/.github/actions/setup@v4
+      - uses: sigmabeta/sage/.github/actions/setup@v5
         with:
           cache-url: ${{ vars.GRADLE_CACHE_URL }}
           cache-user: ${{ secrets.GRADLE_CACHE_USER || 'ci' }}
           cache-password: ${{ secrets.GRADLE_CACHE_PASSWORD }}
-      - name: Assemble release (split APKs)
-        run: ./gradlew :apps:android:assembleRelease -PdisablePreDex --build-cache --no-daemon --max-workers=4
-      - name: Name APKs by version + ABI
-        run: ./scripts/ci/rename-release-apk.sh
+      - name: Assemble and name release APKs (split, by version + ABI)
+        run: ./gradlew :apps:android:collectReleaseApks -PdisablePreDex --build-cache --no-daemon --max-workers=4
       - uses: actions/upload-artifact@v4
         with:
           name: release-apks
-          path: apps/android/build/outputs/apk/release/chipbox-*.apk
+          path: apps/android/build/outputs/release-apks/chipbox-*.apk
       # R8 mapping: needed to retrace obfuscated crash reports from this build.
       - uses: actions/upload-artifact@v4
         with:
           name: release-mapping
-          path: apps/android/build/outputs/apk/release/chipbox-*-mapping.txt.gz
+          path: apps/android/build/outputs/release-apks/chipbox-*-mapping.txt.gz
