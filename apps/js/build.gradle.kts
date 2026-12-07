@@ -108,7 +108,11 @@ val checkEmsdk = tasks.register("checkEmsdk") {
 // configuration, keeping non-WASM tasks (`compileKotlinJs`) usable without emsdk installed.
 val emsdkAbs: String? = emsdkDir.orNull
 val emsdkEnvScript: String = if (emsdkAbs != null) "$emsdkAbs/emsdk_env.sh" else "emsdk-not-found/emsdk_env.sh"
-val emccPath: String = if (emsdkAbs != null) "$emsdkAbs/upstream/emscripten/emcc" else "emsdk-not-found/upstream/emscripten/emcc"
+// build*Wasm runs from the project directory with a relative build dir, and reads the SDK from $EMSDK
+// in its environment (not a task input), so its cache key holds no absolute path: CI runners, a
+// developer's machine and the Docker build all share entries. docker/emsdk-version pins the compiler.
+val emsdkForEnv: String = emsdkAbs ?: "emsdk-not-found"
+val wasmBuildRootRel: String = File(wasmBuildRootDir).relativeTo(projectDir).invariantSeparatorsPath
 val emsdkVersionFile: File = isolated.rootProject.projectDirectory.file("docker/emsdk-version").asFile
 
 val buildTaskNames = wasmEmulators.map { emu ->
@@ -126,9 +130,6 @@ val buildTaskNames = wasmEmulators.map { emu ->
         inputs.file(File("$nativeRootDir/native-common", "CMakeLists.txt"))
         // Pinned emsdk version — a compiler version bump must invalidate every cache entry.
         inputs.file(emsdkVersionFile).withPathSensitivity(PathSensitivity.RELATIVE)
-        // The resolved emcc path pins the toolchain placement so moving the SDK dir also
-        // invalidates cache entries even when the version string hasn't changed.
-        inputs.property("emccPath", emccPath)
         outputs.file(File(buildDir, "CMakeCache.txt"))
 
         commandLine(
@@ -161,23 +162,24 @@ val buildTaskNames = wasmEmulators.map { emu ->
         // C/C++ sources or the Web wrapper change — Gradle's `inputs.dir` recurses anyway.
         inputs.dir(srcDir).withPathSensitivity(PathSensitivity.RELATIVE)
         inputs.dir("$nativeRootDir/native-common").withPathSensitivity(PathSensitivity.RELATIVE)
-        // Pinned emsdk version and resolved toolchain path — same rationale as configure.
+        // Pinned emsdk version — same rationale as configure.
         inputs.file(emsdkVersionFile).withPathSensitivity(PathSensitivity.RELATIVE)
-        inputs.property("emccPath", emccPath)
         outputs.file(File(buildDir, "${emu.output}.wasm"))
         outputs.file(File(buildDir, "${emu.output}.js"))
         // Exec tasks are never cached unless opted in. The .wasm/.js pair is all the bundle needs,
-        // so a hit skips the whole emcc compile. The key includes the absolute emcc path and
-        // commandLine, so it is shared between machines with the same layout (CI runners), not
-        // between CI and a local or Docker build. configure*Wasm stays uncached: its declared
+        // so a hit skips the whole emcc compile. The key holds no absolute path (see emsdkForEnv),
+        // so every machine shares entries. configure*Wasm stays uncached: its declared
         // output is only CMakeCache.txt, and restoring that without the generated Makefiles would
         // break `emmake make`.
         outputs.cacheIf("the .wasm/.js depend only on the declared inputs") { true }
 
         commandLine(
             "bash", "-c",
-            "source '$emsdkEnvScript' >/dev/null 2>&1 && emmake make -C '$buildDir' -j",
+            "source \"\$EMSDK/emsdk_env.sh\" >/dev/null 2>&1 && " +
+                "emmake make -C '$wasmBuildRootRel/${emu.dir}' -j",
         )
+        workingDir(projectDir)
+        environment("EMSDK", emsdkForEnv)
 
         val capturedEmsdk = emsdkDir
         val missingMessage = emsdkMissingMessage
