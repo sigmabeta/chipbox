@@ -113,7 +113,7 @@ count() { printf '%s\n' "$1" | grep -c -- "$2"; }
 
 # ---- the wrapper shape sagefarm reads ----------------------------------------
 # sagefarm tells SAGE's harness from chipbox's earlier one by the wrapper's literal `source` line
-# (HarnessForms.kt's SOURCES_SAGE_SCRIPT), and resolves ADDITIONAL_OUT from the wrapper, falling back
+# (the farm runner's source-line pattern), and resolves ADDITIONAL_OUT from the wrapper, falling back
 # to the same default device-common.sh uses when the wrapper omits it.
 FARM_SOURCE='^[[:space:]]*(source|\.)[[:space:]]+["'"'"']?[^[:space:]]*sage/testing/perfbench/scripts/device-common\.sh'
 for axis in audio ui startup cache; do

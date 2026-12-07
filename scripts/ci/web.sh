@@ -38,6 +38,8 @@ skip() {
 if [ "$MODE" = "image" ] || [ "$MODE" = "web-image" ]; then
   command -v docker >/dev/null 2>&1 || skip "docker CLI is not on PATH"
   docker info >/dev/null 2>&1 || skip "Docker daemon is not running (image build needs it)"
+  docker buildx version >/dev/null 2>&1 \
+    || skip "docker buildx is required (the smoke target needs --build-context)"
 fi
 
 command -v node >/dev/null 2>&1 || skip "node is not on PATH (needed by the Kotlin/JS toolchain)"
@@ -92,16 +94,10 @@ fi
 IMAGE="chipbox-server:verify"
 DIST="apps/server/build/install/chipbox-server"
 [ -d "$DIST/bin" ] && [ -d "$DIST/lib" ] || { echo "FAILED: $DIST is not an installDist directory" >&2; exit 1; }
-PLATFORM=""
-if docker buildx version >/dev/null 2>&1; then
-  PLATFORM="linux/amd64"
-  echo "──▶ docker buildx build --target smoke --build-context dist=$DIST --platform $PLATFORM --load -t $IMAGE ."
-  docker buildx build --target smoke --build-context "dist=$DIST" --platform "$PLATFORM" --load \
-    -t "$IMAGE" . || exit 1
-else
-  echo "──▶ docker build --target smoke --build-context dist=$DIST -t $IMAGE . (buildx unavailable; host architecture)"
-  docker build --target smoke --build-context "dist=$DIST" -t "$IMAGE" . || exit 1
-fi
+PLATFORM="linux/amd64"
+echo "──▶ docker buildx build --target smoke --build-context dist=$DIST --platform $PLATFORM --load -t $IMAGE ."
+docker buildx build --target smoke --build-context "dist=$DIST" --platform "$PLATFORM" --load \
+  -t "$IMAGE" . || exit 1
 
 echo "──▶ scripts/ci/web-image-smoke.sh $IMAGE ${PLATFORM:+(platform $PLATFORM)}"
 if [ -n "$PLATFORM" ]; then

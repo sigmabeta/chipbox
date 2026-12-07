@@ -61,7 +61,7 @@ assert_contains "sa still ran later steps" "$CALLS" "verify-no-config-git"
 
 # ---- --skip-apps leaves out the heavy tasks
 app_test_run -- --skip-apps unit-test apk
-assert_not_contains "skip-apps" "$CALLS" "assembleRelease"
+assert_not_contains "skip-apps" "$CALLS" "collectReleaseApks"
 
 # ---- web / web-image opt-in
 app_test_run -- docker-release

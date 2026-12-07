@@ -161,7 +161,7 @@ while IFS= read -r line; do
 done < "$DOCKERFILE"
 
 # A bump must move every stage of an image at once: the same image:tag may not appear with two
-# different digests (a half-applied bump would build the web stage from different bits than the
+# different digests (a half-applied bump would build the build stage from different bits than the
 # runtime stage).
 conflicting="$(printf '%s' "$pins" | awk 'NF == 2 { if ($1 in seen && seen[$1] != $2) print $1; seen[$1] = $2 }' | sort -u)"
 [ -z "$conflicting" ] \
