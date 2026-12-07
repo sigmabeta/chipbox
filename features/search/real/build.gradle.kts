@@ -1,7 +1,7 @@
 plugins {
     alias(chipbox.plugins.feature.real)
     alias(chipbox.plugins.kmp.test)
-    // Only for `compose.uiTest` and `compose.desktop.currentOs`: jvmTest renders SearchContent.
+    // Only for `compose.desktop.currentOs` and Compose's ui-test artifact: jvmTest renders SearchContent.
     alias(libs.plugins.compose.multiplatform)
 }
 
@@ -44,8 +44,7 @@ kotlin {
         // Not commonTest: Compose UI tests need Skiko, which the Node test runner cannot load.
         named("jvmTest") {
             dependencies {
-                @OptIn(org.jetbrains.compose.ExperimentalComposeLibrary::class)
-                implementation(compose.uiTest)
+                implementation(libs.jetbrains.compose.ui.test)
                 implementation(compose.desktop.currentOs)
                 implementation(libs.kotlinx.collections.immutable)
             }
