@@ -2,7 +2,7 @@ package net.sigmabeta.chipbox.server.http
 
 import io.ktor.client.request.get
 import io.ktor.client.statement.bodyAsText
-import io.ktor.client.statement.readBytes
+import io.ktor.client.statement.readRawBytes
 import io.ktor.http.ContentType
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.contentType
@@ -58,7 +58,7 @@ class RsnServingTest {
                 ContentType.Application.OctetStream,
                 response.contentType()?.withoutParameters(),
             )
-            assertTrue(response.readBytes().contentEquals(first))
+            assertTrue(response.readRawBytes().contentEquals(first))
         }
     }
 
