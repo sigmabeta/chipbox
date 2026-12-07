@@ -17,7 +17,8 @@ import net.sigmabeta.sage.ui.componentlibrary.ComponentLibraryViewModel as SageC
  */
 @ContributesIntoMap(AppScope::class, binding = binding<ViewModel>())
 @ViewModelKey
-class ComponentLibraryViewModel @Inject constructor(
+@Inject
+class ComponentLibraryViewModel(
     stringProvider: StringProvider,
     private val hatchet: Hatchet,
 ) : SageComponentLibraryViewModel(stringProvider, chipboxComponentLibraryState()) {

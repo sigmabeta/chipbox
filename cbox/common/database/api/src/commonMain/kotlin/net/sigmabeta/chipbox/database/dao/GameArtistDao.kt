@@ -3,6 +3,7 @@ package net.sigmabeta.chipbox.database.dao
 import androidx.room.Dao
 import androidx.room.Insert
 import androidx.room.Query
+import androidx.room.RewriteQueriesToDropUnusedColumns
 import kotlinx.coroutines.flow.Flow
 import net.sigmabeta.chipbox.entities.ArtistEntity
 import net.sigmabeta.chipbox.entities.GameEntity
@@ -41,6 +42,8 @@ interface GameArtistDao {
     )
     suspend fun getGameIdsForArtist(artistId: Long): List<Long>
 
+    // The join table's columns aren't part of the result, so let Room drop them from the query.
+    @RewriteQueriesToDropUnusedColumns
     @Query(
         """ 
             SELECT * FROM artist INNER JOIN game_artist_join 
@@ -52,6 +55,7 @@ interface GameArtistDao {
     )
     fun getArtistsForGame(gameId: Long): Flow<List<ArtistEntity>>
 
+    @RewriteQueriesToDropUnusedColumns
     @Query(
         """ 
             SELECT * FROM artist INNER JOIN game_artist_join 
@@ -63,6 +67,7 @@ interface GameArtistDao {
     )
     suspend fun getArtistsForGameSync(gameId: Long): List<ArtistEntity>
 
+    @RewriteQueriesToDropUnusedColumns
     @Query(
         """ 
             SELECT * FROM game INNER JOIN game_artist_join 
@@ -74,6 +79,7 @@ interface GameArtistDao {
     )
     suspend fun getGamesForArtistSync(artistId: Long): List<GameEntity>
 
+    @RewriteQueriesToDropUnusedColumns
     @Query(
         """ 
             SELECT * FROM game INNER JOIN game_artist_join 

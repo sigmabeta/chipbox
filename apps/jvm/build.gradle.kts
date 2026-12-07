@@ -78,7 +78,7 @@ val appResourcesRoot: Provider<Directory> = layout.buildDirectory.dir("jpackage-
 // the Windows job supplies the .dll cross-compiled on a Linux job via this property and we skip the
 // native build entirely. Unset (the default) → build the host natives normally (Linux .deb/.rpm, run).
 val prebuiltNativeDir: String? = providers.gradleProperty("chipbox.jvm.prebuiltNativeDir").orNull
-val stageAppResources by tasks.registering(Copy::class) {
+val stageAppResources = tasks.register<Copy>("stageAppResources") {
     if (prebuiltNativeDir != null) {
         from(prebuiltNativeDir) {
             include("*.dll", "*.so", "*.dylib")
@@ -351,8 +351,7 @@ dependencies {
     testImplementation(libs.junit4)
     testImplementation(libs.sage.testing.testSupport)
     // DesktopWindowTest drives the window-state helper with Compose's UI test rule on the desktop runtime.
-    @OptIn(org.jetbrains.compose.ExperimentalComposeLibrary::class)
-    testImplementation(compose.uiTest)
+    testImplementation(libs.jetbrains.compose.ui.test)
     testImplementation(projects.cbox.common.player.director.fake)
 }
 

@@ -19,6 +19,6 @@ object FavoritesDatabaseModule {
             FavoritesDatabase::class.java,
             "chipbox-favorites-database",
         )
-        .fallbackToDestructiveMigration()
+        .fallbackToDestructiveMigration(dropAllTables = true)
         .build()
 }

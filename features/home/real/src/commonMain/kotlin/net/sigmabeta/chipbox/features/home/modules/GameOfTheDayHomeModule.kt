@@ -25,7 +25,8 @@ import net.sigmabeta.sage.ui.StringProvider
  * section emits exactly one item, which makes [net.sigmabeta.chipbox.features.home.HomeState] render
  * it full-width rather than wrapping it in a horizontal scroller.
  */
-class GameOfTheDayHomeModule @Inject constructor(
+@Inject
+class GameOfTheDayHomeModule(
     private val repository: Repository,
     private val scanner: Scanner,
     private val stringProvider: StringProvider,

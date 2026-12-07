@@ -2,7 +2,7 @@
 <SmellBaseline>
   <ManuallySuppressedIssues/>
   <CurrentIssues>
-    <ID>MagicNumber:ByteArrayExtensions.kt$0xFF</ID>
-    <ID>MagicNumber:NumberFormatting.kt$10</ID>
+    <ID>MagicNumber:ByteArrayExtensions.kt:0xFF</ID>
+    <ID>MagicNumber:NumberFormatting.kt:10</ID>
   </CurrentIssues>
 </SmellBaseline>

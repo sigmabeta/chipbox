@@ -437,9 +437,9 @@ class UiScrollBenchmark {
          * field instead, which needs spaces written as `%s` (see [inputTextArgument]).
          */
         fun enterSearchQuery(device: UiDevice, field: UiObject2, query: String): Boolean {
-            runCatching { field.setText(query) }
+            val _ = runCatching { field.setText(query) }
             if (awaitSearchFieldText(device, query)) return true
-            runCatching { field.click() }
+            val _ = runCatching { field.click() }
             device.executeShellCommand("input text ${inputTextArgument(query)}")
             return awaitSearchFieldText(device, query)
         }
@@ -539,7 +539,7 @@ class UiScrollBenchmark {
                 runCatching { it.visibleBounds.contains(bounds.centerX(), bounds.centerY()) }
                     .getOrDefault(false)
             }
-            runCatching { (cell ?: tile).click() }
+            val _ = runCatching { (cell ?: tile).click() }
             return device.wait(Until.hasObject(By.text(ARTIST_DETAIL_CTA)), NAV_TIMEOUT_MS)
         }
 
@@ -550,7 +550,7 @@ class UiScrollBenchmark {
          * and cannot jump over a single-row section.
          */
         fun scrollSearchResults(device: UiDevice) {
-            runCatching {
+            val _ = runCatching {
                 val grid = verticalScroller(device)
                 grid.setGestureMargin(device.displayWidth / GESTURE_MARGIN_DIVISOR)
                 grid.scroll(Direction.UP, SEARCH_SCROLL_FRACTION)

@@ -27,7 +27,8 @@ import net.sigmabeta.sage.ui.StringProvider
  * library's games (for title + cover art). Hidden until at least [MIN_ITEMS] games have been
  * played more than once.
  */
-class MostPlayedGamesHomeModule @Inject constructor(
+@Inject
+class MostPlayedGamesHomeModule(
     private val repository: Repository,
     private val historyRepository: PlaybackHistoryRepository,
     private val scanner: Scanner,

@@ -386,7 +386,7 @@ kotlin {
                 // FakeFileSystem construction). `os-browserify` is the canonical empty-ish stub
                 // — provides tmpdir/homedir/platform/EOL with browser-safe defaults. Wired into
                 // the webpack `resolve.fallback.os` in `webpack.config.d/okio-node-polyfills.js`.
-                implementation(npm("os-browserify", "0.3.0"))
+                npm("os-browserify", "0.3.0")
 
                 // Ktor JS HTTP client + JSON content negotiation — RemoteRepository fans every
                 // Repository call out to GET/POST/DELETE against chipbox-server. The same client

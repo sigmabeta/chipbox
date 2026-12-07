@@ -40,6 +40,7 @@ import kotlin.test.assertTrue
  * browser, so the library-administration and debug surfaces must be suppressible without changing
  * the default (desktop) output.
  */
+@OptIn(ExperimentalCoroutinesApi::class)
 class SettingsCapabilitiesTest {
 
     @BeforeTest fun setUp() {

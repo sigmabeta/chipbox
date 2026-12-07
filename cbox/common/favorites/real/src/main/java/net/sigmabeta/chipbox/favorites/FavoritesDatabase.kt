@@ -28,6 +28,9 @@ import net.sigmabeta.chipbox.favorites.dao.TrackFavoriteDao
         ArtistFavoriteEntity::class,
     ],
     version = 1,
+    // No schema JSON is checked in (the database has no migration tests), so Room need not ask
+    // for an export directory.
+    exportSchema = false,
 )
 @ConstructedBy(FavoritesDatabaseConstructor::class)
 abstract class FavoritesDatabase : RoomDatabase() {

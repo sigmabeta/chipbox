@@ -94,7 +94,9 @@ class EmulatorBank {
             // A bad track must never abort an unattended 400-game run; record and move on.
             failure(track, wavFile.name, "exception: ${t.message ?: t.javaClass.simpleName}")
         } finally {
-            if (loaded) runCatching { emulator.teardownInternal() }
+            if (loaded) {
+                val _ = runCatching { emulator.teardownInternal() }
+            }
         }
     }
 

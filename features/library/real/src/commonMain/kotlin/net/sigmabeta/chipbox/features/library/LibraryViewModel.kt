@@ -20,7 +20,8 @@ import net.sigmabeta.sage.ui.StringProvider
 
 @ContributesIntoMap(AppScope::class, binding = binding<ViewModel>())
 @ViewModelKey
-class LibraryViewModel @Inject constructor(
+@Inject
+class LibraryViewModel(
     stringProvider: StringProvider,
     hatchet: Hatchet,
 ) : ChipboxListViewModel<LibraryState>(LibraryState, stringProvider, hatchet) {

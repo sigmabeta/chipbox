@@ -23,7 +23,8 @@ import net.sigmabeta.sage.ui.StringProvider
 
 @ContributesIntoMap(AppScope::class, binding = binding<ViewModel>())
 @ViewModelKey
-class RescanStatusViewModel @Inject constructor(
+@Inject
+class RescanStatusViewModel(
     private val scanner: Scanner,
     stringProvider: StringProvider,
     hatchet: Hatchet,

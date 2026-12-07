@@ -1,0 +1,10 @@
+<?xml version="1.0" ?>
+<SmellBaseline>
+  <ManuallySuppressedIssues/>
+  <CurrentIssues>
+    <ID>StringShouldBeRawString:AppDataDirPathsTest.kt:AppDataDirPathsTest$"APPDATA" to "C:\\Users\\u\\AppData\\Roaming"</ID>
+    <ID>StringShouldBeRawString:AppDataDirPathsTest.kt:AppDataDirPathsTest$"C:\\Users\\u\\AppData\\Local"</ID>
+    <ID>StringShouldBeRawString:AppDataDirPathsTest.kt:AppDataDirPathsTest$"C:\\Users\\u\\AppData\\Roaming"</ID>
+    <ID>StringShouldBeRawString:AppDataDirPathsTest.kt:AppDataDirPathsTest$"LOCALAPPDATA" to "C:\\Users\\u\\AppData\\Local"</ID>
+  </CurrentIssues>
+</SmellBaseline>

@@ -448,7 +448,9 @@ class ChipboxUiTest internal constructor(compose: ComposeUiTest) : SageUiTest(co
             // scroll the list until the header is at its top, as a user would to see the row.
             val headerTop = compose.onNode(header).fetchSemanticsNode().boundsInRoot.top
             val listTop = list.fetchSemanticsNode().boundsInRoot.top
-            list.performSemanticsAction(SemanticsActions.ScrollBy) { scrollBy -> scrollBy(0f, headerTop - listTop) }
+            list.performSemanticsAction(SemanticsActions.ScrollBy) { scrollBy ->
+                val _ = scrollBy(0f, headerTop - listTop)
+            }
             compose.waitForIdle()
             headerIndex = rows.fetchSemanticsNodes().indexOfFirst { header.matches(it) }
         }
@@ -484,7 +486,7 @@ class ChipboxUiTest internal constructor(compose: ComposeUiTest) : SageUiTest(co
         val page = compose.onAllNodes(VERTICAL_SCROLLER).onFirst()
         if (!isComposed(row)) {
             // Not composed yet: further down the page, or further along a carousel.
-            runCatching { page.performScrollToNode(row) }
+            val _ = runCatching { page.performScrollToNode(row) }
             if (!isComposed(row)) composeFromACarousel(page, row)
         }
         check(isComposed(row)) { "No '$tag' row reading '$name' on the page or in a carousel" }
@@ -495,14 +497,18 @@ class ChipboxUiTest internal constructor(compose: ComposeUiTest) : SageUiTest(co
 
     private fun composeFromACarousel(page: SemanticsNodeInteraction, row: SemanticsMatcher) {
         // The page search above left the page at its end; start again from the top.
-        runCatching { page.performSemanticsAction(SemanticsActions.ScrollToIndex) { scrollTo -> scrollTo(0) } }
+        val _ = runCatching {
+            page.performSemanticsAction(SemanticsActions.ScrollToIndex) { scrollTo ->
+                val _ = scrollTo(0)
+            }
+        }
         compose.waitForIdle()
-        runCatching { page.performScrollToNode(HORIZONTAL_SCROLLER) }
+        val _ = runCatching { page.performScrollToNode(HORIZONTAL_SCROLLER) }
         compose.waitForIdle()
         val carousels = compose.onAllNodes(HORIZONTAL_SCROLLER)
         for (index in carousels.fetchSemanticsNodes().indices) {
             scrollIntoView(page, carouselMatcher(carousels[index].fetchSemanticsNode().id), horizontal = false)
-            runCatching { carousels[index].performScrollToNode(row) }
+            val _ = runCatching { carousels[index].performScrollToNode(row) }
             if (isComposed(row)) return
         }
     }
@@ -523,7 +529,7 @@ class ChipboxUiTest internal constructor(compose: ComposeUiTest) : SageUiTest(co
             }
             // Through the top bar's nested scroll, as a swipe is: part of the delta may go to collapsing it.
             container.performSemanticsAction(SemanticsActions.ScrollBy) { scrollBy ->
-                if (horizontal) scrollBy(delta, 0f) else scrollBy(0f, delta)
+                val _ = if (horizontal) scrollBy(delta, 0f) else scrollBy(0f, delta)
             }
             compose.waitForIdle()
         }

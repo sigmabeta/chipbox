@@ -21,7 +21,8 @@ import net.sigmabeta.sage.logging.Hatchet
 
 @ContributesIntoMap(AppScope::class, binding = binding<ViewModel>())
 @ViewModelKey
-class PlayerStatusViewModel @Inject constructor(
+@Inject
+class PlayerStatusViewModel(
     private val director: Director,
     private val hatchet: Hatchet,
 ) : ViewModel(),

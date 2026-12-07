@@ -6,7 +6,8 @@ plugins {
     alias(libs.plugins.sage.compose.kmp)
     alias(libs.plugins.metro)
     alias(chipbox.plugins.kmp.test)
-    // Only for `compose.uiTest` and `compose.desktop.currentOs`: jvmTest renders the shell's top bar.
+    // Only for Compose's ui-test artifact and `compose.desktop.currentOs`: jvmTest renders the
+    // shell's top bar.
     alias(libs.plugins.compose.multiplatform)
 }
 
@@ -144,8 +145,7 @@ kotlin {
         named("jvmTest") {
             dependencies {
                 implementation(libs.kotlin.reflect)
-                @OptIn(org.jetbrains.compose.ExperimentalComposeLibrary::class)
-                implementation(compose.uiTest)
+                implementation(libs.jetbrains.compose.ui.test)
                 implementation(compose.desktop.currentOs)
             }
         }

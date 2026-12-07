@@ -2,6 +2,7 @@ package net.sigmabeta.chipbox
 
 import android.content.Context
 import android.os.Environment
+import androidx.core.content.edit
 import java.io.File
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.decodeFromString
@@ -70,7 +71,7 @@ internal object BenchmarkLibrarySeed {
             val snapshot = LibrarySnapshotJson.decodeFromString<LibrarySnapshot>(snapshotFile.readText())
             val corpusRoot = File(root, DeviceBenchmarkLayout.CORPUS_DIR_NAME).absolutePath
             val result = repository.importLibrarySnapshot(snapshot, root = corpusRoot)
-            prefs.edit().putString(KEY_SNAPSHOT_HASH, hash).apply()
+            prefs.edit { putString(KEY_SNAPSHOT_HASH, hash) }
             hatchet.d(
                 "Benchmark seed: imported ${result.total} game(s) from $hash " +
                     "(${result.added} added, ${result.updated} updated) — corpus root $corpusRoot",

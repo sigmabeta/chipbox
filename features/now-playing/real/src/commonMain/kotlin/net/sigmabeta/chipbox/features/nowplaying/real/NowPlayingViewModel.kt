@@ -55,7 +55,8 @@ private fun String.ellipsize(): String =
 @OptIn(ExperimentalCoroutinesApi::class)
 @ContributesIntoMap(AppScope::class, binding = binding<ViewModel>())
 @ViewModelKey
-class NowPlayingViewModel @Inject constructor(
+@Inject
+class NowPlayingViewModel(
     private val director: Director,
     private val repository: Repository,
     private val favorites: FavoritesRepository,

@@ -22,6 +22,12 @@ kotlin {
         namespace = "net.sigmabeta.chipbox.history.real"
     }
 
+    // Room's @ConstructedBy generates a per-target `actual` for the constructor's `expect object`;
+    // that generated expect/actual class is what the Beta warning is about.
+    compilerOptions {
+        freeCompilerArgs.add("-Xexpect-actual-classes")
+    }
+
     sourceSets {
         named("commonMain") {
             dependencies {

@@ -1,0 +1,7 @@
+<?xml version="1.0" ?>
+<SmellBaseline>
+  <ManuallySuppressedIssues/>
+  <CurrentIssues>
+    <ID>StringShouldBeRawString:DiffCommand.kt:"trackKey\tgame\ttitle\tverdict\tdeltaRmsDb\tdiffRmsDbfs\tnote"</ID>
+  </CurrentIssues>
+</SmellBaseline>

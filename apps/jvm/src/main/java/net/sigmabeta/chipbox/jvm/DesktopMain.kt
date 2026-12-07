@@ -12,8 +12,9 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.graphics.painter.BitmapPainter
+import androidx.compose.ui.graphics.toComposeImageBitmap
 import androidx.compose.ui.platform.LocalFocusManager
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.application
 import dev.zacsweers.metrox.viewmodel.LocalMetroViewModelFactory
@@ -58,12 +59,21 @@ fun runDesktop(graph: JvmChipboxGraph) = application {
     // matching the primary/secondary palette swap ChipboxAppUi applies on the same flag.
     val isDebug = graph.appInfo.isDebug
     val windowState = rememberChipboxWindowState(graph.storage)
+    // The launcher icon ships as a classpath resource; decode it directly, since the
+    // painterResource(String) overload is deprecated in favour of the Compose resources library.
+    val windowIcon = remember(isDebug) {
+        val name = if (isDebug) "ic_launcher_debug.webp" else "ic_launcher.webp"
+        val stream = Thread.currentThread().contextClassLoader?.getResourceAsStream(name)
+            ?: ClassLoader.getSystemResourceAsStream(name)
+            ?: return@remember null
+        BitmapPainter(org.jetbrains.skia.Image.makeFromEncoded(stream.use { it.readBytes() }).toComposeImageBitmap())
+    }
 
     Window(
         onCloseRequest = ::exitApplication,
         state = windowState,
         title = if (isDebug) "Chipbox Debug" else "Chipbox",
-        icon = painterResource(if (isDebug) "ic_launcher_debug.webp" else "ic_launcher.webp"),
+        icon = windowIcon,
         onKeyEvent = backKeys::onKeyEvent,
     ) {
         backKeys.TrackWindowFocus()

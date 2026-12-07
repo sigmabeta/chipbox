@@ -2,10 +2,10 @@
 <SmellBaseline>
   <ManuallySuppressedIssues/>
   <CurrentIssues>
-    <ID>LongMethod:DatabaseRepository.kt$DatabaseRepository$private suspend fun updateExistingGame(existing: GameEntity, rawGame: RawGame): GameWriteResult</ID>
-    <ID>MagicNumber:LruCache.kt$LruCache$100</ID>
-    <ID>MaxLineLength:DatabaseRepositoryRecentlyAddedTest.kt$DatabaseRepositoryRecentlyAddedTest$(repo.getRecentlyAddedGames(limit = 5, withinMs = oneWeekMs).first { it !is Data.Loading } as Data.Succeeded)</ID>
-    <ID>MaxLineLength:DatabaseRepositoryTest.kt$DatabaseRepositoryTest$assertTrue(pick.name in setOf("Composer A", "Composer B"), "expected an artist from the library; got ${pick.name}")</ID>
-    <ID>MaxLineLength:DatabaseRepositoryTest.kt$DatabaseRepositoryTest$repo.upsertGame(rawGame("Game", "/library/x", tracks = listOf(rawTrack("Schala's Theme", artist = "Yasunori Mitsuda"))))</ID>
+    <ID>LongMethod:DatabaseRepository.kt:DatabaseRepository$private suspend fun updateExistingGame: GameWriteResult</ID>
+    <ID>MagicNumber:LruCache.kt:LruCache$100</ID>
+    <ID>MaxLineLength:DatabaseRepositoryRecentlyAddedTest.kt:DatabaseRepositoryRecentlyAddedTest$(repo.getRecentlyAddedGames(limit = 5, withinMs = oneWeekMs).first { it !is Data.Loading } as Data.Succeeded)</ID>
+    <ID>MaxLineLength:DatabaseRepositoryTest.kt:DatabaseRepositoryTest$assertTrue(pick.name in setOf("Composer A", "Composer B"), "expected an artist from the library; got ${pick.name}")</ID>
+    <ID>MaxLineLength:DatabaseRepositoryTest.kt:DatabaseRepositoryTest$repo.upsertGame(rawGame("Game", "/library/x", tracks = listOf(rawTrack("Schala's Theme", artist = "Yasunori Mitsuda"))))</ID>
   </CurrentIssues>
 </SmellBaseline>

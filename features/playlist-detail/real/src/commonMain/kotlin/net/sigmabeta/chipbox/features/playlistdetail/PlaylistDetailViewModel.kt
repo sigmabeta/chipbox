@@ -177,7 +177,7 @@ class PlaylistDetailViewModel(
     private fun currentTrackIds(): List<Long>? = (state.value.tracks as? LCE.Content)?.data?.map { it.id }
 
     @AssistedFactory
-    @ManualViewModelAssistedFactoryKey(Factory::class)
+    @ManualViewModelAssistedFactoryKey
     @ContributesIntoMap(AppScope::class)
     fun interface Factory : ManualViewModelAssistedFactory {
         fun create(@Assisted playlistId: Long): PlaylistDetailViewModel

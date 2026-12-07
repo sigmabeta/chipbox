@@ -2,16 +2,7 @@
 <SmellBaseline>
   <ManuallySuppressedIssues/>
   <CurrentIssues>
-    <ID>MagicNumber:StartupReport.kt$50</ID>
-    <ID>MagicNumber:StartupReport.kt$90</ID>
-    <ID>MagicNumber:StartupReport.kt$99</ID>
-    <ID>MagicNumber:UiReport.kt$100</ID>
-    <ID>MagicNumber:UiReport.kt$100.0</ID>
-    <ID>MagicNumber:UiReport.kt$50</ID>
-    <ID>MagicNumber:UiReport.kt$90</ID>
-    <ID>MagicNumber:UiReport.kt$99</ID>
-    <ID>MatchingDeclarationName:AudioReport.kt$AudioMeasurement</ID>
-    <ID>MatchingDeclarationName:StartupReport.kt$StartupMeasurement</ID>
-    <ID>MaxLineLength:PerfResultSerializationTest.kt$PerfResultSerializationTest$AudioResult("game/track.spc", rtf = 10.0, cpuSeconds = 1.5, median = 3.0, min = 3.0, max = 3.0, samples = listOf(3.0))</ID>
+    <ID>MatchingDeclarationName:AudioReport.kt:AudioMeasurement</ID>
+    <ID>StringShouldBeRawString:SystemHostEnvironmentTest.kt:SystemHostEnvironmentTest$"processor\t: 0\ncpu MHz\t\t: 2600.000"</ID>
   </CurrentIssues>
 </SmellBaseline>

@@ -162,7 +162,7 @@ class RealScanner(
             val readers = mutableListOf<Deferred<Progress>>()
             traceAsync(TRACE_SCAN_FILES, nextCookie()) {
                 librarySource.scanFolders().collect { folder ->
-                    foldersFound.fetchAndAdd(1)
+                    val _ = foldersFound.fetchAndAdd(1)
                     readers += async {
                         semaphore.withPermit {
                             scanFolder(folder.folderId, folder.files, snapshot, seenFolderKeys)

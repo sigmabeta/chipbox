@@ -19,6 +19,6 @@ object HistoryDatabaseModule {
             HistoryDatabase::class.java,
             "chipbox-history-database",
         )
-        .fallbackToDestructiveMigration()
+        .fallbackToDestructiveMigration(dropAllTables = true)
         .build()
 }

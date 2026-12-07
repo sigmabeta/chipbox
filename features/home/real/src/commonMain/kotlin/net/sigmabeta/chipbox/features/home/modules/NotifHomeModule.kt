@@ -24,7 +24,8 @@ import net.sigmabeta.sage.ui.StringProvider
  * the usual horizontal scroller (the Home module contract); a single one gets the full screen
  * width through [net.sigmabeta.chipbox.features.home.HomeState]'s single-item special case.
  */
-class NotifHomeModule @Inject constructor(
+@Inject
+class NotifHomeModule(
     private val notifManager: NotifManager,
     private val stringProvider: StringProvider,
 ) : HomeModule {

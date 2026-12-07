@@ -12,10 +12,10 @@ plugins {
 // files on java.library.path that `:testing:abrender` uses. Reuse apps/jvm's host-CMake output via its
 // consumable configuration rather than reading its layout (forbidden under Isolated Projects);
 // resolving it pulls `chipboxHostNativeLibs` as a task dependency through `builtBy`.
-val jvmNativeLibsDeps: Configuration by configurations.dependencyScope("jvmNativeLibsDeps")
-val jvmNativeLibs: Configuration by configurations.resolvable("jvmNativeLibs") {
+val jvmNativeLibsDeps: Configuration = configurations.dependencyScope("jvmNativeLibsDeps").get()
+val jvmNativeLibs: Configuration = configurations.resolvable("jvmNativeLibs") {
     extendsFrom(jvmNativeLibsDeps)
-}
+}.get()
 dependencies {
     add(jvmNativeLibsDeps.name, project(path = ":apps:jvm", configuration = "hostNativeLibsElements"))
 }

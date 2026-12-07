@@ -133,7 +133,7 @@ private fun <T : Any> injectAndInstantiate(
                         return@addEventListener
                     }
                     try {
-                        factory().then(
+                        val _ = factory().then(
                             { module ->
                                 script.remove()
                                 resolve(module)
@@ -245,7 +245,7 @@ private fun removeScript(name: String) {
 
 private suspend fun <T> Promise<T>.awaitModule(name: String, loaderUrl: String): T =
     suspendCancellableCoroutine { cont ->
-        then(
+        val _ = then(
             { module ->
                 cont.resume(module)
                 undefined

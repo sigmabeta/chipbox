@@ -29,7 +29,8 @@ import net.sigmabeta.sage.settings.ThemeMode
 
 @ContributesIntoMap(AppScope::class, binding = binding<ViewModel>())
 @ViewModelKey
-class ChipboxAppUiViewModel @Inject constructor(
+@Inject
+class ChipboxAppUiViewModel(
     settingsManager: ChipboxSettingsManager,
     debugSettingsManager: DebugSettingsManager,
     appInfo: AppInfo,

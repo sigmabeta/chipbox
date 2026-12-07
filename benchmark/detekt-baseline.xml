@@ -1,0 +1,7 @@
+<?xml version="1.0" ?>
+<SmellBaseline>
+  <ManuallySuppressedIssues/>
+  <CurrentIssues>
+    <ID>StringShouldBeRawString:DeviceCacheBenchmark.kt:DeviceCacheBenchmark.Companion$"scenario\tpath\topens\tcold_wall_s\tcold_ttff_s\tcold_loads\tcold_source\t" + "warm_wall_median_s\twarm_ttff_median_s\twarm_loads_per_open\t" + "warm_teardowns_per_open\twarm_source\tcached_frames\tsample_rate\t" + "loudness_lufs\tseek_frames\tmemory_growth_bytes\terror\tnote"</ID>
+  </CurrentIssues>
+</SmellBaseline>

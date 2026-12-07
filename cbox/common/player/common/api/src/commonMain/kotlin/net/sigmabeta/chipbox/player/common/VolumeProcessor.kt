@@ -138,11 +138,11 @@ class VolumeProcessor(private val hatchet: Hatchet) {
      * unchanged; `0.5` halves it; `1.5` boosts it by 50%. Clamped to `[0.0, MAX_GAIN]` — a
      * negative scale becomes silence and a boost is capped at [MAX_GAIN]x so a runaway
      * normalization of a near-silent track (or a stray API call) can't blow the output up.
-     * Independent of every other key. A change is logged with the resulting combined gain.
+     * Independent of every other key.
      */
     fun setModification(key: String, scale: Double) {
         val clamped = scale.coerceIn(0.0, MAX_GAIN)
-        mutateModifications { it + (key to clamped) }[key]
+        mutateModifications { it + (key to clamped) }
     }
 
     /** Remove the modification under [key], if any. Other modifications are unaffected. */

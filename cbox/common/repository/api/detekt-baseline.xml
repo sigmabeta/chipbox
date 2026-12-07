@@ -2,6 +2,6 @@
 <SmellBaseline>
   <ManuallySuppressedIssues/>
   <CurrentIssues>
-    <ID>MatchingDeclarationName:LibraryImport.kt$LibraryImportResult</ID>
+    <ID>MatchingDeclarationName:LibraryImport.kt:LibraryImportResult</ID>
   </CurrentIssues>
 </SmellBaseline>
