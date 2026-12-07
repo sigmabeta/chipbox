@@ -102,6 +102,15 @@ val checkEmsdk = tasks.register("checkEmsdk") {
     }
 }
 
+// Shell-command fragments computed at configuration time so Gradle captures them as task
+// inputs (the `commandLine` is part of the fingerprint). When emsdkDir is absent the snippets
+// reference a sentinel — the task still registers and fails at execution (doFirst) instead of
+// configuration, keeping non-WASM tasks (`compileKotlinJs`) usable without emsdk installed.
+val emsdkAbs: String? = emsdkDir.orNull
+val emsdkEnvScript: String = if (emsdkAbs != null) "$emsdkAbs/emsdk_env.sh" else "emsdk-not-found/emsdk_env.sh"
+val emccPath: String = if (emsdkAbs != null) "$emsdkAbs/upstream/emscripten/emcc" else "emsdk-not-found/upstream/emscripten/emcc"
+val emsdkVersionFile: File = isolated.rootProject.projectDirectory.file("docker/emsdk-version").asFile
+
 val buildTaskNames = wasmEmulators.map { emu ->
     val cap = emu.dir.replaceFirstChar { it.uppercaseChar() }
     val srcDir = "$nativeRootDir/${emu.dir}"
@@ -115,12 +124,21 @@ val buildTaskNames = wasmEmulators.map { emu ->
         inputs.file(File(srcDir, "CMakeLists.txt"))
         // Shared psflib/psf-io sources + their CMakeLists are part of this emulator's build.
         inputs.file(File("$nativeRootDir/native-common", "CMakeLists.txt"))
+        // Pinned emsdk version — a compiler version bump must invalidate every cache entry.
+        inputs.file(emsdkVersionFile).withPathSensitivity(PathSensitivity.RELATIVE)
+        // The resolved emcc path pins the toolchain placement so moving the SDK dir also
+        // invalidates cache entries even when the version string hasn't changed.
+        inputs.property("emccPath", emccPath)
         outputs.file(File(buildDir, "CMakeCache.txt"))
+
+        commandLine(
+            "bash", "-c",
+            "source '$emsdkEnvScript' >/dev/null 2>&1 && " +
+                "emcmake cmake -B '$buildDir' -S '$srcDir' -DCMAKE_BUILD_TYPE=Release",
+        )
 
         val capturedEmsdk = emsdkDir
         val missingMessage = emsdkMissingMessage
-        val buildDirLocal = buildDir
-        val srcDirLocal = srcDir
         doFirst {
             val emsdk = capturedEmsdk.orNull ?: error(missingMessage)
             require(File(emsdk, "emsdk_env.sh").isFile) {
@@ -130,14 +148,7 @@ val buildTaskNames = wasmEmulators.map { emu ->
                 "emsdk at $emsdk has no activated compiler (upstream/emscripten/emcc); run " +
                     "`./emsdk install <version> && ./emsdk activate <version>`."
             }
-            File(buildDirLocal).mkdirs()
-            val envScript = File(emsdk, "emsdk_env.sh").absolutePath
-            commandLine(
-                "bash",
-                "-c",
-                "source '$envScript' >/dev/null 2>&1 && " +
-                    "emcmake cmake -B '$buildDirLocal' -S '$srcDirLocal' -DCMAKE_BUILD_TYPE=Release",
-            )
+            File(buildDir).mkdirs()
         }
     }
 
@@ -150,12 +161,19 @@ val buildTaskNames = wasmEmulators.map { emu ->
         // C/C++ sources or the Web wrapper change — Gradle's `inputs.dir` recurses anyway.
         inputs.dir(srcDir).withPathSensitivity(PathSensitivity.RELATIVE)
         inputs.dir("$nativeRootDir/native-common").withPathSensitivity(PathSensitivity.RELATIVE)
+        // Pinned emsdk version and resolved toolchain path — same rationale as configure.
+        inputs.file(emsdkVersionFile).withPathSensitivity(PathSensitivity.RELATIVE)
+        inputs.property("emccPath", emccPath)
         outputs.file(File(buildDir, "${emu.output}.wasm"))
         outputs.file(File(buildDir, "${emu.output}.js"))
 
+        commandLine(
+            "bash", "-c",
+            "source '$emsdkEnvScript' >/dev/null 2>&1 && emmake make -C '$buildDir' -j",
+        )
+
         val capturedEmsdk = emsdkDir
         val missingMessage = emsdkMissingMessage
-        val buildDirLocal = buildDir
         doFirst {
             val emsdk = capturedEmsdk.orNull ?: error(missingMessage)
             require(File(emsdk, "emsdk_env.sh").isFile) {
@@ -165,12 +183,6 @@ val buildTaskNames = wasmEmulators.map { emu ->
                 "emsdk at $emsdk has no activated compiler (upstream/emscripten/emcc); run " +
                     "`./emsdk install <version> && ./emsdk activate <version>`."
             }
-            val envScript = File(emsdk, "emsdk_env.sh").absolutePath
-            commandLine(
-                "bash",
-                "-c",
-                "source '$envScript' >/dev/null 2>&1 && emmake make -C '$buildDirLocal' -j",
-            )
         }
     }
 
