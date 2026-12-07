@@ -166,6 +166,13 @@ val buildTaskNames = wasmEmulators.map { emu ->
         inputs.property("emccPath", emccPath)
         outputs.file(File(buildDir, "${emu.output}.wasm"))
         outputs.file(File(buildDir, "${emu.output}.js"))
+        // Exec tasks are never cached unless opted in. The .wasm/.js pair is all the bundle needs,
+        // so a hit skips the whole emcc compile. The key includes the absolute emcc path and
+        // commandLine, so it is shared between machines with the same layout (CI runners), not
+        // between CI and a local or Docker build. configure*Wasm stays uncached: its declared
+        // output is only CMakeCache.txt, and restoring that without the generated Makefiles would
+        // break `emmake make`.
+        outputs.cacheIf("the .wasm/.js depend only on the declared inputs") { true }
 
         commandLine(
             "bash", "-c",
