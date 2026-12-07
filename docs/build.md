@@ -73,10 +73,11 @@ Gatekeeper will warn on first launch (right-click → Open, or
 ## Web app (Docker)
 
 The self-hosted browser app ships as a multi-stage image: the Kotlin/JS bundle and
-all nine Emscripten emulators are built on `$BUILDPLATFORM`, and a non-root glibc
-JRE 21 runtime serves both on `$TARGETPLATFORM`. The server ships no host native
-library — scanning parses headers in pure Kotlin and the server does not play
-audio. The `sage` submodule is a build input:
+all nine Emscripten emulators are built on `$BUILDPLATFORM` (the `build` stage),
+and a non-root glibc JRE 21 runtime (`runtime-base`) serves both on
+`$TARGETPLATFORM`. The server ships no host native library — scanning parses
+headers in pure Kotlin and the server does not play audio. The `sage` submodule
+is a build input:
 
 ```sh
 git submodule update --init --recursive
@@ -115,13 +116,42 @@ ssh -L 8080:127.0.0.1:8080 your-nas
 
 Do not expose the plain-HTTP port beyond the trusted LAN.
 
+### Two targets: build once in CI
+
+The `Dockerfile` follows SAGE's build-once convention (SAGE's `.github/README.md`,
+"The web image: build once"). `runtime-base` holds everything the running image
+needs except the server distribution; two targets add it with one `COPY` each:
+
+- `runtime` (the last stage, so the default target) copies the distribution from
+  the `build` stage, which compiles everything from source. Releases and every
+  plain `docker build .` use it.
+- `smoke` copies a distribution built outside Docker, passed as the `dist` build
+  context. BuildKit never starts the `build` stage for it. CI's `web` job (SAGE's
+  reusable `web.yml`) builds the WASM, the bundle and `installDist` once on the
+  runner, then builds this target from that output and smokes it, instead of
+  rebuilding everything inside Docker with a cold Gradle cache.
+
+To reproduce CI's image locally from an existing `installDist`:
+
+```sh
+docker buildx build --target smoke \
+  --build-context dist=apps/server/build/install/chipbox-server \
+  --platform linux/amd64 --load -t chipbox-server:ci .
+scripts/ci/web-image-smoke.sh chipbox-server:ci --platform linux/amd64
+```
+
+(`scripts/ci/verify.sh --web-image` does the Gradle build and these two steps.)
+The check that the server jar carries `index.html` and all nine WASM pairs lives
+in `web-image-smoke.sh`, which runs against both targets: CI's smoke image and the
+release job's amd64 and arm64 images.
+
 ### Both architectures (no registry)
 
 `--load` accepts one platform at a time, so a two-arch build is written as an OCI
 archive. On an amd64 host, register arm64 binfmt once (Docker Desktop already
-does this); the arm64 runtime stage then runs the small JRE + distribution layer
-under QEMU, while the expensive Gradle/emsdk stage still runs once on the build
-host:
+does this); the arm64 `runtime-base` then runs the small JRE + distribution layer
+under QEMU, while the expensive Gradle/emsdk `build` stage still runs once on the
+build host:
 
 ```sh
 docker run --privileged --rm tonistiigi/binfmt --install arm64
@@ -161,7 +191,8 @@ docker buildx build --platform linux/arm64 --load -t chipbox-server:arm64 .
 The OCI-index build above remains the CI/release equivalent; both packaging forms
 contain the same per-arch images.
 
-The image is built for amd64 on PRs and both architectures on release, but it is
+The image is built for amd64 on PRs (the `smoke` target) and both architectures
+on release (the default `runtime` target, from source), but it is
 **not published** to any registry, and the multi-arch OCI archive is not uploaded
 as a workflow artifact either; there is **no public distribution** in v1. The
 release job verifies the archive's index on the runner, and `publish` needs the
@@ -179,7 +210,7 @@ from the network). Every `FROM` in the `Dockerfile` keeps its human-readable tag
 and adds the **manifest-list (OCI image index)** digest:
 
 ```dockerfile
-FROM --platform=$BUILDPLATFORM eclipse-temurin:21-jdk-jammy@sha256:742daacb… AS web
+FROM --platform=$BUILDPLATFORM eclipse-temurin:21-jdk-jammy@sha256:742daacb… AS build
 ```
 
 One index digest covers both `linux/amd64` and `linux/arm64`; the tag stays so
@@ -242,9 +273,11 @@ Manual, in one commit (there is no automated digest bot):
 
 ### Build identity
 
-`.dockerignore` excludes `.git`, so the image cannot read its version from git. Pass
-the checkout's identity as build args (CI does this automatically); without them the
-image reports the neutral `0.0.0` dev version. The version name and code are SAGE's
+`.dockerignore` excludes `.git`, so the from-source `build` stage cannot read its
+version from git. Pass the checkout's identity as build args (the release job does
+this automatically); without them the image reports the neutral `0.0.0` dev
+version. CI's `smoke` image needs none: its distribution was built on the runner,
+from the full checkout. The version name and code are SAGE's
 web version (`<tag>.<commits>` and the standard code with platform digit 3), which
 `printAppVersion` prints without configuring any Kotlin/JS:
 

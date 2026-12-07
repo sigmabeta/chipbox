@@ -10,12 +10,9 @@
 # Usage:
 #   scripts/benchmark/device-startup.sh <corpus-dir> [--scenario <id>] [--iterations <n>]
 set -uo pipefail
-ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 AXIS="startup"
 TEST_CLASS="net.sigmabeta.chipbox.benchmark.LibraryStartupBenchmark"
-BENCHMARK_TASK=":benchmark:connectedBenchmarkAndroidTest"
-ADDITIONAL_OUT="benchmark/build/outputs/connected_android_test_additional_output"
 PRE_RUN_HOOK="chipbox_stage_corpus"
-source "$ROOT/sage/testing/perfbench/scripts/device-common.sh"
-source "$ROOT/scripts/benchmark/device-setup.sh"
+source "${BASH_SOURCE[0]%/*}/../../sage/testing/perfbench/scripts/device-common.sh"
+source "${BASH_SOURCE[0]%/*}/device-setup.sh"
 chipbox_device_main "$@"

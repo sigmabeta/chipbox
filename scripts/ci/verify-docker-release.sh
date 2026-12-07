@@ -6,10 +6,14 @@
 # build needs QEMU, so this cheap check pins the invariants that are easy to regress:
 #
 #   Dockerfile
-#     - web/WASM stage on $BUILDPLATFORM (built once, no QEMU for Gradle/emsdk)
-#     - runtime stage on $TARGETPLATFORM, glibc (no alpine), non-root, /data volume, /music
-#       convention, curl healthcheck, no-auth labels, and a build-time check that the server jar
-#       carries static/index.html + all nine WASM pairs
+#     - build (web/WASM) stage on $BUILDPLATFORM (built once, no QEMU for Gradle/emsdk)
+#     - SAGE's two-target shape: runtime-base on $TARGETPLATFORM; `smoke` and `runtime` are each
+#       FROM runtime-base + one COPY (smoke from the `dist` context, runtime from `build`); only
+#       smoke reads `dist`; runtime is the last stage (the default target releases build)
+#     - runtime-base: glibc (no alpine), non-root, /data volume, /music convention, curl
+#       healthcheck, no-auth labels
+#     - the image-contents check (server jar carries static/index.html + all nine WASM pairs) is in
+#       scripts/ci/web-image-smoke.sh, which the CI job and both release architectures run
 #     - no native library is packaged (scanning is pure Kotlin; the server does not play audio)
 #     - every FROM is pinned by a manifest-list digest and keeps its tag
 #       (image:tag@sha256:...), so one pin resolves linux/amd64 and linux/arm64
@@ -19,7 +23,8 @@
 #       output, gha layer cache, QEMU for the arm64 runtime stage, and the amd64/arm64 checks
 #     - the image is not uploaded as an artifact, and publish.needs includes web-image
 #   .github/workflows/ci.yml
-#     - the PR web job still builds amd64 and smokes it through the shared script
+#     - the PR web job calls SAGE's web workflow: bundle assertion, the Dockerfile's smoke target
+#       from the runner's installDist, smoked through the shared script, emsdk outside the workspace
 #   Dockerfile
 #     - CHIPBOX_BUILD_* args carry deterministic build identity (the context has no .git)
 #
@@ -59,13 +64,60 @@ stage() {
   grep -Eq "^FROM --platform=\\\$$1 .* AS $2[[:space:]]*$" "$DOCKERFILE"
 }
 
-stage BUILDPLATFORM web || fail "web stage must be FROM --platform=\$BUILDPLATFORM"
-stage TARGETPLATFORM runtime || fail "runtime stage must be FROM --platform=\$TARGETPLATFORM"
+stage BUILDPLATFORM build || fail "build stage must be FROM --platform=\$BUILDPLATFORM"
+stage TARGETPLATFORM runtime-base || fail "runtime-base stage must be FROM --platform=\$TARGETPLATFORM"
+
+# SAGE's build-once shape (sage/.github/README.md, "The web image: build once"): smoke and runtime
+# are FROM runtime-base plus exactly one COPY, only smoke reads the `dist` context, and runtime is
+# last so `docker build .` (and the release workflow, which passes no target) builds from source.
+python3 - "$DOCKERFILE" <<'PY'
+import re
+import sys
+
+stages = []
+for raw in open(sys.argv[1]).read().splitlines():
+    line = raw.strip()
+    if not line or line.startswith("#"):
+        continue
+    m = re.match(r"FROM\s+(?:--\S+\s+)*(\S+)\s+AS\s+(\S+)$", line)
+    if m:
+        stages.append({"base": m.group(1), "name": m.group(2), "body": []})
+    elif stages:
+        stages[-1]["body"].append(line)
+
+bad = []
+names = [s["name"] for s in stages]
+by_name = {s["name"]: s for s in stages}
+if not names or names[-1] != "runtime":
+    bad.append("runtime must be the last stage (the default target)")
+expected = {
+    "smoke": "COPY --from=dist . /opt/chipbox",
+    "runtime": "COPY --from=build /src/apps/server/build/install/chipbox-server /opt/chipbox",
+}
+for name, copy in expected.items():
+    s = by_name.get(name)
+    if s is None:
+        bad.append("missing stage %s" % name)
+        continue
+    if s["base"] != "runtime-base":
+        bad.append("%s must be FROM runtime-base" % name)
+    if s["body"] != [copy]:
+        bad.append("%s must hold exactly one instruction: %s" % (name, copy))
+for s in stages:
+    if s["name"] != "smoke" and any("--from=dist" in l for l in s["body"]):
+        bad.append("only smoke may read the dist context (found in %s)" % s["name"])
+for message in bad:
+    sys.stderr.write("FAIL: %s\n" % message)
+sys.exit(1 if bad else 0)
+PY
+[ $? -eq 0 ] || fail "Dockerfile does not follow the two-target (smoke/runtime) shape"
 
 # Base images must be digest-pinned. A floating tag makes a release depend on whatever the
 # registry served that day; a manifest-list digest pins the same bits for linux/amd64 and
 # linux/arm64. Keep the tag in front of the digest (`image:tag@sha256:...`) so a bump is
 # reviewable. The digest table + bump procedure live in docs/build.md ("Pinned base images").
+# A FROM may name an earlier stage (smoke and runtime build on runtime-base); only image refs pin.
+stage_names=" $(sed -nE 's/^FROM .* AS ([^[:space:]]+)[[:space:]]*$/\1/p' "$DOCKERFILE" | tr '\n' ' ')"
 pins=""
 while IFS= read -r line; do
   case "$line" in
@@ -86,6 +138,9 @@ while IFS= read -r line; do
     fail "FROM without an image reference: $line"
     continue
   fi
+  case "$stage_names" in
+    *" $ref "*) continue ;;
+  esac
   case "$ref" in
     *@sha256:*) ;;
     *)
@@ -106,7 +161,7 @@ while IFS= read -r line; do
 done < "$DOCKERFILE"
 
 # A bump must move every stage of an image at once: the same image:tag may not appear with two
-# different digests (a half-applied bump would build the web stage from different bits than the
+# different digests (a half-applied bump would build the build stage from different bits than the
 # runtime stage).
 conflicting="$(printf '%s' "$pins" | awk 'NF == 2 { if ($1 in seen && seen[$1] != $2) print $1; seen[$1] = $2 }' | sort -u)"
 [ -z "$conflicting" ] \
@@ -117,12 +172,15 @@ conflicting="$(printf '%s' "$pins" | awk 'NF == 2 { if ($1 in seen && seen[$1] !
 grep -q 'lib/native' "$DOCKERFILE" && fail "Dockerfile must not package a native library (lib/native)"
 grep -q 'buildHostNativeVgmstream' "$DOCKERFILE" \
   && fail "Dockerfile must not build a host native library for the server image"
-grep -q 'static/wasm' "$DOCKERFILE" \
-  || fail "runtime stage must assert the server jar carries the WASM assets"
-grep -q 'wasm-emulators.txt' "$DOCKERFILE" \
-  || fail "runtime stage must use apps/js/wasm-emulators.txt (single source of the nine pairs)"
+# The image-contents check moved out of the Dockerfile (smoke and runtime are one COPY each) into
+# the smoke script, which CI and both release architectures run against the built image.
+SMOKE="$ROOT/scripts/ci/web-image-smoke.sh"
+grep -q 'static/wasm' "$SMOKE" \
+  || fail "web-image-smoke.sh must assert the server jar carries the WASM assets"
+grep -q 'wasm-emulators.txt' "$SMOKE" \
+  || fail "web-image-smoke.sh must use apps/js/wasm-emulators.txt (single source of the nine pairs)"
 grep -q 'verify-web-bundle.sh' "$DOCKERFILE" \
-  || fail "web stage must assert the built bundle (scripts/ci/verify-web-bundle.sh)"
+  || fail "build stage must assert the built bundle (scripts/ci/verify-web-bundle.sh)"
 
 # Build identity: .git is not in the build context, so the identity must come in as build args.
 for name in CHIPBOX_BUILD_VERSION CHIPBOX_BUILD_VERSION_CODE CHIPBOX_BUILD_COMMIT \
@@ -156,6 +214,7 @@ emulators="$(awk 'NF && $0 !~ /^#/ { n++ } END { print n + 0 }' "$MANIFEST")"
 # Shell/Python syntax for the helpers wired into CI.
 bash -n "$ROOT/scripts/ci/web-image-smoke.sh" || fail "scripts/ci/web-image-smoke.sh has a syntax error"
 bash -n "$ROOT/scripts/ci/web.sh" || fail "scripts/ci/web.sh has a syntax error"
+bash -n "$ROOT/scripts/ci/install-emsdk.sh" || fail "scripts/ci/install-emsdk.sh has a syntax error"
 bash -n "$ROOT/scripts/ci/verify.sh" || fail "scripts/ci/verify.sh has a syntax error"
 bash -n "$ROOT/scripts/ci/verify-no-config-git.sh" \
   || fail "scripts/ci/verify-no-config-git.sh has a syntax error"
@@ -244,26 +303,35 @@ def check(cond, message)
   raise(message) unless cond
 end
 
-# --- PR web job: keep the amd64 build + smoke from ticket 01 intact. ---
+# --- PR web job: SAGE's web workflow, building the smoke target from the runner's dist. ---
 web = job!(ci, 'web')
 check(web['needs'] == 'static-analysis', 'CI web job must stay behind static-analysis')
-check(steps(web).any? { |s| s.dig('run').to_s.include?('scripts/ci/verify-web-bundle.sh') },
+check(web['uses'].to_s.start_with?('sigmabeta/sage/.github/workflows/web.yml@'),
+      "CI web job must call SAGE's web workflow")
+check((web['permissions'] || {})['contents'] == 'read',
+      'CI web job must declare permissions: contents: read')
+w = web['with'] || {}
+check(w['verify-bundle'].to_s.include?('scripts/ci/verify-web-bundle.sh'),
       'CI web job must still assert the bundle')
-pr_build = build_step(steps(web))
-check(!pr_build.nil?, 'CI web job must build the image')
-pr_with = pr_build['with'] || {}
-check(pr_with['platforms'].to_s.delete(' ') == 'linux/amd64',
+tasks = w['gradle-tasks'].to_s.split
+%w[:apps:js:verifyWebBundle :apps:server:installDist :apps:server:test jsNodeTest].each do |t|
+  check(tasks.include?(t), "CI web job's one Gradle run must include #{t}")
+end
+check(w['extra-gradle-args'].to_s.split.include?('-Pchipbox.skipNative'),
+      'CI web job must build with -Pchipbox.skipNative')
+check(w['image-dockerfile'] == 'Dockerfile', 'CI web job must build the image')
+check(w['image-target'].nil? || w['image-target'] == 'smoke',
+      "CI web job must build the Dockerfile's smoke target")
+check(w['image-dist-path'] == 'apps/server/build/install/chipbox-server',
+      'CI web job must pass the chipbox-server installDist as the dist context')
+check(w['image-platform'].nil? || w['image-platform'] == 'linux/amd64',
       'CI web job must build linux/amd64')
-check(pr_with['push'] == false, 'CI web job must not push')
-check(pr_with['load'] == true, 'CI web job must load the amd64 image for the smoke')
-check(pr_with['build-args'].to_s.include?('EMSDK_VERSION='),
-      'CI web image build must pass the pinned EMSDK_VERSION')
-check(pr_with['build-args'].to_s.include?('CHIPBOX_BUILD_VERSION='),
-      'CI web image build must pass the checkout build identity (CHIPBOX_BUILD_VERSION)')
-check(steps(web).any? { |s| s.dig('run').to_s.include?('scripts/ci/web-image-smoke.sh') },
+check(w['image-smoke'].to_s.include?('scripts/ci/web-image-smoke.sh'),
       'CI web job must smoke through scripts/ci/web-image-smoke.sh')
-check(!steps(web).any? { |s| s['uses'].to_s.include?('docker/login-action') },
-      'CI web job must not log in to a registry')
+check(w['tool-cache-key-files'].to_s.include?('docker/emsdk-version'),
+      'CI web job must key the emsdk cache on docker/emsdk-version')
+check(w['tool-cache-path'].to_s.start_with?('~/'),
+      'CI web job must keep emsdk outside the workspace (Docker context, distribution)')
 
 # --- release web-image job: both arches, OCI tar, no registry. ---
 # Psych parses the unquoted `on:` key as boolean true, so accept either spelling.

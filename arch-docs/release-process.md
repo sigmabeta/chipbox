@@ -123,9 +123,11 @@ Two version strings, on purpose:
 
 The **APKs** are versioned from the latest git tag by SAGE: `sage.compose.android.app`
 applies the app-versioning plugin with SAGE's standard layout, so `apps/android` has no
-versioning code of its own (`scripts/ci/rename-release-apk.sh` →
-`chipbox-<tag>.<commits>-<abi>.apk`, e.g. `chipbox-3.0.0-beta06.0-universal.apk` — the
-`.0` is commits-since-tag). Only release builds are versioned this way; debug builds are
+versioning code of its own. SAGE's `collectReleaseApks` task copies the APKs and R8 mapping
+to `apps/android/build/outputs/release-apks/` as `chipbox-<tag>.<commits>-<abi>.apk`, e.g.
+`chipbox-3.0.0-beta06.0-universal.apk` — the
+`.0` is commits-since-tag; the `chipbox` prefix is `sage.releaseApk.prefix` in
+`gradle.properties`. Only release builds are versioned this way; debug builds are
 `versionCode = 1` / `0.1.0`, and a release build with no reachable tag fails.
 
 The APK **versionCode** packs the tag into place-value tiers (SAGE's standard layout, with

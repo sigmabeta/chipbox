@@ -86,7 +86,7 @@ android {
             // R8 shrink + optimize + obfuscate, plus resource shrinking. What must survive is in
             // proguard-rules.pro (each rule explains itself); the optimize defaults already pin
             // native-method classes/names for the JNI emulators. CI publishes the resulting
-            // mapping.txt with the release (scripts/ci/rename-release-apk.sh); see README.
+            // mapping.txt with the release (SAGE's collectReleaseApks task); see README.
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(

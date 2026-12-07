@@ -2,13 +2,15 @@
 #
 # web.sh — the local twin of CI's `web` job (and the opt-in Docker image smoke).
 #
-# Builds the WASM emulators + webpack bundle, asserts all nine loader/WASM pairs, runs the shared
-# JS-side tests (jsNodeTest), and assembles the server distribution. In `image` mode it also builds
-# the amd64 Docker image (or the host arch when buildx is unavailable) and smokes the container.
+# Like CI's job (SAGE's web workflow), one Gradle run builds the WASM emulators + webpack bundle and
+# the server distribution and runs the server and shared JS-side tests (jsNodeTest); then the bundle
+# assertion. In `image` mode it also builds the Dockerfile's `smoke` target from that distribution
+# (build once: no Gradle inside Docker; amd64, or the host arch when buildx is unavailable) and
+# smokes the container.
 #
 # Invoked by scripts/ci/verify.sh (opt-in: `--web`, or `--web-image`), or directly:
-#   scripts/ci/web.sh          # bundle + bundle assertion + jsNodeTest + installDist
-#   scripts/ci/web.sh image    # ... plus Docker image build + container smoke
+#   scripts/ci/web.sh          # bundle + installDist + server tests + jsNodeTest + bundle assertion
+#   scripts/ci/web.sh image    # ... plus the smoke-target image build + container smoke
 #
 # Exit codes: 0 = pass, 1 = failure, 3 = SKIP (no emsdk/yarn/node, or no Docker daemon/buildx for
 # image mode). verify.sh maps 3 to SKIP, matching the device-axis convention.
@@ -36,6 +38,8 @@ skip() {
 if [ "$MODE" = "image" ] || [ "$MODE" = "web-image" ]; then
   command -v docker >/dev/null 2>&1 || skip "docker CLI is not on PATH"
   docker info >/dev/null 2>&1 || skip "Docker daemon is not running (image build needs it)"
+  docker buildx version >/dev/null 2>&1 \
+    || skip "docker buildx is required (the smoke target needs --build-context)"
 fi
 
 command -v node >/dev/null 2>&1 || skip "node is not on PATH (needed by the Kotlin/JS toolchain)"
@@ -68,36 +72,32 @@ run_gradle() {
   ./gradlew "$@"
 }
 
-# ---- bundle + server -------------------------------------------------------
+# ---- bundle + server + tests: one Gradle run, the same tasks as CI's gradle-tasks ----------------
 # `verifyWebBundle` depends on jsBrowserDistribution and asserts index.html, chipbox.js and every
 # loader/WASM pair; installDist copies the same production bundle into the server distribution.
-run_gradle :apps:js:verifyWebBundle :apps:server:installDist "${GRADLE_FLAGS[@]}" || exit 1
+# :apps:server:test is the health/scan-state mapping + loopback-bind tests (plain JVM). jsNodeTest
+# is the shared pure-logic suites (localStorage codecs, URL<->route mapping, model serialization);
+# test compilation is disabled for modules whose jsNodeTest is skipped (settings.gradle.kts), so
+# this stays within the default Kotlin daemon instead of compiling unreachable Compose test code.
+run_gradle :apps:js:verifyWebBundle :apps:server:installDist :apps:server:test jsNodeTest \
+  "${GRADLE_FLAGS[@]}" || exit 1
 scripts/ci/verify-web-bundle.sh || exit 1
 
-# Health/scan-state mapping + loopback-bind tests (plain JVM, no browser).
-run_gradle :apps:server:test -Pchipbox.skipNative --build-cache --console=plain || exit 1
-
-# The shared pure-logic suites (localStorage codecs, URL<->route mapping, model serialization).
-# Test compilation is disabled for modules whose jsNodeTest is skipped (settings.gradle.kts), so
-# this stays within the default Kotlin daemon instead of compiling unreachable Compose test code.
-run_gradle jsNodeTest "${GRADLE_FLAGS[@]}" || exit 1
-
 if [ "$MODE" != "image" ] && [ "$MODE" != "web-image" ]; then
-  echo "web verification passed (bundle + WASM pairs + jsNodeTest + installDist)"
+  echo "web verification passed (bundle + WASM pairs + installDist + server tests + jsNodeTest)"
   exit 0
 fi
 
 # ---- Docker image + smoke (opt-in) ----------------------------------------
+# The `smoke` target copies the distribution built above (the `dist` build context), exactly as CI
+# does; the default `runtime` target (a from-source build) is the release path.
 IMAGE="chipbox-server:verify"
-PLATFORM=""
-if docker buildx version >/dev/null 2>&1; then
-  PLATFORM="linux/amd64"
-  echo "──▶ docker buildx build --platform $PLATFORM --load -t $IMAGE ."
-  docker buildx build --platform "$PLATFORM" --load -t "$IMAGE" . || exit 1
-else
-  echo "──▶ docker build -t $IMAGE . (buildx unavailable; host architecture)"
-  docker build -t "$IMAGE" . || exit 1
-fi
+DIST="apps/server/build/install/chipbox-server"
+[ -d "$DIST/bin" ] && [ -d "$DIST/lib" ] || { echo "FAILED: $DIST is not an installDist directory" >&2; exit 1; }
+PLATFORM="linux/amd64"
+echo "──▶ docker buildx build --target smoke --build-context dist=$DIST --platform $PLATFORM --load -t $IMAGE ."
+docker buildx build --target smoke --build-context "dist=$DIST" --platform "$PLATFORM" --load \
+  -t "$IMAGE" . || exit 1
 
 echo "──▶ scripts/ci/web-image-smoke.sh $IMAGE ${PLATFORM:+(platform $PLATFORM)}"
 if [ -n "$PLATFORM" ]; then

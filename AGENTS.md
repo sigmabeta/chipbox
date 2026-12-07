@@ -102,7 +102,8 @@ scripts/ci/verify.sh --web                    # opt-in web suite (WASM bundle + 
 
 - The web suite is **not** part of a default `verify.sh` run (its Kotlin/JS test
   compile takes ~an hour and only passes reliably in CI): pass `--web` (or name
-  `web`) to include it. `--web-image` adds the Docker build + smoke.
+  `web`) to include it. `--web-image` adds the Docker `smoke`-target build (from
+  the Gradle-built distribution, as CI does) + the container smoke.
 
 - Run **ktlint and detekt together**; both gate commit/push.
 - Gradle prints thousands of task lines: redirect a long run to a file and grep it
@@ -159,6 +160,9 @@ scripts/ci/verify.sh --web                    # opt-in web suite (WASM bundle + 
 - **Merge with `scripts/integrate.sh --branch ticket/<feature>-<nn>`** — it audits
   the branch, merges `--no-ff`, builds host + Android, and runs the strict A/B gate
   when given `--corpus`.
+- **Create worktrees with `scripts/dev/worktree-add.sh <name>`** — it copies
+  `local.properties` and populates `sage` from the main checkout, and the defaults for
+  branch prefix and submodules live in `.sage/scripts.conf`.
 - **Remove worktrees with `scripts/dev/worktree-rm.sh <path>`** — plain
   `git worktree remove` refuses any worktree that contains the `sage` submodule.
 - **Timing runs take a machine-wide lock** (`scripts/dev/perf-lock.sh`, automatic in

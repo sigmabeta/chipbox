@@ -32,7 +32,7 @@ jobs:
   desktop-linux:
     runs-on: ubuntu-latest
     steps:
-      - uses: sigmabeta/sage/.github/actions/setup@v4
+      - uses: sigmabeta/sage/.github/actions/setup@v5
         with:
           android-native: 'false'
           cache-url: ${{ vars.GRADLE_CACHE_URL }}
@@ -73,7 +73,7 @@ jobs:
   windows-natives:
     runs-on: ubuntu-latest
     steps:
-      - uses: sigmabeta/sage/.github/actions/setup@v4
+      - uses: sigmabeta/sage/.github/actions/setup@v5
         with:
           android-native: 'false'
           cache-url: ${{ vars.GRADLE_CACHE_URL }}
@@ -117,7 +117,7 @@ jobs:
     needs: windows-natives
     runs-on: windows-latest
     steps:
-      - uses: sigmabeta/sage/.github/actions/setup@v4
+      - uses: sigmabeta/sage/.github/actions/setup@v5
         with:
           android-native: 'false'
           cache-url: ${{ vars.GRADLE_CACHE_URL }}
@@ -198,25 +198,23 @@ jobs:
       CHIPBOX_KEYSTORE_PASSWORD: ${{ secrets.CHIPBOX_KEYSTORE_PASSWORD }}
       CHIPBOX_KEY_PASSWORD: ${{ secrets.CHIPBOX_KEY_PASSWORD }}
     steps:
-      - uses: sigmabeta/sage/.github/actions/setup@v4
+      - uses: sigmabeta/sage/.github/actions/setup@v5
         with:
           cache-url: ${{ vars.GRADLE_CACHE_URL }}
           cache-user: ${{ secrets.GRADLE_CACHE_USER }}
           cache-password: ${{ secrets.GRADLE_CACHE_PASSWORD }}
-      - name: Assemble release (split APKs)
-        run: ./gradlew :apps:android:assembleRelease -PdisablePreDex --build-cache --no-daemon --max-workers=4
-      - name: Name APKs by version + ABI
-        run: ./scripts/ci/rename-release-apk.sh
+      - name: Assemble and name release APKs (split, by version + ABI)
+        run: ./gradlew :apps:android:collectReleaseApks -PdisablePreDex --build-cache --no-daemon --max-workers=4
       - uses: actions/upload-artifact@v4
         with:
           name: release-apks
           compression-level: 0 # APKs (zip-based) are already compressed
-          path: apps/android/build/outputs/apk/release/chipbox-*.apk
+          path: apps/android/build/outputs/release-apks/chipbox-*.apk
       # R8 mapping: needed to retrace obfuscated crash reports from this build.
       - uses: actions/upload-artifact@v4
         with:
           name: release-mapping
-          path: apps/android/build/outputs/apk/release/chipbox-*-mapping.txt.gz
+          path: apps/android/build/outputs/release-apks/chipbox-*-mapping.txt.gz
 
   # macOS .dmg. Unlike Windows, this builds natively on macos-latest: the emulator cores compile to
   # .dylib with the runner's clang, and jpackage packages the .dmg. macos-latest is Apple Silicon, so
@@ -224,7 +222,7 @@ jobs:
   desktop-macos:
     runs-on: macos-latest
     steps:
-      - uses: sigmabeta/sage/.github/actions/setup@v4
+      - uses: sigmabeta/sage/.github/actions/setup@v5
         with:
           android-native: 'false'
           cache-url: ${{ vars.GRADLE_CACHE_URL }}
@@ -256,9 +254,9 @@ jobs:
           compression-level: 0 # .dmg is already compressed
           path: apps/jvm/build/compose/binaries/main/dmg/*.dmg
 
-  # Multi-arch server image for the release. The web/WASM stage is built once on the runner
-  # ($BUILDPLATFORM); only the per-arch runtime stage (JRE + distribution copy) runs under QEMU for
-  # arm64. The result is verified as an OCI archive on the runner only — not pushed and not
+  # Multi-arch server image for the release: the Dockerfile's default `runtime` target, built from
+  # source. The `build` stage (web/WASM + server) runs once on the runner ($BUILDPLATFORM); only the
+  # per-arch runtime stages (JRE + distribution copy) run under QEMU for arm64. The result is verified as an OCI archive on the runner only — not pushed and not
   # uploaded: v1 has no registry,
   # no credentials, and no public distribution until an auth story exists (ADR-0003), and a failed
   # image build blocks publish via this job's entry in `needs`. `docker buildx --load` only accepts
@@ -273,7 +271,7 @@ jobs:
       # printAppVersion. No Android SDK and no LFS: nothing here builds Android or reads goldens. No
       # cache credentials either: this job consumes no secrets (verify-docker-release.sh), and one
       # configuration-only Gradle run only reads the cache, which is anonymous.
-      - uses: sigmabeta/sage/.github/actions/setup@v4
+      - uses: sigmabeta/sage/.github/actions/setup@v5
         with:
           android-packages: ''
           lfs: 'false'
@@ -325,11 +323,9 @@ jobs:
             CHIPBOX_BUILD_COMMIT=${{ steps.buildinfo.outputs.commit }}
             CHIPBOX_BUILD_BRANCH=${{ steps.buildinfo.outputs.branch }}
             CHIPBOX_BUILD_TIME_MS=${{ steps.buildinfo.outputs.time_ms }}
-          # One cache scope for the shared multi-platform build, plus the PR amd64 scope so a tag
-          # run reuses the bundle/dist layers the CI web job already produced.
-          cache-from: |
-            type=gha,scope=web-multiarch
-            type=gha,scope=web-amd64
+          # One cache scope for the shared multi-platform build. The CI web job builds only the
+          # `smoke` target from a host-built distribution, so it has no build-stage layers to share.
+          cache-from: type=gha,scope=web-multiarch
           cache-to: type=gha,mode=max,scope=web-multiarch
       - name: Verify the OCI archive contains both architectures
         run: >-
