@@ -112,21 +112,27 @@ Two version strings, on purpose:
 
 - **Embedded OS-package version** (`.deb`/`.rpm` `Version`, `.msi` `ProductVersion`)
   = the tag's **numeric prefix** only, e.g. `3.0.0`. jpackage / rpm / msi version
-  fields reject a prerelease suffix, so `-beta06` **cannot** go here. Set via
-  `-Pchipbox.jvm.packageVersion`, sanitized in the workflow with
-  `grep -oE '^[0-9]+\.[0-9]+\.[0-9]+'`.
+  fields reject a prerelease suffix, so `-beta06` **cannot** go here. `apps/jvm` takes
+  it from SAGE's `sage.desktop.app`, which reads the latest tag with `git describe`;
+  nothing passes it on the command line. Without a reachable tag it falls back to
+  `1.0.0` and logs a warning.
+- **In-app desktop version** (Settings) = SAGE's desktop name `<tag>.<commits>`, the
+  same form as the APK's, from the generated `DesktopBuildInfo`.
 - **Filename** = the **full tag**, e.g. `chipbox-3.0.0-beta06-x64.msi`. jpackage
   names files by the numeric version, so a "Label installers…" step renames them.
 
-The **APKs** are versioned independently by the app-versioning plugin
-(`scripts/ci/rename-release-apk.sh` → `chipbox-<tag>.<commits>-<abi>.apk`, e.g.
-`chipbox-3.0.0-beta06.0-universal.apk` — the `.0` is commits-since-tag).
+The **APKs** are versioned from the latest git tag by SAGE: `sage.compose.android.app`
+applies the app-versioning plugin with SAGE's standard layout, so `apps/android` has no
+versioning code of its own (`scripts/ci/rename-release-apk.sh` →
+`chipbox-<tag>.<commits>-<abi>.apk`, e.g. `chipbox-3.0.0-beta06.0-universal.apk` — the
+`.0` is commits-since-tag). Only release builds are versioned this way; debug builds are
+`versionCode = 1` / `0.1.0`, and a release build with no reachable tag fails.
 
-The APK **versionCode** packs the tag into place-value tiers (`ChipboxVersioning` in
-`build-logic/versioning`, a layout on SAGE's versioning helper, called from
-`apps/android/build.gradle.kts`). Commits are counted from the latest tag; changing the
-layout must keep every past tag's code (`ChipboxVersioningTest`, run with
-`./gradlew -p build-logic :versioning:test`). The prerelease tier is banded by stage so a later
+The APK **versionCode** packs the tag into place-value tiers (SAGE's standard layout, with
+the Android platform digit 1). Commits are counted from the latest tag (at most 99), and
+the last digit is the branch: `SAGE_BRANCH`, else `GITHUB_REF_NAME`, gives `release` 9,
+`beta` 8 and anything else (tag pushes, PRs, local builds) 7. The layout is frozen in
+SAGE: its `StandardLayoutTest` pins every past chipbox tag's code. The prerelease tier is banded by stage so a later
 stage always outranks an earlier one — Android refuses to install a lower
 versionCode over a higher one, so getting this wrong forces users to uninstall
 (losing favorites/playlists/history):
@@ -198,7 +204,13 @@ Set as GitHub Actions repo secrets:
 | Secret | Used by | Notes |
 |---|---|---|
 | `CHIPBOX_KEY_ALIAS` / `CHIPBOX_KEYSTORE_PASSWORD` / `CHIPBOX_KEY_PASSWORD` | `android-apk` | release APK signing; absent → debug-signed |
-| `GRADLE_CACHE_USER` / `GRADLE_CACHE_PASSWORD` | all Gradle jobs | remote build-cache **push** (anonymous read always works). The node's write user is `ci`; leave `GRADLE_CACHE_USER` unset/blank to use that default (`sageSettings { remoteBuildCache(...) }` in `settings.gradle.kts` treats blank as `ci`). |
+| `GRADLE_CACHE_USER` / `GRADLE_CACHE_PASSWORD` | all Gradle jobs | remote build-cache **push** (anonymous read always works). The node's write user is `ci`; leave `GRADLE_CACHE_USER` unset/blank to use that default (SAGE's `sage.settings` treats blank as `ci`). |
+
+The cache's URL is not a secret: it is the `GRADLE_CACHE_URL` **repository variable**
+(Settings → Secrets and variables → Actions → Variables), e.g.
+`https://cache.example/cache/`. Both workflows pass it to SAGE's setup action
+(`cache-url`) and export it as workflow `env`; `sage.settings` turns the remote cache on
+when it is set. Unset, builds run with the local cache only.
 | `RELEASE_DEPLOY_KEY` | `publish` | private half of a repo **deploy key with write access**, allowed to bypass the `release/**` PR-only rule; used to push the refreshed download page. `publish` fails early if unset. |
 
 Releases publish via the built-in `GITHUB_TOKEN` — **no PAT**; only the download-page push uses the deploy key.
@@ -225,5 +237,5 @@ and `java.library.path` wiring CI can't exercise:
   commit is an ancestor of `release/<major>.<minor>` and fails otherwise, so a tag
   pushed from `beta` or a detached HEAD produces no Release, no download-page
   refresh, and no Pages deploy.
-- **Local dry run**: `./gradlew :apps:jvm:packageDeb :apps:jvm:packageRpm -Pchipbox.jvm.packageVersion=X.Y.Z -Pchipbox.jvm.jpackageJdk=…`
+- **Local dry run**: `./gradlew :apps:jvm:packageDeb :apps:jvm:packageRpm -Pchipbox.jvm.jpackageJdk=…`
   builds the Linux installers without touching CI (needs `fakeroot`/`rpmbuild`).

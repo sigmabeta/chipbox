@@ -1,5 +1,8 @@
 plugins {
     alias(libs.plugins.sage.jvm)
+    // The desktop app's version and build identity from SAGE: generates DesktopBuildInfo (see
+    // sageDesktopApp below) and versions the jpackage tasks from the latest git tag.
+    alias(libs.plugins.sage.desktop.app)
     // Host emulator native build (shared cacheable CMake task; provides `chipboxHostNativeLibs`).
     alias(chipbox.plugins.native.host)
     alias(libs.plugins.metro)
@@ -55,9 +58,20 @@ val hostOsResourceDir: String = when {
     org.gradle.internal.os.OperatingSystem.current().isMacOsX -> "macos"
     else -> "linux"
 }
-// jpackage requires a strict numeric version (X.Y.Z); CI passes the git tag sanitized to its numeric
-// prefix. Local builds (and non-tag CI) fall back to a static placeholder.
-val jpackageVersion: String = providers.gradleProperty("chipbox.jvm.packageVersion").getOrElse("3.0.0")
+// SAGE generates `DesktopBuildInfo` (version name/code, commit time, branch, commit) into this module's
+// main source set; JvmAppInfoModule reads it. The version is the latest git tag's: "<tag>.<commits>" and
+// the standard code with platform digit 2. The overrides share the web app's names (CHIPBOX_BUILD_* /
+// -Pchipbox.build.*) for builds without `.git`; without either it falls back to 0.0.0 / 0 and the
+// branch "desktop", and the build logs a warning. The installers' packageVersion (the tag's numeric
+// MAJOR.MINOR.PATCH, as jpackage requires) is set by the plugin, lazily, so no git runs while the build
+// configures (scripts/ci/verify-no-config-git.sh).
+sageDesktopApp {
+    buildInfoPackage.set("net.sigmabeta.chipbox.jvm")
+    overrideEnvironmentPrefix.set("CHIPBOX_BUILD")
+    overridePropertyPrefix.set("chipbox.build")
+    fallbackBranch.set("desktop")
+}
+
 val appResourcesRoot: Provider<Directory> = layout.buildDirectory.dir("jpackage-resources")
 // Windows .msi must be packaged on windows-latest (jpackage can't cross-compile), but there's no
 // native Windows-host build of the cores. jpackage only *assembles* — it doesn't compile natives — so
@@ -106,7 +120,7 @@ compose.desktop {
                 org.jetbrains.compose.desktop.application.dsl.TargetFormat.Dmg,
             )
             packageName = "chipbox"
-            packageVersion = jpackageVersion
+            // No packageVersion: sage.desktop.app sets it from the latest git tag.
             // Bundle the full JDK runtime: the app pulls in modules (java.sql via sqlite, java.naming,
             // java.desktop via Swing/AWT, the unix-socket transport) that module inference can miss
             // and would surface only as runtime ClassNotFound. Trim later via suggestRuntimeModules.

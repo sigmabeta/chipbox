@@ -63,6 +63,21 @@ stored data; the default is 800 × 600) and `DesktopMain.kt` wires Escape/Backsp
 maximized session does not make the next launch screen-sized. `DesktopWindowTest` pins the keys,
 the default, the restore and that rule.
 
+## Version
+
+Versioning comes from SAGE: the module applies `sage.desktop.app` (the `sageDesktopApp { }`
+block in `build.gradle.kts`), which reads the latest git tag (`git describe --tags --long`).
+
+- The installers' `packageVersion` is the tag's numeric `MAJOR.MINOR.PATCH` (jpackage rejects
+  a pre-release label). The plugin sets it on the jpackage tasks; the build script doesn't.
+- `generateDesktopBuildInfo` generates `net.sigmabeta.chipbox.jvm.DesktopBuildInfo`:
+  `VERSION_NAME` (`<tag>.<commits>`), `VERSION_CODE` (platform digit 2), `BUILD_TIME_MS` (the
+  commit's time), `BUILD_BRANCH` and `BUILD_COMMIT`. `JvmAppInfoModule` builds `AppInfo` (shown
+  in Settings) from it.
+- Builds without `.git` can pass the values as `CHIPBOX_BUILD_VERSION`, `_VERSION_CODE`,
+  `_BRANCH`, `_COMMIT`, `_TIME_MS` (or `-Pchipbox.build.*`). Without either the version is
+  `0.0.0` / `0` (package `1.0.0`), the branch `desktop`, and the build logs a warning.
+
 ## Verification status (host, x86-64 Linux)
 
 All seven decode real, audible audio end-to-end on the JVM target via

@@ -18,7 +18,6 @@ pluginManagement {
 plugins { id("sage.settings") }   // repos, the `libs` catalog, sage/local.properties copy
 sageSettings {
     publishBuildScansOnCi()
-    remoteBuildCache("https://gradle.sebacloud.org/cache/")
 }
 includeBuild("build-logic")
 includeBuild("sage/sage-build-logic")   // the sage.* convention plugins
@@ -27,6 +26,11 @@ includeBuild("sage")                     // the sage library modules
 
 `sage.settings` creates the `libs` catalog from `sage/gradle/libs.versions.toml`;
 chipbox adds only its own `chipbox` catalog (`gradle/chipbox.versions.toml`).
+It also turns on the remote build cache when the `GRADLE_CACHE_URL` environment
+variable (in CI, the repository variable of that name) or the
+`sage.buildCache.url` Gradle property is set, e.g.
+`GRADLE_CACHE_URL=https://cache.example/cache/`. Everyone reads anonymously; only
+CI pushes, with `GRADLE_CACHE_PASSWORD` set.
 
 So: the **single version catalog** for the whole project is
 `sage/gradle/libs.versions.toml`. Bumping a dependency happens there. Changes to

@@ -16,10 +16,10 @@ sageSettings {
     // root build owns the scan and the sage submodule's own Develocity plugin defers to it.
     publishBuildScansOnCi()
 
-    // The self-hosted gradle/build-cache-node behind Caddy (TLS) at sebacloud.org. Everyone reads
-    // anonymously; only CI pushes, and only with GRADLE_CACHE_PASSWORD set. GRADLE_CACHE_USER is
-    // optional: unset or blank means the node's write user, "ci". The local cache stays on (default).
-    remoteBuildCache("https://gradle.sebacloud.org/cache/")
+    // The remote build cache needs no call here: sage.settings turns it on when GRADLE_CACHE_URL (env)
+    // or the sage.buildCache.url Gradle property is set. Everyone reads anonymously; only CI pushes,
+    // and only with GRADLE_CACHE_PASSWORD set. GRADLE_CACHE_USER is optional: unset or blank means the
+    // node's write user, "ci". The local cache stays on (default).
 }
 
 includeBuild("build-logic")

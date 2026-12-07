@@ -6,7 +6,7 @@
 #
 # The version name is read from the file the app-versioning plugin generates during
 # assembleRelease (build/outputs/app_versioning/release/version_name.txt — "<tag>.<commits>", per
-# the appVersioning {} block). That file, NOT the APK's output-metadata.json, is the source of truth
+# SAGE's release versioning in sage.android.app). That file, NOT the APK's output-metadata.json, is the source of truth
 # for the version: the plugin applies the name via a versionNameOverride that AGP does not write back
 # into output-metadata.json (its versionName field stays null there). The output file names themselves
 # are unaffected by the override, so they're still read from the metadata.

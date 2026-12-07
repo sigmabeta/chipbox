@@ -7,6 +7,7 @@ import dev.zacsweers.metro.ContributesTo
 import dev.zacsweers.metro.Named
 import dev.zacsweers.metro.Provides
 import dev.zacsweers.metro.SingleIn
+import net.sigmabeta.chipbox.jvm.DesktopBuildInfo
 import net.sigmabeta.sage.ui.MapStringProvider
 import java.io.File
 import javax.sound.sampled.AudioSystem
@@ -510,15 +511,15 @@ object JvmCapabilitiesModule {
 @ContributesTo(AppScope::class)
 object JvmAppInfoModule {
     // The Android target builds this from Gradle-injected BuildConfig fields; on JVM there's no
-    // BuildConfig, so these are hand-set. isDebug defaults to release (false) — packaged installers
-    // get the release name/icon/colors/splash — and is flipped on only for the dev `run` task via
-    // -Dchipbox.debug=true (apps/jvm/build.gradle.kts). versionName stays a dev placeholder; it only
-    // feeds the Settings screen, not the packaged-artifact version.
+    // BuildConfig. isDebug defaults to release (false) — packaged installers get the release
+    // name/icon/colors/splash — and is flipped on only for the dev `run` task via
+    // -Dchipbox.debug=true (apps/jvm/build.gradle.kts). Version, build time (the commit's) and branch
+    // come from DesktopBuildInfo, which SAGE's sage.desktop.app generates from git.
     @Provides @SingleIn(AppScope::class) fun provideAppInfo(): AppInfo = AppInfo(
         isDebug = System.getProperty("chipbox.debug")?.toBooleanStrictOrNull() ?: false,
-        versionName = "0.1.0-jvm",
-        versionCode = 1,
-        buildTimeMs = System.currentTimeMillis(),
-        buildBranch = "desktop",
+        versionName = DesktopBuildInfo.VERSION_NAME,
+        versionCode = DesktopBuildInfo.VERSION_CODE,
+        buildTimeMs = DesktopBuildInfo.BUILD_TIME_MS,
+        buildBranch = DesktopBuildInfo.BUILD_BRANCH,
     )
 }
