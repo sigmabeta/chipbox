@@ -55,109 +55,38 @@ jobs:
     # The browser app has its own toolchain: Kotlin/JS + webpack need Node/Yarn, the nine emulator
     # modules need a pinned Emscripten SDK, and the deployable artifact is the Docker image. Nothing
     # in the other jobs builds any of it, so a WASM/bundle/image break would otherwise only surface
-    # in a release. The image is built for linux/amd64 and NOT pushed (no registry in v1).
+    # in a release. SAGE's web workflow builds the bundle, the WASM and the server distribution once
+    # on the runner (one Gradle run, which also runs the server and JS-side tests), then builds the
+    # Dockerfile's `smoke` target from that distribution (no Gradle inside Docker) for linux/amd64
+    # and smokes it. Not pushed (no registry in v1). The release workflow builds the default
+    # `runtime` target from source.
     needs: static-analysis
-    runs-on: ubuntu-latest
-    steps:
-      - uses: sigmabeta/sage/.github/actions/setup@v4
-        with:
-          android-native: 'false'
-          cache-url: ${{ vars.GRADLE_CACHE_URL }}
-          cache-user: ${{ secrets.GRADLE_CACHE_USER || 'ci' }}
-          cache-password: ${{ secrets.GRADLE_CACHE_PASSWORD }}
-      # node-version-file: docker/node-version is the same pin the Dockerfile installs.
-      - uses: actions/setup-node@v4
-        with:
-          node-version-file: docker/node-version
-          cache: yarn
-          cache-dependency-path: kotlin-js-store/yarn.lock
-      - name: Install pinned Yarn
-        run: npm install -g "yarn@$(cat docker/yarn-version)"
-      # emsdk is a ~1GB checkout; cache it keyed by the pin. Activate on every run so the
-      # restored tree's .emscripten config matches the current $HOME/emsdk path.
-      - name: Cache Emscripten SDK
-        id: cache-emsdk
-        uses: actions/cache@v4
-        with:
-          path: ~/emsdk
-          key: emsdk-${{ runner.os }}-${{ hashFiles('docker/emsdk-version') }}
-      - name: Install Emscripten SDK
-        run: |
-          set -euo pipefail
-          if [ ! -x "$HOME/emsdk/upstream/emscripten/emcc" ]; then
-            git clone --depth 1 --branch "$(cat docker/emsdk-version)" \
-              https://github.com/emscripten-core/emsdk.git "$HOME/emsdk"
-            "$HOME/emsdk/emsdk" install "$(cat docker/emsdk-version)"
-          fi
-          "$HOME/emsdk/emsdk" activate "$(cat docker/emsdk-version)"
-          echo "EMSDK=$HOME/emsdk" >> "$GITHUB_ENV"
-      # Isolated Projects is incompatible with the Kotlin/JS + webpack toolchain, and JS requires
-      # configure-on-demand OFF; --no-parallel avoids the cross-project npm configuration lock.
-      - name: Build WASM + web bundle + server distribution
-        run: >-
-          ./gradlew :apps:js:verifyWebBundle :apps:server:installDist
-          -Psage.js=true -Pchipbox.skipNative
-          -Dorg.gradle.isolated-projects=false -Dorg.gradle.configureondemand=false
-          --no-parallel --build-cache --no-daemon --max-workers=4
-      - name: Assert the bundle contains all nine emulator pairs
-        run: scripts/ci/verify-web-bundle.sh
-      - name: Server health/scan-state tests
-        run: >-
-          ./gradlew :apps:server:test -Pchipbox.skipNative
-          --build-cache --no-daemon --max-workers=2
-      - name: Shared JS-side tests (jsNodeTest)
-        run: >-
-          ./gradlew jsNodeTest
-          -Psage.js=true -Pchipbox.skipNative
-          -Dorg.gradle.isolated-projects=false -Dorg.gradle.configureondemand=false
-          --no-parallel --build-cache --no-daemon --max-workers=4
-      - name: Read the pinned toolchain (single source - docker/*-version)
-        id: pins
-        run: |
-          set -euo pipefail
-          {
-            echo "node=$(cat docker/node-version)"
-            echo "yarn=$(cat docker/yarn-version)"
-            echo "emsdk=$(cat docker/emsdk-version)"
-          } >> "$GITHUB_OUTPUT"
-      # `.dockerignore` excludes `.git`, so the image can't read its version from git; resolve the
-      # identity here and pass it as build args (the Dockerfile's deterministic inputs). The version
-      # name and code are SAGE's web version (`<tag>.<commits>`, standard layout with platform digit 3),
-      # printed by `printAppVersion` without configuring any Kotlin/JS. The grep keeps only its
-      # `name=`/`code=` lines, so nothing else Gradle might print to stdout (a wrapper download) can
-      # reach $GITHUB_OUTPUT, and fails the step if they are missing.
-      - name: Resolve web build identity
-        id: buildinfo
-        run: |
-          set -euo pipefail
-          ./gradlew -q :apps:jvm:printAppVersion --platform=web | grep -E '^(name|code)=' >> "$GITHUB_OUTPUT"
-          {
-            echo "commit=$(git rev-parse --short HEAD)"
-            echo "branch=$(git rev-parse --abbrev-ref HEAD)"
-            echo "time_ms=$(( $(git log -1 --format=%ct) * 1000 ))"
-          } >> "$GITHUB_OUTPUT"
-      - uses: docker/setup-buildx-action@v3
-      - name: Build amd64 image (not pushed)
-        uses: docker/build-push-action@v6
-        with:
-          context: .
-          platforms: linux/amd64
-          push: false
-          load: true
-          tags: chipbox-server:ci
-          build-args: |
-            NODE_VERSION=${{ steps.pins.outputs.node }}
-            YARN_VERSION=${{ steps.pins.outputs.yarn }}
-            EMSDK_VERSION=${{ steps.pins.outputs.emsdk }}
-            CHIPBOX_BUILD_VERSION=${{ steps.buildinfo.outputs.name }}
-            CHIPBOX_BUILD_VERSION_CODE=${{ steps.buildinfo.outputs.code }}
-            CHIPBOX_BUILD_COMMIT=${{ steps.buildinfo.outputs.commit }}
-            CHIPBOX_BUILD_BRANCH=${{ steps.buildinfo.outputs.branch }}
-            CHIPBOX_BUILD_TIME_MS=${{ steps.buildinfo.outputs.time_ms }}
-          cache-from: type=gha,scope=web-amd64
-          cache-to: type=gha,mode=max,scope=web-amd64
-      - name: Smoke the container (health, SPA, all nine WASM pairs)
-        run: scripts/ci/web-image-smoke.sh chipbox-server:ci --platform linux/amd64
+    permissions:
+      contents: read
+    uses: sigmabeta/sage/.github/workflows/web.yml@v5
+    with:
+      # The same pins the Dockerfile's build stage installs.
+      node-version-file: docker/node-version
+      yarn-version-file: docker/yarn-version
+      # emsdk is a ~1GB checkout in $HOME (outside the workspace, so never in the Docker context or
+      # the distribution), cached by its pin. install-emsdk.sh installs on a miss, activates, and
+      # exports EMSDK for the Gradle step.
+      tool-cache-path: ~/emsdk
+      tool-cache-key-files: docker/emsdk-version
+      pre-build: scripts/ci/install-emsdk.sh
+      gradle-tasks: ':apps:js:verifyWebBundle :apps:server:installDist :apps:server:test jsNodeTest'
+      # --no-parallel avoids the cross-project npm configuration lock.
+      extra-gradle-args: -Pchipbox.skipNative --no-parallel
+      verify-bundle: scripts/ci/verify-web-bundle.sh
+      distribution-path: apps/server/build/install/chipbox-server
+      image-dockerfile: Dockerfile
+      image-dist-path: apps/server/build/install/chipbox-server
+      image-name: chipbox-server:ci
+      image-smoke: scripts/ci/web-image-smoke.sh "$SAGE_WEB_IMAGE" --platform "$SAGE_WEB_PLATFORM"
+      cache-url: ${{ vars.GRADLE_CACHE_URL }}
+    secrets:
+      cache-user: ${{ secrets.GRADLE_CACHE_USER || 'ci' }}
+      cache-password: ${{ secrets.GRADLE_CACHE_PASSWORD }}
 
   shared-build:
     # Gate the heavy whole-graph compile behind ktlint + detekt: fail fast on a lint/style break
