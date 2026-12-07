@@ -102,7 +102,8 @@ scripts/ci/verify.sh --web                    # opt-in web suite (WASM bundle + 
 
 - The web suite is **not** part of a default `verify.sh` run (its Kotlin/JS test
   compile takes ~an hour and only passes reliably in CI): pass `--web` (or name
-  `web`) to include it. `--web-image` adds the Docker build + smoke.
+  `web`) to include it. `--web-image` adds the Docker `smoke`-target build (from
+  the Gradle-built distribution, as CI does) + the container smoke.
 
 - Run **ktlint and detekt together**; both gate commit/push.
 - Gradle prints thousands of task lines: redirect a long run to a file and grep it
