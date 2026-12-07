@@ -157,13 +157,13 @@ class RealBufferManager(
 
     override suspend fun sendAudioBuffer(audioBuffer: AudioBuffer) {
         pool?.full?.send(audioBuffer)
-        fullCount.fetchAndAdd(1)
+        val _ = fullCount.fetchAndAdd(1)
         publishDebug()
     }
 
     override fun checkForNextAudioBuffer(): AudioBuffer? {
         val buffer = pool?.full?.tryReceive()?.getOrNull() ?: return null
-        fullCount.fetchAndAdd(-1)
+        val _ = fullCount.fetchAndAdd(-1)
         publishDebug()
         return buffer
     }
@@ -177,7 +177,7 @@ class RealBufferManager(
             val channel = (pool ?: poolState.filterNotNull().first()).full
             try {
                 val buffer = channel.receive()
-                fullCount.fetchAndAdd(-1)
+                val _ = fullCount.fetchAndAdd(-1)
                 publishDebug()
                 return buffer
             } catch (_: ClosedReceiveChannelException) {
@@ -192,7 +192,7 @@ class RealBufferManager(
         data.clear()
         try {
             pool?.empty?.send(data)
-            emptyCount.fetchAndAdd(1)
+            val _ = emptyCount.fetchAndAdd(1)
             publishDebug()
         } catch (_: ClosedSendChannelException) {
             // Channels were swapped for a sample rate change; the new pool has its own
@@ -220,11 +220,13 @@ class RealBufferManager(
             val result = full.tryReceive()
             val buffer = result.getOrNull() ?: break
             drained++
-            fullCount.fetchAndAdd(-1)
+            val _ = fullCount.fetchAndAdd(-1)
             buffer.data.clear()
             val sendResult = empty.trySend(buffer.data)
             when {
-                sendResult.isSuccess -> emptyCount.fetchAndAdd(1)
+                sendResult.isSuccess -> {
+                    val _ = emptyCount.fetchAndAdd(1)
+                }
 
                 // Closed == the expected case: setSampleRate swapped in a fresh pool and
                 // closed this (snapshotted) old channel, so the orphan rightfully falls to GC.
@@ -243,14 +245,14 @@ class RealBufferManager(
                 hatchet.d("drain: $drained buffer(s) so far.")
             }
         }
-        drainCount.fetchAndAdd(1)
+        val _ = drainCount.fetchAndAdd(1)
         publishDebug()
         hatchet.d("drain: returned $drained buffer(s) to the old empty pool.")
     }
 
     override suspend fun getNextEmptyBuffer(): ShortArray {
         val array = pool?.empty?.receive() ?: throw IllegalStateException("Set up buffers first!")
-        emptyCount.fetchAndAdd(-1)
+        val _ = emptyCount.fetchAndAdd(-1)
         publishDebug()
         return array
     }

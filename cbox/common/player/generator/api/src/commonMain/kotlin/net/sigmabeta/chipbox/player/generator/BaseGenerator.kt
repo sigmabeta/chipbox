@@ -318,11 +318,11 @@ abstract class BaseGenerator(
                 yield()
             }
 
-            if (error != null) {
-                val errorEvent = GeneratorEvent.Error(error)
-                updateDebug { it.copy(lastEvent = errorEvent, lastError = error) }
-                eventSink.emit(errorEvent)
-            }
+            // Every way out of the loop above sets `error` first, so it is never null here.
+            val failure = checkNotNull(error) { "Generator loop ended without an error." }
+            val errorEvent = GeneratorEvent.Error(failure)
+            updateDebug { it.copy(lastEvent = errorEvent, lastError = failure) }
+            eventSink.emit(errorEvent)
 
             teardownHelper()
         } catch (e: CancellationException) {

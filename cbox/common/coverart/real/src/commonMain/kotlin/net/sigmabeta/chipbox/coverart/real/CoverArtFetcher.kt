@@ -29,15 +29,18 @@ class CoverArtTally {
     private val fromCache = AtomicInt(0)
 
     fun record(result: CoverArtResult) {
-        when (result.outcome) {
+        val counter = when (result.outcome) {
             CoverArtOutcome.DOWNLOADED -> downloaded
             CoverArtOutcome.UP_TO_DATE -> upToDate
             CoverArtOutcome.NO_MATCH -> noMatch
             CoverArtOutcome.NO_COVER -> noCover
             CoverArtOutcome.NO_FOLDER -> skipped
             CoverArtOutcome.FAILED -> failed
-        }.addAndFetch(1)
-        if (result.fromCache) fromCache.addAndFetch(1)
+        }
+        val _ = counter.fetchAndAdd(1)
+        if (result.fromCache) {
+            val _ = fromCache.fetchAndAdd(1)
+        }
     }
 
     fun snapshot(): CoverArtSummary = CoverArtSummary(

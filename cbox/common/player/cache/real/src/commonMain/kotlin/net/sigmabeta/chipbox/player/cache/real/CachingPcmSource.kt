@@ -183,18 +183,18 @@ internal class CachingPcmSource(
                 // generator's render-progress poll) re-reads state and surfaces writerError
                 // instead of spinning on a watermark that an all-silent track never moved.
                 watermark.value = -1L
-                runCatching { onWriteAbort() }
+                val _ = runCatching { onWriteAbort() }
             }
         } catch (e: CancellationException) {
             // Caller discarded this track mid-render. Drop the partial .pcm.tmp instead of
             // sealing it as complete; next play of this track will cache-miss and start fresh.
             writer.abort()
-            runCatching { onWriteAbort() }
+            val _ = runCatching { onWriteAbort() }
             throw e
         } catch (t: Throwable) {
             writerError = "Writer crash: ${t.message}"
             writer.abort()
-            runCatching { onWriteAbort() }
+            val _ = runCatching { onWriteAbort() }
         }
     }
 
@@ -272,7 +272,7 @@ internal class CachingPcmSource(
             // the file. If we got cancelled before it ran, abort here as a safety net.
             if (!writerComplete) {
                 writer.abort()
-                runCatching { onWriteAbort() }
+                val _ = runCatching { onWriteAbort() }
             } else {
                 // The writer sealed the temp file's header on completion but deferred the
                 // `.pcm.tmp` -> `.pcm` rename to here: Windows can't rename a file while our
