@@ -560,10 +560,10 @@ private class ShellNavigationImpl(
     private val tabRouter: TabRouter,
 ) : ShellNavigation {
 
-    override fun navigateTo(target: ShellTarget) {
-        when (target) {
-            is ShellTarget.Tab -> selectTab(target.tab)
-            is ShellTarget.Deep -> show(target.destination)
+    override fun navigateTo(route: ShellTarget) {
+        when (route) {
+            is ShellTarget.Tab -> selectTab(route.tab)
+            is ShellTarget.Deep -> show(route.destination)
         }
     }
 
