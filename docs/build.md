@@ -70,6 +70,12 @@ The `.dmg` is Apple Silicon (arm64) only and currently ships **unsigned** —
 Gatekeeper will warn on first launch (right-click → Open, or
 `xattr -dr com.apple.quarantine`). Signing and notarization are still a TODO.
 
+## Release signing
+
+Release builds are signed with `chipbox.jks` when the `CHIPBOX_KEY_ALIAS`,
+`CHIPBOX_KEYSTORE_PASSWORD`, and `CHIPBOX_KEY_PASSWORD` environment variables are
+present (set as GitHub Actions secrets); local builds fall back to debug signing.
+
 ## Web app (Docker)
 
 The self-hosted browser app ships as a multi-stage image: the Kotlin/JS bundle and
