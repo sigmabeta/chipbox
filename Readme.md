@@ -46,5 +46,17 @@ cd chipbox
 
 If you cloned without `--recurse-submodules`, run `git submodule update --init --recursive` first.
 
-[Build from source](docs/build.md) covers Windows and macOS packages, release signing and the web
-server's Docker image.
+## Documentation
+
+| Document | Covers |
+|----------|--------|
+| [Build from source](docs/build.md) | Windows and macOS packages, release signing, the web server's Docker image |
+| [Architecture overview](arch-docs/architecture/overview.md) | Modules, dependency injection, navigation and tooling |
+| [Architecture deep dives](arch-docs/architecture/) | Multiplatform structure, playback, feature screens, the web app and more |
+| [Testing](arch-docs/testing.md) | The cross-platform UI test framework |
+| [Benchmarks](benchmark/README.md) | Device audio, scroll and startup benchmarks |
+| [Release process](arch-docs/release-process.md) | Cutting a release |
+| [Roadmap](arch-docs/roadmap.md) | Planned features |
+| [Decisions](docs/adr/) | Architecture decision records |
+| [Glossary](GLOSSARY.md) | The terms the code and docs use |
+| [Coding standards](CODING_STANDARDS.md) | Review-time rules |
