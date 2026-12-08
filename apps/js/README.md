@@ -48,8 +48,9 @@ acceptance checklist.
     -Dorg.gradle.isolated-projects=false -Dorg.gradle.configureondemand=false --no-parallel
   ```
   `detekt-baseline.xml` records the pre-existing findings; new code is checked.
-- **WASM emulators (automatic):** each `cbox/native/<name>` dir has a CMakeLists
-  with an `EMSCRIPTEN` branch; per-emulator `build<Name>Wasm` tasks emit a `.js`
+- **WASM emulators (automatic, SAGE's `sage.js.emscripten`):** each
+  `cbox/native/<name>` dir has a CMakeLists with an `EMSCRIPTEN` branch;
+  per-emulator `build<Name>Wasm` tasks (build-cached) emit a `.js`
   loader + `.wasm` blob, and `copyEmulatorWasm` fans them into
   `src/jsMain/resources/wasm/`. **`jsProcessResources` depends on that copy**, so
   every bundle path (`jsBrowserDistribution`, the dev server, and the server's
@@ -180,7 +181,10 @@ removes the `index.html` splash, and mounts `ChipboxAppUi` in a
   `compose.compiler` + `compose.multiplatform` + `metro` +
   `kotlin.serialization`. `sage.kmp` / `sage.compose.kmp` are deliberately **not**
   applied (they'd force a `jvm()` + Android target a single-target executable
-  doesn't want). The WASM emulator tasks and `verifyWebBundle` stay in the module;
+  doesn't want). SAGE's `sage.js.emscripten` registers and wires the WASM emulator
+  tasks from the `sageJsEmscripten` block (keep `build*Wasm` free of
+  `doFirst`/`doLast`, or every script edit rebuilds all nine from scratch);
+  `verifyWebBundle` stays in the module;
   the root applies `sage/gradle/js-toolchain.gradle.kts` (system Node/Yarn) and keeps
   the yarn resolutions.
 - **Targets:** JS (browser), only when built with `-Psage.js`.
