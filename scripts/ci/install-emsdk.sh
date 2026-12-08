@@ -29,6 +29,10 @@ if [ ! -x "$DIR/upstream/emscripten/emcc" ]; then
 fi
 "$DIR/emsdk" activate "$VERSION"
 test -x "$DIR/upstream/emscripten/emcc"
+# vgm's CMake configure needs Emscripten's zlib port already built (find_package(ZLIB) looks in the
+# SDK's sysroot). Without this it only exists once some emulator's emcc compile has built it, which
+# never happens when every build*Wasm task comes from the build cache. A no-op when already built.
+"$DIR/upstream/emscripten/embuilder" build zlib
 
 if [ -n "${GITHUB_ENV:-}" ]; then
   echo "EMSDK=$DIR" >> "$GITHUB_ENV"

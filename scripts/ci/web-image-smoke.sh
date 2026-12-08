@@ -108,6 +108,7 @@ done
 unzip -l "$jar" >"$jar_listing" || fail "cannot list $jar"
 grep -q 'static/index.html' "$jar_listing" || fail "server jar is missing static/index.html"
 grep -q 'static/chipbox.js' "$jar_listing" || fail "server jar is missing static/chipbox.js"
+grep -q 'static/build-info.js' "$jar_listing" || fail "server jar is missing static/build-info.js"
 
 emulator_count=0
 while IFS='|' read -r dir output display; do
@@ -164,6 +165,7 @@ esac
 
 curl -fsS -o /dev/null "http://127.0.0.1:$PORT/" || fail "/ did not serve index.html"
 curl -fsS -o /dev/null "http://127.0.0.1:$PORT/chipbox.js" || fail "/chipbox.js missing"
+curl -fsS -o /dev/null "http://127.0.0.1:$PORT/build-info.js" || fail "/build-info.js missing"
 
 while IFS='|' read -r dir output display; do
   dir="$(echo "$dir" | xargs)"

@@ -12,7 +12,7 @@ import org.khronos.webgl.Uint8Array
  * The CMake build emits `chipbox_vgm.js` + `chipbox_vgm.wasm` with `MODULARIZE=1` +
  * `EXPORT_NAME=chipboxVgm`. libvgm covers VGM + VGZ (gzip-wrapped VGM) — the zlib that
  * `MemoryLoader_Init` uses for VGZ decompression comes in via `-sUSE_ZLIB=1` (Emscripten
- * port; pre-built with `embuilder build zlib`).
+ * port; pre-built with `embuilder build zlib` by scripts/ci/install-emsdk.sh and the Dockerfile).
  *
  * Like the GME side, libvgm's `PlayerA` is single-track-at-a-time; the Kotlin layer mirrors that.
  */
