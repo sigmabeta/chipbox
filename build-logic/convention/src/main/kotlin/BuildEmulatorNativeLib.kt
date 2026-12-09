@@ -13,6 +13,7 @@ import org.gradle.api.tasks.PathSensitive
 import org.gradle.api.tasks.PathSensitivity
 import org.gradle.api.tasks.TaskAction
 import org.gradle.process.ExecOperations
+import java.io.File
 import javax.inject.Inject
 
 /**
@@ -67,6 +68,7 @@ abstract class BuildEmulatorNativeLib : DefaultTask() {
 
         variantConfigureArgs.get().forEach { (variant, extraArgs) ->
             val cxx = workDir.get().asFile.resolve(variant)
+            discardStaleSysrootCache(cxx)
             val variantOut = out.resolve(variant).apply { mkdirs() }
             exec.exec {
                 commandLine(
@@ -89,4 +91,37 @@ abstract class BuildEmulatorNativeLib : DefaultTask() {
             }
         }
     }
+
+    /**
+     * Drops a variant's CMake tree when its cache pins a macOS SDK that has gone away — otherwise the
+     * configure reuses `CMAKE_OSX_SYSROOT` (and every include dir derived from it, e.g. `ZLIB_INCLUDE_DIR`)
+     * and fails on paths a toolchain update deleted. A fresh configure re-derives the SDK.
+     */
+    private fun discardStaleSysrootCache(buildDir: File) {
+        val cache = buildDir.resolve("CMakeCache.txt")
+        if (!cache.isFile) return
+        val stale = staleOsxSysroot(cache.readText()) { File(it).isDirectory } ?: return
+        logger.lifecycle("Discarding ${buildDir.path}: its CMake cache pins $stale, which no longer exists")
+        buildDir.deleteRecursively()
+    }
+}
+
+/**
+ * The `CMAKE_OSX_SYSROOT` a CMake cache records, when that is an absolute path that does not exist.
+ * Returns null when the cache is absent-or-fine to reuse: no entry, an empty one, a bare SDK name
+ * (CMake resolves those against the platform SDK dir on every configure, so they cannot go stale), or
+ * a path [exists] still reports.
+ *
+ * Pure, so the "is this cache dead?" call is unit-testable: [exists] is the only I/O.
+ */
+internal fun staleOsxSysroot(cacheText: String, exists: (String) -> Boolean): String? {
+    val recorded = cacheText.lineSequence()
+        .map { it.trim() }
+        .filter { it.startsWith("CMAKE_OSX_SYSROOT:") }
+        .map { it.substringAfter('=').trim() }
+        .firstOrNull { it.isNotEmpty() }
+        ?: return null
+    // A bare name is not a path a toolchain update can orphan; only an absolute path can dangle.
+    if (!File(recorded).isAbsolute) return null
+    return if (exists(recorded)) null else recorded
 }
