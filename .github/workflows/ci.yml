@@ -30,7 +30,7 @@ jobs:
     # chipbox's own run around Gradle as pre/post scripts. Secrets are listed one by one, never inherited.
     permissions:
       contents: read
-    uses: sigmabeta/sage/.github/workflows/static-analysis.yml@v5
+    uses: sigmabeta/sage/.github/workflows/static-analysis.yml@v6
     with:
       tasks: ktlintCheck detekt
       gradle-args: --continue --build-cache --no-daemon --max-workers=2 -Pchipbox.skipNative
@@ -64,7 +64,7 @@ jobs:
     needs: static-analysis
     permissions:
       contents: read
-    uses: sigmabeta/sage/.github/workflows/web.yml@v5
+    uses: sigmabeta/sage/.github/workflows/web.yml@v6
     with:
       # The same pins the Dockerfile's build stage installs.
       node-version-file: docker/node-version
@@ -96,7 +96,7 @@ jobs:
     needs: static-analysis
     runs-on: ubuntu-latest
     steps:
-      - uses: sigmabeta/sage/.github/actions/setup@v5
+      - uses: sigmabeta/sage/.github/actions/setup@v6
         with:
           android-native: 'false'
           cache-url: ${{ vars.GRADLE_CACHE_URL }}
@@ -113,7 +113,7 @@ jobs:
     needs: static-analysis
     runs-on: ubuntu-latest
     steps:
-      - uses: sigmabeta/sage/.github/actions/setup@v5
+      - uses: sigmabeta/sage/.github/actions/setup@v6
         with:
           android-native: 'false'
           cache-url: ${{ vars.GRADLE_CACHE_URL }}
@@ -129,7 +129,7 @@ jobs:
     needs: static-analysis
     runs-on: ubuntu-latest
     steps:
-      - uses: sigmabeta/sage/.github/actions/setup@v5
+      - uses: sigmabeta/sage/.github/actions/setup@v6
         with:
           android-native: 'false'
           cache-url: ${{ vars.GRADLE_CACHE_URL }}
@@ -148,7 +148,7 @@ jobs:
   screenshot:
     runs-on: ubuntu-latest
     steps:
-      - uses: sigmabeta/sage/.github/actions/setup@v5
+      - uses: sigmabeta/sage/.github/actions/setup@v6
         with:
           android-native: 'false'
           cache-url: ${{ vars.GRADLE_CACHE_URL }}
@@ -170,7 +170,7 @@ jobs:
     needs: shared-build
     runs-on: ubuntu-latest
     steps:
-      - uses: sigmabeta/sage/.github/actions/setup@v5
+      - uses: sigmabeta/sage/.github/actions/setup@v6
         with:
           android-native: 'false'
           cache-url: ${{ vars.GRADLE_CACHE_URL }}
@@ -191,7 +191,7 @@ jobs:
     needs: shared-build
     runs-on: ubuntu-latest
     steps:
-      - uses: sigmabeta/sage/.github/actions/setup@v5
+      - uses: sigmabeta/sage/.github/actions/setup@v6
         with:
           android-native: 'false'
           cache-url: ${{ vars.GRADLE_CACHE_URL }}
@@ -216,7 +216,7 @@ jobs:
       CHIPBOX_KEYSTORE_PASSWORD: ${{ secrets.CHIPBOX_KEYSTORE_PASSWORD }}
       CHIPBOX_KEY_PASSWORD: ${{ secrets.CHIPBOX_KEY_PASSWORD }}
     steps:
-      - uses: sigmabeta/sage/.github/actions/setup@v5
+      - uses: sigmabeta/sage/.github/actions/setup@v6
         with:
           cache-url: ${{ vars.GRADLE_CACHE_URL }}
           cache-user: ${{ secrets.GRADLE_CACHE_USER || 'ci' }}
