@@ -33,6 +33,7 @@ dependencies {
     implementation(libs.kotlin.serialization.gradlePlugin)
     // ChipboxFeatureRealPlugin applies Metro and configures MetroPluginExtension (KT-82395 gate).
     implementation(libs.metro.gradlePlugin)
+    testImplementation(libs.kotlin.test.junit)
 }
 
 gradlePlugin {
