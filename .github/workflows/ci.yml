@@ -30,7 +30,7 @@ jobs:
     # chipbox's own run around Gradle as pre/post scripts. Secrets are listed one by one, never inherited.
     permissions:
       contents: read
-    uses: sigmabeta/sage/.github/workflows/static-analysis.yml@0df6f5000de2647fc2b2702cfeb93e8a253866ca
+    uses: sigmabeta/sage/.github/workflows/static-analysis.yml@v9
     with:
       # No Paparazzi here: the LFS objects are only the goldens, so skip the fetch.
       lfs: 'false'
@@ -66,7 +66,7 @@ jobs:
     needs: static-analysis
     permissions:
       contents: read
-    uses: sigmabeta/sage/.github/workflows/web.yml@0df6f5000de2647fc2b2702cfeb93e8a253866ca
+    uses: sigmabeta/sage/.github/workflows/web.yml@v9
     with:
       lfs: 'false'
       # The same pins the Dockerfile's build stage installs.
@@ -99,7 +99,7 @@ jobs:
     needs: static-analysis
     runs-on: ubuntu-latest
     steps:
-      - uses: sigmabeta/sage/.github/actions/setup@0df6f5000de2647fc2b2702cfeb93e8a253866ca
+      - uses: sigmabeta/sage/.github/actions/setup@v9
         with:
           android-native: 'false'
           lfs: 'false'
@@ -121,7 +121,7 @@ jobs:
     # the checkout's default lfs: 'true'; every other job passes 'false'.
     runs-on: ubuntu-latest
     steps:
-      - uses: sigmabeta/sage/.github/actions/setup@0df6f5000de2647fc2b2702cfeb93e8a253866ca
+      - uses: sigmabeta/sage/.github/actions/setup@v9
         with:
           android-native: 'false'
           cache-url: ${{ vars.GRADLE_CACHE_URL }}
@@ -145,7 +145,7 @@ jobs:
     needs: static-analysis
     runs-on: ubuntu-latest
     steps:
-      - uses: sigmabeta/sage/.github/actions/setup@0df6f5000de2647fc2b2702cfeb93e8a253866ca
+      - uses: sigmabeta/sage/.github/actions/setup@v9
         with:
           android-native: 'false'
           lfs: 'false'
@@ -169,7 +169,7 @@ jobs:
     needs: static-analysis
     runs-on: ubuntu-latest
     steps:
-      - uses: sigmabeta/sage/.github/actions/setup@0df6f5000de2647fc2b2702cfeb93e8a253866ca
+      - uses: sigmabeta/sage/.github/actions/setup@v9
         with:
           android-native: 'false'
           lfs: 'false'
@@ -195,7 +195,7 @@ jobs:
       CHIPBOX_KEYSTORE_PASSWORD: ${{ secrets.CHIPBOX_KEYSTORE_PASSWORD }}
       CHIPBOX_KEY_PASSWORD: ${{ secrets.CHIPBOX_KEY_PASSWORD }}
     steps:
-      - uses: sigmabeta/sage/.github/actions/setup@0df6f5000de2647fc2b2702cfeb93e8a253866ca
+      - uses: sigmabeta/sage/.github/actions/setup@v9
         with:
           lfs: 'false'
           cache-url: ${{ vars.GRADLE_CACHE_URL }}
