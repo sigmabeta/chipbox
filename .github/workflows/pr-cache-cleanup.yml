@@ -1,0 +1,15 @@
+name: Delete a closed pull request's caches
+
+# A pull request's runs save caches under refs/pull/<n>/merge, which no other ref can restore; they only
+# push the repository's Actions cache past GitHub's 10 GB limit and evict the entries beta's runs need.
+on:
+  pull_request:
+    types: [closed]
+
+permissions: {}
+
+jobs:
+  caches:
+    permissions:
+      actions: write
+    uses: sigmabeta/sage/.github/workflows/pr-cache-cleanup.yml@v9
