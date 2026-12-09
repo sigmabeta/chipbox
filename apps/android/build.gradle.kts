@@ -5,7 +5,7 @@ plugins {
     // Everything app-specific stays below.
     alias(libs.plugins.sage.compose.android.app)
     alias(libs.plugins.metro)
-    // Build identity (BUILD_BRANCH) from `.git` files instead of a configuration-time git process.
+    // Build identity (branch, commit time) resolved at execution time into a generated asset.
     id("chipbox.build.identity")
 }
 
@@ -21,23 +21,11 @@ metro {
     }
 }
 
-// A source tarball or the Docker build context has no `.git`; the build identity readers return
-// "unknown" there instead of failing configuration. `-Pchipbox.build.branch` (or
-// `CHIPBOX_BUILD_BRANCH`) overrides the checkout when one is available.
-
 android {
     namespace = "net.sigmabeta.chipbox"
 
     defaultConfig {
         applicationId = "net.sigmabeta.chipbox"
-
-        buildConfigField("long", "BUILD_TIME_MS", "${System.currentTimeMillis()}L")
-        // Branch from the working copy's `.git` (short commit when HEAD is detached); "unknown"
-        // without `.git`.
-        buildConfigField("String", "BUILD_BRANCH", "\"${buildIdentity.branch()}\"")
-        // True only for the benchmark build type; lets ChipboxApplication seed the library from a
-        // pushed snapshot at startup (see BenchmarkLibrarySeed) without a test-only code path.
-        buildConfigField("boolean", "BENCHMARK", "false")
     }
 
     // Per-ABI split APKs (arm64-v8a + x86_64) plus a universal one. The release publishes all three:
@@ -109,19 +97,39 @@ android {
             isProfileable = true
             signingConfig = signingConfigs.getByName("debug")
             matchingFallbacks += listOf("release")
-            // The only build type that seeds its library from a pushed snapshot at startup.
-            buildConfigField("boolean", "BENCHMARK", "true")
         }
     }
 
+    // No BuildConfig: AGP writes the release versionName/versionCode into it, which change with every
+    // commit, so the Kotlin compile, R8 and lint-vital would rerun per commit. Build-type constants
+    // (DEBUG, BENCHMARK) live in src/<buildType>/kotlin/.../BuildFlags.kt; the version is read from
+    // PackageManager and the build identity from the generated asset below (see AndroidBuildInfo).
     buildFeatures {
-        buildConfig = true
+        buildConfig = false
     }
 
     lint {
         // Library folders are read by raw path, so the app asks for All Files Access by design (see
         // the manifest); the Play policy warning is about a store listing, not this build.
         disable += "ScopedStorage"
+    }
+}
+
+// Build identity as an asset, `build-info.properties` (see AndroidBuildInfo): the branch (short
+// commit on a detached HEAD, "unknown" without `.git`) and the commit time. The values resolve when
+// the task runs, not while Gradle configures, so a new commit keeps the configuration cache, and
+// assets never reach compilation, so the Kotlin compile, R8 and lint stay cacheable across commits.
+// `-Pchipbox.build.branch` / `CHIPBOX_BUILD_BRANCH` (and `.timeMs` / `_TIME_MS`) override `.git`.
+androidComponents {
+    onVariants { variant ->
+        val writeBuildInfo = tasks.register<WriteBuildInfo>(
+            "write${variant.name.replaceFirstChar(Char::uppercaseChar)}BuildInfo",
+        ) {
+            fileName = "build-info.properties"
+            entries.put("branch", buildIdentity.branch())
+            entries.put("commitTimeMs", buildIdentity.commitTimeMs())
+        }
+        variant.sources.assets?.addGeneratedSourceDirectory(writeBuildInfo, WriteBuildInfo::outputDirectory)
     }
 }
 
@@ -186,6 +194,7 @@ dependencies {
     implementation(libs.sage.android.ui.themes)
 
     implementation(libs.androidx.core.splash)
+    implementation(libs.androidx.core.ktx)
 
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.compose.foundation)
@@ -196,6 +205,8 @@ dependencies {
 
     implementation(libs.metrox.viewmodel)
     implementation(libs.metrox.viewmodel.compose)
+
+    testImplementation(libs.kotlin.test.junit)
 }
 
 // One-shot dependency warm-up for CI's `setup` job (moved here from the root build for Isolated

@@ -5,6 +5,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.UiDevice
 import java.io.File
 import java.time.OffsetDateTime
+import net.sigmabeta.chipbox.perfbench.BuildCommits
 import net.sigmabeta.chipbox.perfbench.ChipboxProvenance
 import net.sigmabeta.chipbox.perfbench.DeviceBenchmarkLayout
 import net.sigmabeta.chipbox.perfbench.MachineClass
@@ -37,9 +38,6 @@ import net.sigmabeta.sage.perfbench.deviceFingerprint
 internal object DeviceBenchmark {
     const val TARGET_PACKAGE = "net.sigmabeta.chipbox"
 
-    private const val CHIPBOX_COMMIT_ARG = "chipboxCommit"
-    private const val SAGE_COMMIT_ARG = "sageCommit"
-    private const val UNKNOWN = "unknown"
     private const val NANOS_PER_MILLI = 1_000_000L
 
     /**
@@ -120,11 +118,16 @@ internal object DeviceBenchmark {
      */
     fun environment(): DeviceEnvironment = probeEnvironment(TARGET_PACKAGE)
 
-    /** The two projected commits, passed as instrumentation arguments from the build (else unknown). */
-    fun commits(): Pair<String, String> {
-        val args = InstrumentationRegistry.getArguments()
-        return (args.getString(CHIPBOX_COMMIT_ARG) ?: UNKNOWN) to (args.getString(SAGE_COMMIT_ARG) ?: UNKNOWN)
-    }
+    /**
+     * The chipbox and sage commits this APK was built from, read from the build-info asset the build
+     * writes into it (see `benchmark/build.gradle.kts`); each is `unknown` when the asset lacks it.
+     */
+    fun commits(): BuildCommits = BuildCommits.parse(
+        runCatching {
+            InstrumentationRegistry.getInstrumentation().context.assets.open(BuildCommits.ASSET_NAME)
+                .bufferedReader().use { it.readText() }
+        }.getOrNull(),
+    )
 
     /**
      * Grants All Files Access to both the target app — so its benchmark seed can read the pushed
@@ -177,11 +180,11 @@ internal object DeviceBenchmark {
 
     /** chipbox's provenance for a device run: the build-stamped commits and the corpus pin. */
     private fun provenance(): ChipboxProvenance {
-        val (chipboxCommit, sageCommit) = commits()
+        val commits = commits()
         return ChipboxProvenance(
             machineClass = MachineClass.DEVICE,
-            chipboxCommit = chipboxCommit,
-            sageCommit = sageCommit,
+            chipboxCommit = commits.chipboxCommit,
+            sageCommit = commits.sageCommit,
             corpus = corpusPin(corpusRoot(), snapshotFile()),
         )
     }

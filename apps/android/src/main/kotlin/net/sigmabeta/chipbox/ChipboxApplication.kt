@@ -28,7 +28,7 @@ class ChipboxApplication :
         // so release composition is not paying for two System.nanoTime() calls per item.
         // (Was a compile-time `BuildConfig.DEBUG` const-fold pre-M9 — AGP 9's KMP Android
         // Library DSL doesn't expose buildConfig generation, so it's a runtime toggle now.)
-        isPerfMeasurementEnabled = BuildConfig.DEBUG
+        isPerfMeasurementEnabled = BuildFlags.DEBUG
 
         // Install the fatal-exception handler as early as possible so a crash during startup is
         // still serialized. Touching appGraph here forces the lazy graph to build now, which is

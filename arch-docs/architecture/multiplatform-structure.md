@@ -96,9 +96,12 @@ Chipbox plugins (in `build-logic/convention/src/main/kotlin/`, applied as
 - `sage.screenshot` (SAGE's plugin, not a chipbox one) — `sage.android` + `sage.compose.android` + Paparazzi. A screenshot module names its previews and resource modules in `sageScreenshot { }`.
 - `chipbox.kmp.test` — adds `kotlin("test")` + coroutines-test to `commonTest`.
 - `chipbox.build.identity` (in `build-logic/git/`, no dependencies) — exposes
-  `buildIdentity.branch()` / `buildIdentity.shortCommit(dir)` read from `.git`
-  files. Use it instead of `providers.exec { git … }`: configuration-time
-  processes re-run even on a configuration-cache hit and fail without `.git`.
+  `buildIdentity.branch()` / `shortCommit(dir)` / `commitTimeMs()` as lazy
+  providers resolved at execution time, and the `WriteBuildInfo` task that writes
+  them into a generated asset the app reads at runtime. Use it instead of
+  `providers.exec { git … }` or a `buildConfigField`: a value read while
+  configuring invalidates the configuration cache on every commit, and one in
+  generated code makes every commit recompile.
 
 Namespaces are set per-module in `kotlin { androidLibrary { namespace = "…" } }`
 (derived from the Gradle path, e.g. `:cbox:common:player:director:real` →
