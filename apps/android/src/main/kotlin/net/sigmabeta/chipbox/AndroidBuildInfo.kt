@@ -29,9 +29,13 @@ internal object AndroidBuildInfo {
             isDebug = BuildFlags.DEBUG,
             versionName = packageInfo.versionName.orEmpty(),
             versionCode = PackageInfoCompat.getLongVersionCode(packageInfo).toInt(),
-            buildInfo = runCatching { context.assets.open(ASSET_NAME).bufferedReader().use { it.readText() } }.getOrNull(),
+            buildInfo = readAsset(context),
         )
     }
+
+    private fun readAsset(context: Context): String? = runCatching {
+        context.assets.open(ASSET_NAME).bufferedReader().use { it.readText() }
+    }.getOrNull()
 
     /**
      * [AppInfo] from the version and the asset's text ([buildInfo], null when the asset is missing).
