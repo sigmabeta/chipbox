@@ -26,6 +26,7 @@ import net.sigmabeta.sage.perfbench.UiAxis
 import net.sigmabeta.sage.perfbench.UiAxisConfig
 import net.sigmabeta.sage.perfbench.UiMeasurement
 import net.sigmabeta.sage.perfbench.UiResult
+import net.sigmabeta.sage.perfbench.device.keepFailureArtifacts
 import net.sigmabeta.sage.perfbench.device.lockPortrait
 import net.sigmabeta.sage.perfbench.uiResult
 import org.junit.Test
@@ -185,6 +186,16 @@ class UiScrollBenchmark {
         /** Unmeasured cycles in the setup block, so every pass sees the same warm image cache. */
         const val ARTIST_DETAIL_WARM_UP_CYCLES = 1
 
+        /**
+         * How long the top of artist detail may take to land in the accessibility tree after a
+         * return stroke: a composed frame plus the tree read, on a phone that is also tracing. Past
+         * this the stroke is treated as having stopped short.
+         */
+        const val ARTIST_DETAIL_TOP_TIMEOUT_MS = 5_000L
+
+        /** Name of the screenshot + window dump kept when the top check fails. */
+        const val ARTIST_DETAIL_TOP_ARTIFACT = "artistDetailTop"
+
         const val FRAME_DURATION_METRIC = "frameDurationCpuMs"
         const val FRAME_OVERRUN_METRIC = "frameOverrunMs"
 
@@ -339,14 +350,28 @@ class UiScrollBenchmark {
         }
 
         /**
-         * Fails unless artist detail is scrolled back to its top, which is where [ARTIST_DETAIL_CTA]
-         * is visible. A pass that starts anywhere else measures a different workload, so the run
-         * fails instead of recording it.
+         * Waits for artist detail to be scrolled back to its top, which is where [ARTIST_DETAIL_CTA]
+         * is visible, and fails if it never is. A pass that starts anywhere else measures a
+         * different workload, so the run fails instead of recording it.
+         *
+         * The read waits rather than sampling once: uiautomator serves Compose's semantics tree as
+         * of the last composed frame, and the return stroke disposes and recomposes the whole top of
+         * this list (the CTA rows, then the game strip), so a one-shot read straight after the
+         * stroke can still describe the scrolled-away layout. A tree that large can also come back
+         * with children withheld mid-traversal, which hides a row that is on screen. Both are
+         * transient; a stroke that really stopped short stays unreadable, so the check still fails,
+         * just [ARTIST_DETAIL_TOP_TIMEOUT_MS] later. Waiting polls, it does not stroke, so a pass
+         * that already returns to the top measures exactly the frames it measured before.
          */
         fun MacrobenchmarkScope.checkAtArtistDetailTop(whenChecked: String) {
-            check(device.hasObject(By.text(ARTIST_DETAIL_CTA))) {
-                "Artist detail is not at its top $whenChecked ('$ARTIST_DETAIL_CTA' is not visible)"
-            }
+            if (device.wait(Until.hasObject(By.text(ARTIST_DETAIL_CTA)), ARTIST_DETAIL_TOP_TIMEOUT_MS)) return
+            // Keep what the device showed: by the time this failure reaches the harness, the
+            // macrobenchmark teardown has killed the app and the screen shows the launcher.
+            keepFailureArtifacts(device, ARTIST_DETAIL_TOP_ARTIFACT)
+            error(
+                "Artist detail is not at its top $whenChecked ('$ARTIST_DETAIL_CTA' is still not visible " +
+                    "after $ARTIST_DETAIL_TOP_TIMEOUT_MS ms)"
+            )
         }
 
         /** One fling on a freshly resolved scroller. */
