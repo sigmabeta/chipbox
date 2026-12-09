@@ -51,7 +51,7 @@
 # ---------------------------------------------------------------------------------------------
 FROM --platform=$BUILDPLATFORM eclipse-temurin:21-jdk-jammy@sha256:742daacb9316be4b6fc60258f6e4ac2a11882f6c597373c92290a57bfad0d2e0 AS build
 
-ARG NODE_VERSION=22.14.0
+ARG NODE_VERSION=22.23.5
 ARG YARN_VERSION=1.22.22
 ARG EMSDK_VERSION=4.0.7
 
