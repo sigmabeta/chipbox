@@ -385,13 +385,14 @@ The artist-detail pass is a **fixed workload**, because its frame count is what
 the percentiles are pooled over. Each stroke is a `UiObject2.scroll` at a
 density-scaled constant speed that pauses before lifting, so the list never
 flings. Each stroke waits for idle, and each cycle must end back at the top
-(`"Play All"` visible), which is also checked before every measured pass. A
-pass that starts anywhere else fails the run rather than measuring a different
-workload. The setup block runs one unmeasured cycle after navigating, so the
-first iteration sees the same warm image cache as the rest. Each pass runs six
-cycles, so the scenario pools enough frames for stable percentiles. The earlier
-`device.drag` version flung on every stroke and caught the page at a random
-offset, so its frame count per run varied by 7–17%.
+(`"Play All"` visible, polled for up to 5 s rather than sampled once), which is
+also checked before every measured pass. A pass that starts anywhere else fails
+the run rather than measuring a different workload. The setup block runs one
+unmeasured cycle after navigating, so the first iteration sees the same warm
+image cache as the rest. Each pass runs six cycles, so the scenario pools enough
+frames for stable percentiles. The earlier `device.drag` version flung on every
+stroke and caught the page at a random offset, so its frame count per run varied
+by 7–17%.
 
 Home nests horizontal `LazyRow`s inside its vertical `LazyColumn`, and artist detail
 nests one too, so `By.scrollable` matches several nodes on both; the benchmark
@@ -415,6 +416,12 @@ driver the scenarios use:
 - A `UiObject2` found just before a recompose can go **stale** on the next call
   (`StaleObjectException`) — re-resolve the node per gesture, and tap a tile only once its
   `visibleBounds` are fully on screen (a `Lazy` container composes a little outside the viewport).
+- **A read straight after a stroke can describe the previous layout.** uiautomator serves
+  Compose's semantics tree as of the last composed frame, and a deep tree comes back with
+  children withheld (`ByMatcher: Node returned null child`), so a row that is on screen can be
+  missing from one `hasObject`. Poll (`device.wait(Until.hasObject(…), timeout)`) rather than
+  sampling once, and keep a screenshot on failure (`keepFailureArtifacts`): the macrobenchmark
+  teardown kills the app, so the failing screen is gone by the time the harness reports it.
 - A trace section is recorded only when its composable **enters composition**. To measure a
   screen's images on a long page, scroll a bounded distance toward the end and back so they leave
   and re-enter; flinging to the end never returns to the top and reads a zero sum.
