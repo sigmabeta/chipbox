@@ -38,6 +38,7 @@ jobs:
           cache-url: ${{ vars.GRADLE_CACHE_URL }}
           cache-user: ${{ secrets.GRADLE_CACHE_USER }}
           cache-password: ${{ secrets.GRADLE_CACHE_PASSWORD }}
+          cache-encryption-key: ${{ secrets.GRADLE_ENCRYPTION_KEY }}
       # build-essential: host emulator natives (resolveNativeHostTarget → LINUX). fakeroot + binutils:
       # jpackage's .deb step. rpm: jpackage's .rpm step (rpmbuild). Temurin 21 ships jpackage itself.
       - name: Install toolchains (native build + jpackage deb/rpm)
@@ -79,6 +80,7 @@ jobs:
           cache-url: ${{ vars.GRADLE_CACHE_URL }}
           cache-user: ${{ secrets.GRADLE_CACHE_USER }}
           cache-password: ${{ secrets.GRADLE_CACHE_PASSWORD }}
+          cache-encryption-key: ${{ secrets.GRADLE_ENCRYPTION_KEY }}
       # MinGW-w64 cross toolchain + static MinGW zlib so the .dll link fully static. POSIX-threads
       # variant so std::thread / pthreads cores build.
       - name: Install MinGW-w64 cross toolchain
@@ -123,6 +125,7 @@ jobs:
           cache-url: ${{ vars.GRADLE_CACHE_URL }}
           cache-user: ${{ secrets.GRADLE_CACHE_USER }}
           cache-password: ${{ secrets.GRADLE_CACHE_PASSWORD }}
+          cache-encryption-key: ${{ secrets.GRADLE_ENCRYPTION_KEY }}
       # jpackage's .msi step shells out to WiX v3. windows-latest preinstalls it (the choco
       # `wixtoolset` package tracks v3.x), so the install is a no-op safety net for future images
       # that might drop it. No --version pin: pinning a patch older than the preinstalled one makes
@@ -203,6 +206,7 @@ jobs:
           cache-url: ${{ vars.GRADLE_CACHE_URL }}
           cache-user: ${{ secrets.GRADLE_CACHE_USER }}
           cache-password: ${{ secrets.GRADLE_CACHE_PASSWORD }}
+          cache-encryption-key: ${{ secrets.GRADLE_ENCRYPTION_KEY }}
       - name: Assemble and name release APKs (split, by version + ABI)
         run: ./gradlew :apps:android:collectReleaseApks -PdisablePreDex --build-cache --no-daemon --max-workers=4
       - uses: actions/upload-artifact@v4
@@ -228,6 +232,7 @@ jobs:
           cache-url: ${{ vars.GRADLE_CACHE_URL }}
           cache-user: ${{ secrets.GRADLE_CACHE_USER }}
           cache-password: ${{ secrets.GRADLE_CACHE_PASSWORD }}
+          cache-encryption-key: ${{ secrets.GRADLE_ENCRYPTION_KEY }}
       # clang + ar ship with Xcode; CMake usually preinstalled — install defensively (no-op if present).
       - name: Ensure CMake
         run: brew list cmake >/dev/null 2>&1 || brew install cmake

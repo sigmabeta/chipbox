@@ -50,6 +50,7 @@ jobs:
     secrets:
       cache-user: ${{ secrets.GRADLE_CACHE_USER || 'ci' }}
       cache-password: ${{ secrets.GRADLE_CACHE_PASSWORD }}
+      cache-encryption-key: ${{ secrets.GRADLE_ENCRYPTION_KEY }}
 
   web:
     # The browser app has its own toolchain: Kotlin/JS + webpack need Node/Yarn, the nine emulator
@@ -87,6 +88,7 @@ jobs:
     secrets:
       cache-user: ${{ secrets.GRADLE_CACHE_USER || 'ci' }}
       cache-password: ${{ secrets.GRADLE_CACHE_PASSWORD }}
+      cache-encryption-key: ${{ secrets.GRADLE_ENCRYPTION_KEY }}
 
   shared-build:
     # Gate the heavy whole-graph compile behind ktlint + detekt: fail fast on a lint/style break
@@ -100,6 +102,7 @@ jobs:
           cache-url: ${{ vars.GRADLE_CACHE_URL }}
           cache-user: ${{ secrets.GRADLE_CACHE_USER || 'ci' }}
           cache-password: ${{ secrets.GRADLE_CACHE_PASSWORD }}
+          cache-encryption-key: ${{ secrets.GRADLE_ENCRYPTION_KEY }}
       - name: Compile shared JVM code
         run: ./gradlew :apps:jvm:classes --build-cache --no-daemon --max-workers=4
 
@@ -116,6 +119,7 @@ jobs:
           cache-url: ${{ vars.GRADLE_CACHE_URL }}
           cache-user: ${{ secrets.GRADLE_CACHE_USER || 'ci' }}
           cache-password: ${{ secrets.GRADLE_CACHE_PASSWORD }}
+          cache-encryption-key: ${{ secrets.GRADLE_ENCRYPTION_KEY }}
       - name: Compile the device-benchmark module
         run: ./gradlew :benchmark:compileBenchmarkKotlin --build-cache --no-daemon --max-workers=2 -Pchipbox.skipNative
 
@@ -131,6 +135,7 @@ jobs:
           cache-url: ${{ vars.GRADLE_CACHE_URL }}
           cache-user: ${{ secrets.GRADLE_CACHE_USER || 'ci' }}
           cache-password: ${{ secrets.GRADLE_CACHE_PASSWORD }}
+          cache-encryption-key: ${{ secrets.GRADLE_ENCRYPTION_KEY }}
       # jvmTest spins up Compose Desktop windows, so it needs an X display — same xvfb wrapper CI used.
       - name: jvmTest (commonTest JVM target)
         run: xvfb-run -a ./gradlew jvmTest --continue --build-cache --no-daemon --max-workers=2
@@ -149,6 +154,7 @@ jobs:
           cache-url: ${{ vars.GRADLE_CACHE_URL }}
           cache-user: ${{ secrets.GRADLE_CACHE_USER || 'ci' }}
           cache-password: ${{ secrets.GRADLE_CACHE_PASSWORD }}
+          cache-encryption-key: ${{ secrets.GRADLE_ENCRYPTION_KEY }}
       - name: Verify Paparazzi snapshots
         run: ./gradlew verifyPaparazziDebug --continue --build-cache --no-daemon --max-workers=2
       - uses: actions/upload-artifact@v4
@@ -170,6 +176,7 @@ jobs:
           cache-url: ${{ vars.GRADLE_CACHE_URL }}
           cache-user: ${{ secrets.GRADLE_CACHE_USER || 'ci' }}
           cache-password: ${{ secrets.GRADLE_CACHE_PASSWORD }}
+          cache-encryption-key: ${{ secrets.GRADLE_ENCRYPTION_KEY }}
       - name: Android lint (release)
         run: ./gradlew :apps:android:lintRelease --build-cache --no-daemon --max-workers=4 -Pchipbox.skipNative
       - uses: actions/upload-artifact@v4
@@ -190,6 +197,7 @@ jobs:
           cache-url: ${{ vars.GRADLE_CACHE_URL }}
           cache-user: ${{ secrets.GRADLE_CACHE_USER || 'ci' }}
           cache-password: ${{ secrets.GRADLE_CACHE_PASSWORD }}
+          cache-encryption-key: ${{ secrets.GRADLE_ENCRYPTION_KEY }}
       # Builds the jpackage app image (host emulator natives via the image's gcc/g++/make + jlink
       # runtime) — the desktop packaging path after the move to compose.desktop.application. The
       # OS-specific installers (.deb/.rpm) are release-only; this just proves the app assembles.
@@ -213,6 +221,7 @@ jobs:
           cache-url: ${{ vars.GRADLE_CACHE_URL }}
           cache-user: ${{ secrets.GRADLE_CACHE_USER || 'ci' }}
           cache-password: ${{ secrets.GRADLE_CACHE_PASSWORD }}
+          cache-encryption-key: ${{ secrets.GRADLE_ENCRYPTION_KEY }}
       - name: Assemble and name release APKs (split, by version + ABI)
         run: ./gradlew :apps:android:collectReleaseApks -PdisablePreDex --build-cache --no-daemon --max-workers=4
       - uses: actions/upload-artifact@v4
