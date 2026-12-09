@@ -33,7 +33,7 @@ internal object BenchmarkLibrarySeed {
 
     @Suppress("TooGenericExceptionCaught") // a bad fixture must never crash the app; degrade to empty
     fun seedIfBenchmark(context: Context, repository: Repository, hatchet: Hatchet) {
-        if (!BuildConfig.BENCHMARK) return
+        if (!BuildFlags.BENCHMARK) return
 
         val root = File(Environment.getExternalStorageDirectory(), DeviceBenchmarkLayout.ROOT_DIR)
         val snapshotFile = File(root, DeviceBenchmarkLayout.SNAPSHOT_FILE_NAME)

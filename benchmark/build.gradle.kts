@@ -4,22 +4,13 @@ plugins {
     // app's: the audio and cache axes run their Kotlin inside this APK's process, and ART runs a
     // debuggable app's code several times slower.
     alias(libs.plugins.sage.android.benchmark)
-    // Build identity (chipbox + sage commits) from `.git` files instead of a configuration-time git
-    // process; both stamp "unknown" when the build context has no `.git` (a source tarball).
+    // Build identity (chipbox + sage commits) from `.git` files, resolved when the build runs; both
+    // stamp "unknown" when the build context has no `.git` (a source tarball).
     id("chipbox.build.identity")
 }
 
-// The Chipbox + sage commits are stamped into the device results fingerprint at build time (the
-// benchmark process can't read git). Read from `.git` files by the build identity plugin — no
-// configuration-time `git` process, and "unknown" when there is no `.git` to read.
-
 android {
     namespace = "net.sigmabeta.chipbox.benchmark"
-
-    defaultConfig {
-        testInstrumentationRunnerArguments["chipboxCommit"] = buildIdentity.shortCommit(rootDir)
-        testInstrumentationRunnerArguments["sageCommit"] = buildIdentity.shortCommit(File(rootDir, "sage"))
-    }
 
     targetProjectPath = ":apps:android"
 
@@ -33,6 +24,23 @@ android {
             excludes += setOf("**/armeabi-v7a/**", "**/armeabi/**", "**/x86/**")
             useLegacyPackaging = true
         }
+    }
+}
+
+// The chipbox + sage commits go into every device result's provenance (the benchmark process can't
+// read git). They ship as an asset in this APK, `benchmark-build-info.properties` (read by
+// DeviceBenchmark.commits()), resolved when the task runs rather than while Gradle configures, so a
+// new commit keeps the configuration cache and never recompiles this module.
+androidComponents {
+    onVariants { variant ->
+        val writeBuildInfo = tasks.register<WriteBuildInfo>(
+            "write${variant.name.replaceFirstChar(Char::uppercaseChar)}BuildInfo",
+        ) {
+            fileName = "benchmark-build-info.properties"
+            entries.put("chipboxCommit", buildIdentity.shortCommit(rootDir))
+            entries.put("sageCommit", buildIdentity.shortCommit(File(rootDir, "sage")))
+        }
+        variant.sources.assets?.addGeneratedSourceDirectory(writeBuildInfo, WriteBuildInfo::outputDirectory)
     }
 }
 

@@ -22,6 +22,9 @@ concurrency:
   cancel-in-progress: false # never cancel an in-flight publish
 
 env:
+  # Android release variants take the git version only when this is exactly 'true'; without it every
+  # build is 0.0.0-dev (SAGE's app versioning), which is what a tag-push release must not ship.
+  SAGE_RELEASE: 'true'
   # Remote Gradle build cache at the GRADLE_CACHE_URL repository variable (sage.settings turns it on
   # when set): anonymous read always; push needs CI + the user/password secrets.
   GRADLE_CACHE_URL: ${{ vars.GRADLE_CACHE_URL }}
@@ -32,12 +35,13 @@ jobs:
   desktop-linux:
     runs-on: ubuntu-latest
     steps:
-      - uses: sigmabeta/sage/.github/actions/setup@v5
+      - uses: sigmabeta/sage/.github/actions/setup@v6
         with:
           android-native: 'false'
           cache-url: ${{ vars.GRADLE_CACHE_URL }}
           cache-user: ${{ secrets.GRADLE_CACHE_USER }}
           cache-password: ${{ secrets.GRADLE_CACHE_PASSWORD }}
+          cache-encryption-key: ${{ secrets.GRADLE_ENCRYPTION_KEY }}
       # build-essential: host emulator natives (resolveNativeHostTarget → LINUX). fakeroot + binutils:
       # jpackage's .deb step. rpm: jpackage's .rpm step (rpmbuild). Temurin 21 ships jpackage itself.
       - name: Install toolchains (native build + jpackage deb/rpm)
@@ -73,12 +77,13 @@ jobs:
   windows-natives:
     runs-on: ubuntu-latest
     steps:
-      - uses: sigmabeta/sage/.github/actions/setup@v5
+      - uses: sigmabeta/sage/.github/actions/setup@v6
         with:
           android-native: 'false'
           cache-url: ${{ vars.GRADLE_CACHE_URL }}
           cache-user: ${{ secrets.GRADLE_CACHE_USER }}
           cache-password: ${{ secrets.GRADLE_CACHE_PASSWORD }}
+          cache-encryption-key: ${{ secrets.GRADLE_ENCRYPTION_KEY }}
       # MinGW-w64 cross toolchain + static MinGW zlib so the .dll link fully static. POSIX-threads
       # variant so std::thread / pthreads cores build.
       - name: Install MinGW-w64 cross toolchain
@@ -117,12 +122,13 @@ jobs:
     needs: windows-natives
     runs-on: windows-latest
     steps:
-      - uses: sigmabeta/sage/.github/actions/setup@v5
+      - uses: sigmabeta/sage/.github/actions/setup@v6
         with:
           android-native: 'false'
           cache-url: ${{ vars.GRADLE_CACHE_URL }}
           cache-user: ${{ secrets.GRADLE_CACHE_USER }}
           cache-password: ${{ secrets.GRADLE_CACHE_PASSWORD }}
+          cache-encryption-key: ${{ secrets.GRADLE_ENCRYPTION_KEY }}
       # jpackage's .msi step shells out to WiX v3. windows-latest preinstalls it (the choco
       # `wixtoolset` package tracks v3.x), so the install is a no-op safety net for future images
       # that might drop it. No --version pin: pinning a patch older than the preinstalled one makes
@@ -198,11 +204,12 @@ jobs:
       CHIPBOX_KEYSTORE_PASSWORD: ${{ secrets.CHIPBOX_KEYSTORE_PASSWORD }}
       CHIPBOX_KEY_PASSWORD: ${{ secrets.CHIPBOX_KEY_PASSWORD }}
     steps:
-      - uses: sigmabeta/sage/.github/actions/setup@v5
+      - uses: sigmabeta/sage/.github/actions/setup@v6
         with:
           cache-url: ${{ vars.GRADLE_CACHE_URL }}
           cache-user: ${{ secrets.GRADLE_CACHE_USER }}
           cache-password: ${{ secrets.GRADLE_CACHE_PASSWORD }}
+          cache-encryption-key: ${{ secrets.GRADLE_ENCRYPTION_KEY }}
       - name: Assemble and name release APKs (split, by version + ABI)
         run: ./gradlew :apps:android:collectReleaseApks -PdisablePreDex --build-cache --no-daemon --max-workers=4
       - uses: actions/upload-artifact@v4
@@ -222,12 +229,13 @@ jobs:
   desktop-macos:
     runs-on: macos-latest
     steps:
-      - uses: sigmabeta/sage/.github/actions/setup@v5
+      - uses: sigmabeta/sage/.github/actions/setup@v6
         with:
           android-native: 'false'
           cache-url: ${{ vars.GRADLE_CACHE_URL }}
           cache-user: ${{ secrets.GRADLE_CACHE_USER }}
           cache-password: ${{ secrets.GRADLE_CACHE_PASSWORD }}
+          cache-encryption-key: ${{ secrets.GRADLE_ENCRYPTION_KEY }}
       # clang + ar ship with Xcode; CMake usually preinstalled — install defensively (no-op if present).
       - name: Ensure CMake
         run: brew list cmake >/dev/null 2>&1 || brew install cmake
@@ -271,7 +279,7 @@ jobs:
       # printAppVersion. No Android SDK and no LFS: nothing here builds Android or reads goldens. No
       # cache credentials either: this job consumes no secrets (verify-docker-release.sh), and one
       # configuration-only Gradle run only reads the cache, which is anonymous.
-      - uses: sigmabeta/sage/.github/actions/setup@v5
+      - uses: sigmabeta/sage/.github/actions/setup@v6
         with:
           android-packages: ''
           lfs: 'false'

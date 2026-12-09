@@ -1,22 +1,17 @@
-import org.gradle.api.file.ProjectLayout
-import org.gradle.api.provider.ProviderFactory
 import java.io.File
 
 /**
- * Build identity (`BUILD_BRANCH`, the benchmark's commit args) read from the working copy's `.git`
- * files — never by launching `git`.
+ * Branch and commit (the Android app's build info, the benchmark's commits) read from the working
+ * copy's `.git` files — never by launching `git`.
  *
- * A `git` process on the configuration path costs a fork on every build: the configuration cache
- * re-runs a configuration-time `providers.exec` to validate its entry, so the process fires even
- * on a cache *hit*, and a tree without `.git` (Docker build context, source tarball) has nothing
- * to run against. These readers touch the files directly instead — `HEAD`, loose refs,
+ * A tree without `.git` (Docker build context, source tarball) has nothing to run `git` against,
+ * and a process per value is a needless fork. These readers touch the files directly — `HEAD`, loose refs,
  * `packed-refs`, and the `gitdir:` / `commondir` indirection that linked worktrees and submodules
  * use — so a normal checkout reports real values with no process, and a tree with no `.git`
  * reports [UNKNOWN].
  *
- * Files are read through `providers.fileContents`, so their contents are configuration-cache
- * inputs: checking out another branch (or committing) invalidates the entry without needing a
- * process to compare against.
+ * [GitIdentitySource] calls these at execution time, so the `.git` contents are task inputs, not
+ * configuration-cache inputs: a new commit does not invalidate the configuration cache.
  */
 object GitMetadata {
     /** Stamped when the value cannot be read from `.git`. */
@@ -31,19 +26,9 @@ object GitMetadata {
 
     /**
      * The current branch name, or the abbreviated commit when HEAD is detached (the old
-     * `rev-parse --abbrev-ref HEAD` reported the literal `HEAD` there, which is less useful).
-     */
-    fun branch(providers: ProviderFactory, layout: ProjectLayout, repoDir: File): String =
-        branch(repoDir) { readFile(providers, layout, it) }
-
-    /** The abbreviated commit of the working copy at [repoDir]. */
-    fun shortCommit(providers: ProviderFactory, layout: ProjectLayout, repoDir: File): String =
-        shortCommit(repoDir) { readFile(providers, layout, it) }
-
-    /**
-     * The pure resolver behind [branch], over a [repoDir] and a "read this file's text, or null
-     * when absent/unreadable" function. Kept separate from Gradle's providers so the gitdir/ref
-     * rules are testable without a build.
+     * `rev-parse --abbrev-ref HEAD` reported the literal `HEAD` there, which is less useful), over
+     * a [repoDir] and a "read this file's text, or null when absent/unreadable" function such as
+     * [readFile].
      */
     internal fun branch(repoDir: File, readFile: (File) -> String?): String {
         val gitDir = GitDir.of(repoDir, readFile) ?: return UNKNOWN
@@ -57,8 +42,9 @@ object GitMetadata {
     }
 
     /**
-     * The pure resolver behind [shortCommit] — follows HEAD to its loose ref or `packed-refs`,
-     * through the shared `commondir` when the checkout is a linked worktree or submodule.
+     * The abbreviated commit of the working copy at [repoDir] — follows HEAD to its loose ref or
+     * `packed-refs`, through the shared `commondir` when the checkout is a linked worktree or
+     * submodule.
      */
     internal fun shortCommit(repoDir: File, readFile: (File) -> String?): String {
         val gitDir = GitDir.of(repoDir, readFile) ?: return UNKNOWN
@@ -71,15 +57,14 @@ object GitMetadata {
         return commit?.takeIf(commitSha::matches)?.take(SHORT_COMMIT_LENGTH) ?: UNKNOWN
     }
 
-    /** Reads a small git metadata file (HEAD, a ref, packed-refs) through the configuration cache. */
-    private fun readFile(providers: ProviderFactory, layout: ProjectLayout, file: File): String? {
-        if (!file.isFile) return null
-        // These values are informational, so an unreadable/racing checkout degrades to `unknown`
-        // instead of failing configuration (the caller sees null).
-        return runCatching {
-            providers.fileContents(layout.file(providers.provider { file })).asText.orNull
-        }.getOrNull()
-    }
+    /**
+     * Reads a small git metadata file (HEAD, a ref, packed-refs), or null when it is absent. These
+     * values are informational, so an unreadable or racing checkout degrades to `unknown` instead
+     * of failing the build.
+     */
+    internal fun readFile(file: File): String? = runCatching {
+        if (file.isFile) file.readText() else null
+    }.getOrNull()
 
     /**
      * The git directory of a working copy. A normal checkout keeps it at `.git/`; a linked

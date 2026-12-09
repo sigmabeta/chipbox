@@ -30,7 +30,7 @@ jobs:
     # chipbox's own run around Gradle as pre/post scripts. Secrets are listed one by one, never inherited.
     permissions:
       contents: read
-    uses: sigmabeta/sage/.github/workflows/static-analysis.yml@v5
+    uses: sigmabeta/sage/.github/workflows/static-analysis.yml@v6
     with:
       tasks: ktlintCheck detekt
       gradle-args: --continue --build-cache --no-daemon --max-workers=2 -Pchipbox.skipNative
@@ -50,6 +50,7 @@ jobs:
     secrets:
       cache-user: ${{ secrets.GRADLE_CACHE_USER || 'ci' }}
       cache-password: ${{ secrets.GRADLE_CACHE_PASSWORD }}
+      cache-encryption-key: ${{ secrets.GRADLE_ENCRYPTION_KEY }}
 
   web:
     # The browser app has its own toolchain: Kotlin/JS + webpack need Node/Yarn, the nine emulator
@@ -63,7 +64,7 @@ jobs:
     needs: static-analysis
     permissions:
       contents: read
-    uses: sigmabeta/sage/.github/workflows/web.yml@v5
+    uses: sigmabeta/sage/.github/workflows/web.yml@v6
     with:
       # The same pins the Dockerfile's build stage installs.
       node-version-file: docker/node-version
@@ -87,6 +88,7 @@ jobs:
     secrets:
       cache-user: ${{ secrets.GRADLE_CACHE_USER || 'ci' }}
       cache-password: ${{ secrets.GRADLE_CACHE_PASSWORD }}
+      cache-encryption-key: ${{ secrets.GRADLE_ENCRYPTION_KEY }}
 
   shared-build:
     # Gate the heavy whole-graph compile behind ktlint + detekt: fail fast on a lint/style break
@@ -94,12 +96,13 @@ jobs:
     needs: static-analysis
     runs-on: ubuntu-latest
     steps:
-      - uses: sigmabeta/sage/.github/actions/setup@v5
+      - uses: sigmabeta/sage/.github/actions/setup@v6
         with:
           android-native: 'false'
           cache-url: ${{ vars.GRADLE_CACHE_URL }}
           cache-user: ${{ secrets.GRADLE_CACHE_USER || 'ci' }}
           cache-password: ${{ secrets.GRADLE_CACHE_PASSWORD }}
+          cache-encryption-key: ${{ secrets.GRADLE_ENCRYPTION_KEY }}
       - name: Compile shared JVM code
         run: ./gradlew :apps:jvm:classes --build-cache --no-daemon --max-workers=4
 
@@ -110,12 +113,13 @@ jobs:
     needs: static-analysis
     runs-on: ubuntu-latest
     steps:
-      - uses: sigmabeta/sage/.github/actions/setup@v5
+      - uses: sigmabeta/sage/.github/actions/setup@v6
         with:
           android-native: 'false'
           cache-url: ${{ vars.GRADLE_CACHE_URL }}
           cache-user: ${{ secrets.GRADLE_CACHE_USER || 'ci' }}
           cache-password: ${{ secrets.GRADLE_CACHE_PASSWORD }}
+          cache-encryption-key: ${{ secrets.GRADLE_ENCRYPTION_KEY }}
       - name: Compile the device-benchmark module
         run: ./gradlew :benchmark:compileBenchmarkKotlin --build-cache --no-daemon --max-workers=2 -Pchipbox.skipNative
 
@@ -125,12 +129,13 @@ jobs:
     needs: static-analysis
     runs-on: ubuntu-latest
     steps:
-      - uses: sigmabeta/sage/.github/actions/setup@v5
+      - uses: sigmabeta/sage/.github/actions/setup@v6
         with:
           android-native: 'false'
           cache-url: ${{ vars.GRADLE_CACHE_URL }}
           cache-user: ${{ secrets.GRADLE_CACHE_USER || 'ci' }}
           cache-password: ${{ secrets.GRADLE_CACHE_PASSWORD }}
+          cache-encryption-key: ${{ secrets.GRADLE_ENCRYPTION_KEY }}
       # jvmTest spins up Compose Desktop windows, so it needs an X display — same xvfb wrapper CI used.
       - name: jvmTest (commonTest JVM target)
         run: xvfb-run -a ./gradlew jvmTest --continue --build-cache --no-daemon --max-workers=2
@@ -143,12 +148,13 @@ jobs:
   screenshot:
     runs-on: ubuntu-latest
     steps:
-      - uses: sigmabeta/sage/.github/actions/setup@v5
+      - uses: sigmabeta/sage/.github/actions/setup@v6
         with:
           android-native: 'false'
           cache-url: ${{ vars.GRADLE_CACHE_URL }}
           cache-user: ${{ secrets.GRADLE_CACHE_USER || 'ci' }}
           cache-password: ${{ secrets.GRADLE_CACHE_PASSWORD }}
+          cache-encryption-key: ${{ secrets.GRADLE_ENCRYPTION_KEY }}
       - name: Verify Paparazzi snapshots
         run: ./gradlew verifyPaparazziDebug --continue --build-cache --no-daemon --max-workers=2
       - uses: actions/upload-artifact@v4
@@ -164,12 +170,13 @@ jobs:
     needs: shared-build
     runs-on: ubuntu-latest
     steps:
-      - uses: sigmabeta/sage/.github/actions/setup@v5
+      - uses: sigmabeta/sage/.github/actions/setup@v6
         with:
           android-native: 'false'
           cache-url: ${{ vars.GRADLE_CACHE_URL }}
           cache-user: ${{ secrets.GRADLE_CACHE_USER || 'ci' }}
           cache-password: ${{ secrets.GRADLE_CACHE_PASSWORD }}
+          cache-encryption-key: ${{ secrets.GRADLE_ENCRYPTION_KEY }}
       - name: Android lint (release)
         run: ./gradlew :apps:android:lintRelease --build-cache --no-daemon --max-workers=4 -Pchipbox.skipNative
       - uses: actions/upload-artifact@v4
@@ -184,12 +191,13 @@ jobs:
     needs: shared-build
     runs-on: ubuntu-latest
     steps:
-      - uses: sigmabeta/sage/.github/actions/setup@v5
+      - uses: sigmabeta/sage/.github/actions/setup@v6
         with:
           android-native: 'false'
           cache-url: ${{ vars.GRADLE_CACHE_URL }}
           cache-user: ${{ secrets.GRADLE_CACHE_USER || 'ci' }}
           cache-password: ${{ secrets.GRADLE_CACHE_PASSWORD }}
+          cache-encryption-key: ${{ secrets.GRADLE_ENCRYPTION_KEY }}
       # Builds the jpackage app image (host emulator natives via the image's gcc/g++/make + jlink
       # runtime) — the desktop packaging path after the move to compose.desktop.application. The
       # OS-specific installers (.deb/.rpm) are release-only; this just proves the app assembles.
@@ -208,11 +216,12 @@ jobs:
       CHIPBOX_KEYSTORE_PASSWORD: ${{ secrets.CHIPBOX_KEYSTORE_PASSWORD }}
       CHIPBOX_KEY_PASSWORD: ${{ secrets.CHIPBOX_KEY_PASSWORD }}
     steps:
-      - uses: sigmabeta/sage/.github/actions/setup@v5
+      - uses: sigmabeta/sage/.github/actions/setup@v6
         with:
           cache-url: ${{ vars.GRADLE_CACHE_URL }}
           cache-user: ${{ secrets.GRADLE_CACHE_USER || 'ci' }}
           cache-password: ${{ secrets.GRADLE_CACHE_PASSWORD }}
+          cache-encryption-key: ${{ secrets.GRADLE_ENCRYPTION_KEY }}
       - name: Assemble and name release APKs (split, by version + ABI)
         run: ./gradlew :apps:android:collectReleaseApks -PdisablePreDex --build-cache --no-daemon --max-workers=4
       - uses: actions/upload-artifact@v4

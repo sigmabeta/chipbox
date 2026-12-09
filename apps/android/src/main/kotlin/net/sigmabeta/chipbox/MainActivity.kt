@@ -38,7 +38,7 @@ class MainActivity : ComponentActivity() {
     // — the "first content" the device startup macrobenchmark measures (StartupTimingMetric's
     // `timeToFullDisplayMs`). A fresh guard per Activity instance, so every warm relaunch reports
     // again. Outside the benchmark build the reporter is null and costs nothing.
-    private val firstContentReporter = firstContentReporter(enabled = BuildConfig.BENCHMARK)
+    private val firstContentReporter = firstContentReporter(enabled = BuildFlags.BENCHMARK)
 
     // Hardware-keyboard back keys (Escape/Backspace) for parity with desktop. onKeyDown is reached
     // only when the focused view didn't consume the key, so a focused text field keeps Backspace

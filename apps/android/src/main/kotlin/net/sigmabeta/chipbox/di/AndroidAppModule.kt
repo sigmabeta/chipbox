@@ -7,7 +7,8 @@ import dev.zacsweers.metro.Named
 import dev.zacsweers.metro.Provides
 import dev.zacsweers.metro.SingleIn
 import kotlinx.coroutines.runBlocking
-import net.sigmabeta.chipbox.BuildConfig
+import net.sigmabeta.chipbox.AndroidBuildInfo
+import net.sigmabeta.chipbox.BuildFlags
 import net.sigmabeta.chipbox.capabilities.AppCapabilities
 import net.sigmabeta.chipbox.contentsource.LibrarySource
 import net.sigmabeta.chipbox.contentsource.LocalFileContentSource
@@ -51,11 +52,11 @@ object AndroidAppModule {
     @Provides
     @SingleIn(AppScope::class)
     fun provideSampleSeed(): SampleSeed =
-        if (BuildConfig.BENCHMARK) SampleSeed.fixed(BENCHMARK_SAMPLE_SEED) else SampleSeed.Random
+        if (BuildFlags.BENCHMARK) SampleSeed.fixed(BENCHMARK_SAMPLE_SEED) else SampleSeed.Random
 
     @Provides
     @SingleIn(AppScope::class)
-    fun provideHomeDay(): HomeDay = if (BuildConfig.BENCHMARK) HomeDay.fixed(BENCHMARK_EPOCH_DAY) else HomeDay.System
+    fun provideHomeDay(): HomeDay = if (BuildFlags.BENCHMARK) HomeDay.fixed(BENCHMARK_EPOCH_DAY) else HomeDay.System
 
     private const val BENCHMARK_SAMPLE_SEED = 20_261_124L
 
@@ -74,13 +75,7 @@ object AndroidAppModule {
 
     @Provides
     @SingleIn(AppScope::class)
-    fun provideAppInfo(): AppInfo = AppInfo(
-        isDebug = BuildConfig.DEBUG,
-        versionName = BuildConfig.VERSION_NAME,
-        versionCode = BuildConfig.VERSION_CODE,
-        buildTimeMs = BuildConfig.BUILD_TIME_MS,
-        buildBranch = BuildConfig.BUILD_BRANCH,
-    )
+    fun provideAppInfo(context: Context): AppInfo = AndroidBuildInfo.appInfo(context)
 
     // Android manages its own library and keeps the full debug surface.
     @Provides
