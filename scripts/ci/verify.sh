@@ -73,8 +73,10 @@ VERIFY_GRADLE_FLAGS=(--build-cache --configuration-cache --console=plain)
 # verify_static_analysis), reported under the one task name; any failure fails it.
 # The apk/release-jvm tasks build native on purpose. apk runs SAGE's collectReleaseApks (which
 # assembles the RELEASE variant and names the APKs and R8 mapping by version and ABI under
-# build/outputs/release-apks), as CI and release.yml do, so release-only config (SAGE's git-tag
-# versionCode logic) is exercised; without
+# build/outputs/release-apks), as CI's apk job and release.yml do, so release-only config (R8,
+# resource shrinking, the collect task itself) is exercised. Without SAGE_RELEASE the version is
+# the synthetic 0.0.0-dev, as in every check build; only release.yml sets SAGE_RELEASE, which is
+# what swaps in the git-tag versionCode and name. Without
 # the CHIPBOX_KEY_* signing env it falls back to debug signing, so it builds on any machine. release-jvm builds the desktop emulator natives
 # (chipboxHostNativeLibs); the full jpackage packaging (createDistributable / .deb / .rpm) is CI-only,
 # since jpackage needs a full JDK a dev JBR may lack. Otherwise this matches CI.

@@ -1,7 +1,8 @@
 plugins {
     // AGP application + Compose, SDK levels, Java/Kotlin 17, detekt + ktlint (root configs, per-module
     // baseline) and `<variant>PrintTestApk`. It also versions release builds from the latest git tag
-    // (SAGE's standard layout, name "<tag>.<commits>"); debug builds get versionCode 1 / "0.1.0".
+    // (SAGE's standard layout, name "<tag>.<commits>") when the release workflow sets SAGE_RELEASE;
+    // every other build is versionCode 1 / "0.0.0-dev".
     // Everything app-specific stays below.
     alias(libs.plugins.sage.compose.android.app)
     alias(libs.plugins.metro)

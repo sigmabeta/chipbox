@@ -123,12 +123,17 @@ Two version strings, on purpose:
 
 The **APKs** are versioned from the latest git tag by SAGE: `sage.compose.android.app`
 applies the app-versioning plugin with SAGE's standard layout, so `apps/android` has no
-versioning code of its own. SAGE's `collectReleaseApks` task copies the APKs and R8 mapping
-to `apps/android/build/outputs/release-apks/` as `chipbox-<tag>.<commits>-<abi>.apk`, e.g.
-`chipbox-3.0.0-beta06.0-universal.apk` — the
+versioning code of its own. Only a release build that asks for it takes the git version:
+`release.yml` sets `SAGE_RELEASE: 'true'` at the workflow's top level. Every other Android
+build — debug, CI's check builds, local builds — is `versionCode = 1` / `0.0.0-dev`, so R8
+and lint-vital hit the build cache on every commit. A release build on a tag push without
+the switch fails rather than ship `0.0.0-dev`. With the switch, SAGE's `collectReleaseApks`
+task copies the APKs and R8 mapping to `apps/android/build/outputs/release-apks/` as
+`chipbox-<tag>.<commits>-<abi>.apk`, e.g. `chipbox-3.0.0-beta06.0-universal.apk` — the
 `.0` is commits-since-tag; the `chipbox` prefix is `sage.releaseApk.prefix` in
-`gradle.properties`. Only release builds are versioned this way; debug builds are
-`versionCode = 1` / `0.1.0`, and a release build with no reachable tag fails.
+`gradle.properties`. With the switch, a release build with no reachable tag fails. The
+`apk` task in `scripts/ci/verify.sh` runs without the switch, so it names its files
+`chipbox-0.0.0-dev-<abi>.apk`.
 
 The APK **versionCode** packs the tag into place-value tiers (SAGE's standard layout, with
 the Android platform digit 1). Commits are counted from the latest tag (at most 99), and
