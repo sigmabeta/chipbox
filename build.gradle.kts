@@ -21,19 +21,18 @@ apply(from = "sage/gradle/js-toolchain.gradle.kts")
 
 // Force-bump npm transitives the Kotlin/JS toolchain drags in that Dependabot flags. yarn won't
 // pick these up on its own because the parents declare older ranges, so each needs an explicit
-// resolution; `kotlinUpgradeYarnLock` rewrites kotlin-js-store/yarn.lock to honor them.
+// resolution; `kotlinUpgradeYarnLock` rewrites kotlin-js-store/yarn.lock to honor them. Drop a
+// resolution once Kotlin's own request resolves at or above it: a stale one pins the package back
+// (webpack was held at 5.107.2 while Kotlin 2.5 asks for 5.111.1).
 //
 //  - serialize-javascript / diff: RCE / DoS via mocha's 11.x test-runner (fixed in 7.x / 8.x). The
 //    :unit-test-js workflow has been dropped from CI, so a mocha-major-bump regression here would
 //    only surface in local jsTest invocations.
-//  - webpack / webpack-dev-server / ws: the webpack bundler + dev-server stack. All same-major,
-//    forward-compatible bumps to the patched releases — the buildHttp redirect allow-list bypass,
-//    the dev-server cross-origin-over-HTTP bundle-load bypass, and the ws TypedArray-`reason`
-//    uninitialized-memory read.
-//  - uuid: the out-of-range-buffer-write fix only landed in 11.1.1 (no 8.x backport), so a major
-//    bump is the only way to clear the alert. Its sole consumer here (sockjs, via
-//    webpack-dev-server) does `require('uuid').v4()`; uuid 11 keeps a CommonJS `require` export
-//    (package.json `exports.node.require` + `main` both point at dist/cjs), so sockjs is unaffected.
+//  - ws: the TypedArray-`reason` uninitialized-memory read; one consumer still asks for 8.20.x.
+//
+// webpack, webpack-dev-server and uuid had resolutions too. Kotlin 2.5 asks for webpack 5.111.1 and
+// webpack-dev-server 6.0.0, both past the patched releases, and dev-server 6 no longer pulls in
+// sockjs, the only consumer of uuid.
 plugins.withType<org.jetbrains.kotlin.gradle.targets.js.yarn.YarnPlugin> {
     // Kotlin 2.4 moved `download` off YarnRootExtension onto the shared YarnRootEnvSpec, which is
     // what each project's YarnEnvSpec reads. Without it Kotlin looks for a downloaded yarn in
@@ -42,10 +41,7 @@ plugins.withType<org.jetbrains.kotlin.gradle.targets.js.yarn.YarnPlugin> {
     rootProject.the<org.jetbrains.kotlin.gradle.targets.js.yarn.YarnRootExtension>().apply {
         resolution("serialize-javascript", "^7.0.5")
         resolution("diff", "^8.0.4")
-        resolution("webpack", "^5.102.0")
-        resolution("webpack-dev-server", "^5.2.4")
         resolution("ws", "^8.21.0")
-        resolution("uuid", "^11.1.1")
     }
 }
 

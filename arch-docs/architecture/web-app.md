@@ -307,7 +307,7 @@ saved snapshot, and reloading a tab restores that snapshot.
   --no-parallel` (Isolated Projects cannot be combined with the Kotlin/JS npm
   model, and `--no-configuration-cache` is impossible with Isolated Projects
   off). The configuration cache stays enabled.
-- Toolchain is pinned in `docker/`: Node `22.14.0` (`node-version`), Yarn
+- Toolchain is pinned in `docker/`: Node `22.23.5` (`node-version`), Yarn
   `1.22.22` (`yarn-version`), emsdk `4.0.7` (`emsdk-version`); CI and the image
   read the same files. A system Node/Yarn is mandatory (Kotlin's downloads are
   disabled). `gradle/wrapper` is the Gradle version. Base images are pinned by
