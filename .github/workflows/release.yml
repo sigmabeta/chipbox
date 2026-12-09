@@ -35,7 +35,7 @@ jobs:
   desktop-linux:
     runs-on: ubuntu-latest
     steps:
-      - uses: sigmabeta/sage/.github/actions/setup@v8
+      - uses: sigmabeta/sage/.github/actions/setup@0df6f5000de2647fc2b2702cfeb93e8a253866ca
         with:
           android-native: 'false'
           cache-url: ${{ vars.GRADLE_CACHE_URL }}
@@ -77,7 +77,7 @@ jobs:
   windows-natives:
     runs-on: ubuntu-latest
     steps:
-      - uses: sigmabeta/sage/.github/actions/setup@v8
+      - uses: sigmabeta/sage/.github/actions/setup@0df6f5000de2647fc2b2702cfeb93e8a253866ca
         with:
           android-native: 'false'
           cache-url: ${{ vars.GRADLE_CACHE_URL }}
@@ -122,7 +122,7 @@ jobs:
     needs: windows-natives
     runs-on: windows-latest
     steps:
-      - uses: sigmabeta/sage/.github/actions/setup@v8
+      - uses: sigmabeta/sage/.github/actions/setup@0df6f5000de2647fc2b2702cfeb93e8a253866ca
         with:
           android-native: 'false'
           cache-url: ${{ vars.GRADLE_CACHE_URL }}
@@ -204,7 +204,7 @@ jobs:
       CHIPBOX_KEYSTORE_PASSWORD: ${{ secrets.CHIPBOX_KEYSTORE_PASSWORD }}
       CHIPBOX_KEY_PASSWORD: ${{ secrets.CHIPBOX_KEY_PASSWORD }}
     steps:
-      - uses: sigmabeta/sage/.github/actions/setup@v8
+      - uses: sigmabeta/sage/.github/actions/setup@0df6f5000de2647fc2b2702cfeb93e8a253866ca
         with:
           cache-url: ${{ vars.GRADLE_CACHE_URL }}
           cache-user: ${{ secrets.GRADLE_CACHE_USER }}
@@ -229,7 +229,7 @@ jobs:
   desktop-macos:
     runs-on: macos-latest
     steps:
-      - uses: sigmabeta/sage/.github/actions/setup@v8
+      - uses: sigmabeta/sage/.github/actions/setup@0df6f5000de2647fc2b2702cfeb93e8a253866ca
         with:
           android-native: 'false'
           cache-url: ${{ vars.GRADLE_CACHE_URL }}
@@ -279,7 +279,7 @@ jobs:
       # printAppVersion. No Android SDK and no LFS: nothing here builds Android or reads goldens. No
       # cache credentials either: this job consumes no secrets (verify-docker-release.sh), and one
       # configuration-only Gradle run only reads the cache, which is anonymous.
-      - uses: sigmabeta/sage/.github/actions/setup@v8
+      - uses: sigmabeta/sage/.github/actions/setup@0df6f5000de2647fc2b2702cfeb93e8a253866ca
         with:
           android-packages: ''
           lfs: 'false'
