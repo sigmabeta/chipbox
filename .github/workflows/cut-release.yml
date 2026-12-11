@@ -1,0 +1,37 @@
+name: Cut a release
+
+# Cuts a release: refuses unless CI is green on the commit, then makes the `release` commit, tags it
+# X.Y.Z and pushes both, which starts Release. The push goes over a deploy key: a GITHUB_TOKEN push
+# does not start another workflow, so the release would never be published. The process is
+# arch-docs/release-process.md (the shared model is sage/docs/releasing.md).
+#
+# The first cut creates the `release` branch (chipbox has none yet), so `adopt-existing-release` is
+# not passed: every later cut has a parent the hand-edit guard can check.
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: The X.Y.Z version to release
+        required: true
+
+# A cut moves `release` and creates a tag: two at once would race on the release branch.
+concurrency:
+  group: release-cut
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+  actions: read
+
+jobs:
+  cut:
+    permissions:
+      contents: write
+      actions: read
+    uses: sigmabeta/sage/.github/workflows/release-cut.yml@v14
+    with:
+      version: ${{ inputs.version }}
+      ci-workflow: ci.yml
+    secrets:
+      release-deploy-key: ${{ secrets.RELEASE_DEPLOY_KEY }}

@@ -1,13 +1,14 @@
 name: CI
 
-# PR checks, plus pushes to the long-lived branches (the GitHub Actions replacement for the former CircleCI
-# build_analyze workflow — see arch-docs/ci-actions-migration.md). Tag releases live in release.yml;
-# native Windows installers and macOS are later phases.
+# Push / PR checks for `main`, the one development branch (the GitHub Actions replacement for the
+# former CircleCI build_analyze workflow — see arch-docs/ci-actions-migration.md). Nothing here
+# publishes: a release is cut by cut-release.yml, built and published by release.yml, and the
+# nightly by nightly.yml (the process is arch-docs/release-process.md).
 
 on:
   pull_request:
   push:
-    branches: [beta, 'release/**']
+    branches: [main]
   workflow_dispatch:
 
 concurrency:
@@ -30,7 +31,7 @@ jobs:
     # chipbox's own run around Gradle as pre/post scripts. Secrets are listed one by one, never inherited.
     permissions:
       contents: read
-    uses: sigmabeta/sage/.github/workflows/static-analysis.yml@v9
+    uses: sigmabeta/sage/.github/workflows/static-analysis.yml@v14
     with:
       # No Paparazzi here: the LFS objects are only the goldens, so skip the fetch.
       lfs: 'false'
@@ -66,7 +67,7 @@ jobs:
     needs: static-analysis
     permissions:
       contents: read
-    uses: sigmabeta/sage/.github/workflows/web.yml@v9
+    uses: sigmabeta/sage/.github/workflows/web.yml@v14
     with:
       lfs: 'false'
       # The same pins the Dockerfile's build stage installs.
@@ -99,7 +100,7 @@ jobs:
     needs: static-analysis
     runs-on: ubuntu-latest
     steps:
-      - uses: sigmabeta/sage/.github/actions/setup@v9
+      - uses: sigmabeta/sage/.github/actions/setup@v14
         with:
           android-native: 'false'
           lfs: 'false'
@@ -121,7 +122,7 @@ jobs:
     # the checkout's default lfs: 'true'; every other job passes 'false'.
     runs-on: ubuntu-latest
     steps:
-      - uses: sigmabeta/sage/.github/actions/setup@v9
+      - uses: sigmabeta/sage/.github/actions/setup@v14
         with:
           android-native: 'false'
           cache-url: ${{ vars.GRADLE_CACHE_URL }}
@@ -145,7 +146,7 @@ jobs:
     needs: static-analysis
     runs-on: ubuntu-latest
     steps:
-      - uses: sigmabeta/sage/.github/actions/setup@v9
+      - uses: sigmabeta/sage/.github/actions/setup@v14
         with:
           android-native: 'false'
           lfs: 'false'
@@ -169,7 +170,7 @@ jobs:
     needs: static-analysis
     runs-on: ubuntu-latest
     steps:
-      - uses: sigmabeta/sage/.github/actions/setup@v9
+      - uses: sigmabeta/sage/.github/actions/setup@v14
         with:
           android-native: 'false'
           lfs: 'false'
@@ -195,7 +196,7 @@ jobs:
       CHIPBOX_KEYSTORE_PASSWORD: ${{ secrets.CHIPBOX_KEYSTORE_PASSWORD }}
       CHIPBOX_KEY_PASSWORD: ${{ secrets.CHIPBOX_KEY_PASSWORD }}
     steps:
-      - uses: sigmabeta/sage/.github/actions/setup@v9
+      - uses: sigmabeta/sage/.github/actions/setup@v14
         with:
           lfs: 'false'
           cache-url: ${{ vars.GRADLE_CACHE_URL }}

@@ -119,8 +119,10 @@ compose.desktop {
                 org.jetbrains.compose.desktop.application.dsl.TargetFormat.Msi,
                 org.jetbrains.compose.desktop.application.dsl.TargetFormat.Dmg,
             )
-            packageName = "chipbox"
-            // No packageVersion: sage.desktop.app sets it from the latest git tag.
+            // A nightly is a separate app: its package is chipbox-nightly, so its .deb/.rpm/.msi/.dmg
+            // install beside the release instead of over it.
+            packageName = if (sageAppVersion.nightly.get()) "chipbox-nightly" else "chipbox"
+            // No packageVersion: sage.desktop.app sets it from the latest tag (a nightly's date).
             // Bundle the full JDK runtime: the app pulls in modules (java.sql via sqlite, java.naming,
             // java.desktop via Swing/AWT, the unix-socket transport) that module inference can miss
             // and would surface only as runtime ClassNotFound. Trim later via suggestRuntimeModules.

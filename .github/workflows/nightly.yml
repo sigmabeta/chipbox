@@ -1,0 +1,82 @@
+name: Nightly
+
+# A build of `main` every night, published as the rolling `nightly` prerelease and linked from the
+# site. It installs beside the release app: `.nightly` on the Android application id (SAGE appends
+# it, and the launcher says "Chipbox Nightly") and `chipbox-nightly` as the desktop package name. A
+# night whose commit already has a nightly is skipped unless `force` is set; the process is
+# arch-docs/release-process.md (the shared model is sage/docs/releasing.md).
+
+on:
+  schedule:
+    - cron: '17 7 * * *'
+  workflow_dispatch:
+    inputs:
+      force:
+        description: Build tonight even when this commit already has a nightly.
+        type: boolean
+        default: false
+
+# One nightly at a time; the rolling release and tag are replaced, so overlapping runs would race.
+concurrency:
+  group: nightly
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  # Decides whether tonight gets built, from which commit, and under which date.
+  prepare:
+    permissions:
+      contents: read
+    uses: sigmabeta/sage/.github/workflows/nightly-prepare.yml@v14
+    with:
+      force: ${{ inputs.force || false }}
+
+  build:
+    needs: prepare
+    if: needs.prepare.outputs.skip != 'true'
+    permissions:
+      contents: read
+    uses: ./.github/workflows/build-dist.yml
+    with:
+      mode: nightly
+      # The date is the nightly's version: SAGE_NIGHTLY_DATE and the files' names both take it.
+      version: ${{ needs.prepare.outputs.date }}
+      ref: ${{ needs.prepare.outputs.sha }}
+    secrets:
+      # A nightly is signed with the same release keystore as the release APK, so it installs over a
+      # previous nightly and beside the release app.
+      key-alias: ${{ secrets.CHIPBOX_KEY_ALIAS }}
+      keystore-password: ${{ secrets.CHIPBOX_KEYSTORE_PASSWORD }}
+      key-password: ${{ secrets.CHIPBOX_KEY_PASSWORD }}
+      cache-user: ${{ secrets.GRADLE_CACHE_USER || 'ci' }}
+      cache-password: ${{ secrets.GRADLE_CACHE_PASSWORD }}
+      cache-encryption-key: ${{ secrets.GRADLE_ENCRYPTION_KEY }}
+
+  # Deletes last night's `nightly` release, moves the tag to this commit and recreates it with these
+  # artifacts. The tag is not a version, so it never reaches the versioning code.
+  publish:
+    needs: [prepare, build]
+    if: needs.prepare.outputs.skip != 'true'
+    permissions:
+      contents: write
+      actions: read
+    uses: sigmabeta/sage/.github/workflows/nightly-publish.yml@v14
+    with:
+      date: ${{ needs.prepare.outputs.date }}
+      sha: ${{ needs.prepare.outputs.sha }}
+
+  pages:
+    needs: publish
+    permissions:
+      actions: write
+    runs-on: ubuntu-latest
+    steps:
+      - name: Dispatch the Pages build
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        # After publishing, so the page renders the new nightly. No `--ref`: the default branch is
+        # where the site is built.
+        run: gh workflow run pages.yml

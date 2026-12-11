@@ -1,17 +1,21 @@
 name: Deploy GitHub Pages
 
-# Builds the MkDocs Material landing site (docs/) and publishes it to GitHub Pages.
-# Deploys from a release/<major>.<minor> branch (the line that was just released), not from
-# beta. Requires repo Settings → Pages → Source = "GitHub Actions" (one-time).
-# See arch-docs/release-process.md.
+# Builds the MkDocs Material landing site (docs/) and publishes it to GitHub Pages. The site deploys
+# from `main`, like the app: release.yml and nightly.yml dispatch this workflow after they publish,
+# so the download page renders the new assets. Requires repo Settings > Pages > Source = "GitHub
+# Actions" (one-time). See arch-docs/release-process.md.
+#
+# docs/download.md is generated here from the published GitHub Releases, so the download links follow
+# each release and each night without a commit.
 
 on:
   push:
-    branches: ['release/**']
+    branches: [main]
     paths:
       - 'docs/**'
       - 'mkdocs.yml'
       - 'requirements.txt'
+      - 'scripts/ci/gen-download-page.sh'
       - '.github/workflows/pages.yml'
   workflow_dispatch:
 
@@ -27,8 +31,9 @@ concurrency:
   cancel-in-progress: false
 
 # Two jobs (GitHub's canonical Pages pattern): build uploads the site artifact exactly once; deploy
-# only publishes it. Keeping deploy separate means a transient deploy retry never re-uploads — a
-# single combined job that retried left two `github-pages` artifacts and deploy-pages refused to pick.
+# only publishes it. Keeping deploy separate means a transient deploy retry never re-uploads; a
+# single combined job that retried would leave two `github-pages` artifacts and deploy-pages refuses
+# to pick one.
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -39,6 +44,16 @@ jobs:
         with:
           python-version: '3.12'
           cache: pip
+
+      # Regenerate the download page from the published GitHub Releases before the build, so its links
+      # always name the current stable release and the current nightly. Nothing is committed: the page
+      # exists only in the site artifact. With no Releases (or no nightly) yet,
+      # scripts/ci/gen-download-page.sh prints the page with that section saying so, and exits 0.
+      - name: Generate the download page
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: bash scripts/ci/gen-download-page.sh > docs/download.md
 
       - name: Install MkDocs Material
         run: pip install -r requirements.txt

@@ -1,47 +1,59 @@
 #!/usr/bin/env bash
-# Generate docs/download.md from the repo's published GitHub Releases. Called by release.yml's
-# publish job so the download page's links track each release automatically, with no hand-editing.
 #
-#   scripts/ci/gen-download-page.sh            # prints the page to stdout
+# gen-download-page.sh — print docs/download.md from this repository's published GitHub releases.
+#
+#   scripts/ci/gen-download-page.sh            # the page, on stdout
+#
+# pages.yml runs it before `mkdocs build`, so the site's download links always name the assets of the
+# current release and the current nightly. Nothing is committed: the page is a build artifact, and
+# the files it links are release assets, which GitHub serves.
 #
 # The page has two channels, each a content tab:
-#   - Stable: the newest non-prerelease Release.
-#   - Prerelease: the newest alpha/beta/rc, shown only when it is newer than Stable. A prerelease
-#                 that a stable release already superseded is stale, not a channel.
-# Tab labels carry no version; each tab names its version in its first line.
-# Both are resolved from the Releases API on every run, so publishing a prerelease no longer replaces the
-# stable links (and vice versa). Links are built from each Release's real asset names, so the APKs'
-# app-versioning "<tag>.<commits>" suffix is picked up without reconstructing it, and a platform
-# with no asset in that Release (e.g. macOS) is simply omitted.
+#   - Stable: the latest release, `GET /repos/<repo>/releases/latest`, from cut-release.yml's X.Y.Z
+#             tag;
+#   - Nightly: the rolling `nightly` prerelease, `GET /repos/<repo>/releases/tags/nightly`, replaced
+#              every night by nightly.yml.
+# A missing one is not an error — a repository that has not released yet renders "No release yet" —
+# and links are built from each release's real asset names, so nothing reconstructs a file name: the
+# APKs' app-versioning name (`chipbox-<versionName>-<abi>.apk`) is picked up as published, and a
+# platform with no asset in that release is simply omitted.
 #
-# Needs an authenticated `gh` (GH_TOKEN in CI). GH_REPO overrides the repo (default
+# Needs an authenticated `gh` (GH_TOKEN in CI). GH_REPO overrides the repository (default
 # sigmabeta/chipbox).
 set -euo pipefail
 
 REPO="${GH_REPO:-sigmabeta/chipbox}"
 RELEASES="https://github.com/$REPO/releases"
 
-# Newest-first list of published (non-draft) Releases as "<tag> <isPrerelease>" lines.
-list=$(gh release list --repo "$REPO" --exclude-drafts --limit 100 \
-  --json tagName,isPrerelease --jq '.[] | "\(.tagName) \(.isPrerelease)"')
+# tag_of <api-path>: the release's tag, or nothing when there is no such release (a 404). `gh api`
+# prints a 404's JSON body to stdout and exits 1, so output is kept only when the call succeeds; the
+# body would otherwise read as a release whose tag is {"message":"Not Found",…}.
+tag_of() {
+  local tag
+  tag="$(gh api "$1" --jq '.tag_name' 2>/dev/null)" || return 0
+  printf '%s\n' "$tag"
+}
 
-stable=$(awk '$2 == "false" { print $1; exit }' <<<"$list")
-# The newest Release overall, if it's a prerelease, is the beta channel; otherwise there's no beta
-# newer than stable.
-beta=$(awk 'NR == 1 && $2 == "true" { print $1 }' <<<"$list")
+# assets_of <tag>: the release's asset URLs, one per line. Empty when the release has none, and empty
+# when the release itself is missing, for the same reason.
+assets_of() {
+  local urls
+  urls="$(gh api "repos/$REPO/releases/tags/$1" --jq '.assets[].browser_download_url' 2>/dev/null)" || return 0
+  if [ -n "$urls" ]; then sort <<<"$urls"; fi
+}
 
-[ -n "$stable" ] || [ -n "$beta" ] || { echo "ERROR: no published releases in $REPO" >&2; exit 1; }
-
-# render_channel <tag>: the Android + Desktop sections for one Release, unindented.
+# render_channel <tag> <asset listing>: the Android + Desktop sections for one release, unindented.
 render_channel() {
-  local tag="$1" base="$RELEASES/download/$1" assets
-  assets=$(gh release view "$tag" --repo "$REPO" --json assets --jq '.assets[].name' | sort)
+  local tag="$1" listing="$2"
 
-  # First asset name matching a regex (empty if none). Every pattern is anchored on the file type, so
-  # the chipbox-<version>-mapping.txt.gz R8 mapping published beside the APKs is never picked.
-  pick() { grep -E "$1" <<<"$assets" | head -1 || true; }
-  # button <label> <filename> [extra-classes]
-  button() { printf '[%s](%s/%s){ .md-button%s }\n' "$1" "$base" "$2" "${3:-}"; }
+  printf 'Version **[%s](%s/tag/%s)**. See its release page for the changelog and every asset.\n\n' \
+    "$tag" "$RELEASES" "$tag"
+
+  # The first URL whose file name matches. Every pattern is anchored on the extension, so a release
+  # never picks the R8 mapping (`chipbox-<version>-mapping.txt.gz`) published beside the APKs.
+  pick() { grep -E "$1" <<<"$listing" | head -1 || true; }
+  # button <label> <url> [extra-classes]
+  button() { printf '[%s](%s){ .md-button%s }\n' "$1" "$2" "${3:-}"; }
 
   local apk_universal apk_arm64 apk_x86 deb rpm msi dmg
   apk_universal=$(pick 'universal\.apk$')
@@ -52,38 +64,39 @@ render_channel() {
   msi=$(pick '\.msi$')
   dmg=$(pick '\.dmg$')
 
-  printf 'Version **[%s](%s/tag/%s)**. See its release page for the changelog and every asset.\n' "$tag" "$RELEASES" "$tag"
-
-  printf '\n### Android\n\nAndroid 8.0 (API 26) or newer. The universal APK runs on any device; the\nper-architecture builds are smaller.\n\n'
-  [ -n "$apk_universal" ] && button ":material-android: Download APK (universal) :material-download:" "$apk_universal" " .md-button--primary"
-  echo "[Build it yourself](build.md){ .md-button }"
+  printf '### Android\n\nAndroid 8.0 (API 26) or newer. The universal APK runs on any device; the\nper-architecture builds are smaller.\n\n'
+  if [ -n "$apk_universal" ]; then
+    button ':material-android: Download APK (universal) :material-download:' "$apk_universal" ' .md-button--primary'
+  else
+    printf 'No APK in this release.\n\n'
+  fi
+  printf '[Build it yourself](build.md){ .md-button }\n'
 
   if [ -n "$apk_arm64" ] || [ -n "$apk_x86" ]; then
-    echo
-    local line="Smaller per-architecture builds:"
-    [ -n "$apk_arm64" ] && line="$line [arm64-v8a]($base/$apk_arm64)"
-    [ -n "$apk_arm64" ] && [ -n "$apk_x86" ] && line="$line ·"
-    [ -n "$apk_x86" ] && line="$line [x86_64]($base/$apk_x86)"
-    echo "$line."
+    printf '\nSmaller per-architecture builds:'
+    [ -n "$apk_arm64" ] && printf ' [arm64-v8a](%s)' "$apk_arm64"
+    [ -n "$apk_arm64" ] && [ -n "$apk_x86" ] && printf ' ·'
+    [ -n "$apk_x86" ] && printf ' [x86_64](%s)' "$apk_x86"
+    printf '.\n'
   fi
 
-  printf '\n### Desktop\n\nSelf-contained installers with a bundled Java runtime, so there's nothing else to install.\n'
-  [ -z "$dmg" ] && printf 'macOS isn'\''t supported in this release.\n'
+  printf '\n### Desktop\n\nSelf-contained installers with a bundled Java runtime, so there is nothing else to install.\n'
+  [ -z "$dmg" ] && printf 'macOS is not supported in this release.\n'
 
   if [ -n "$msi" ]; then
     printf '\n#### Windows\n\n'
-    button ":material-microsoft-windows: Download .msi :material-download:" "$msi" " .md-button--primary"
+    button ':material-microsoft-windows: Download .msi :material-download:' "$msi" ' .md-button--primary'
   fi
 
   if [ -n "$deb" ] || [ -n "$rpm" ]; then
     printf '\n#### Linux\n\n'
-    [ -n "$deb" ] && button ":material-debian: .deb (Debian / Ubuntu) :material-download:" "$deb" " .md-button--primary"
-    [ -n "$rpm" ] && button ":material-redhat: .rpm (Fedora / RHEL) :material-download:" "$rpm"
+    [ -n "$deb" ] && button ':material-debian: .deb (Debian / Ubuntu) :material-download:' "$deb" ' .md-button--primary'
+    [ -n "$rpm" ] && button ':material-redhat: .rpm (Fedora / RHEL) :material-download:' "$rpm"
   fi
 
   if [ -n "$dmg" ]; then
     printf '\n#### macOS\n\n'
-    button ":material-apple: Download .dmg :material-download:" "$dmg" " .md-button--primary"
+    button ':material-apple: Download .dmg :material-download:' "$dmg" ' .md-button--primary'
   fi
   return 0
 }
@@ -92,30 +105,31 @@ render_channel() {
 indent() { sed 's/^\(.\)/    \1/'; }
 
 cat <<EOF
-<!-- Generated by scripts/ci/gen-download-page.sh on each release. Do not edit by hand. -->
+<!-- Generated by scripts/ci/gen-download-page.sh from the GitHub releases. Do not edit by hand. -->
 # Download
 
-Pick a channel. **Stable** is the recommended build. **Prerelease** gets new features first and
-may have rough edges. Older builds are on the [releases page]($RELEASES).
+Pick a channel. **Stable** is the recommended build. **Nightly** is what \`main\` has tonight,
+built every night; it installs beside the stable app. Older builds are on the
+[releases page]($RELEASES).
 
 EOF
 
+stable=$(tag_of "repos/$REPO/releases/latest")
+printf '=== "Stable"\n\n'
 if [ -n "$stable" ]; then
-  printf '=== "Stable"\n\n'
-  render_channel "$stable" | indent
-  echo
+  render_channel "$stable" "$(assets_of "$stable")" | indent
+else
+  printf '    No release yet: nothing has been cut from `main`.\n'
 fi
+echo
 
-if [ -n "$beta" ]; then
-  printf '=== "Prerelease"\n\n'
-  {
-    printf '!!! warning\n'
-    printf '    Prereleases are less tested than stable releases. Installing one over stable keeps your\n'
-    printf '    library, but going back to an older stable APK means uninstalling first, which clears\n'
-    printf '    favorites, playlists and history.\n\n'
-    render_channel "$beta"
-  } | indent
-  echo
+nightly=$(tag_of "repos/$REPO/releases/tags/nightly")
+printf '=== "Nightly"\n\n'
+if [ -n "$nightly" ]; then
+  render_channel "$nightly" "$(assets_of "$nightly")" | indent
+else
+  printf '    No nightly yet: it is built every night from `main`.\n'
 fi
+echo
 
 printf 'Prefer to build from source? See **[Build from source](build.md)**.\n'

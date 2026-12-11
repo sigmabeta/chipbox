@@ -16,10 +16,10 @@ targets too.
 
 Pull the latest `sage/` submodule first: `git submodule update --remote sage`
 (`.gitmodules` pins it to `main`). Chipbox builds against sage source, so a stale
-checkout means you're working against outdated APIs and build logic. Both `main`
-and `beta` in the `sage` repo require pull requests; `main` is fast-forwarded from
-`beta` when syncing, so refresh both together rather than diverging them. If the
-latest tip breaks the build, flag that before doing other work.
+checkout means you're working against outdated APIs and build logic. The `sage`
+repo's `main` requires pull requests (the old `beta` line was folded into it), so
+there is one branch to refresh. If the latest tip breaks the build, flag that
+before doing other work.
 
 Run `scripts/dev/doctor.sh` on a new machine: it reports which toolchains exist
 (JDK, node/yarn, emsdk, cmake, Docker, Android SDK) with the fix for each, and
