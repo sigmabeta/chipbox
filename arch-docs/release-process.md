@@ -75,7 +75,7 @@ nightly) under `SAGE_RELEASE: 'true'`:
 failed installer does. `pages` needs `publish`, so a tag that is not a release commit fails before a
 byte reaches the site.
 
-`build-dist.yml` set `SAGE_RELEASE`/`SAGE_NIGHTLY_DATE` from its `mode` input, not from the caller's
+`build-dist.yml` sets `SAGE_RELEASE`/`SAGE_NIGHTLY_DATE` from its `mode` input, not from the caller's
 environment: a called workflow inherits no `env`, so the switch has to be set where the build runs.
 The installers are renamed from jpackage's numeric names to `chipbox-<version>-<arch>.<ext>`
 (`chipbox-nightly-<date>-…` for a nightly); the APKs keep SAGE's own
@@ -98,8 +98,8 @@ Gradle Isolated Projects.
 
 `web-image` builds the Dockerfile's default `runtime` target for `linux/amd64` and `linux/arm64`,
 verifies the OCI index and smokes both. It publishes nothing (no registry, no credentials — see
-[`docs/adr/0003`](../docs/adr/)), so it is a release-time check: it runs in `release.yml` only, not
-in the nightly and not in `build-dist.yml`.
+[ADR-0003](../docs/adr/0003-web-app-self-hosted-browser-client.md)), so it is a release-time check:
+it runs in `release.yml` only, not in the nightly and not in `build-dist.yml`.
 
 ## Nightly
 
@@ -175,8 +175,9 @@ The landing site's [download page](../docs/download.md) is generated, never hand
   is picked up without reconstruction and a platform with no asset is simply omitted.
 - With no release yet the page says so per tab and exits 0 instead of failing the site build, and a
   404 from `gh api` is dropped rather than read as a release.
-- `pages.yml` runs the generator into `docs/download.md` before `mkdocs build`, so the page exists
-  only in the site artifact: there is **no commit-back** and nothing to keep in sync.
+- `pages.yml` runs the generator into `docs/download.md` before `mkdocs build`, so the page follows
+  the published releases with **no commit-back**. The copy in the repository is only a fallback for
+  a local `mkdocs build`; regenerate it with the script, don't edit it.
 
 `scripts/tests/gen-download-page-test.sh` covers both tabs, each missing, nothing published and a
 404-shaped failure against stub `gh` fixtures (no network, no token), and `verify.sh` runs it as the

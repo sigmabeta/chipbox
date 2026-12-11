@@ -72,9 +72,11 @@ Gatekeeper will warn on first launch (right-click → Open, or
 
 ## Release signing
 
-Release builds are signed with `chipbox.jks` when the `CHIPBOX_KEY_ALIAS`,
-`CHIPBOX_KEYSTORE_PASSWORD`, and `CHIPBOX_KEY_PASSWORD` environment variables are
-present (set as GitHub Actions secrets); local builds fall back to debug signing.
+Release and nightly builds are signed with `chipbox.jks` (committed) when the
+`CHIPBOX_KEY_ALIAS`, `CHIPBOX_KEYSTORE_PASSWORD`, and `CHIPBOX_KEY_PASSWORD`
+environment variables are set (GitHub Actions secrets). A release or nightly build
+without them fails in `preReleaseBuild`, naming what is missing, rather than ship a
+development-signed APK; a dev build (local, CI checks) falls back to debug signing.
 
 ## Web app (Docker)
 
