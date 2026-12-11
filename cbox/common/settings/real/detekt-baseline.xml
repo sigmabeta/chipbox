@@ -1,0 +1,8 @@
+<?xml version="1.0" ?>
+<SmellBaseline>
+  <ManuallySuppressedIssues/>
+  <CurrentIssues>
+    <ID>MaxLineLength:RealChipboxSettingsManager.kt:RealChipboxSettingsManager$override</ID>
+    <ID>MaxLineLength:RealChipboxSettingsManagerTest.kt:RealChipboxSettingsManagerTest$assertEquals(true, read(RealChipboxSettingsManager(FakeStorage(mapOf(key to stored)))).first(), "$key=$stored")</ID>
+  </CurrentIssues>
+</SmellBaseline>

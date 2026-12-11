@@ -1,0 +1,78 @@
+name: Deploy GitHub Pages
+
+# Builds the MkDocs Material landing site (docs/) and publishes it to GitHub Pages. The site deploys
+# from `main`, like the app: release.yml and nightly.yml dispatch this workflow after they publish,
+# so the download page renders the new assets. Requires repo Settings > Pages > Source = "GitHub
+# Actions" (one-time). See arch-docs/release-process.md.
+#
+# docs/download.md is generated here from the published GitHub Releases, so the download links follow
+# each release and each night without a commit.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'docs/**'
+      - 'mkdocs.yml'
+      - 'requirements.txt'
+      - 'scripts/ci/gen-download-page.sh'
+      - '.github/workflows/pages.yml'
+  workflow_dispatch:
+
+# Allow the workflow to publish to Pages.
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+# One in-flight deployment at a time; don't cancel a running publish.
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+# Two jobs (GitHub's canonical Pages pattern): build uploads the site artifact exactly once; deploy
+# only publishes it. Keeping deploy separate means a transient deploy retry never re-uploads; a
+# single combined job that retried would leave two `github-pages` artifacts and deploy-pages refuses
+# to pick one.
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+
+      # Regenerate the download page from the published GitHub Releases before the build, so its links
+      # always name the current stable release and the current nightly. Nothing is committed: the page
+      # exists only in the site artifact. With no Releases (or no nightly) yet,
+      # scripts/ci/gen-download-page.sh prints the page with that section saying so, and exits 0.
+      - name: Generate the download page
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: bash scripts/ci/gen-download-page.sh > docs/download.md
+
+      - name: Install MkDocs Material
+        run: pip install -r requirements.txt
+
+      - name: Build site
+        run: mkdocs build --strict
+
+      - name: Upload site artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4

@@ -1,0 +1,134 @@
+package net.sigmabeta.chipbox.js.emulators
+
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import net.sigmabeta.chipbox.js.wasm.ChipboxVgmstreamModule
+import net.sigmabeta.chipbox.js.wasm.loadChipboxVgmstream
+import net.sigmabeta.chipbox.js.wasm.VgmstreamWasmCore
+import net.sigmabeta.chipbox.js.wasm.mirrorDirToMemfs
+import net.sigmabeta.chipbox.player.emulators.Emulator
+import okio.FileSystem
+import okio.Path.Companion.toPath
+
+/**
+ * [Emulator] driving vgmstream via the Emscripten-built `chipbox_vgmstream.wasm`. Decodes
+ * streamed game audio (ADX, HCA, BRSTM, STRM, FSB, ...). Different category from the chiptune
+ * synthesizers — same lifecycle though (mirror staging dir to MEMFS, path-based load), with one
+ * twist: the track number is passed in as the subsong index (vgmstream containers like FSB pack
+ * many streams per file).
+ *
+ * Like the JVM `VgmstreamEmulator`, [supportedFileExtensions] is sourced from the native library.
+ * On web, though, that list is unreadable until the WASM module loads, so extension probing goes
+ * through [supportsExtension], which awaits the module first. Registered last in the emulator list
+ * so dedicated chiptune emulators win shared extensions without paying the module load.
+ */
+class WasmVgmstreamEmulator(private val fileSystem: FileSystem) : Emulator() {
+
+    private var core: VgmstreamWasmCore? = null
+    private var lastErrorMessage: String? = null
+    private var trackNumber: Int = 0
+
+    override val supportedFileExtensions: List<String> by lazy {
+        val module = loadedModule
+            ?: error("WasmVgmstreamEmulator.supportedFileExtensions read before module loaded.")
+        VgmstreamWasmCore(module).supportedExtensions()
+    }
+
+    /**
+     * Loading the module is the only way to learn the extension list, so the lazy, ordered
+     * selector reaches this only for a track no earlier emulator claimed. [ensureNativeLibReady]
+     * dedupes the load, so repeated selections (and the factory's follow-up call) reuse it.
+     */
+    override suspend fun supportsExtension(extension: String): Boolean {
+        ensureNativeLibReady()
+        return isFileExtensionSupported(extension)
+    }
+
+    override suspend fun ensureNativeLibReady() {
+        if (loadedModule != null) return
+        val pending = loadInProgress ?: loadScope.async { loadChipboxVgmstream() }.also { loadInProgress = it }
+        try {
+            loadedModule = pending.await()
+        } catch (t: Throwable) {
+            // A failed module load must not stay cached in `loadInProgress`: the next play (after
+            // the user fixes the bundle / reconnects) gets a fresh attempt without a page reload.
+            loadInProgress = null
+            throw t
+        }
+    }
+
+    override fun loadNativeLib() {
+        val module = checkNotNull(loadedModule) {
+            "WasmVgmstreamEmulator.loadNativeLib() called before ensureNativeLibReady() — the " +
+                "PcmTrackSource factory should have awaited it before reaching here."
+        }
+        core = VgmstreamWasmCore(module)
+    }
+
+    override fun setTrackNumber(number: Int) {
+        trackNumber = number
+    }
+
+    override fun loadTrackInternal(path: String) {
+        val module = loadedModule
+        val core = this.core
+        if (module == null || core == null) {
+            lastErrorMessage = "WasmVgmstreamEmulator not initialized — loadNativeLib first."
+            return
+        }
+        val mainPath = path.toPath()
+        val stagingDir = mainPath.parent ?: run {
+            lastErrorMessage = "Staged path has no parent dir: $path"
+            return
+        }
+        try {
+            mirrorDirToMemfs(fileSystem, stagingDir, module.FS)
+        } catch (t: Throwable) {
+            lastErrorMessage = "Failed to mirror staging dir to MEMFS: ${t.message}"
+            return
+        }
+        try {
+            core.loadTrack(path, trackNumber)
+            lastErrorMessage = null
+        } catch (t: Throwable) {
+            lastErrorMessage = t.message ?: t::class.simpleName
+        }
+    }
+
+    override fun generateBufferInternal(buffer: ShortArray, framesPerBuffer: Int): Int {
+        val core = core ?: return 0
+        val pcm = try {
+            core.play(framesPerBuffer)
+        } catch (t: Throwable) {
+            lastErrorMessage = t.message ?: t::class.simpleName
+            return 0
+        } ?: return 0
+        val toCopy = minOf(pcm.size, buffer.size)
+        pcm.copyInto(buffer, 0, 0, toCopy)
+        return toCopy / SHORTS_PER_FRAME
+    }
+
+    override fun teardownInternal() {
+        core?.teardown()
+    }
+
+    override fun getLastError(): String? = lastErrorMessage
+
+    override fun getSampleRateInternal(): Int = core?.sampleRate() ?: 44100
+
+    companion object {
+        private const val SHORTS_PER_FRAME = 2
+
+        @Suppress("ObjectPropertyName")
+        private var loadedModule: ChipboxVgmstreamModule? = null
+
+        @Suppress("ObjectPropertyName")
+        private var loadInProgress: Deferred<ChipboxVgmstreamModule>? = null
+
+        @Suppress("OPT_IN_USAGE")
+        private val loadScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    }
+}

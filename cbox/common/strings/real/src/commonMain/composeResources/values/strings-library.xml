@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="library_browse_by_game">Browse by Game</string>
+    <string name="library_browse_by_game_empty">No games in your library yet. Add a folder in Settings to get started.</string>
+    <string name="library_browse_by_artist">Browse by Artist</string>
+    <string name="library_browse_by_artist_empty">No artists in your library yet. Add a folder in Settings to get started.</string>
+    <string name="library_browse_by_platform">Browse by Platform</string>
+    <string name="library_browse_by_platform_empty">No games in your library yet. Add a folder in Settings to get started.</string>
+    <string name="library_browse_all_tracks">Browse All Tracks</string>
+    <string name="library_browse_all_tracks_empty">No tracks in your library yet. Add a folder in Settings to get started.</string>
+    <string name="library_browse_all_tracks_cta_shuffle_all">Shuffle all tracks</string>
+
+    <string name="game_detail_section_songs">Songs</string>
+    <string name="game_detail_section_artists">Artists</string>
+    <string name="game_detail_section_details">Details</string>
+    <string name="game_detail_info_release_date">Release Date</string>
+    <string name="game_detail_info_genre">Genre</string>
+    <string name="game_detail_info_copyright">Copyright</string>
+    <string name="game_detail_info_japanese_title">Japanese Title</string>
+    <string name="game_detail_cta_play_all">Play All</string>
+    <string name="game_detail_cta_shuffle_all">Shuffle All</string>
+    <string name="game_detail_cta_add_to_favorites">Add to Favorites</string>
+    <string name="game_detail_cta_remove_from_favorites">Remove from Favorites</string>
+    <string name="game_detail_cta_add_to_playlist">Add to Playlist</string>
+    <string name="game_detail_empty">Game not found.</string>
+
+    <string name="artist_detail_section_songs">Songs</string>
+    <string name="artist_detail_section_games">Games</string>
+    <string name="artist_detail_cta_play_all">Play All</string>
+    <string name="artist_detail_cta_shuffle_all">Shuffle All</string>
+    <string name="artist_detail_cta_add_to_favorites">Add to Favorites</string>
+    <string name="artist_detail_cta_remove_from_favorites">Remove from Favorites</string>
+    <string name="artist_detail_cta_add_to_playlist">Add to Playlist</string>
+    <string name="artist_detail_cta_view_all_songs">View all %1$d songs</string>
+    <string name="artist_detail_empty">Artist not found.</string>
+
+    <string name="tracks_for_artist_empty">No songs by this artist.</string>
+
+    <string name="games_for_platform_title">%s Games</string>
+    <string name="games_for_platform_empty">No games for this platform.</string>
+    <string name="games_for_platform_cta_play_all">Play All</string>
+    <string name="games_for_platform_cta_shuffle_all">Shuffle All</string>
+</resources>

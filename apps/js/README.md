@@ -1,0 +1,203 @@
+# `:apps:js`
+
+> The Kotlin/JS browser app — Compose Multiplatform UI in the browser, gated behind `-Psage.js`.
+
+The browser twin of `apps/android` / `apps/jvm`: a single-target Kotlin/JS
+executable that mounts the shared `ChipboxAppUi` in a `ComposeViewport`, talks to
+`chipbox-server` for library data over HTTP, and runs the chiptune emulators as
+Emscripten-compiled WASM. It assembles the `WebChipboxGraph` Metro graph. It's a
+leaf — nothing depends on it.
+
+v1 is a single-user, self-hosted client: the server owns the library, the browser
+owns playback and all durable user state (`localStorage`). There is no auth yet,
+so use is limited to loopback/trusted LAN. See
+[ADR-0003](../../docs/adr/0003-web-app-self-hosted-browser-client.md) and
+[web-app.md](../../arch-docs/architecture/web-app.md), which also holds the v1
+acceptance checklist.
+
+## What this builds / how to run it
+
+- **App target:** a Kotlin/JS (IR) browser executable, webpack-bundled to
+  `chipbox.js`. **Requires `-Psage.js=true`** — the shared modules only expose
+  a Kotlin/JS variant when that flag is set (see the `sage.kmp.js` plugin), and
+  the gate keeps non-web Android/JVM builds from configuring Kotlin/JS at all.
+- **Toolchain:** system **Node 22** and **Yarn 1.x** (Kotlin's own Node/Yarn
+  download is disabled). Pinned versions live in `docker/node-version` and
+  `docker/yarn-version`; CI and the Docker image install exactly those. The
+  **Emscripten SDK** is pinned in `docker/emsdk-version` (4.0.7) and must be
+  activated (`upstream/emscripten/emcc` present).
+- **Run/build:** every web invocation needs Isolated Projects off and
+  configure-on-demand off (Kotlin/JS + webpack resolve cross-project npm
+  configurations), and `--no-parallel` (the npm lock is not parallel-safe):
+  ```sh
+  ./gradlew :apps:js:jsBrowserDevelopmentRun -Psage.js=true \
+    -Dorg.gradle.isolated-projects=false -Dorg.gradle.configureondemand=false --no-parallel
+  ./gradlew :apps:js:jsBrowserDistribution -Psage.js=true \
+    -Dorg.gradle.isolated-projects=false -Dorg.gradle.configureondemand=false --no-parallel
+  ```
+  Do **not** pass `--no-configuration-cache`: Isolated Projects cannot be
+  disabled while the configuration cache is off. `apps/server` copies the
+  production bundle into its static resources.
+  - If a build fails with "Lock file was changed", run
+    `./gradlew kotlinUpgradeYarnLock -Psage.js=true -Dorg.gradle.isolated-projects=false -Dorg.gradle.configureondemand=false --no-parallel`
+    and commit the refreshed `kotlin-js-store/yarn.lock`.
+- **Lint:** this module applies ktlint + detekt directly (it uses the raw KMP
+  plugin, so the SAGE base plugins' per-module wiring is absent):
+  ```sh
+  ./gradlew :apps:js:ktlintCheck :apps:js:detekt -Psage.js=true \
+    -Dorg.gradle.isolated-projects=false -Dorg.gradle.configureondemand=false --no-parallel
+  ```
+  `detekt-baseline.xml` records the pre-existing findings; new code is checked.
+- **WASM emulators (automatic, SAGE's `sage.js.emscripten`):** each
+  `cbox/native/<name>` dir has a CMakeLists with an `EMSCRIPTEN` branch;
+  per-emulator `build<Name>Wasm` tasks (build-cached) emit a `.js`
+  loader + `.wasm` blob, and `copyEmulatorWasm` fans them into
+  `src/jsMain/resources/wasm/`. **`jsProcessResources` depends on that copy**, so
+  every bundle path (`jsBrowserDistribution`, the dev server, and the server's
+  `installDist` bundle) ships them at `/wasm/<name>.{js,wasm}`. The emulator list
+  is `apps/js/wasm-emulators.txt` (one `dir|output|display` line each), shared
+  with the bundle check so the build and the assertion cannot drift.
+  - emsdk discovery: `-Psage.js.emsdk=/path/to/emsdk`, then `$EMSDK`.
+    `:apps:js:checkEmsdk` runs at execution and **fails the bundle build** when
+    emsdk is missing or not activated — it can no longer silently produce an
+    emulator-less bundle. Unrelated tasks (`compileKotlinJs`, tests) still work
+    without emsdk.
+  - Verify the artifact: `./gradlew :apps:js:verifyWebBundle -Psage.js=true ...`
+    (builds the production distribution, then asserts `index.html`, `chipbox.js`,
+    and all nine `.js` + `.wasm` pairs), or run the standalone script CI/Docker
+    use: `scripts/ci/verify-web-bundle.sh [bundle-dir]`.
+  - Emulators covered: gme, vgm, ssf, usf, psf, ncsf, 2sf, vgmstream, gba. WASM
+    outputs are gitignored and never committed.
+
+## Entry point
+
+`JsMain.kt`'s `main()` builds a SAGE `ConsoleHatchet` + Coil image loader, then in a
+`MainScope().launch` preloads i18n strings (suspend), builds the
+`WebChipboxGraph`, installs the browser `WebMediaSession`, starts playback-history
+recording, restores the saved playback session (paused) and registers the
+page-teardown flush, wires Escape→back and arrow-key→focus handling, creates the
+`chipboxBrowserNavigation` bridge (`pushState`/`popstate` ↔ Voyager routes, SAGE's `BrowserHistoryBridge`),
+removes the `index.html` splash, and mounts `ChipboxAppUi` in a
+`ComposeViewport`.
+
+## Contents (grouped by role)
+
+- **Entry / DI:** `JsMain.kt` (browser `main()`); `di/WebChipboxGraph.kt`
+  (`@DependencyGraph(AppScope)`, factory takes caller-built `Hatchet` +
+  `StringProvider`; exposes `appInfo` + `appCapabilities` to the entry point),
+  `di/WebModules.kt` (binds real localStorage settings/favorites/playlists/
+  history/session, the real playback chain, a web `AppInfo` generated from git,
+  and the web `AppCapabilities`). The graph lists SAGE's `ViewModelFactoryBindings`, `AppScopeBindings` and `AllDefaultDispatcherBindings` containers.
+- **Inert admin bindings:** `inert/NoopScanner.kt` + `inert/EmptyLibrarySource.kt`.
+  The shared view models still take a `Scanner`/`LibrarySource`, but on web the
+  server owns the library: these report idle/empty and never scan or persist a
+  folder. `AppCapabilities(canManageLibrary = false)` keeps every admin entry
+  point (Settings library section, Home empty-state CTAs, folder-picker/scan
+  navigation) out of the UI, so the bindings are graph closure only — not test
+  fakes.
+- **Build identity:** `generateWebBuildInfo` (registered by `sage.js.app`, configured by the
+  `sageJsApp { }` block in `build.gradle.kts`) writes
+  `WebBuildInfo.kt` at build time. Deterministic inputs (`CHIPBOX_BUILD_VERSION`,
+  `CHIPBOX_BUILD_VERSION_CODE`, `CHIPBOX_BUILD_COMMIT`, `CHIPBOX_BUILD_BRANCH`,
+  `CHIPBOX_BUILD_TIME_MS` env vars, or the `chipbox.build.*` Gradle properties)
+  win when present, so CI and the Docker build — whose context excludes `.git` —
+  report the real checkout identity. Locally the version comes from SAGE: the
+  latest git tag's `<tag>.<commits>` name and standard-layout code (platform
+  digit 3), with the branch, short commit, and commit time from git. `0.0.0` /
+  `unknown` is the last resort. `WebModules` feeds it to
+  `AppInfo` with `isDebug = false`; `JsMain` logs the version/commit at startup.
+  The release `index.html` title/splash are used (no "Debug" title or splash).
+- **Data / platform services:** `repository/RemoteRepository.kt` (Ktor JS client
+  → chipbox-server JSON API; list reads paint partial data immediately and
+  re-read once the startup scan finishes, bounded by the shared `ScanRetryPolicy`;
+  non-2xx and non-JSON responses are
+  classified by the shared `apiErrorMessage`, so a JSON 404 or an HTML page
+  becomes a real error message instead of a deserialization failure),
+  `contentsource/HttpContentSource.kt`,
+  (settings use sage's `LocalStorageStorage` over `window.localStorage`, bound in `WebSettingsModule`),
+  `cbox/common/browserstate` (versioned favorites/playlists, bounded play
+  history, recent searches, and the playback-session store; keys `chipbox.favorites` /
+  `chipbox.playlists` / `chipbox.playback_history` / `chipbox.search_history` /
+  `playback.session.snapshot`), `mediasession/WebMediaSession.kt`,
+  `image/WebImageLoader.kt`, `speaker/WebAudioSpeaker.kt`.
+  - `WebAudioSpeaker` implements `Speaker.prepareForPlayback()`, called
+    synchronously from `RealDirector.request` for Start/Play/PlayPosition, to
+    create and resume the `AudioContext` inside the user gesture (Safari). Its
+    worklet lifecycle is the shared pure `AudioInitState` reducer
+    (`Idle → Preparing → Ready`/`Failed`, one retry, 4 s per attempt); the
+    consume loop waits for it via `BaseSpeaker.awaitSinkReady()` before
+    dequeuing, so opening frames are held rather than dropped. `teardown()`
+    flushes the FIFO but keeps the node/context, so play after an
+    end-of-setlist is not mute. A terminal init failure emits
+    `SpeakerEvent.Error`, which the director surfaces as `ERROR` and `JsMain`
+    routes to the app snackbar (alongside the NowPlaying error log).
+  - Audio needs a **secure context**: on a plain `http://<lan-host>` origin
+    `AudioContext.audioWorklet` is `undefined`, so the sink can never initialize
+    (browsing and render-ahead caching still work). `JsMain` runs
+    `InsecureOriginNotifRecorder`, which posts a one-time error notification on
+    Home when `window.isSecureContext` is false. Use HTTPS or `localhost` for
+    playback — see `docs/build.md`.
+  - `WebMediaSession` wraps handler installation, metadata writes, and position
+    writes in `runCatching`: unsupported actions (Safari `NotSupportedError`)
+    must not abort `JsMain` mounting or kill the playback collector.
+- **Browser navigation:** `JsMain` builds `chipboxBrowserNavigation(WindowHistory(), capabilities)`
+  (`:cbox:common:appui:api`: SAGE's `BrowserHistoryBridge` with Chipbox's route codec; `WindowHistory`
+  is SAGE's `window.history` adapter) and hands it to the shell as its `BrowserNavigation`. Every in-app push/tab switch pushes a history
+  entry, an in-app pop replaces the current one, `popstate` decodes the URL with
+  `:cbox:common:webroutes` and drives the shell (tab switch or typed pop/push),
+  and the initial load canonicalises its URL with `replaceState` (unknown paths
+  become `/`). `?api=` is preserved on every write. Back/Forward are the source of
+  truth; Escape/up-arrow/device back run through `history.back()` whenever the
+  entry has an app entry behind it. Escape comes from SAGE's `installEscapeListener` (ignored while a
+  text input has focus) and the splash is removed with `removeSplashElement()`.
+- **Playback persistence:** the shared `RealPlaybackHistoryRecorder` writes
+  qualifying plays to `StoragePlaybackHistoryRepository` (newest 500); the
+  shared `RealPlaybackSessionPersister` restores the queue/track/position
+  paused on launch, saves on pause, clears on stop, and `JsMain` flushes it on
+  `pagehide` / `visibilitychange=hidden` / `beforeunload` as a **non-teardown**
+  save. `pageshow` calls `resumeAfterTeardown()` so a page restored from the
+  back-forward cache still clears on a real Stop.
+- **WASM emulators:** `emulators/Wasm*Emulator.kt` (one `Emulator` subclass per
+  format) over `wasm/*Wasm.kt` + `*WasmCore.kt` module loaders, plus
+  `wasm/WasmModuleLoader.kt` and `wasm/MemfsMirror.kt`. Modules load on first use.
+  The loader checks the injected factory global is a function, wraps the call,
+  bounds the script + module settle with a 10 s timeout, removes the `<script>`,
+  evicts failed `pendingLoads` entries (so a retry works without a reload), and
+  throws the shared `WasmLoadFailure` message (URL + "bundle may lack WASM").
+  Each emulator also clears its failed `loadInProgress` deferred.
+  `WasmVgmstreamEmulator` is the exception whose extension list only exists after
+  its module loads: it overrides `Emulator.supportsExtension` to load first, and
+  is registered last so shared extensions never pay that load.
+- **Resources:** `resources/index.html` (splash + mount point, `<base href="/">`
+  so deep links resolve assets at the site root),
+  `resources/wasm/chipbox-audio-worklet.js`; `wasm-emulators.txt` (the nine WASM
+  modules shared by the build and the bundle check); `webpack.config.d/okio-node-polyfills.js`.
+
+## Module facts
+
+- **Plugin:** `sage.js.app` (raw Kotlin Multiplatform with one browser executable,
+  bundle `chipbox.js`, ktlint + detekt over `jsMain`, `generateWebBuildInfo`, and the
+  production/development bundle variants `apps/server` consumes) +
+  `compose.compiler` + `compose.multiplatform` + `metro` +
+  `kotlin.serialization`. `sage.kmp` / `sage.compose.kmp` are deliberately **not**
+  applied (they'd force a `jvm()` + Android target a single-target executable
+  doesn't want). SAGE's `sage.js.emscripten` registers and wires the WASM emulator
+  tasks from the `sageJsEmscripten` block (keep `build*Wasm` free of
+  `doFirst`/`doLast`, or every script edit rebuilds all nine from scratch);
+  `verifyWebBundle` stays in the module;
+  the root applies `sage/gradle/js-toolchain.gradle.kts` (system Node/Yarn) and keeps
+  the yarn resolutions.
+- **Targets:** JS (browser), only when built with `-Psage.js`.
+- **Source set:** `src/jsMain/kotlin` (+ `src/jsMain/resources`).
+- **SAGE/module dependencies:** `cbox/common` `appui`, `webroutes` (route↔URL
+  codec), `strings`, `repository`,
+  `contentsource`, `capabilities` (web policy), `browserstate` (localStorage favorites/playlists/history/
+  session), `history` (shared recorder + bounded log), `player.persistence`
+  (`RealPlaybackSessionPersister`; store implemented in `browserstate`), the full
+  `player` chain (director/generator/buffer/cache/resampler/speaker — `.real` +
+  `.fake` mix), `scanner` (API only; bound to the inert `NoopScanner`),
+  `settings`/`debug`/`debugInfo`, `models`,
+  `ui.*`; every `features/*` `:real` with a non-assisted VM; `sage.common.*`
+  (di, logging, appinfo, freeform, list, storage, ui); Ktor JS client, Coil
+  (ktor3), kotlinx serialization/coroutines, okio (+ FakeFileSystem),
+  `metrox.viewmodel`, JetBrains Compose runtime/foundation/material3/ui.

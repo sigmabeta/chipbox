@@ -1,0 +1,8 @@
+<?xml version="1.0" ?>
+<SmellBaseline>
+  <ManuallySuppressedIssues/>
+  <CurrentIssues>
+    <ID>MagicNumber:PlaybackStatusState.kt:PlaybackStatusState$3</ID>
+    <ID>MagicNumber:UrlDecode.kt:3</ID>
+  </CurrentIssues>
+</SmellBaseline>

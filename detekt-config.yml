@@ -1,0 +1,7 @@
+# chipbox's detekt overrides. The rule set itself comes from SAGE (sage.detekt.sharedRules=true in
+# gradle.properties): detekt's defaults, then SAGE's shared rules, then this file, property by property.
+# Only what chipbox sets differently from the shared rules is listed here.
+style:
+  MagicNumber:
+    # Same exclusions as the shared rules, plus the screenshot (Paparazzi) source sets.
+    excludes: [ '**/net/sigmabeta/sage/ui/icons/**',  '**/test/**', '**/androidTest/**', '**/commonTest/**', '**/jvmTest/**', '**/jvmSharedTest/**', '**/androidHostTest/**', '**/jsTest/**', '**/iosTest/**', '**/screenshot/**' ]

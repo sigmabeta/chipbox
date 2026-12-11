@@ -1,0 +1,216 @@
+name: CI
+
+# Push / PR checks for `main`, the one development branch (the GitHub Actions replacement for the
+# former CircleCI build_analyze workflow — see arch-docs/ci-actions-migration.md). Nothing here
+# publishes: a release is cut by cut-release.yml, built and published by release.yml, and the
+# nightly by nightly.yml (the process is arch-docs/release-process.md).
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  # A push to a long-lived branch is a merged PR; it always finishes: its result is the record for that commit
+  # (and it writes the Gradle cache).
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  # Remote Gradle build cache at the GRADLE_CACHE_URL repository variable (sage.settings turns it on
+  # when set): anonymous read always; push needs CI (Actions sets it) + the user/password secrets.
+  # Absent (e.g. fork PRs) → read-only, build still works.
+  GRADLE_CACHE_URL: ${{ vars.GRADLE_CACHE_URL }}
+  GRADLE_CACHE_USER: ${{ secrets.GRADLE_CACHE_USER }}
+  GRADLE_CACHE_PASSWORD: ${{ secrets.GRADLE_CACHE_PASSWORD }}
+
+jobs:
+  static-analysis:
+    # SAGE's reusable workflow (setup, Gradle, report upload) at the pinned tag; the checks that are
+    # chipbox's own run around Gradle as pre/post scripts. Secrets are listed one by one, never inherited.
+    permissions:
+      contents: read
+    uses: sigmabeta/sage/.github/workflows/static-analysis.yml@v14
+    with:
+      # No Paparazzi here: the LFS objects are only the goldens, so skip the fetch.
+      lfs: 'false'
+      tasks: ktlintCheck detekt
+      gradle-args: --continue --build-cache --no-daemon --max-workers=2 -Pchipbox.skipNative
+      pre-script: |
+        scripts/ci/verify-docker-release.sh
+        sage/scripts/check-user-facing-strings.sh --string-id-type ChipboxStringId
+      # The build identity reads `.git` files instead of launching a git process at configuration
+      # time (build-logic/git, ticket 21). That fix only had a manual proof; this step is the gate:
+      # a fake `git` first on PATH records any invocation while Gradle configures :apps:android and
+      # :benchmark, cold then configuration-cache-reused. Two config-only `help` runs — no SDK/NDK
+      # (-Pchipbox.skipNative, like the lint step above), no device, no browser.
+      post-script: scripts/ci/verify-no-config-git.sh
+      report-name: static-analysis-reports
+      report-path: '**/build/reports/**'
+      android-native: 'false'
+      cache-url: ${{ vars.GRADLE_CACHE_URL }}
+    secrets:
+      cache-user: ${{ secrets.GRADLE_CACHE_USER || 'ci' }}
+      cache-password: ${{ secrets.GRADLE_CACHE_PASSWORD }}
+      cache-encryption-key: ${{ secrets.GRADLE_ENCRYPTION_KEY }}
+
+  web:
+    # The browser app has its own toolchain: Kotlin/JS + webpack need Node/Yarn, the nine emulator
+    # modules need a pinned Emscripten SDK, and the deployable artifact is the Docker image. Nothing
+    # in the other jobs builds any of it, so a WASM/bundle/image break would otherwise only surface
+    # in a release. SAGE's web workflow builds the bundle, the WASM and the server distribution once
+    # on the runner (one Gradle run, which also runs the server and JS-side tests), then builds the
+    # Dockerfile's `smoke` target from that distribution (no Gradle inside Docker) for linux/amd64
+    # and smokes it. Not pushed (no registry in v1). The release workflow builds the default
+    # `runtime` target from source.
+    needs: static-analysis
+    permissions:
+      contents: read
+    uses: sigmabeta/sage/.github/workflows/web.yml@v14
+    with:
+      lfs: 'false'
+      # The same pins the Dockerfile's build stage installs.
+      node-version-file: docker/node-version
+      yarn-version-file: docker/yarn-version
+      # emsdk is a ~1GB checkout in $HOME (outside the workspace, so never in the Docker context or
+      # the distribution), cached by its pin. install-emsdk.sh installs on a miss, activates, and
+      # exports EMSDK for the Gradle step.
+      tool-cache-path: ~/emsdk
+      tool-cache-key-files: docker/emsdk-version
+      pre-build: scripts/ci/install-emsdk.sh
+      gradle-tasks: ':apps:js:verifyWebBundle :apps:server:installDist :apps:server:test jsNodeTest'
+      # --no-parallel avoids the cross-project npm configuration lock.
+      extra-gradle-args: -Pchipbox.skipNative --no-parallel
+      verify-bundle: scripts/ci/verify-web-bundle.sh
+      distribution-path: apps/server/build/install/chipbox-server
+      image-dockerfile: Dockerfile
+      image-dist-path: apps/server/build/install/chipbox-server
+      image-name: chipbox-server:ci
+      image-smoke: scripts/ci/web-image-smoke.sh "$SAGE_WEB_IMAGE" --platform "$SAGE_WEB_PLATFORM"
+      cache-url: ${{ vars.GRADLE_CACHE_URL }}
+    secrets:
+      cache-user: ${{ secrets.GRADLE_CACHE_USER || 'ci' }}
+      cache-password: ${{ secrets.GRADLE_CACHE_PASSWORD }}
+      cache-encryption-key: ${{ secrets.GRADLE_ENCRYPTION_KEY }}
+
+  unit-test:
+    # Behind static-analysis so a syntax/style break fails fast in the cheap job rather than burning
+    # compile time here (mirrors the former CircleCI unit-test-jvm ← static-analysis edge).
+    needs: static-analysis
+    runs-on: ubuntu-latest
+    steps:
+      - uses: sigmabeta/sage/.github/actions/setup@v14
+        with:
+          android-native: 'false'
+          lfs: 'false'
+          cache-url: ${{ vars.GRADLE_CACHE_URL }}
+          cache-user: ${{ secrets.GRADLE_CACHE_USER || 'ci' }}
+          cache-password: ${{ secrets.GRADLE_CACHE_PASSWORD }}
+          cache-encryption-key: ${{ secrets.GRADLE_ENCRYPTION_KEY }}
+      # jvmTest spins up Compose Desktop windows, so it needs an X display — same xvfb wrapper CI used.
+      - name: jvmTest (commonTest JVM target)
+        run: xvfb-run -a ./gradlew jvmTest --continue --build-cache --no-daemon --max-workers=2
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: unit-test-results
+          path: '**/build/test-results/**/TEST-*.xml'
+
+  screenshot:
+    # The only job that needs the LFS objects (the Paparazzi goldens), so the only one that keeps
+    # the checkout's default lfs: 'true'; every other job passes 'false'.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: sigmabeta/sage/.github/actions/setup@v14
+        with:
+          android-native: 'false'
+          cache-url: ${{ vars.GRADLE_CACHE_URL }}
+          cache-user: ${{ secrets.GRADLE_CACHE_USER || 'ci' }}
+          cache-password: ${{ secrets.GRADLE_CACHE_PASSWORD }}
+          cache-encryption-key: ${{ secrets.GRADLE_ENCRYPTION_KEY }}
+      - name: Verify Paparazzi snapshots
+        run: ./gradlew verifyPaparazziDebug --continue --build-cache --no-daemon --max-workers=2
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: paparazzi-diffs
+          path: '**/build/paparazzi/**'
+
+  android-lint:
+    # Runs alongside android-apk and desktop-linux straight off static-analysis: each job's Kotlin
+    # compiles are remote-cache hits from the previous push's entries, so the old chain that warmed
+    # the cache job by job only cost wall-clock. Also the one place the `:benchmark` device-test
+    # module is compiled — ktlint/detekt lint it, but nothing else builds it, so a compile break
+    # would otherwise only surface on a device run.
+    needs: static-analysis
+    runs-on: ubuntu-latest
+    steps:
+      - uses: sigmabeta/sage/.github/actions/setup@v14
+        with:
+          android-native: 'false'
+          lfs: 'false'
+          cache-url: ${{ vars.GRADLE_CACHE_URL }}
+          cache-user: ${{ secrets.GRADLE_CACHE_USER || 'ci' }}
+          cache-password: ${{ secrets.GRADLE_CACHE_PASSWORD }}
+          cache-encryption-key: ${{ secrets.GRADLE_ENCRYPTION_KEY }}
+      - name: Android lint (release) + device-benchmark compile
+        run: ./gradlew :apps:android:lintRelease :benchmark:compileBenchmarkKotlin --build-cache --no-daemon --max-workers=4 -Pchipbox.skipNative
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: android-lint-report
+          path: 'apps/android/build/reports/**'
+
+  desktop-linux:
+    # Straight off static-analysis; the shared Kotlin compiles are remote-cache hits from the
+    # previous push, so this job only adds the host-native libs + the desktop app image. Building
+    # the :apps:jvm graph is also what proves commonMain still compiles (the former shared-build
+    # job's purpose) — mirrors CircleCI build-release-jvm.
+    needs: static-analysis
+    runs-on: ubuntu-latest
+    steps:
+      - uses: sigmabeta/sage/.github/actions/setup@v14
+        with:
+          android-native: 'false'
+          lfs: 'false'
+          cache-url: ${{ vars.GRADLE_CACHE_URL }}
+          cache-user: ${{ secrets.GRADLE_CACHE_USER || 'ci' }}
+          cache-password: ${{ secrets.GRADLE_CACHE_PASSWORD }}
+          cache-encryption-key: ${{ secrets.GRADLE_ENCRYPTION_KEY }}
+      # Builds the jpackage app image (host emulator natives via the image's gcc/g++/make + jlink
+      # runtime) — the desktop packaging path after the move to compose.desktop.application. The
+      # OS-specific installers (.deb/.rpm) are release-only; this just proves the app assembles.
+      - name: Build desktop app image (Linux)
+        run: ./gradlew :apps:jvm:createDistributable --build-cache --no-daemon --max-workers=4
+
+  android-apk:
+    # Straight off static-analysis, in parallel with android-lint and desktop-linux: assembleRelease's
+    # Kotlin compiles are remote-cache hits from the previous push, so this job only adds the
+    # assemble-only work (dexing, native build, APK packaging) — mirrors CircleCI build-release-apk.
+    needs: static-analysis
+    runs-on: ubuntu-latest
+    env:
+      # Release signing — without these the APK is debug-signed (apps/android/build.gradle.kts).
+      CHIPBOX_KEY_ALIAS: ${{ secrets.CHIPBOX_KEY_ALIAS }}
+      CHIPBOX_KEYSTORE_PASSWORD: ${{ secrets.CHIPBOX_KEYSTORE_PASSWORD }}
+      CHIPBOX_KEY_PASSWORD: ${{ secrets.CHIPBOX_KEY_PASSWORD }}
+    steps:
+      - uses: sigmabeta/sage/.github/actions/setup@v14
+        with:
+          lfs: 'false'
+          cache-url: ${{ vars.GRADLE_CACHE_URL }}
+          cache-user: ${{ secrets.GRADLE_CACHE_USER || 'ci' }}
+          cache-password: ${{ secrets.GRADLE_CACHE_PASSWORD }}
+          cache-encryption-key: ${{ secrets.GRADLE_ENCRYPTION_KEY }}
+      - name: Assemble and name release APKs (split, by version + ABI)
+        run: ./gradlew :apps:android:collectReleaseApks -PdisablePreDex --build-cache --no-daemon --max-workers=4
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-apks
+          path: apps/android/build/outputs/release-apks/chipbox-*.apk
+      # R8 mapping: needed to retrace obfuscated crash reports from this build.
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-mapping
+          path: apps/android/build/outputs/release-apks/chipbox-*-mapping.txt.gz

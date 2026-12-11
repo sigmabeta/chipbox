@@ -1,0 +1,7 @@
+<?xml version="1.0" ?>
+<SmellBaseline>
+  <ManuallySuppressedIssues/>
+  <CurrentIssues>
+    <ID>StringShouldBeRawString:Metrics.kt:TrackMetrics.Companion$"trackKey\tgame\ttitle\text\tsampleRate\tframes\trmsDbfs\tpeakDbfs\tlufs\tpcmHash\terror\twav"</ID>
+  </CurrentIssues>
+</SmellBaseline>

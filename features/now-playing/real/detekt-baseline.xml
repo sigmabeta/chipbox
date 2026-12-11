@@ -1,0 +1,14 @@
+<?xml version="1.0" ?>
+<SmellBaseline>
+  <ManuallySuppressedIssues/>
+  <CurrentIssues>
+    <ID>LongMethod:NowPlayingContent.kt:@OptIn(ExperimentalSharedTransitionApi::class) @Composable fun NowPlayingContent</ID>
+    <ID>LongMethod:NowPlayingContextMenu.kt:@Composable internal fun ContextMenu</ID>
+    <ID>LongMethod:NowPlayingSetlistPane.kt:@Composable internal fun NowPlayingSetlist</ID>
+    <ID>LongMethod:NowPlayingTransport.kt:@Composable internal fun ColumnScope.TransportRow</ID>
+    <ID>LongMethod:NowPlayingViewModel.kt:NowPlayingViewModel$override fun handleAction</ID>
+    <ID>MaxLineLength:NowPlayingContextMenu.kt:MetadataRow(NowPlayingTagKind.JAPANESE_ARTIST, model.japaneseArtist, NOW_PLAYING_CTX_JP_ARTIST_TAG, actionSink)</ID>
+    <ID>MaxLineLength:NowPlayingContextMenu.kt:MetadataRow(NowPlayingTagKind.JAPANESE_TITLE, model.japaneseTitle, NOW_PLAYING_CTX_JP_TITLE_TAG, actionSink)</ID>
+    <ID>MaxLineLength:NowPlayingViewModelTest.kt:NowPlayingViewModelTest$fun</ID>
+  </CurrentIssues>
+</SmellBaseline>

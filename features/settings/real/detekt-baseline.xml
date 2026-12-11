@@ -1,0 +1,8 @@
+<?xml version="1.0" ?>
+<SmellBaseline>
+  <ManuallySuppressedIssues/>
+  <CurrentIssues>
+    <ID>LongMethod:SettingsViewModel.kt:SettingsViewModel$override fun handleAction</ID>
+    <ID>MaxLineLength:SettingsCapabilitiesTest.kt:SettingsCapabilitiesTest$assertFalse(SettingsAction.ErrorLogClicked in actions, "showErrorLog=false must drop the row from the debug section")</ID>
+  </CurrentIssues>
+</SmellBaseline>

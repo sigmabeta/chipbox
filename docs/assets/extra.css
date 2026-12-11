@@ -1,0 +1,89 @@
+/* Chipbox brand accent — the app's warm gold (primaryDark #E3C46D),
+   with a darker, readable variant for the light scheme. */
+
+[data-md-color-scheme="default"] {
+  --md-accent-fg-color: #735C0C;
+  --md-typeset-a-color: #735C0C;
+}
+
+[data-md-color-scheme="slate"] {
+  --md-accent-fg-color: #E3C46D;
+  --md-typeset-a-color: #E3C46D;
+  --md-primary-fg-color--dark: #16130B;
+}
+
+/* Make the primary button use the gold accent instead of the header color. */
+.md-button--primary {
+  background-color: var(--md-accent-fg-color);
+  border-color: var(--md-accent-fg-color);
+  color: #16130B;
+}
+.md-button--primary:hover {
+  background-color: var(--md-accent-fg-color);
+  border-color: var(--md-accent-fg-color);
+  filter: brightness(1.1);
+}
+
+/* Grid card icons in the brand gold. */
+.md-typeset .grid.cards .twemoji svg {
+  fill: var(--md-accent-fg-color);
+}
+
+/* Keep the home page's H1 for screen readers/SEO without a visible heading above
+   the hero (Material otherwise injects the nav title as an H1). */
+.md-typeset .chipbox-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* Landing-page hero: intro copy beside the looping demo video (portrait phone
+   capture, 272×560, no audio). */
+/* .md-typeset raises Material's `.md-typeset figure` (max-width: 100%; width:
+   fit-content) over a bare class, so scope these the same way. */
+.md-typeset .chipbox-hero {
+  /* Query the hero's own width so the video centers exactly when it wraps. */
+  container-type: inline-size;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2rem;
+}
+.md-typeset .chipbox-hero__text {
+  flex: 1 1 20rem;
+  max-width: 40rem;
+  margin: 0;
+  font-size: 1.25rem;
+  color: var(--md-default-fg-color--light);
+}
+.md-typeset .chipbox-demo {
+  flex: 0 0 auto;
+  /* Native 272×560. Pin the width/ratio so the 2× poster doesn't briefly claim
+     544px before the video's metadata loads; auto left margin right-aligns it. */
+  width: 272px;
+  max-width: 100%;
+  aspect-ratio: 272 / 560;
+  margin: 0 0 0 auto;
+}
+
+/* 400px text basis + 2rem gap + 272px video = 712px. Below that the hero wraps,
+   so center the video under the text rather than pinning it right. */
+@container (max-width: 712px) {
+  .md-typeset .chipbox-demo {
+    margin-inline: auto;
+  }
+}
+.chipbox-demo video {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: 0.6rem;
+  background: #000;
+  box-shadow: 0 0.4rem 1.2rem rgba(0, 0, 0, 0.35);
+}

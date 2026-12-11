@@ -1,0 +1,39 @@
+{
+  "tag_name": "nightly",
+  "name": "Nightly 261210",
+  "prerelease": true,
+  "assets": [
+    {
+      "name": "chipbox-261210-universal.apk",
+      "browser_download_url": "https://github.com/owner/name/releases/download/nightly/chipbox-261210-universal.apk"
+    },
+    {
+      "name": "chipbox-261210-arm64-v8a.apk",
+      "browser_download_url": "https://github.com/owner/name/releases/download/nightly/chipbox-261210-arm64-v8a.apk"
+    },
+    {
+      "name": "chipbox-261210-x86_64.apk",
+      "browser_download_url": "https://github.com/owner/name/releases/download/nightly/chipbox-261210-x86_64.apk"
+    },
+    {
+      "name": "chipbox-261210-mapping.txt.gz",
+      "browser_download_url": "https://github.com/owner/name/releases/download/nightly/chipbox-261210-mapping.txt.gz"
+    },
+    {
+      "name": "chipbox-nightly-261210-amd64.deb",
+      "browser_download_url": "https://github.com/owner/name/releases/download/nightly/chipbox-nightly-261210-amd64.deb"
+    },
+    {
+      "name": "chipbox-nightly-261210-x86_64.rpm",
+      "browser_download_url": "https://github.com/owner/name/releases/download/nightly/chipbox-nightly-261210-x86_64.rpm"
+    },
+    {
+      "name": "chipbox-nightly-261210-x64.msi",
+      "browser_download_url": "https://github.com/owner/name/releases/download/nightly/chipbox-nightly-261210-x64.msi"
+    },
+    {
+      "name": "chipbox-nightly-261210-arm64.dmg",
+      "browser_download_url": "https://github.com/owner/name/releases/download/nightly/chipbox-nightly-261210-arm64.dmg"
+    }
+  ]
+}

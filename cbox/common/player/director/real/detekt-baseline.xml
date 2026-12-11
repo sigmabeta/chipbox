@@ -1,0 +1,22 @@
+<?xml version="1.0" ?>
+<SmellBaseline>
+  <ManuallySuppressedIssues/>
+  <CurrentIssues>
+    <ID>LargeClass:RealDirector.kt:RealDirector : Director</ID>
+    <ID>LargeClass:RealDirectorTest.kt:RealDirectorTest</ID>
+    <ID>LongMethod:RealDirector.kt:RealDirector$private fun reduceGeneratorError: Pair&lt;Model, List&lt;Effect&gt;&gt;</ID>
+    <ID>MaxLineLength:RealDirector.kt:RealDirector$switchToTrack(model.copy(session = session.copy(currentPosition = previousPosition)), setlist[previousPosition])</ID>
+    <ID>MaxLineLength:RealDirectorGestureUnlockTest.kt:RealDirectorGestureUnlockTest$val state = director.playbackState().first { it.state == net.sigmabeta.chipbox.player.director.PlayerState.ERROR }</ID>
+    <ID>MaxLineLength:RealDirectorTest.kt:RealDirectorTest$Session(type = SessionType.SETLIST, contentId = 0L, explicitSetlist = emptyList(), startingTrackId = 1L)</ID>
+    <ID>MaxLineLength:RealDirectorTest.kt:RealDirectorTest$assertEquals(listOf(1L, 2L), director.setlistState().first().map { it.trackId }, "no move on an out-of-range index")</ID>
+    <ID>MaxLineLength:RealDirectorTest.kt:RealDirectorTest$assertEquals(listOf(1L, 2L, 3L), director.setlistState().first().map { it.trackId }, "the active track isn't removable")</ID>
+    <ID>MaxLineLength:RealDirectorTest.kt:RealDirectorTest$assertEquals(listOf(3L, 1L, 2L), director.setlistState().first().map { it.trackId }, "saved order replayed verbatim")</ID>
+    <ID>MaxLineLength:RealDirectorTest.kt:RealDirectorTest$assertEquals(listOf(3L, 1L, 2L), director.setlistState().first().map { it.trackId }, "setlist reflects the new order")</ID>
+    <ID>MaxLineLength:RealDirectorTest.kt:RealDirectorTest$director.request(SessionRequest.Start(setlistSession(listOf(2L, 3L), startingPosition = 0)))</ID>
+    <ID>ReturnCount:RealDirector.kt:RealDirector$private fun Model.nextAudibleSlot: Long?</ID>
+    <ID>ReturnCount:RealDirector.kt:RealDirector$private fun Model.setlistEntries: List&lt;SetlistEntry&gt;</ID>
+    <ID>ReturnCount:RealDirector.kt:RealDirector$private fun reduceGeneratorEmitting: Pair&lt;Model, List&lt;Effect&gt;&gt;</ID>
+    <ID>ReturnCount:RealDirector.kt:RealDirector$private fun reduceTrackChange: Pair&lt;Model, List&lt;Effect&gt;&gt;</ID>
+    <ID>ReturnCount:RealDirector.kt:RealDirector$private suspend fun reduceGeneratorLoading: Pair&lt;Model, List&lt;Effect&gt;&gt;</ID>
+  </CurrentIssues>
+</SmellBaseline>

@@ -1,0 +1,124 @@
+# `:features:home:real`
+
+> The Home screen implementation — a modular, card-stacked landing tab assembled from independent `HomeModule`s.
+
+> The screen's `State`/`Action` value types live in `:features:home:api`; this module holds the ViewModel, Route and runtime helpers.
+
+The `:real` half of the Home feature: the `ChipboxListViewModel`, the Compose
+`Route`, the concrete card modules, and the Metro DI bindings that wire them in.
+The `State`/`Action` types and the pluggable `HomeModule` abstraction live in
+`:features:home:api`. The
+app includes this module to actually render Home; it is the only module that
+depends on the content/playback/scanner repositories. The screen is a list of
+sections, each owned by a `HomeModule` that emits its own `LCE<HomeModuleSection>`
+flow — the ViewModel patches each slot independently as data arrives, so a new
+row is a single-file change plus one DI `@Binds @IntoSet`.
+
+## Contents
+
+This is a large module; files are grouped by role.
+
+- **Screen scaffolding** — `HomeViewModel.kt`
+  (`@ContributesIntoMap(AppScope)` + `@ViewModelKey`, injects `Set<HomeModule>` +
+  `Repository`/`Director`/`LibrarySource`/`Scanner`; collects every module's flow,
+  drives the first-run empty state off `repository.getAllTracks(limit = 1)`, and
+  routes clicks/random picks/playback toggles in `handleAction`), `HomeState.kt` (in `:api`)
+  (`HomeState : ListState` + `HomeSectionState`; builds section rows via
+  `withStandardErrorAndLoading`, wraps multi-item sections in a
+  `HorizontalScrollerListModel`, and renders the empty-state CTAs). Host policy:
+  `AppCapabilities.canManageLibrary = false` (web) swaps the empty-state copy to
+  "managed on the server" and renders no folder/rescan CTAs; the ViewModel also
+  ignores those two actions so a stale event cannot start a browser scan.
+  `HomeAction.kt` (in `:api`; `sealed class HomeAction : ChipboxAction()` — game/artist/song clicks, the
+  random "RNG" actions, folder/rescan CTAs, and now-playing card events),
+  `HomeRoute.kt` (`HomeRoute(onEvent, modifier)` → `metroViewModel()` →
+  `ChipboxListEntry`). `HomeViewModel` also handles SAGE's
+  `SageAction.NotifClearClicked` by removing the notification from `NotifManager`.
+- **Module abstraction** (in `:api`) — `module/HomeModule.kt`: the `HomeModule` interface
+  (`id`, `priority`, `showHeader`, `state(): Flow<LCE<HomeModuleSection>>`) and
+  the `HomeModuleSection` row type (title + pre-built `ListModel`s).
+- **Card modules** — `modules/*HomeModule.kt`, one `HomeModule` per Home row,
+  ordered by `priority`: `NotifHomeModule` (-100, the in-app notification /
+  error-message row backed by `NotifManager`; hidden when empty),
+  `NowPlayingHomeModule` (0, headerless hero card),
+  `ScanStatusHomeModule` (50, live scan-progress card off the `Scanner` flows,
+  throttled to the injected `module/ScanRefreshInterval` — app graphs pass the
+  production cadence, the UI-test graph passes `0` to disable the `sample` throttle
+  and keep the card in lockstep with the driven scan verbs),
+  `GameOfTheDayHomeModule` (100), `RecentlyAddedGamesHomeModule` (150, a random
+  sample of games added in the last week via `Repository.getRecentlyAddedGames`),
+  `RecentlyPlayedGamesHomeModule` (200),
+  `MostPlayedSongsHomeModule` (300), `MostPlayedGamesHomeModule`,
+  `MostPlayedArtistsHomeModule` (500), and `RngTakeTheWheelHomeModule` (1000,
+  the random-pick tiles).
+- **DI bindings** — `di/HomeModuleBindings.kt`:
+  `@ContributesTo(AppScope)` interface that `@Multibinds` the `Set<HomeModule>`
+  and `@Binds @IntoSet` each concrete module into it.
+- **Tests** (`commonTest`) — `HomeViewModelTest.kt`, `HomeCapabilitiesTest.kt`
+  (server-managed empty state + ignored CTAs),
+  `modules/NotifHomeModuleTest.kt`, `modules/RngTakeTheWheelHomeModuleTest.kt`,
+  `modules/ScanStatusHomeModuleTest.kt`,
+  `modules/RecentlyAddedGamesHomeModuleTest.kt`,
+  driven over the repository/history/scanner/director/notif fakes.
+
+## Why depend on this module
+
+The app (`apps/android`, `apps/jvm`) depends on `:features:home:real` so the Home
+screen and its ViewModel get contributed into the `AppScope` graph and can be
+rendered by `ChipboxScreens.screenFor(Home)`. To merely *navigate* to Home,
+depend on `:features:home:api` instead — `:real` `api`-exposes `:api`, so it pulls
+the route key along transitively. Adding a new Home card means adding a
+`HomeModule` here and binding it in `HomeModuleBindings`; nothing else needs to
+change.
+
+## Using it
+
+```kotlin
+// A new Home row: implement HomeModule, then bind it into the set.
+class FavoritesHomeModule @Inject constructor(
+    private val repository: Repository,
+    private val stringProvider: StringProvider,
+) : HomeModule {
+    override val id = "favorites"
+    override val priority = 250 // renders between recently-played (200) and most-played-songs (300)
+
+    override fun state(): Flow<LCE<HomeModuleSection>> =
+        repository.getFavorites().map { /* … */ LCE.Content(HomeModuleSection(title, items)) }
+}
+
+// In HomeModuleBindings:
+@Binds @IntoSet
+fun bindFavoritesModule(impl: FavoritesHomeModule): HomeModule
+```
+
+**Keep `state()` cheap — fast loading is a hard requirement.** Home collects every
+module's flow on open, so a row must render quickly. Never load the whole catalog
+and filter/shuffle in memory (e.g. `getAllGames()` then `.filter`/`.shuffled`); push
+the filter, limit, and any random pick into a bounded, indexed repository query. If
+the surgical query you need doesn't exist, add it to `Repository` (and all its impls)
+rather than post-filtering a list-everything call — see `RecentlyAddedGamesHomeModule`
+over `Repository.getRecentlyAddedGames` for the pattern.
+
+```kotlin
+// Rendering the screen (done by ChipboxScreens):
+@Composable
+fun HomeRoute(onEvent: (SageEvent) -> Unit, modifier: Modifier = Modifier) {
+    val viewModel: HomeViewModel = metroViewModel()
+    ChipboxListEntry(viewModel, onEvent, modifier)
+}
+```
+
+## Module facts
+
+- **Plugin:** `chipbox.feature.real` + `chipbox.kmp.test`
+- **Targets:** Android + JVM; JS (Node) when built with `-Psage.js` (the
+  `feature.real` plugin transitively applies `sage.kmp.js`).
+- **Source set:** `commonMain` (impl) + `commonTest` (tests).
+- **SAGE/module dependencies:** `api`-exposes `:features:home:api`; implements
+  against `cbox/common` `ui.components.api`, `ui.list.api`, `appcomm.api`,
+  `capabilities.api`, `notif.api`, `strings.api`, `repository.api`, `history.api`, `models.api`,
+  `scanner.api`,
+  `contentsource.api`, `player.common.api`, `player.director.api`; and the
+  `:api`s of the `artist-detail`, `folder-picker`, `game-detail`, `now-playing`,
+  and `rescan-status` features (navigation targets). Tests use the
+  repository/history/contentsource/scanner/director `:fake`s.

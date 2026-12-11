@@ -1,0 +1,12 @@
+<?xml version="1.0" ?>
+<SmellBaseline>
+  <ManuallySuppressedIssues/>
+  <CurrentIssues>
+    <ID>MagicNumber:ErrorResponse.kt:200</ID>
+    <ID>MagicNumber:ErrorResponse.kt:299</ID>
+    <ID>ReturnCount:ErrorResponse.kt:fun apiErrorMessage: String?</ID>
+    <ID>StringShouldBeRawString:ChainFileCodecTest.kt:ChainFileCodecTest$"good\tfile:///good\nmalformed-no-tab\nalso-good\tfile:///also"</ID>
+    <ID>StringShouldBeRawString:ChainFileCodecTest.kt:ChainFileCodecTest$"name\turi\twith\ttabs"</ID>
+    <ID>StringShouldBeRawString:ModelSerializationTest.kt:ModelSerializationTest$"\"platform\":\"NES\""</ID>
+  </CurrentIssues>
+</SmellBaseline>

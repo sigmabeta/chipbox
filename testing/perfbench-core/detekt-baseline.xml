@@ -1,0 +1,8 @@
+<?xml version="1.0" ?>
+<SmellBaseline>
+  <ManuallySuppressedIssues/>
+  <CurrentIssues>
+    <ID>MatchingDeclarationName:AudioReport.kt:AudioMeasurement</ID>
+    <ID>StringShouldBeRawString:SystemHostEnvironmentTest.kt:SystemHostEnvironmentTest$"processor\t: 0\ncpu MHz\t\t: 2600.000"</ID>
+  </CurrentIssues>
+</SmellBaseline>

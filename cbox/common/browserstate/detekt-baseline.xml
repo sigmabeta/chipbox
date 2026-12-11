@@ -1,0 +1,15 @@
+<?xml version="1.0" ?>
+<SmellBaseline>
+  <ManuallySuppressedIssues/>
+  <CurrentIssues>
+    <ID>MaxLineLength:StoragePlaybackHistoryRepositoryTest.kt:StoragePlaybackHistoryRepositoryTest$BrowserStateCodecs.playHistory.decode(storage.raw(BrowserStateKeys.PLAYBACK_HISTORY)) is DecodeOutcome.Success</ID>
+    <ID>MaxLineLength:StoragePlaybackHistoryRepositoryTest.kt:StoragePlaybackHistoryRepositoryTest$assertEquals(listOf(3L, 1L), bounded.plays.map { it.trackId }, "oldest timestamp is dropped, order stays chronological")</ID>
+    <ID>MaxLineLength:StoragePlaybackSessionStoreTest.kt:StoragePlaybackSessionStoreTest$BrowserStateCodecs.playbackSession.decode(storage.raw(BrowserStateKeys.PLAYBACK_SESSION)) is DecodeOutcome.Success</ID>
+    <ID>MaxLineLength:StoragePlaylistsRepositoryTest.kt:StoragePlaylistsRepositoryTest$"""{"schemaVersion":1,"payload":{"nextId":2,"playlists":[{"id":1,"name":"P","createdAtMs":5,"trackIds":[9,4,9,7]}]}}"""</ID>
+    <ID>MaxLineLength:StorageSearchHistoryRepositoryTest.kt:StorageSearchHistoryRepositoryTest$BrowserStateCodecs.searchHistory.decode(storage.raw(BrowserStateKeys.SEARCH_HISTORY)) is DecodeOutcome.Success</ID>
+    <ID>MaxLineLength:VersionedStorageStoreTest.kt:VersionedStorageStoreTest$val second = launch { store.update { it.copy(tracks = it.tracks + FavoriteEntry(id = 2L, favoritedAtMs = 2L)) } }</ID>
+    <ID>ReturnCount:SessionSnapshotFiltering.kt:fun SessionSnapshot.withKnownTracks: SessionSnapshot?</ID>
+    <ID>ReturnCount:VersionedJsonCodec.kt:VersionedJsonCodec$fun decode: DecodeOutcome&lt;T&gt;</ID>
+    <ID>TooGenericExceptionCaught:VersionedStorageStore.kt:VersionedStorageStore$t: Throwable</ID>
+  </CurrentIssues>
+</SmellBaseline>

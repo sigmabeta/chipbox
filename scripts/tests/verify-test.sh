@@ -1,0 +1,134 @@
+#!/usr/bin/env bash
+#
+# verify-test.sh — tests for scripts/ci/verify.sh without a build, a device or a network.
+#
+# Uses SAGE's shared script-test harness (sage/scripts/app-test): a throwaway app root around a copy
+# of verify.sh, a symlink to the real sage submodule, the harness's stub ./gradlew and stub task
+# scripts, and a throwaway HOME. Nothing outside the scratch directory is touched. Runs under
+# /bin/bash (macOS's is 3.2).
+#
+# Usage: /bin/bash scripts/tests/verify-test.sh
+set -uo pipefail
+
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+REPO="$(cd "$HERE/../.." && pwd)"
+# shellcheck source=/dev/null
+. "$REPO/sage/scripts/app-test/harness.sh"
+
+app_test_init "$REPO"
+
+app_test_new_app run
+app_test_stub scripts/ci/check-vendored-changes.sh STUB_VENDOR_RC
+app_test_stub scripts/ci/verify-no-config-git.sh STUB_NOCFG_RC
+app_test_stub scripts/ci/verify-docker-release.sh STUB_DOCKER_RC
+app_test_stub scripts/ci/web.sh STUB_WEB_RC
+app_test_stub scripts/benchmark/device-audio.sh STUB_DEVICE_RC
+app_test_stub scripts/benchmark/device-ui.sh STUB_DEVICE_RC
+app_test_stub scripts/benchmark/device-startup.sh STUB_DEVICE_RC
+
+# ---- --list keeps every task name, device axes included
+app_test_run -- --list
+assert_rc "--list rc" 0 "$RC"
+assert_eq "--list names" "static-analysis docker-release benchmark unit-test screenshot shared-build web web-image android-lint release-jvm apk device-audio device-ui device-startup" "$(echo $OUT)"
+
+# ---- --help prints the header
+app_test_run -- --help
+assert_contains "--help" "$OUT" "verify.sh — run the same verification tasks CI runs"
+
+# ---- default run: no opt-in tasks, gradle flags kept, summary table
+app_test_run -- unit-test screenshot
+assert_rc "default rc" 0 "$RC"
+assert_contains "gradle flags" "$CALLS" "gradlew jvmTest --continue --build-cache --configuration-cache --console=plain"
+assert_contains "table" "$OUT" "OVERALL: PASS"
+assert_file "summary" "$APP/build/verification/summary.txt"
+assert_file "log" "$APP/build/verification/logs/unit-test.log"
+
+app_test_run -- --rerun unit-test
+assert_contains "--rerun" "$CALLS" "--rerun-tasks"
+
+# ---- static-analysis: three script steps + gradle, first failure wins
+app_test_run -- static-analysis
+assert_rc "sa rc" 0 "$RC"
+assert_contains "sa strings" "$(cat "$APP/build/verification/logs/static-analysis.log")" \
+  "check-user-facing-strings.sh --string-id-type ChipboxStringId"
+assert_contains "sa vendored" "$CALLS" "check-vendored-changes"
+assert_contains "sa gradle" "$CALLS" "gradlew ktlintCheck detekt --continue -Pchipbox.skipNative --build-cache"
+assert_contains "sa nocfg" "$CALLS" "verify-no-config-git"
+app_test_run STUB_VENDOR_RC=1 -- static-analysis
+assert_rc "sa fail rc" 1 "$RC"
+assert_contains "sa fail" "$OUT" "OVERALL: FAIL"
+assert_contains "sa still ran later steps" "$CALLS" "verify-no-config-git"
+
+# ---- --skip-apps leaves out the heavy tasks
+app_test_run -- --skip-apps unit-test apk
+assert_not_contains "skip-apps" "$CALLS" "collectReleaseApks"
+
+# ---- web / web-image opt-in
+app_test_run -- docker-release
+assert_not_contains "web off" "$CALLS" "web.sh"
+app_test_run -- --web docker-release
+assert_not_contains "web narrowed by filter" "$CALLS" "web.sh"
+app_test_run -- web
+assert_contains "web named" "$CALLS" "web.sh"
+app_test_run STUB_WEB_RC=3 -- web
+assert_rc "web skip rc" 0 "$RC"
+assert_contains "web skip" "$OUT" "SKIP"
+app_test_run -- web-image
+assert_contains "web-image arg" "$CALLS" "web.sh image"
+
+# ---- a mandatory task exiting 3 is a failure, not a skip
+app_test_run STUB_DOCKER_RC=3 -- docker-release
+assert_rc "mandatory 3 rc" 1 "$RC"
+
+# ---- device axes
+app_test_run -- --device-audio /corpus unit-test
+assert_not_contains "device with filter not named" "$CALLS" "device-audio"
+app_test_run -- --device-audio /corpus device-audio
+assert_contains "device flag+named" "$CALLS" "device-audio.sh /corpus"
+app_test_run -- --device-ui=/c2 device-ui
+assert_contains "device = form" "$CALLS" "device-ui.sh /c2"
+app_test_run -- device-startup
+assert_rc "device no corpus rc" 2 "$RC"
+assert_contains "device no corpus" "$ERR" "the device-startup task needs a corpus dir"
+app_test_run -- --device-audio
+assert_rc "device missing arg rc" 2 "$RC"
+assert_contains "device missing arg" "$ERR" "--device-audio needs a corpus dir"
+app_test_run STUB_DEVICE_RC=3 -- --device-audio /c device-audio
+assert_rc "device skip rc" 0 "$RC"
+assert_contains "device skip" "$OUT" "SKIP"
+app_test_run STUB_DEVICE_RC=1 -- --device-audio /c device-audio
+assert_rc "device fail rc" 1 "$RC"
+
+# ---- usage errors
+app_test_run -- --bogus
+assert_rc "unknown option rc" 2 "$RC"
+app_test_run -- nonsense
+assert_rc "unknown task rc" 2 "$RC"
+assert_contains "unknown task" "$ERR" "unknown task: nonsense"
+
+# ---- the output-directory guard (regression: on macOS `realpath -m` does not exist, so `.`, `./`,
+# `build/` and `x/..` slipped past the old string comparison and the run wiped the repo)
+for bad_out in . ./ "$APP" "$APP/" build build/ "$APP/build/../" "$HOME" /; do
+  : >"$APP/canary.txt"
+  app_test_run "VERIFY_OUT=$bad_out" -- unit-test
+  assert_rc "guard '$bad_out' rc" 2 "$RC"
+  assert_contains "guard '$bad_out' msg" "$ERR" "refusing to use"
+  assert_file "guard '$bad_out' kept files" "$APP/canary.txt"
+  assert_file "guard '$bad_out' kept script" "$APP/scripts/ci/verify.sh"
+done
+ln -s "$APP" "$APP_TEST_CASE/link-to-app"
+app_test_run "VERIFY_OUT=$APP_TEST_CASE/link-to-app" -- unit-test
+assert_rc "guard symlink rc" 2 "$RC"
+mkdir -p "$APP/custom"
+app_test_run VERIFY_OUT=custom -- unit-test
+assert_rc "custom out rc" 0 "$RC"
+assert_file "custom out summary" "$APP/custom/summary.txt"
+
+# ---- a clone without the submodule says how to fix it, instead of 'command not found'
+app_test_new_app nosage --no-sage
+app_test_run_in "$APP" -- --list
+assert_rc "no sage rc" 2 "$RC"
+assert_contains "no sage hint" "$ERR" "git submodule update --init --recursive"
+assert_not_contains "no sage noise" "$ERR" "command not found"
+
+app_test_summary

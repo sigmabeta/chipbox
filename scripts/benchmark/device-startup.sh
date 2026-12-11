@@ -1,0 +1,18 @@
+#!/usr/bin/env bash
+#
+# device-startup.sh — run the on-device startup benchmark and keep its result.
+#
+# The startup axis: cold and warm launch time to first content, measured with a macrobenchmark.
+# device-setup.sh stages the corpus; SAGE's device-common.sh runs and keeps the result.
+#
+# Runs on every attached device.
+#
+# Usage:
+#   scripts/benchmark/device-startup.sh <corpus-dir> [--scenario <id>] [--iterations <n>]
+set -uo pipefail
+AXIS="startup"
+TEST_CLASS="net.sigmabeta.chipbox.benchmark.LibraryStartupBenchmark"
+PRE_RUN_HOOK="chipbox_stage_corpus"
+source "${BASH_SOURCE[0]%/*}/../../sage/testing/perfbench/scripts/device-common.sh"
+source "${BASH_SOURCE[0]%/*}/device-setup.sh"
+chipbox_device_main "$@"

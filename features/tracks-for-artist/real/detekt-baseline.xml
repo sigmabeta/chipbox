@@ -1,0 +1,9 @@
+<?xml version="1.0" ?>
+<SmellBaseline>
+  <ManuallySuppressedIssues/>
+  <CurrentIssues>
+    <ID>MaxLineLength:TracksForArtistViewModelTest.kt:TracksForArtistViewModelTest.&lt;no name provided&gt;$override suspend</ID>
+    <ID>MaxLineLength:TracksForArtistViewModelTest.kt:TracksForArtistViewModelTest.&lt;no name provided&gt;$override suspend fun getTracksForArtist: List&lt;Track&gt;</ID>
+    <ID>TooGenericExceptionCaught:TracksForArtistViewModel.kt:TracksForArtistViewModel$ex: Exception</ID>
+  </CurrentIssues>
+</SmellBaseline>

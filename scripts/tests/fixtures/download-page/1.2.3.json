@@ -1,0 +1,39 @@
+{
+  "tag_name": "1.2.3",
+  "name": "1.2.3",
+  "prerelease": false,
+  "assets": [
+    {
+      "name": "chipbox-1.2.3.0-universal.apk",
+      "browser_download_url": "https://github.com/owner/name/releases/download/1.2.3/chipbox-1.2.3.0-universal.apk"
+    },
+    {
+      "name": "chipbox-1.2.3.0-arm64-v8a.apk",
+      "browser_download_url": "https://github.com/owner/name/releases/download/1.2.3/chipbox-1.2.3.0-arm64-v8a.apk"
+    },
+    {
+      "name": "chipbox-1.2.3.0-x86_64.apk",
+      "browser_download_url": "https://github.com/owner/name/releases/download/1.2.3/chipbox-1.2.3.0-x86_64.apk"
+    },
+    {
+      "name": "chipbox-1.2.3.0-mapping.txt.gz",
+      "browser_download_url": "https://github.com/owner/name/releases/download/1.2.3/chipbox-1.2.3.0-mapping.txt.gz"
+    },
+    {
+      "name": "chipbox-1.2.3-amd64.deb",
+      "browser_download_url": "https://github.com/owner/name/releases/download/1.2.3/chipbox-1.2.3-amd64.deb"
+    },
+    {
+      "name": "chipbox-1.2.3-x86_64.rpm",
+      "browser_download_url": "https://github.com/owner/name/releases/download/1.2.3/chipbox-1.2.3-x86_64.rpm"
+    },
+    {
+      "name": "chipbox-1.2.3-x64.msi",
+      "browser_download_url": "https://github.com/owner/name/releases/download/1.2.3/chipbox-1.2.3-x64.msi"
+    },
+    {
+      "name": "chipbox-1.2.3-arm64.dmg",
+      "browser_download_url": "https://github.com/owner/name/releases/download/1.2.3/chipbox-1.2.3-arm64.dmg"
+    }
+  ]
+}

@@ -1,0 +1,12 @@
+<?xml version="1.0" ?>
+<SmellBaseline>
+  <ManuallySuppressedIssues/>
+  <CurrentIssues>
+    <ID>MagicNumber:VolumeProcessor.kt:VolumeProcessor$1_000</ID>
+    <ID>MagicNumber:VolumeProcessor.kt:VolumeProcessor$3</ID>
+    <ID>MaxLineLength:VolumeProcessorTest.kt:VolumeProcessorTest$assertTrue(actualAfter &lt; VolumeProcessor.STARTING_GAIN, "expected smoothed gain to have decayed; was $actualAfter")</ID>
+    <ID>MaxLineLength:VolumeProcessorTest.kt:VolumeProcessorTest$processor.process(buffer, sampleRate = 48_000, inputStartMillis = 0.0, fadeStartMillis = 0.0, fadeLengthMillis = 0.0)</ID>
+    <ID>MaxLineLength:VolumeProcessorTest.kt:VolumeProcessorTest$processor.process(copy, sampleRate = 48_000, inputStartMillis = 0.0, fadeStartMillis = 0.0, fadeLengthMillis = 0.0)</ID>
+    <ID>ReturnCount:SilenceDetection.kt:fun isBufferSilent: Boolean</ID>
+  </CurrentIssues>
+</SmellBaseline>

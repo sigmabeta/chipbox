@@ -1,0 +1,194 @@
+name: Release
+
+# A strict X.Y.Z tag was pushed: build the distributions, check that the web/server image still
+# assembles, publish the release, then refresh the site's download page. The tag comes from
+# cut-release.yml, which cuts it on a `release` commit that CI passed — never from a hand-pushed tag,
+# which release-publish.yml refuses. The process is arch-docs/release-process.md (the shared model is
+# sage/docs/releasing.md).
+#
+# Repository secrets it needs:
+#   CHIPBOX_KEY_ALIAS, CHIPBOX_KEYSTORE_PASSWORD, CHIPBOX_KEY_PASSWORD
+#                                   unlock the committed chipbox.jks (required: a release build fails
+#                                   its signing check without them)
+
+on:
+  push:
+    tags: ['[0-9]+.[0-9]+.[0-9]+']
+
+# One release at a time, and never cancel a half-published one.
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  # The versioning switch: a release takes the tag on HEAD as its name and code. A called workflow
+  # does not inherit `env`, so build-dist.yml sets the same switch for the build jobs from its
+  # `mode` input.
+  SAGE_RELEASE: 'true'
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    permissions:
+      contents: read
+    uses: ./.github/workflows/build-dist.yml
+    with:
+      mode: release
+      version: ${{ github.ref_name }}
+    secrets:
+      key-alias: ${{ secrets.CHIPBOX_KEY_ALIAS }}
+      keystore-password: ${{ secrets.CHIPBOX_KEYSTORE_PASSWORD }}
+      key-password: ${{ secrets.CHIPBOX_KEY_PASSWORD }}
+      cache-user: ${{ secrets.GRADLE_CACHE_USER || 'ci' }}
+      cache-password: ${{ secrets.GRADLE_CACHE_PASSWORD }}
+      cache-encryption-key: ${{ secrets.GRADLE_ENCRYPTION_KEY }}
+
+  # Multi-arch server image for the release: the Dockerfile's default `runtime` target, built from
+  # source. The `build` stage (web/WASM + server) runs once on the runner ($BUILDPLATFORM); only the
+  # per-arch runtime stages (JRE + distribution copy) run under QEMU for arm64. The result is verified
+  # as an OCI archive on the runner only — not pushed and not uploaded: v1 has no registry, no
+  # credentials, and no public distribution until an auth story exists (ADR-0003). This is a check,
+  # not a publication, so it runs on a release and not in build-dist.yml or the nightly; a failed
+  # image build blocks publish via this job's entry in `needs`.
+  web-image:
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    permissions:
+      contents: read
+    steps:
+      # SAGE's setup (full checkout with tags, Java, Gradle) only so the buildinfo step can run
+      # printAppVersion. No Android SDK and no LFS: nothing here builds Android or reads goldens. No
+      # cache credentials either: this job consumes no secrets (verify-docker-release.sh), and one
+      # configuration-only Gradle run only reads the cache, which is anonymous.
+      - uses: sigmabeta/sage/.github/actions/setup@v14
+        with:
+          android-packages: ''
+          lfs: 'false'
+          cache-url: ${{ vars.GRADLE_CACHE_URL }}
+      # arm64 binfmt so the TARGETPLATFORM runtime stage (JRE/apt) can run on the amd64 runner.
+      - uses: docker/setup-qemu-action@v3
+        with:
+          platforms: arm64
+      - uses: docker/setup-buildx-action@v3
+      - name: Read the pinned toolchain (single source - docker/*-version)
+        id: pins
+        run: |
+          set -euo pipefail
+          mkdir -p build
+          {
+            echo "node=$(cat docker/node-version)"
+            echo "yarn=$(cat docker/yarn-version)"
+            echo "emsdk=$(cat docker/emsdk-version)"
+          } >> "$GITHUB_OUTPUT"
+      # `.dockerignore` excludes `.git`, so the image can't read its version from git; resolve the
+      # identity here and pass it as build args (the Dockerfile's deterministic inputs). The version
+      # name and code are SAGE's web version (`<tag>.<commits>`, standard layout with platform digit 3),
+      # printed by `printAppVersion` without configuring any Kotlin/JS. The grep keeps only its
+      # `name=`/`code=` lines, so nothing else Gradle might print to stdout (a wrapper download) can
+      # reach $GITHUB_OUTPUT, and fails the step if they are missing.
+      - name: Resolve web build identity
+        id: buildinfo
+        run: |
+          set -euo pipefail
+          ./gradlew -q :apps:jvm:printAppVersion --platform=web | grep -E '^(name|code)=' >> "$GITHUB_OUTPUT"
+          {
+            echo "commit=$(git rev-parse --short HEAD)"
+            echo "branch=$(git rev-parse --abbrev-ref HEAD)"
+            echo "time_ms=$(( $(git log -1 --format=%ct) * 1000 ))"
+          } >> "$GITHUB_OUTPUT"
+      - name: Build linux/amd64 + linux/arm64 OCI image (not pushed)
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          platforms: linux/amd64,linux/arm64
+          push: false
+          outputs: type=oci,dest=build/chipbox-server-multiarch.tar
+          build-args: |
+            NODE_VERSION=${{ steps.pins.outputs.node }}
+            YARN_VERSION=${{ steps.pins.outputs.yarn }}
+            EMSDK_VERSION=${{ steps.pins.outputs.emsdk }}
+            CHIPBOX_BUILD_VERSION=${{ steps.buildinfo.outputs.name }}
+            CHIPBOX_BUILD_VERSION_CODE=${{ steps.buildinfo.outputs.code }}
+            CHIPBOX_BUILD_COMMIT=${{ steps.buildinfo.outputs.commit }}
+            CHIPBOX_BUILD_BRANCH=${{ steps.buildinfo.outputs.branch }}
+            CHIPBOX_BUILD_TIME_MS=${{ steps.buildinfo.outputs.time_ms }}
+          # One cache scope for the shared multi-platform build. The CI web job builds only the
+          # `smoke` target from a host-built distribution, so it has no build-stage layers to share.
+          cache-from: type=gha,scope=web-multiarch
+          cache-to: type=gha,mode=max,scope=web-multiarch
+      - name: Verify the OCI archive contains both architectures
+        run: >-
+          python3 scripts/ci/verify-oci-index.py
+          build/chipbox-server-multiarch.tar linux/amd64 linux/arm64
+      # Deliberately not uploaded: v1 builds the multi-arch archive on the runner and verifies its
+      # index, but the image is not published or distributed (no registry, no public artifact).
+      - name: Load the amd64 image for the runtime smoke (cache hits the multi-arch build)
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          platforms: linux/amd64
+          push: false
+          load: true
+          tags: chipbox-server:release-amd64
+          build-args: |
+            NODE_VERSION=${{ steps.pins.outputs.node }}
+            YARN_VERSION=${{ steps.pins.outputs.yarn }}
+            EMSDK_VERSION=${{ steps.pins.outputs.emsdk }}
+            CHIPBOX_BUILD_VERSION=${{ steps.buildinfo.outputs.name }}
+            CHIPBOX_BUILD_VERSION_CODE=${{ steps.buildinfo.outputs.code }}
+            CHIPBOX_BUILD_COMMIT=${{ steps.buildinfo.outputs.commit }}
+            CHIPBOX_BUILD_BRANCH=${{ steps.buildinfo.outputs.branch }}
+            CHIPBOX_BUILD_TIME_MS=${{ steps.buildinfo.outputs.time_ms }}
+          cache-from: type=gha,scope=web-multiarch
+      - name: Smoke the amd64 image (health, SPA, nine WASM pairs)
+        run: scripts/ci/web-image-smoke.sh chipbox-server:release-amd64 --platform linux/amd64
+      - name: Load the arm64 image for a contents check
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          platforms: linux/arm64
+          push: false
+          load: true
+          tags: chipbox-server:release-arm64
+          build-args: |
+            NODE_VERSION=${{ steps.pins.outputs.node }}
+            YARN_VERSION=${{ steps.pins.outputs.yarn }}
+            EMSDK_VERSION=${{ steps.pins.outputs.emsdk }}
+            CHIPBOX_BUILD_VERSION=${{ steps.buildinfo.outputs.name }}
+            CHIPBOX_BUILD_VERSION_CODE=${{ steps.buildinfo.outputs.code }}
+            CHIPBOX_BUILD_COMMIT=${{ steps.buildinfo.outputs.commit }}
+            CHIPBOX_BUILD_BRANCH=${{ steps.buildinfo.outputs.branch }}
+            CHIPBOX_BUILD_TIME_MS=${{ steps.buildinfo.outputs.time_ms }}
+          cache-from: type=gha,scope=web-multiarch
+      # `docker create` + `docker cp` needs no QEMU: inspect the arm64 filesystem directly and
+      # assert the jar carries all nine emulator pairs.
+      - name: Verify the arm64 image contents (nine WASM pairs)
+        run: >-
+          scripts/ci/web-image-smoke.sh chipbox-server:release-arm64
+          --platform linux/arm64 --contents-only
+
+  # Refuses a tag that is not a release: not strict X.Y.Z, not on origin/release, or on a commit
+  # without the `Source-Commit` trailer. Only then is the release created, from the artifacts above.
+  publish:
+    needs: [build, web-image]
+    permissions:
+      contents: write
+      actions: read
+    uses: sigmabeta/sage/.github/workflows/release-publish.yml@v14
+    with:
+      artifact-pattern: 'release-*'
+
+  pages:
+    needs: publish
+    permissions:
+      actions: write
+    runs-on: ubuntu-latest
+    steps:
+      - name: Dispatch the Pages build
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        # No `--ref`: the dispatch runs on the default branch, which is where the site is built.
+        run: gh workflow run pages.yml

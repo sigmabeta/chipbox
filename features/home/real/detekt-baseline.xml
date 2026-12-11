@@ -1,0 +1,16 @@
+<?xml version="1.0" ?>
+<SmellBaseline>
+  <ManuallySuppressedIssues/>
+  <CurrentIssues>
+    <ID>LoopWithTooManyJumpStatements:RecentlyPlayedGamesHomeModule.kt:RecentlyPlayedGamesHomeModule$for</ID>
+    <ID>MaxLineLength:HomeViewModel.kt:HomeViewModel$PlayerState.PAUSED, PlayerState.IDLE, PlayerState.STOPPED, PlayerState.ERROR -&gt; director.request(SessionRequest.Play)</ID>
+    <ID>MaxLineLength:RecentlyAddedGamesHomeModuleTest.kt:RecentlyAddedGamesHomeModuleTest$RecentlyAddedGamesHomeModule(repoWith(flow), CountingScanner(UnconfinedTestDispatcher()), FakeStringProvider.ids())</ID>
+    <ID>MaxLineLength:RngTakeTheWheelHomeModuleTest.kt:RngTakeTheWheelHomeModuleTest$RngTakeTheWheelHomeModule(repoWithTracks(flow), CountingScanner(UnconfinedTestDispatcher()), FakeStringProvider.ids())</ID>
+    <ID>MaxLineLength:ScanStatusHomeModule.kt:Accumulator$changes.add(Change(nextChangeId++, event.name, ChangeKind.ADDED, event.trackCount, event.id, event.imageUrl))</ID>
+    <ID>MaxLineLength:ScanStatusHomeModule.kt:Accumulator$changes.add(Change(nextChangeId++, event.name, ChangeKind.UPDATED, event.trackCount, event.id, event.imageUrl))</ID>
+    <ID>MaxLineLength:ScanStatusHomeModule.kt:ScanStatusHomeModule$ScanCardStatus.SCANNING -&gt; ScanStatusDetail.Rows(acc.changes.asReversed().map { changeRow(it) }.toImmutableList())</ID>
+    <ID>MaxLineLength:ScanStatusHomeModuleTest.kt:ScanStatusHomeModuleTest$scanner.pushState(ScannerState.Complete(timeInSeconds = 60, gamesFound = 10, tracksFound = 200, tracksFailed = 4))</ID>
+    <ID>MaxLineLength:UnplayedGamesHomeModuleTest.kt:UnplayedGamesHomeModuleTest$UnplayedGamesHomeModule(repoWith(flow), FakePlaybackHistoryRepository(), idleScanner(), FakeStringProvider.ids())</ID>
+    <ID>ReturnCount:GameOfTheDayHomeModule.kt:GameOfTheDayHomeModule$private suspend fun pickOfTheDay: LCE&lt;HomeModuleSection&gt;</ID>
+  </CurrentIssues>
+</SmellBaseline>

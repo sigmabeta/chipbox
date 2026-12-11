@@ -1,0 +1,82 @@
+# `:cbox:common:uitest`
+
+> Cross-platform Compose UI-test harness that drives the real Chipbox UI over fakes, on desktop and on-device.
+
+A test-only module (no main source — a Gradle path with no `:api` suffix). It
+hosts the **real** `ChipboxAppUi` shell over a Metro graph of **fake** bindings,
+exposes a small DSL for scripting screens, and ships the actual UI test specs.
+The specs live in `src/jvmTest` (so Android Studio shows and runs them) and the
+`sage.compose.uitest` plugin mirrors them onto **both** the `jvmTest` (desktop
+unit) and `androidDeviceTest` (instrumented) trees, so the same scripts run in
+both places.
+
+> **For agents:** you **may add** new UI tests, but you **must not modify** any
+> existing test — assertions, data, name, or structure. The tests are the source
+> of truth, owned by humans. If your change breaks one, stop and report it.
+
+## Contents
+
+**Base harness / DSL**
+- `ChipboxUiTest.kt` — the entry point `runChipboxUiTest { ... }` and the `ChipboxUiTest` class. Launches the shell, then exposes the verbs specs use: navigation (`startAtScreen`, `startFromSession`), seeding (`seedGame`, `seedPlaylist`, `favoriteTrack`, lookups like `gameId`/`trackId`/`artistId`), scan driving (`beginScan`/`scanReadingFile`/`completeScan`/`failScan`), interaction (`click*`, `typeSearch`, `clickTag`), and typed assertions (`assertTitle`, `assert*ItemDisplayed`, `assertSectionHeader`, `assertContentDescription`, `assertNavigationEvent*`, `assertDirectorReceived*`, `assertStartedSession`).
+
+**Test app graph + DI**
+- `harness/TestAppGraph.kt` — a Metro `@DependencyGraph(AppScope::class)` (extends `ViewModelGraph`) that provides the leaf bindings a real screen's ViewModel needs, all backed by fakes: `RandomMemoryRepository` (deterministic seed-1234 library of 10 games / 50 tracks / 5 artists), `FakeDirector`, `CountingScanner`, fake favorites/playlists/settings/debug repos, a `FakeFileSystem`, the **real** composeResources-backed `StringProvider` (a `MapStringProvider` preloaded via `loadChipboxStrings()`), and `ScanRefreshInterval(0)` (disables the Home scan-status card's `sample` throttle so scan assertions don't race the next sampled frame). `createTestAppGraph()` builds a fresh one per test.
+- `TestAppGraph` lists SAGE's opt-in `ViewModelFactoryBindings` container, which binds the `MetroViewModelFactory` backing `metroViewModel<T>()` in hosted screens, populated by every `@ContributesIntoMap` ViewModel on the test classpath.
+
+**Host, shared verbs, failure artifacts, observe delay**
+- All of these come from SAGE's `:testing:uitest-harness` (`runSageUiTest`, `SageUiTest`): the lifecycle/ViewModel-store/logger host, `click*`/`assert*`/`waitForContent*`/`scrollToTag` verbs, the semantics-dump + PNG failure artifacts (desktop `build/uitest-failures`; device AGP `additionalTestOutputDir`), and the observe delay. `ChipboxUiTest` extends `SageUiTest` and adds only chipbox's seeding and domain verbs. The delay is still set with `-Pchipbox.uitest.actionDelayMs` (`sageComposeUiTest { propertyPrefix("chipbox.uitest") }`).
+
+- `harness/DeviceContext.kt` (`androidDeviceTest` only) — chipbox's own binding: contributes the instrumentation's target `Context` to the test graph, which the Android-only bindings on the device classpath (the folder picker's storage-volume provider) need.
+
+**Test specs** (`src/jvmTest/*Test.kt`, mirrored to `androidDeviceTest`)
+- The actual UI test cases — do not modify them. They cover browse flows (`BrowseAllTracksTest`, `BrowseByArtistTest`, `BrowseByGameTest`, `BrowseByPlatformTest`, `GamesForPlatformTest`, `GameDetailHarnessTest`), playlists (`PlaylistsTest`, `PlaylistDetailTest`, `AddToPlaylistTest`), playback (`NowPlayingTest`, `NowPlayingTransportTest`, `MiniPlayerTransportTest`, `PlaybackStatusTest`, `DirectorRequestTest`), `SearchTest`, `FavoritesTest`, `SettingsTest`, library/management (`LibraryTest`, `ManageLibraryTest`, `FolderPickerTest`), scan status (`RescanStatusTest`, `ScanStatusModuleTest`), debug screens (`CrashLogTest`, `ErrorLogTest`, `ComponentLibraryTest`), the full shell (`FullShellHarnessTest`, `StartAtScreenTest`, `SmokeTest`), and supporting fixtures (`SectionHeaderTest`, `ClickItemTest`, `SecondScreenDataTest`, `RandomMemoryRepositoryTest`).
+
+## Why depend on this module
+
+You don't depend on `:cbox:common:uitest` — nothing consumes it; it is the test
+module itself. It pulls in `appui.api` (which `api`-exposes every feature `:real`
+ViewModel) plus the `:fake` repositories and the real string provider, so the
+`TestAppGraph` can satisfy every hosted screen's dependencies.
+
+## Running it
+
+```sh
+# Desktop (JVM unit-test tree)
+./gradlew :cbox:common:uitest:jvmTest
+
+# Desktop at a phone's layout size (Pixel 7 here; take the system bars off the height)
+./gradlew :cbox:common:uitest:jvmTest -Pchipbox.uitest.viewport=1080x2220@2.625
+
+# On-device (instrumented), with an observe-delay to watch each action
+./gradlew :cbox:common:uitest:connectedAndroidDeviceTest -Pchipbox.uitest.actionDelayMs=1500
+```
+
+A spec, for reference (do not edit existing ones):
+
+```kotlin
+@Test
+fun opensGameDetail() = runChipboxUiTest {
+    startAtScreen(GameDetail(gameId("Iron Quest")))
+    assertTitle("Iron Quest")
+    assertSectionHeader("Songs")
+}
+```
+
+`-Pchipbox.uitest.actionDelayMs` inserts a real pause before each click and at
+the end of a test (routed in as a JVM system property on desktop and an
+instrumentation arg on-device). On desktop, failure artifacts land in
+`build/uitest-failures`.
+
+## Module facts
+
+- **Plugin:** `sage.kmp` + `sage.compose.uitest` (the shared rails) + `metro` +
+  `chipbox.plugins.kmp.test`
+- **Targets:** Android device-test (`androidDeviceTest`) + JVM (`jvmTest`); no JS
+- **Source set:** `jvmTest` (canonical specs + harness, mirrored to
+  `androidDeviceTest`), `androidDeviceTest` (`DeviceContext.kt`, device only)
+- **SAGE/module dependencies:** `appui.api`; `capabilities.api`; feature `:real`/`:api`
+  (`gameDetail`, `artistDetail`, `favorites`, `playlists`, `playlistDetail`);
+  the `:api` + `:fake` pairs for repository, history, favorites, playlists,
+  director, settings, contentsource, scanner, debug, debugInfo; `strings:api` +
+  `strings:real`; SAGE `di`/`logging`/`appinfo`/`ui.strings`/`ui.perfCompose`,
+  `metrox.viewmodel`, lifecycle-runtime-compose, okio fake filesystem

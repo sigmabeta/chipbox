@@ -1,0 +1,10 @@
+<?xml version="1.0" ?>
+<SmellBaseline>
+  <ManuallySuppressedIssues/>
+  <CurrentIssues>
+    <ID>MaxLineLength:RealSpeaker.kt:RealSpeaker$val neededShorts = converter.maxOutputFrames(inputFrames, currentInputRate, currentOutputRate) * SHORTS_PER_FRAME</ID>
+    <ID>MaxLineLength:RealSpeaker.kt:RealSpeaker$val outputFrames = converter.process(audio.data, inputFrames, currentInputRate, currentOutputRate, resampleBuffer)</ID>
+    <ID>MaxLineLength:SourceDataLineSpeaker.kt:SourceDataLineSpeaker$val neededShorts = converter.maxOutputFrames(inputFrames, currentInputRate, currentOutputRate) * SHORTS_PER_FRAME</ID>
+    <ID>ReturnCount:RealSpeaker.kt:RealSpeaker$override fun readSinkPositionMs: Long</ID>
+  </CurrentIssues>
+</SmellBaseline>

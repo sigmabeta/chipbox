@@ -1,0 +1,7 @@
+<?xml version="1.0" ?>
+<SmellBaseline>
+  <ManuallySuppressedIssues/>
+  <CurrentIssues>
+    <ID>MaxLineLength:FakePcmTrackSource.kt:FakePcmTrackSource$override suspend fun seek: Unit</ID>
+  </CurrentIssues>
+</SmellBaseline>
