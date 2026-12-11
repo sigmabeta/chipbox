@@ -99,7 +99,7 @@ jobs:
             echo "time_ms=$(( $(git log -1 --format=%ct) * 1000 ))"
           } >> "$GITHUB_OUTPUT"
       - name: Build linux/amd64 + linux/arm64 OCI image (not pushed)
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@v7
         with:
           context: .
           platforms: linux/amd64,linux/arm64
@@ -125,7 +125,7 @@ jobs:
       # Deliberately not uploaded: v1 builds the multi-arch archive on the runner and verifies its
       # index, but the image is not published or distributed (no registry, no public artifact).
       - name: Load the amd64 image for the runtime smoke (cache hits the multi-arch build)
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@v7
         with:
           context: .
           platforms: linux/amd64
@@ -145,7 +145,7 @@ jobs:
       - name: Smoke the amd64 image (health, SPA, nine WASM pairs)
         run: scripts/ci/web-image-smoke.sh chipbox-server:release-amd64 --platform linux/amd64
       - name: Load the arm64 image for a contents check
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@v7
         with:
           context: .
           platforms: linux/arm64
