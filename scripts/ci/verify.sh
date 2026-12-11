@@ -86,6 +86,8 @@ VERIFY_GRADLE_FLAGS=(--build-cache --configuration-cache --console=plain)
 VERIFY_TASKS=(
   "static-analysis|fn|verify_static_analysis"
   "docker-release|shell|scripts/ci/verify-docker-release.sh"
+  # The download page generator against stub `gh` fixtures: no network, no build, no token.
+  "download-page|shell|scripts/tests/gen-download-page-test.sh"
   "benchmark|gradle|:benchmark:compileBenchmarkKotlin -Pchipbox.skipNative"
   "unit-test|gradle|jvmTest --continue"
   "screenshot|gradle|verifyPaparazziDebug --continue"
