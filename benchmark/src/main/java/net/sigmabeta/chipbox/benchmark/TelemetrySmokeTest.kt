@@ -259,6 +259,9 @@ class TelemetrySmokeTest {
     private fun restartApp() {
         SystemClock.sleep(QUEUE_SETTLE_MS)
         device.executeShellCommand("am force-stop ${DeviceBenchmark.TARGET_PACKAGE}")
+        // A long run can outlast the screen timeout; the launch must not land behind the keyguard.
+        device.wakeUp()
+        device.executeShellCommand("wm dismiss-keyguard")
         launchApp()
     }
 
@@ -460,10 +463,12 @@ class TelemetrySmokeTest {
         var found = device.wait(Until.findObject(selector), appearTimeoutMs)
         for (direction in listOf(Direction.DOWN, Direction.UP)) {
             var scrolls = 0
-            var canScroll = true
-            while (found == null && canScroll && scrolls < LIST_SCROLLS) {
-                // `scroll` reports whether the list can still move that way.
-                canScroll = runCatching {
+            var moved = true
+            while (found == null && moved && scrolls < LIST_SCROLLS) {
+                // Compose sends no scroll events, so `scroll`'s result says nothing; the list is at
+                // its end once a swipe leaves the visible text unchanged.
+                val before = visibleTexts()
+                val _ = runCatching {
                     val list = verticalScroller(device)
                     val margin = device.displayWidth / GESTURE_MARGIN_DIVISOR
                     // Once something plays, the mini player overlays the list's bottom edge and
@@ -471,14 +476,18 @@ class TelemetrySmokeTest {
                     val bottom = maxOf(margin, list.visibleBounds.height() / PLAYER_CLEAR_DIVISOR)
                     list.setGestureMargins(margin, margin, margin, bottom)
                     list.scroll(direction, LIST_SCROLL_FRACTION)
-                }.getOrDefault(false)
+                }
                 scrolls++
                 device.waitForIdle()
                 found = device.findObject(selector)
+                moved = visibleTexts() != before
             }
         }
         return found
     }
+
+    private fun visibleTexts(): List<String> =
+        runCatching { device.findObjects(By.textContains("")).mapNotNull { it.text } }.getOrDefault(emptyList())
 
     // ---- markers ----
 
