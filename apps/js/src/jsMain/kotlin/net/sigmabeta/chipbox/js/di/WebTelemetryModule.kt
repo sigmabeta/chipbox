@@ -15,6 +15,7 @@ import net.sigmabeta.chipbox.telemetry.real.TelemetryDevice
 import net.sigmabeta.chipbox.telemetry.real.TelemetryEndpoint
 import net.sigmabeta.chipbox.telemetry.real.TelemetryPlatform
 import net.sigmabeta.chipbox.telemetry.real.TelemetrySession
+import net.sigmabeta.chipbox.telemetry.real.withoutTelemetry
 import net.sigmabeta.sage.appinfo.AppInfo
 import net.sigmabeta.sage.coroutines.SageDispatchers
 import net.sigmabeta.sage.di.AppScope
@@ -62,7 +63,8 @@ object WebTelemetryModule {
         queuePath = "/telemetry/queue.jsonl".toPath(),
         scope = scope,
         dispatchers = dispatchers,
-        hatchet = hatchet,
+        // Its own failures are logged but never become error Events.
+        hatchet = hatchet.withoutTelemetry(),
     )
 }
 

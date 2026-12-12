@@ -9,14 +9,20 @@ import io.ktor.client.HttpClient
 import io.ktor.client.engine.okhttp.OkHttp
 import kotlinx.coroutines.CoroutineScope
 import net.sigmabeta.chipbox.AndroidTelemetryConfig
+import net.sigmabeta.chipbox.crash.CrashReportStore
+import net.sigmabeta.chipbox.crash.real.CrashTelemetryDrain
+import net.sigmabeta.chipbox.telemetry.ChipboxTelemetry
 import net.sigmabeta.chipbox.telemetry.TelemetryConsent
 import net.sigmabeta.chipbox.telemetry.real.ChipboxTelemetryReporter
 import net.sigmabeta.chipbox.telemetry.real.InstallIdStore
+import net.sigmabeta.chipbox.telemetry.real.TelemetryErrorForwarder
 import net.sigmabeta.chipbox.telemetry.real.TelemetrySession
+import net.sigmabeta.chipbox.telemetry.real.withoutTelemetry
 import net.sigmabeta.sage.appinfo.AppInfo
 import net.sigmabeta.sage.coroutines.SageDispatchers
 import net.sigmabeta.sage.di.AppScope
 import net.sigmabeta.sage.logging.Hatchet
+import net.sigmabeta.sage.storage.common.Storage
 import okio.FileSystem
 import okio.Path.Companion.toOkioPath
 
@@ -53,6 +59,29 @@ object AndroidTelemetryModule {
         queuePath = context.filesDir.resolve("telemetry").resolve("queue.jsonl").toOkioPath(),
         scope = scope,
         dispatchers = dispatchers,
-        hatchet = hatchet,
+        // Its own failures are logged but never become error Events.
+        hatchet = hatchet.withoutTelemetry(),
     )
+
+    @Provides
+    @SingleIn(AppScope::class)
+    fun provideCrashTelemetryDrain(
+        crashReportStore: CrashReportStore,
+        storage: Storage,
+        consent: TelemetryConsent,
+        telemetry: ChipboxTelemetry,
+    ): CrashTelemetryDrain = CrashTelemetryDrain(crashReportStore, storage, consent, telemetry)
+}
+
+/**
+ * What `ChipboxApplication.onCreate` needs to finish starting Telemetry: the forwarder that turns
+ * logged errors into `error` Events, and the drain that sends the previous runs' crashes.
+ * Contributed to the app graph, so launch code reads it with `asContribution`.
+ */
+@ContributesTo(AppScope::class)
+interface AndroidTelemetryLaunch {
+    val telemetryErrorForwarder: TelemetryErrorForwarder
+    val crashTelemetryDrain: CrashTelemetryDrain
+    val telemetryScope: CoroutineScope
+    val telemetryDispatchers: SageDispatchers
 }
