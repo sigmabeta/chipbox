@@ -235,6 +235,8 @@ class TelemetrySmokeTest {
 
     private fun openSettings() {
         if (device.hasObject(By.text(SETTINGS_TITLE))) return
+        // Search hides the top bar (and its Menu); Home always shows it.
+        if (device.wait(Until.findObject(By.desc(MENU)), SHORT_WAIT_MS) == null) tab(HOME)
         val menu = device.wait(Until.findObject(By.desc(MENU)), NAV_TIMEOUT_MS) ?: error("no '$MENU' button")
         menu.click()
         awaitText(SETTINGS_TITLE, NAV_TIMEOUT_MS, "Settings")
