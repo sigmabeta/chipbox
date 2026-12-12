@@ -96,7 +96,7 @@ assert_contains "both: the .dmg is linked" "$OUT" "chipbox-1.2.3-arm64.dmg"
 assert_not_contains "both: the R8 mapping is never a platform link" "$OUT" "mapping.txt.gz"
 assert_contains "both: the nightly tab names its tag" "$OUT" "Version **[nightly]($RELEASES/tag/nightly)**"
 assert_contains "both: the nightly APK is linked" "$OUT" \
-  "chipbox-261210-universal.apk"
+  "chipbox-nightly-261210-universal.apk"
 assert_contains "both: the nightly's desktop installers carry its name" "$OUT" \
   "chipbox-nightly-261210-x64.msi"
 assert_not_contains "both: nothing says a channel is missing" "$OUT" "yet"
@@ -132,6 +132,6 @@ assert_rc "404: the page is still generated" 0 "$RC"
 assert_contains "404: the release is still named" "$OUT" "Version **[1.2.3]($RELEASES/tag/1.2.3)**"
 assert_not_contains "404: the JSON body never reaches the page" "$OUT" "Not Found"
 assert_contains "404: the section says the release has no APK" "$OUT" "No APK in this release"
-assert_contains "404: the nightly is unaffected" "$OUT" "chipbox-261210-universal.apk"
+assert_contains "404: the nightly is unaffected" "$OUT" "chipbox-nightly-261210-universal.apk"
 
 app_test_summary

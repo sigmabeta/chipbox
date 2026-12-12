@@ -7,8 +7,9 @@ name: Build the distributions
 #
 # The installers are renamed from what the tools write because jpackage names them by the numeric
 # package version (`chipbox_1.2.3-1_amd64.deb`), not by the build's identity. The APKs keep
-# `collectReleaseApks`' names, `chipbox-<versionName>-<abi>.apk`: that name already carries the
-# identity, which is the tag in a release and the date in a nightly.
+# `collectReleaseApks`' names, `chipbox-<versionName>-<abi>.apk` (`chipbox-nightly-<date>-<abi>.apk`
+# for a nightly): that name already carries the identity, which is the tag in a release and
+# `nightly-<date>` in a nightly.
 #
 # The versioning switch comes from `mode`, not from the caller's env: a called workflow does not
 # inherit it. `SAGE_RELEASE` is on only when it is exactly `true`, and a blank `SAGE_NIGHTLY_DATE`
