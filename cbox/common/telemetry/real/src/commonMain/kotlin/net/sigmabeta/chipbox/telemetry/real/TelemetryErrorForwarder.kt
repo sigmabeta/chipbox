@@ -39,18 +39,24 @@ class TelemetryErrorForwarder(private val maxEventsPerSession: Int = DEFAULT_MAX
      * [recentErrors] is the platform logger's error ring, read only for an error, to find its tag.
      */
     fun forward(severity: Int, message: String, recentErrors: () -> List<HatchetError>) {
-        if (!Severity.isRecorded(severity)) return
-        val target = telemetry.value ?: return
-        if (!forwarding.compareAndSet(expect = false, update = true)) return
-        try {
-            val redacted = TelemetryRedaction.message(message)
-            val hash = redacted.hashCode()
-            val sent = sentHashes.value
-            if (hash in sent || sent.size >= maxEventsPerSession) return
+        val target = telemetry.value
+        if (target == null || !Severity.isRecorded(severity)) return
+        if (forwarding.compareAndSet(expect = false, update = true)) {
+            try {
+                send(target, message, recentErrors)
+            } finally {
+                forwarding.value = false
+            }
+        }
+    }
+
+    private fun send(target: ChipboxTelemetry, message: String, recentErrors: () -> List<HatchetError>) {
+        val redacted = TelemetryRedaction.message(message)
+        val hash = redacted.hashCode()
+        val sent = sentHashes.value
+        if (hash !in sent && sent.size < maxEventsPerSession) {
             sentHashes.value = sent + hash
             target.recordError(operation(message, recentErrors()), redacted)
-        } finally {
-            forwarding.value = false
         }
     }
 

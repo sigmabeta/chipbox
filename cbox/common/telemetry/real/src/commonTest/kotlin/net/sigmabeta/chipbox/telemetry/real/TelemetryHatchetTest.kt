@@ -95,7 +95,10 @@ class TelemetryHatchetTest {
 
         decorated.e("Playback failed")
 
-        assertEquals(listOf<FakeChipboxTelemetry.Call>(FakeChipboxTelemetry.Call.Error("Player", "Playback failed")), telemetry.calls)
+        assertEquals(
+            listOf<FakeChipboxTelemetry.Call>(FakeChipboxTelemetry.Call.Error("Player", "Playback failed")),
+            telemetry.calls,
+        )
         assertEquals(listOf("Playback failed", "Telemetry failed to queue the error"), logged.map { it.message })
     }
 
@@ -119,7 +122,10 @@ class TelemetryHatchetTest {
         forwarder.attach(telemetry)
         hatchet.e("On time")
 
-        assertEquals(listOf<FakeChipboxTelemetry.Call>(FakeChipboxTelemetry.Call.Error("Player", "On time")), telemetry.calls)
+        assertEquals(
+            listOf<FakeChipboxTelemetry.Call>(FakeChipboxTelemetry.Call.Error("Player", "On time")),
+            telemetry.calls,
+        )
     }
 
     @Test

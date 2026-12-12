@@ -54,7 +54,10 @@ class PendingCrashes(private val capacity: Int = DEFAULT_CAPACITY) {
 
     fun record(crash: TelemetryCrash) {
         val now = state.updateAndGet { current ->
-            if (current is State.Holding && current.crashes.size < capacity) State.Holding(current.crashes + crash) else current
+            when {
+                current is State.Holding && current.crashes.size < capacity -> State.Holding(current.crashes + crash)
+                else -> current
+            }
         }
         if (now is State.Forwarding) now.telemetry.recordCrash(crash)
     }

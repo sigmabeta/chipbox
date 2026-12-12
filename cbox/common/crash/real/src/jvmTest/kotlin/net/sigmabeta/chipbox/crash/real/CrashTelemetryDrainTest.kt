@@ -97,7 +97,7 @@ class CrashTelemetryDrainTest {
             stackTrace = "java.io.IOException: cannot read /storage/emulated/0/Music/alice/track.spc\n" +
                 "\tat net.sigmabeta.chipbox.Reader.read(Reader.kt:42)",
             recentErrors = listOf(
-                CrashReport.RecentError(150L, "Scanner", "scan-1", "Skipped C:\\Users\\alice\\bad.vgm"),
+                CrashReport.RecentError(150L, "Scanner", "scan-1", """Skipped C:\Users\alice\bad.vgm"""),
             ),
         )
 
@@ -108,14 +108,18 @@ class CrashTelemetryDrainTest {
                 exceptionClass = "java.io.IOException",
                 thread = "main",
                 message = "cannot read track.spc",
-                stack = "java.io.IOException: cannot read track.spc\n\tat net.sigmabeta.chipbox.Reader.read(Reader.kt:42)",
+                stack = "java.io.IOException: cannot read track.spc\n" +
+                    "\tat net.sigmabeta.chipbox.Reader.read(Reader.kt:42)",
                 recentErrors = listOf("Scanner: Skipped bad.vgm"),
             ),
             sentCrashes().single(),
         )
     }
 
-    private fun drain(storage: FakeStorage, consent: FakeTelemetryConsent = FakeTelemetryConsent()) = CrashTelemetryDrain(
+    private fun drain(
+        storage: FakeStorage,
+        consent: FakeTelemetryConsent = FakeTelemetryConsent(),
+    ) = CrashTelemetryDrain(
         store = RealCrashReportStore(crashDir, BluntHatchet()),
         storage = storage,
         consent = consent,

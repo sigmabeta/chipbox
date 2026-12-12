@@ -19,7 +19,9 @@ class TelemetryJvmHatchetTest {
 
         assertEquals("TelemetryJvmHatchetTest", hatchet.recentErrors.single().tag)
         assertEquals(
-            listOf<FakeChipboxTelemetry.Call>(FakeChipboxTelemetry.Call.Error("TelemetryJvmHatchetTest", "Failed to read track.spc")),
+            listOf<FakeChipboxTelemetry.Call>(
+                FakeChipboxTelemetry.Call.Error("TelemetryJvmHatchetTest", "Failed to read track.spc"),
+            ),
             telemetry.calls,
         )
     }

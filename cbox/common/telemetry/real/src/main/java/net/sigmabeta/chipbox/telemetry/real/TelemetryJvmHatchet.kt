@@ -15,7 +15,8 @@ class TelemetryJvmHatchet(
     fallbackTag: String,
     private val forwarder: TelemetryErrorForwarder,
     enabled: Boolean = true,
-) : JvmHatchet(fallbackTag, enabled), TelemetryForwardingHatchet {
+) : JvmHatchet(fallbackTag, enabled),
+    TelemetryForwardingHatchet {
     // An anonymous class nested in this one, so its frames are still the logger's own.
     override val unforwarded: Hatchet = object : Hatchet {
         override val recentErrors: List<HatchetError> get() = this@TelemetryJvmHatchet.recentErrors

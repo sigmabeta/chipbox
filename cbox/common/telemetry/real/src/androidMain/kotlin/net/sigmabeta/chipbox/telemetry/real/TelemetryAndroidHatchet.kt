@@ -15,7 +15,8 @@ import net.sigmabeta.sage.logging.StackTagHatchet
 class TelemetryAndroidHatchet(
     enabled: Boolean,
     private val forwarder: TelemetryErrorForwarder,
-) : StackTagHatchet(enabled, FALLBACK_TAG), TelemetryForwardingHatchet {
+) : StackTagHatchet(enabled, FALLBACK_TAG),
+    TelemetryForwardingHatchet {
     // An anonymous class nested in this one, so its frames are still the logger's own.
     override val unforwarded: Hatchet = object : Hatchet {
         override val recentErrors: List<HatchetError> get() = this@TelemetryAndroidHatchet.recentErrors

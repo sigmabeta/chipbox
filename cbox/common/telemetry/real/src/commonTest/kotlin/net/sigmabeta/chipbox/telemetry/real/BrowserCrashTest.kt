@@ -16,7 +16,8 @@ class BrowserCrashTest {
         val crash = browserCrash(
             name = "TypeError",
             message = "Cannot read properties of undefined (reading 'play') at https://music.example.org/app/",
-            stack = "TypeError: Cannot read properties of undefined\n    at play (https://music.example.org/chipbox.js:12:345)",
+            stack = "TypeError: Cannot read properties of undefined\n" +
+                "    at play (https://music.example.org/chipbox.js:12:345)",
             rejection = false,
             recentErrors = listOf(HatchetError(1L, "Chipbox", "js", "Failed to load /home/alice/a.spc")),
         )
@@ -35,14 +36,26 @@ class BrowserCrashTest {
 
     @Test
     fun `a rejection without an error name is an UnhandledRejection`() {
-        val crash = browserCrash(name = null, message = null, stack = null, rejection = true, recentErrors = emptyList())
+        val crash = browserCrash(
+            name = null,
+            message = null,
+            stack = null,
+            rejection = true,
+            recentErrors = emptyList(),
+        )
 
         assertEquals(TelemetryCrash("UnhandledRejection", "main", "", "", emptyList()), crash)
     }
 
     @Test
     fun `an error event without an error object is an Error`() {
-        val crash = browserCrash(name = "", message = "Script error.", stack = null, rejection = false, recentErrors = emptyList())
+        val crash = browserCrash(
+            name = "",
+            message = "Script error.",
+            stack = null,
+            rejection = false,
+            recentErrors = emptyList(),
+        )
 
         assertEquals("Error", crash.exceptionClass)
         assertEquals("Script error.", crash.message)

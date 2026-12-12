@@ -16,7 +16,10 @@ class TelemetryRedactionTest {
 
     @Test
     fun `a windows drive path becomes its file name`() {
-        assertEquals("open track.spc failed", TelemetryRedaction.message("""open C:\Users\alice\Music\track.spc failed"""))
+        assertEquals(
+            "open track.spc failed",
+            TelemetryRedaction.message("""open C:\Users\alice\Music\track.spc failed"""),
+        )
     }
 
     @Test
@@ -29,7 +32,9 @@ class TelemetryRedactionTest {
         assertEquals("read file://…/track.spc", TelemetryRedaction.message("read file:///home/alice/track.spc"))
         assertEquals(
             "read content://…/Alice Music",
-            TelemetryRedaction.message("read content://com.android.externalstorage.documents/tree/primary%3AAlice%20Music"),
+            TelemetryRedaction.message(
+                "read content://com.android.externalstorage.documents/tree/primary%3AAlice%20Music",
+            ),
         )
     }
 
@@ -37,19 +42,27 @@ class TelemetryRedactionTest {
     fun `web urls lose their host, path and query`() {
         assertEquals(
             "GET https://…/cover.png failed",
-            TelemetryRedaction.message("GET https://alice:pw@music.example.org:8443/api/files/cover.png?token=x failed"),
+            TelemetryRedaction.message(
+                "GET https://alice:pw@music.example.org:8443/api/files/cover.png?token=x failed",
+            ),
         )
     }
 
     @Test
     fun `email addresses are removed`() {
-        assertEquals("no account for …, retry", TelemetryRedaction.message("no account for alice.smith+chip@mail.example.com, retry"))
+        assertEquals(
+            "no account for …, retry",
+            TelemetryRedaction.message("no account for alice.smith+chip@mail.example.com, retry"),
+        )
     }
 
     @Test
     fun `ip addresses are removed`() {
         assertEquals("connect to … refused", TelemetryRedaction.message("connect to 192.168.1.20:8080 refused"))
-        assertEquals("connect to … refused", TelemetryRedaction.message("connect to [fe80::1ff:fe23:4567:890a]:80 refused"))
+        assertEquals(
+            "connect to … refused",
+            TelemetryRedaction.message("connect to [fe80::1ff:fe23:4567:890a]:80 refused"),
+        )
     }
 
     @Test
@@ -98,10 +111,14 @@ class TelemetryRedactionTest {
 
     @Test
     fun `a browser stack keeps the script name with its line and column`() {
-        val stack = "TypeError: x is undefined\n    at play (https://music.example.org/chipbox.js:12:345)\nplay@https://music.example.org/chipbox.js:12:345"
+        val stack = "TypeError: x is undefined\n" +
+            "    at play (https://music.example.org/chipbox.js:12:345)\n" +
+            "play@https://music.example.org/chipbox.js:12:345"
 
         assertEquals(
-            "TypeError: x is undefined\n    at play (https://…/chipbox.js:12:345)\nplay@https://…/chipbox.js:12:345",
+            "TypeError: x is undefined\n" +
+                "    at play (https://…/chipbox.js:12:345)\n" +
+                "play@https://…/chipbox.js:12:345",
             TelemetryRedaction.stack(stack),
         )
     }
