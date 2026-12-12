@@ -439,7 +439,11 @@ class TelemetrySmokeTest {
                 // `scroll` reports whether the list can still move that way.
                 canScroll = runCatching {
                     val list = verticalScroller(device)
-                    list.setGestureMargin(device.displayWidth / GESTURE_MARGIN_DIVISOR)
+                    val margin = device.displayWidth / GESTURE_MARGIN_DIVISOR
+                    // Once something plays, the mini player overlays the list's bottom edge and
+                    // would swallow a swipe that starts there.
+                    val bottom = maxOf(margin, list.visibleBounds.height() / PLAYER_CLEAR_DIVISOR)
+                    list.setGestureMargins(margin, margin, margin, bottom)
                     list.scroll(direction, LIST_SCROLL_FRACTION)
                 }.getOrDefault(false)
                 scrolls++
@@ -525,6 +529,7 @@ class TelemetrySmokeTest {
         const val LIST_SCROLLS = 12
         const val LIST_SCROLL_FRACTION = 0.6f
         const val GESTURE_MARGIN_DIVISOR = 5
+        const val PLAYER_CLEAR_DIVISOR = 3
         const val BOTTOM_BAR_FRACTION = 0.85
 
         // App text the steps find. The search queries are never logged.
