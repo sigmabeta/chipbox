@@ -18,6 +18,9 @@ class FakePlaybackHistoryRepository : PlaybackHistoryRepository {
     var clearCalls: Int = 0
         private set
 
+    /** When set, [recordPlay] throws it instead of recording — a failing write, as Room can fail. */
+    var recordFailure: Throwable? = null
+
     var recent: List<RecentPlay> = emptyList()
     var mostPlayedSongs: List<PlayCount> = emptyList()
     var mostPlayedGames: List<PlayCount> = emptyList()
@@ -25,6 +28,7 @@ class FakePlaybackHistoryRepository : PlaybackHistoryRepository {
     var playedGameIds: List<Long> = emptyList()
 
     override suspend fun recordPlay(track: Track) {
+        recordFailure?.let { throw it }
         recordedPlays += track
     }
 

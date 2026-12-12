@@ -37,6 +37,10 @@ kotlin {
                 implementation(projects.cbox.common.models.api)
                 implementation(projects.cbox.common.player.director.api)
                 implementation(projects.cbox.common.player.common.api)
+                // The library lookup that hydrates a track's game and artists for its pseudonyms.
+                implementation(projects.cbox.common.repository.api)
+                // A Recorded play goes out as a play Event; Pseudonyms builds the names it carries.
+                implementation(projects.cbox.common.telemetry.real)
                 implementation(libs.kotlinx.coroutines.core)
                 implementation(libs.sage.common.logging)
             }
@@ -56,6 +60,8 @@ kotlin {
             dependencies {
                 implementation(projects.cbox.common.player.director.fake)
                 implementation(projects.cbox.common.history.fake)
+                implementation(projects.cbox.common.repository.fake)
+                implementation(projects.cbox.common.telemetry.fake)
             }
         }
     }
