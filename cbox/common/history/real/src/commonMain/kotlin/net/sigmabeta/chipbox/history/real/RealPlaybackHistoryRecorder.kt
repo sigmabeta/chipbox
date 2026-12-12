@@ -1,5 +1,6 @@
 package net.sigmabeta.chipbox.history.real
 
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -130,6 +131,8 @@ class RealPlaybackHistoryRecorder(
     private suspend fun record(track: Track) {
         try {
             repository.recordPlay(track)
+        } catch (e: CancellationException) {
+            throw e
         } catch (@Suppress("TooGenericExceptionCaught") t: Throwable) {
             hatchet.w("Failed to record playback history for track ${track.id}: $t")
             return
@@ -160,12 +163,13 @@ class RealPlaybackHistoryRecorder(
 
     /** [track] with its game and artists filled in. The director emits hydrated tracks, so this is
      *  a no-op in practice; it only asks [library] for the rare track whose game row or artist
-     *  links are missing (a library rescan landing between the lookup and the play). */
+     *  links are missing (a library rescan landing between the lookup and the play). A failed lookup
+     *  leaves [track] as it is; a cancelled one cancels the play Event too. */
     private suspend fun hydrate(track: Track): Track {
         if (track.game != null && track.artists != null) return track
         return runCatching {
             library.getTrack(track.id, withGame = true, withArtists = true)
-        }.getOrNull() ?: track
+        }.onFailure { if (it is CancellationException) throw it }.getOrNull() ?: track
     }
 
     /** Identifies one play of a track. Two plays of the same track id are distinct instances when
