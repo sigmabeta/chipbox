@@ -435,6 +435,31 @@ class SettingsViewModelTest {
         assertEquals("${ChipboxStringId.SETTINGS_SNACKBAR_SNAPSHOT_NOT_FOUND}:/missing.json", event.message)
     }
 
+    // ---- debug telemetry checks ----
+
+    @Test
+    fun `LogTestErrorClicked logs one error through the hatchet when the debug section is shown`() = runTest {
+        val hatchet = BluntHatchet()
+        val vm = newViewModel(debug = FakeDebugSettingsManager(initialShouldShowDebug = true), hatchet = hatchet)
+
+        vm.sendAction(SettingsAction.LogTestErrorClicked)
+
+        assertEquals(listOf("Test error from the debug section"), hatchet.recentErrors.map { it.message })
+    }
+
+    @Test
+    fun `ForceCrashClicked fires the crash trigger once when the debug section is shown`() = runTest {
+        var crashes = 0
+        val vm = newViewModel(
+            debug = FakeDebugSettingsManager(initialShouldShowDebug = true),
+            crashTrigger = CrashTrigger { crashes++ },
+        )
+
+        vm.sendAction(SettingsAction.ForceCrashClicked)
+
+        assertEquals(1, crashes)
+    }
+
     // ---- helpers ----
 
     private fun newViewModel(
@@ -445,6 +470,8 @@ class SettingsViewModelTest {
         scanner: CountingScanner = CountingScanner(),
         librarySource: LibrarySource = FakeLibrarySource(),
         appInfo: AppInfo = appInfoOf(),
+        hatchet: BluntHatchet = BluntHatchet(),
+        crashTrigger: CrashTrigger = CrashTrigger { error("unexpected crash trigger") },
     ) = SettingsViewModel(
         capabilities = AppCapabilities(),
         settingsManager = settings,
@@ -457,7 +484,8 @@ class SettingsViewModelTest {
         telemetry = FakeChipboxTelemetry(),
         appInfo = appInfo,
         stringProvider = FakeStringProvider.prefixed(joiner = ","),
-        hatchet = BluntHatchet(),
+        hatchet = hatchet,
+        crashTrigger = crashTrigger,
     )
 
     private fun appInfoOf(buildTimeMs: Long? = null): AppInfo = AppInfo(

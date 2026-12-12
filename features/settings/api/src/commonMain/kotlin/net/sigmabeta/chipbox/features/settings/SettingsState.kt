@@ -252,6 +252,8 @@ data class SettingsState(
             playbackStatusRow(stringProvider),
             errorLogRow(stringProvider).takeIf { showErrorLog },
             crashLogRow(stringProvider),
+            logTestErrorRow(),
+            forceCrashRow(),
             componentLibraryRow(stringProvider),
             appBranchRow(stringProvider),
             versionCodeRow(stringProvider),
@@ -501,6 +503,21 @@ data class SettingsState(
         clickAction = SettingsAction.CrashLogClicked,
     )
 
+    // Telemetry checks for an on-device smoke test. Debug-only, so the labels are literal.
+    private fun logTestErrorRow() = NameCaptionListModel(
+        dataId = LOG_TEST_ERROR_SETTING_ID.hashCode().toLong(),
+        name = "Log a test error",
+        caption = "Send one error Event.",
+        clickAction = SettingsAction.LogTestErrorClicked,
+    )
+
+    private fun forceCrashRow() = NameCaptionListModel(
+        dataId = FORCE_CRASH_SETTING_ID.hashCode().toLong(),
+        name = "Force a crash",
+        caption = "Kill the app; the crash is sent on the next launch.",
+        clickAction = SettingsAction.ForceCrashClicked,
+    )
+
     private fun componentLibraryRow(stringProvider: StringProvider) = NameCaptionListModel(
         dataId = ChipboxStringId.SETTINGS_LABEL_COMPONENT_LIBRARY.hashCode().toLong(),
         name = stringProvider.getString(ChipboxStringId.SETTINGS_LABEL_COMPONENT_LIBRARY),
@@ -527,5 +544,8 @@ data class SettingsState(
         // The inline field's identifier, carried back in SageAction.EditTextSubmitted/Cancelled so
         // the VM knows the submitted text is a snapshot path. A sentinel below any real dataId.
         const val SNAPSHOT_IMPORT_EDIT_ID = Long.MIN_VALUE
+
+        private const val LOG_TEST_ERROR_SETTING_ID = "debug.log_test_error"
+        private const val FORCE_CRASH_SETTING_ID = "debug.force_crash"
     }
 }

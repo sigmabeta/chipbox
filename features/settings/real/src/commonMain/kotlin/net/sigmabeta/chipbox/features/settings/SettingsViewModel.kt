@@ -59,6 +59,7 @@ class SettingsViewModel(
     private val appInfo: AppInfo,
     stringProvider: StringProvider,
     private val hatchet: Hatchet,
+    private val crashTrigger: CrashTrigger = BackgroundCrashTrigger,
 ) : ChipboxListViewModel<SettingsState>(
     SettingsState(),
     stringProvider,
@@ -176,10 +177,7 @@ class SettingsViewModel(
     }
 
     override fun handleAction(action: SageAction) {
-        // Host policy, enforced at the action seam as well as in the rendered list: a stale row or
-        // a synthetic event must not reach server-owned library state or hidden debug surfaces.
-        if (!capabilities.canManageLibrary && action.requiresLibraryAdmin()) return
-        if (!capabilities.showDebugSection && action.requiresDebugSection()) return
+        if (!isAllowed(action)) return
 
         when (action) {
             // At most one dropdown open at a time: re-tapping the open one closes it; tapping
@@ -309,6 +307,13 @@ class SettingsViewModel(
             SettingsAction.ImportSnapshotClicked -> updateState {
                 it.copy(snapshotImportVisible = !it.snapshotImportVisible)
             }
+
+            // Telemetry check: the error forwarder turns this into an `error` Event whose operation
+            // is this class.
+            SettingsAction.LogTestErrorClicked -> hatchet.e(TEST_ERROR_MESSAGE)
+
+            // Telemetry check: the process dies; the next launch sends the recorded crash.
+            SettingsAction.ForceCrashClicked -> crashTrigger.crash()
 
             is SageAction.EditTextSubmitted -> if (action.id == SettingsState.SNAPSHOT_IMPORT_EDIT_ID) {
                 onSnapshotImportSubmitted(action.text)
@@ -472,6 +477,19 @@ class SettingsViewModel(
         }
     }
 
+    /**
+     * Host policy, enforced at the action seam as well as in the rendered list: a stale row or a
+     * synthetic event must not reach server-owned library state or hidden debug surfaces. The
+     * telemetry checks log errors and kill the process, so they also need the five-tap toggle on:
+     * a stale row must not fire them once the section is hidden again.
+     */
+    private fun isAllowed(action: SageAction): Boolean = when {
+        !capabilities.canManageLibrary && action.requiresLibraryAdmin() -> false
+        !capabilities.showDebugSection && action.requiresDebugSection() -> false
+        action.isTelemetryCheck() && state.value.shouldShowDebug != true -> false
+        else -> true
+    }
+
     /** Actions that mutate or navigate through server-owned library administration. */
     private fun SageAction.requiresLibraryAdmin(): Boolean = when (this) {
         SettingsAction.AddFolderClicked,
@@ -495,6 +513,8 @@ class SettingsViewModel(
         SettingsAction.CrashLogClicked,
         SettingsAction.ComponentLibraryClicked,
         SettingsAction.ImportSnapshotClicked,
+        SettingsAction.LogTestErrorClicked,
+        SettingsAction.ForceCrashClicked,
         is SettingsAction.RepositorySourceSelected,
         is SettingsAction.GeneratorSourceSelected,
         is SettingsAction.SpeakerSourceSelected,
@@ -511,6 +531,9 @@ class SettingsViewModel(
         else -> false
     }
 
+    private fun SageAction.isTelemetryCheck(): Boolean =
+        this == SettingsAction.LogTestErrorClicked || this == SettingsAction.ForceCrashClicked
+
     private fun formatBuildDate(epochMs: Long?): String? =
         epochMs?.let { formatLongDate(it) }
 
@@ -519,6 +542,7 @@ class SettingsViewModel(
         private const val LOAD_OP_CLEAR = "settings.clear_library"
         private const val LOAD_OP_CLEAR_HISTORY = "settings.clear_history"
         private const val DEBUG_TAP_THRESHOLD = 5
+        private const val TEST_ERROR_MESSAGE = "Test error from the debug section"
         private const val GITHUB_URL = "https://github.com/sigmabeta/chipbox"
     }
 }

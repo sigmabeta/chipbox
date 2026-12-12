@@ -22,6 +22,14 @@ field that reads a `library-snapshot.json` (via the injected `LibrarySource`) an
 upsert-merges it through `Repository.importLibrarySnapshot`, reporting the count
 in a snackbar.
 
+Two more debug-only rows check telemetry on a device: **Log a test error** logs one
+error through the injected `Hatchet` (the app's error forwarder turns it into an
+`error` Event with operation `SettingsViewModel`), and **Force a crash** calls the
+injected `CrashTrigger`, whose real default (`BackgroundCrashTrigger`, an
+`expect`/`actual`) throws on a new background thread so the process-wide crash
+reporter records it and the process dies. Tests pass their own trigger. Both are
+ignored unless the host shows the debug section *and* the five-tap toggle is on.
+
 The **Privacy** section's toggle is backed by the injected `TelemetryConsent`
 (`:cbox:common:telemetry:api`): the VM mirrors `enabled` into `telemetryEnabled` and
 `ShareTelemetryToggled` stores the flipped value. It is shown on every host.
