@@ -22,7 +22,10 @@ internal class DeferredTelemetrySink(private val capacity: Int = DEFAULT_CAPACIT
 
     override fun record(event: TelemetryEvent) {
         val now = state.updateAndGet { current ->
-            if (current is State.Holding && current.events.size < capacity) State.Holding(current.events + event) else current
+            when {
+                current is State.Holding && current.events.size < capacity -> State.Holding(current.events + event)
+                else -> current
+            }
         }
         if (now is State.Forwarding) now.sink.record(event)
     }

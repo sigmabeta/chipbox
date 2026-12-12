@@ -14,9 +14,11 @@ internal class DeferredAnalytics(initial: Analytics) : Analytics {
         target.value = analytics
     }
 
-    override fun logScreenView(action: SageAction, screen: AnalyticsScreenId) = target.value.logScreenView(action, screen)
+    override fun logScreenView(action: SageAction, screen: AnalyticsScreenId) =
+        target.value.logScreenView(action, screen)
 
-    override fun logAction(action: SageAction, fromScreen: AnalyticsScreenId) = target.value.logAction(action, fromScreen)
+    override fun logAction(action: SageAction, fromScreen: AnalyticsScreenId) =
+        target.value.logAction(action, fromScreen)
 
     override fun logEvent(event: SageEvent) = target.value.logEvent(event)
 

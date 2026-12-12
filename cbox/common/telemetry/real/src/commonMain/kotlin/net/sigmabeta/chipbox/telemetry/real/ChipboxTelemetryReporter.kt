@@ -54,7 +54,8 @@ class ChipboxTelemetryReporter(
     val analytics: Analytics = if (endpoint.isBlank) noop else deferredAnalytics
 
     /** Records chipbox's own Events; inert when unconfigured. */
-    val telemetry: ChipboxTelemetry = if (endpoint.isBlank) InertTelemetry else RealChipboxTelemetry(deferredSink, consent)
+    val telemetry: ChipboxTelemetry =
+        if (endpoint.isBlank) InertTelemetry else RealChipboxTelemetry(deferredSink, consent)
 
     /** Starts reporting. Does nothing when unconfigured; call once per launch. */
     fun start() {

@@ -36,7 +36,8 @@ class TelemetryResourceAttributesTest {
             listOf("android", "desktop", "web"),
             listOf(TelemetryPlatform.ANDROID, TelemetryPlatform.DESKTOP, TelemetryPlatform.WEB).map {
                 val device = TelemetryDevice(it, osVersion = "x", modelIdentifier = "x", abi = "x")
-                (telemetryResourceAttributes(TelemetrySession(), device).getValue("app.platform") as TelemetryValue.Text).value
+                val attributes = telemetryResourceAttributes(TelemetrySession(), device)
+                (attributes.getValue("app.platform") as TelemetryValue.Text).value
             },
         )
     }

@@ -102,7 +102,13 @@ class SettingsPrivacyTest {
         scanner = CountingScanner(),
         librarySource = FakeLibrarySource(),
         telemetryConsent = consent,
-        appInfo = AppInfo(isDebug = false, versionName = "test", versionCode = 1, buildTimeMs = null, buildBranch = "test"),
+        appInfo = AppInfo(
+            isDebug = false,
+            versionName = "test",
+            versionCode = 1,
+            buildTimeMs = null,
+            buildBranch = "test",
+        ),
         stringProvider = strings,
         hatchet = BluntHatchet(),
     )

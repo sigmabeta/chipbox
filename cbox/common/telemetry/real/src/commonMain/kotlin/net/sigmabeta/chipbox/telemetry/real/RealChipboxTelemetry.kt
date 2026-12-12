@@ -23,12 +23,12 @@ class RealChipboxTelemetry(
     }
 
     override fun recordScreenView(destination: Any) {
-        if (!consent.isEnabled()) return
         // The class name only: a route key's arguments (ids, names, queries) never leave the device.
-        val screen = destination::class.simpleName ?: return
-        if (lastScreen.value == screen) return
+        val screen = destination::class.simpleName
+        if (!consent.isEnabled() || screen == null || lastScreen.value == screen) return
         lastScreen.value = screen
-        sink.record(TelemetryEvent(EVENT_SCREEN_VIEW, attributes = mapOf(ATTRIBUTE_SCREEN to TelemetryValue.Text(screen))))
+        val attributes = mapOf(ATTRIBUTE_SCREEN to TelemetryValue.Text(screen))
+        sink.record(TelemetryEvent(EVENT_SCREEN_VIEW, attributes = attributes))
     }
 
     companion object {

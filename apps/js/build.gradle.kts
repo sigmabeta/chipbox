@@ -109,7 +109,10 @@ tasks.register("verifyWebBundle") {
         val dir = distDir.get().asFile
         val missing = requiredFiles.filterNot { File(dir, it).isFile }
         check(missing.isEmpty()) { "Web bundle at $dir is missing: ${missing.joinToString()}" }
-        logger.lifecycle("Web bundle OK: index.html + chipbox.js + build-info.js + telemetry-config.js + $emulatorCount loader/WASM pairs.")
+        logger.lifecycle(
+            "Web bundle OK: index.html + chipbox.js + build-info.js + telemetry-config.js + " +
+                "$emulatorCount loader/WASM pairs.",
+        )
     }
 }
 

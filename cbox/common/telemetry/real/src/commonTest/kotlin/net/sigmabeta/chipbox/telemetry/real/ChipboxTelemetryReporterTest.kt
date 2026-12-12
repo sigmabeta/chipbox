@@ -39,7 +39,8 @@ class ChipboxTelemetryReporterTest {
         return HttpClient(
             MockEngine { request ->
                 engineCalls++
-                received.complete(request.headers[HttpHeaders.Authorization] to request.body.toByteArray().decodeToString())
+                val body = request.body.toByteArray().decodeToString()
+                received.complete(request.headers[HttpHeaders.Authorization] to body)
                 respond("", HttpStatusCode.OK)
             },
         )
@@ -50,11 +51,22 @@ class ChipboxTelemetryReporterTest {
         consent: TelemetryConsent = FakeTelemetryConsent(initial = true),
     ) = ChipboxTelemetryReporter(
         endpoint = endpoint,
-        device = TelemetryDevice(TelemetryPlatform.DESKTOP, osVersion = "Linux 6.8", modelIdentifier = "", abi = "aarch64"),
+        device = TelemetryDevice(
+            TelemetryPlatform.DESKTOP,
+            osVersion = "Linux 6.8",
+            modelIdentifier = "",
+            abi = "aarch64",
+        ),
         session = TelemetrySession(id = "session-under-test"),
         installIdStore = InstallIdStore(storage),
         consent = consent,
-        appInfo = AppInfo(isDebug = false, versionName = "1.2.3", versionCode = 10203, buildTimeMs = null, buildBranch = "main"),
+        appInfo = AppInfo(
+            isDebug = false,
+            versionName = "1.2.3",
+            versionCode = 10203,
+            buildTimeMs = null,
+            buildBranch = "main",
+        ),
         httpClient = ::client,
         fileSystem = fileSystem,
         queuePath = "/data/telemetry/queue.jsonl".toPath(),
@@ -65,7 +77,11 @@ class ChipboxTelemetryReporterTest {
 
     @Test
     fun `a blank endpoint binds the no-op and touches no file, client or network`() = runTest {
-        listOf(TelemetryEndpoint(url = "", token = ""), TelemetryEndpoint(url = "  ", token = "write-token")).forEach { endpoint ->
+        val blanks = listOf(
+            TelemetryEndpoint(url = "", token = ""),
+            TelemetryEndpoint(url = "  ", token = "write-token"),
+        )
+        blanks.forEach { endpoint ->
             val reporter = reporter(endpoint)
 
             reporter.start()

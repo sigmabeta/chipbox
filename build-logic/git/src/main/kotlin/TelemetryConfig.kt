@@ -22,7 +22,8 @@ open class TelemetryConfig(private val providers: ProviderFactory) {
     fun url(): Provider<String> = resolved(property = "chipbox.telemetry.url", environment = "CHIPBOX_TELEMETRY_URL")
 
     /** The collector's write token, or blank. */
-    fun token(): Provider<String> = resolved(property = "chipbox.telemetry.token", environment = "CHIPBOX_TELEMETRY_TOKEN")
+    fun token(): Provider<String> =
+        resolved(property = "chipbox.telemetry.token", environment = "CHIPBOX_TELEMETRY_TOKEN")
 
     private fun resolved(property: String, environment: String): Provider<String> =
         providers.environmentVariable(environment).orElse("")

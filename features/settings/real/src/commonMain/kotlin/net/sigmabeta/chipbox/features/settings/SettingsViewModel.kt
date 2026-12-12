@@ -196,6 +196,7 @@ class SettingsViewModel(
             // Stores at once; the reporter stops recording and drops its queue on its next flush.
             SettingsAction.ShareTelemetryToggled ->
                 telemetryConsent.setEnabled(!state.value.telemetryEnabled)
+
             SettingsAction.ShuffleSkipsShortTracksToggled ->
                 settingsManager.setShuffleSkipsShortTracks(!state.value.shuffleSkipsShortTracks)
 

@@ -58,7 +58,8 @@ class StorageTelemetryConsentTest {
 
     @Test
     fun `an unreadable stored value reads as on`() = runTest {
-        val consent = StorageTelemetryConsent(FakeStorage(mapOf("setting.telemetry.enabled" to "nope")), backgroundScope)
+        val storage = FakeStorage(mapOf("setting.telemetry.enabled" to "nope"))
+        val consent = StorageTelemetryConsent(storage, backgroundScope)
 
         assertTrue(consent.enabled.first())
     }

@@ -105,7 +105,9 @@ class ChipboxAppUiViewModel(
     fun onScreenShown(target: ShellTarget?) {
         val destination: Any = when (target) {
             null -> return
+
             is ShellTarget.Deep -> target.destination
+
             is ShellTarget.Tab -> when (target.tab) {
                 ShellTab.HOME -> Home
                 ShellTab.LIBRARY -> Library

@@ -216,7 +216,9 @@ class ChipboxUiTest internal constructor(compose: ComposeUiTest) : SageUiTest(co
         val state = graph.stringProvider.getString(
             if (checked) SageComponentStringId.ACCY_ST_DESC_CHECKED else SageComponentStringId.ACCY_ST_DESC_UNCHECKED,
         )
-        compose.onNode(hasTestTag(NameCaptionCheckboxListModel::class.simpleName!!) and (hasText(name) or hasAnyDescendant(hasText(name))))
+        val row = hasTestTag(NameCaptionCheckboxListModel::class.simpleName!!) and
+            (hasText(name) or hasAnyDescendant(hasText(name)))
+        compose.onNode(row)
             .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, state))
     }
 
