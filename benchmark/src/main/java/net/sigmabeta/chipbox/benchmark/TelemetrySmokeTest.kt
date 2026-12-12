@@ -521,8 +521,11 @@ class TelemetrySmokeTest {
         const val ADD_THIS_FOLDER = "Add this folder"
         const val INTERNAL_VOLUME = "nternal"
         const val SHARE_TELEMETRY = "Share usage and crash data"
-        const val CHECKED = "Checked"
-        const val UNCHECKED = "Unchecked"
+
+        // Chipbox overrides SAGE's checkbox state descriptions
+        // (cbox/common/strings/real/.../strings-accessibility.xml).
+        const val CHECKED = "Enabled"
+        const val UNCHECKED = "Disabled"
         const val BUILD_DATE = "Build date"
         const val LOG_TEST_ERROR = "Log a test error"
         const val FORCE_CRASH = "Force a crash"
