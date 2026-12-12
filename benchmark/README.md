@@ -509,8 +509,12 @@ At each boundary it writes `TELEMETRY_SMOKE phase=<name> t=<epoch ms>` to logcat
 (tag `TelemetrySmoke`) and as an instrumentation status, after one
 `TELEMETRY_SMOKE model=<Build.MODEL>` line. The 90 s waits are the reporter's
 60 s flush interval (SAGE's `AnalyticsHttpConfig` default) plus a margin. The
-whole run takes about six minutes plus the two scans. It writes nothing of what
-it types: the artist query is read from the snapshot and never logged.
+whole run takes about six minutes plus the two scans. Its log lines never carry
+what it types: the artist query is read from the snapshot and never logged. A
+failed step keeps a screenshot and window dump
+(`failure-telemetry-smoke-<step>.{png,xml}`) in the additional test output the
+task copies back; those show the screen, so they can include a typed query.
+Each read of the telemetry toggle is logged with the nodes it walked.
 
 The two debug rows it uses (*Log a test error*, *Force a crash*) live in the
 Settings debug section, gated like the rest of it (the host capability plus the

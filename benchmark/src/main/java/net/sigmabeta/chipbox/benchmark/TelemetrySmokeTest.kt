@@ -5,6 +5,7 @@ import android.os.Build
 import android.os.Bundle
 import android.os.SystemClock
 import android.util.Log
+import android.view.accessibility.AccessibilityNodeInfo
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.By
@@ -19,6 +20,7 @@ import net.sigmabeta.chipbox.benchmark.UiScrollBenchmark.Companion.enterSearchQu
 import net.sigmabeta.chipbox.benchmark.UiScrollBenchmark.Companion.tapArtistTile
 import net.sigmabeta.chipbox.benchmark.UiScrollBenchmark.Companion.verticalScroller
 import net.sigmabeta.chipbox.perfbench.DeviceBenchmarkLayout
+import net.sigmabeta.sage.perfbench.device.keepFailureArtifacts
 import net.sigmabeta.sage.perfbench.device.lockPortrait
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -31,7 +33,8 @@ import org.junit.runner.RunWith
  * It only drives the app; the Events are checked afterwards in the log store. To cut those queries,
  * each phase boundary writes `TELEMETRY_SMOKE phase=<name> t=<epoch ms>` to logcat (tag
  * `TelemetrySmoke`) and as an instrumentation status, after one `TELEMETRY_SMOKE model=<model>` line.
- * Nothing it writes carries the text it types.
+ * Its log lines never carry the text it types. A failed step also keeps a screenshot and window dump
+ * (`failure-telemetry-smoke-<step>.{png,xml}`), which show whatever was on screen.
  *
  * It is not a perfbench axis and writes no result: run it alone by class filter (see the module
  * README's "Telemetry smoke test"). It needs the pushed corpus + snapshot, and an app built with a
@@ -281,44 +284,86 @@ class TelemetrySmokeTest {
     /** Turns the Settings telemetry toggle to [enabled] and checks the row now reads so. */
     private fun setTelemetry(enabled: Boolean) {
         openSettings()
-        // The row shows a spinner (no checked state) until the stored choice loads; tap only after.
-        if (awaitTelemetryState() != enabled) {
-            (findInList(SHARE_TELEMETRY, NAV_TIMEOUT_MS) ?: error("no '$SHARE_TELEMETRY' row")).click()
-        }
-        val deadline = SystemClock.uptimeMillis() + NAV_TIMEOUT_MS
-        while (awaitTelemetryState() != enabled) {
-            check(SystemClock.uptimeMillis() < deadline) {
-                "the telemetry toggle did not turn ${if (enabled) "on" else "off"}"
+        val before = awaitTelemetryState { it != null }
+        if (before.state != enabled) {
+            // One tap, then wait for the row to leave the state it was read in before judging it.
+            before.row?.click() ?: error("no clickable '$SHARE_TELEMETRY' row; walked ${before.walk}")
+            val after = awaitTelemetryState { it != null && it != before.state }
+            check(after.state == enabled) {
+                "the telemetry toggle did not turn ${if (enabled) "on" else "off"}; walked ${after.walk}"
             }
-            SystemClock.sleep(POLL_MS)
         }
         optedOut = !enabled
     }
 
-    /** The telemetry row's checked state, once it has one. */
-    private fun awaitTelemetryState(): Boolean {
+    /**
+     * Re-reads the telemetry row until [accept] takes its state, logging each read. Fails with the
+     * last walk (each node's class, text, state description and checkable/checked flags) if it never
+     * does within [NAV_TIMEOUT_MS].
+     */
+    private fun awaitTelemetryState(accept: (Boolean?) -> Boolean): ToggleRead {
         val deadline = SystemClock.uptimeMillis() + NAV_TIMEOUT_MS
-        while (true) {
-            val row = findInList(SHARE_TELEMETRY, SHORT_WAIT_MS)
-            row?.let { isChecked(it) }?.let { return it }
-            check(SystemClock.uptimeMillis() < deadline) { "the '$SHARE_TELEMETRY' row never showed a checked state" }
+        var read = readTelemetryRow()
+        while (!accept(read.state)) {
+            check(SystemClock.uptimeMillis() < deadline) {
+                "the '$SHARE_TELEMETRY' row never reached the expected state; walked ${read.walk}"
+            }
             SystemClock.sleep(POLL_MS)
+            read = readTelemetryRow()
         }
+        return read
     }
 
     /**
-     * The row's checked state, from the state description the row (not its inner Checkbox) carries.
-     * The label's node may be the merged row itself or a child of it, so this walks up a few parents.
+     * Finds the telemetry row and reads its state. The row is the first clickable (or checkable)
+     * node from the label up: the label is an unclickable child of it. The state comes from the
+     * row's checkable/checked flags when it exposes them, otherwise from its state description
+     * (SAGE's checkbox row sets only that; its inner Checkbox clears its own semantics).
      */
-    private fun isChecked(label: UiObject2): Boolean? {
+    // isChecked is deprecated at API 36; its replacement (getChecked) doesn't exist below it.
+    @Suppress("DEPRECATION")
+    private fun readTelemetryRow(): ToggleRead {
+        val label = findInList(SHARE_TELEMETRY, SHORT_WAIT_MS)
+        val walked = mutableListOf<String>()
         var node: UiObject2? = label
-        repeat(STATE_PARENT_DEPTH) {
-            val state = node?.let { runCatching { it.accessibilityNodeInfo.stateDescription }.getOrNull() }
-            if (state != null) return state.toString() == CHECKED
-            node = node?.let { runCatching { it.parent }.getOrNull() }
+        var row: UiObject2? = null
+        var depth = 0
+        while (node != null && row == null && depth < STATE_PARENT_DEPTH) {
+            val info = runCatching { node.accessibilityNodeInfo }.getOrNull()
+            walked += describe(info)
+            if (info != null && (info.isClickable || info.isCheckable)) row = node
+            node = runCatching { node.parent }.getOrNull()
+            depth++
         }
-        return null
+        val info = row?.let { runCatching { it.accessibilityNodeInfo }.getOrNull() }
+        val state = when {
+            info == null -> null
+            info.isCheckable -> info.isChecked
+            else -> stateFromDescription(info.stateDescription?.toString())
+        }
+        val walk = if (label == null) "no '$SHARE_TELEMETRY' label on screen" else walked.joinToString(" -> ")
+        Log.i(LOG_TAG, "telemetry row state=$state walked $walk")
+        return ToggleRead(row, state, walk)
     }
+
+    /** SAGE's checkbox row descriptions; Loading (or anything else) is not a state yet. */
+    private fun stateFromDescription(description: String?): Boolean? = when (description) {
+        CHECKED -> true
+        UNCHECKED -> false
+        else -> null
+    }
+
+    // isChecked is deprecated at API 36; its replacement (getChecked) doesn't exist below it.
+    @Suppress("DEPRECATION")
+    private fun describe(info: AccessibilityNodeInfo?): String = if (info == null) {
+        "[stale node]"
+    } else {
+        "[${info.className} text=${info.text} state=${info.stateDescription} " +
+            "clickable=${info.isClickable} checkable=${info.isCheckable} checked=${info.isChecked}]"
+    }
+
+    /** One read of the telemetry row: the node to tap, its state (`null` = unknown) and the walk. */
+    private class ToggleRead(val row: UiObject2?, val state: Boolean?, val walk: String)
 
     private fun toggleFavorite() {
         val add = device.findObject(By.text(ADD_TO_FAVORITES))
@@ -391,7 +436,12 @@ class TelemetrySmokeTest {
         try {
             DeviceBenchmark.section(name) { block() }
         } catch (failure: Throwable) {
-            throw AssertionError("Telemetry smoke step '$name' failed: ${failure.message}", failure)
+            val message = "Telemetry smoke step '$name' failed: ${failure.message}"
+            Log.e(LOG_TAG, message)
+            // The window dump and screenshot land in the additional-output dir the Gradle task
+            // copies back. They show what was on screen, which can include a typed search query.
+            keepFailureArtifacts(device, "telemetry-smoke-$name")
+            throw AssertionError(message, failure)
         }
     }
 
@@ -452,7 +502,7 @@ class TelemetrySmokeTest {
         const val GESTURE_MARGIN_DIVISOR = 5
         const val BOTTOM_BAR_FRACTION = 0.85
 
-        // App text the steps find. The search queries are never written anywhere.
+        // App text the steps find. The search queries are never logged.
         const val HOME = "Home"
         const val LIBRARY = "Library"
         const val SEARCH = "Search"
@@ -472,6 +522,7 @@ class TelemetrySmokeTest {
         const val INTERNAL_VOLUME = "nternal"
         const val SHARE_TELEMETRY = "Share usage and crash data"
         const val CHECKED = "Checked"
+        const val UNCHECKED = "Unchecked"
         const val BUILD_DATE = "Build date"
         const val LOG_TEST_ERROR = "Log a test error"
         const val FORCE_CRASH = "Force a crash"
