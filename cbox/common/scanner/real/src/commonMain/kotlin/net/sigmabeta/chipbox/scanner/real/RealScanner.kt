@@ -147,8 +147,9 @@ class RealScanner(
 
         // Every abort above (an empty location list, an overlapping configuration) stops before
         // anything is walked, so neither the started nor the finished Event is reported for it: a
-        // rescan Event pair describes a scan that actually ran. From here on the walk is real, and
-        // a scan that throws mid-walk leaves `started` unpaired — its crash Event says why.
+        // rescan Event pair describes a scan that actually ran. From here on the walk is real. A
+        // scan that throws mid-walk leaves `started` unpaired: the Scanner logs the exception at
+        // ERROR, which makes an `error` Event; a cancelled walk sends no Event.
         telemetry?.recordAction(TelemetryAction.RESCAN_STARTED)
 
         // Pre-scan snapshot of stored folder signatures, so a folder whose files are unchanged

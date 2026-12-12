@@ -14,8 +14,9 @@ import net.sigmabeta.sage.logging.Severity
  * - The Event's only field is `operation`: the tag the platform logger recorded for the error (the
  *   calling class), or `unknown`. The message itself never leaves the device: it can name the
  *   user's tracks and files, which no redaction can reliably spot.
- * - The raw message is kept in memory only to de-duplicate: an error whose exact text was already
- *   sent this Session is not sent again, and at most [maxEventsPerSession] are sent.
+ * - An error whose operation was already sent this Session is not sent again, so twenty corrupt
+ *   files from one part of the app make one Event; at most [maxEventsPerSession] are sent. The raw
+ *   message is looked up in `recentErrors` to resolve its tag and is never stored.
  * - Nothing is sent until [attach] hands over the app's telemetry, which the launch code does once
  *   the graph exists.
  * - An error logged while one is being recorded (telemetry logging its own failure through the same
@@ -27,7 +28,7 @@ import net.sigmabeta.sage.logging.Severity
  */
 class TelemetryErrorForwarder(private val maxEventsPerSession: Int = DEFAULT_MAX_EVENTS_PER_SESSION) {
     private val telemetry = MutableStateFlow<ChipboxTelemetry?>(null)
-    private val sentMessages = MutableStateFlow<Set<String>>(emptySet())
+    private val sentOperations = MutableStateFlow<Set<String>>(emptySet())
     private val forwarding = MutableStateFlow(false)
 
     /** Starts sending to [telemetry]; errors logged before this are not sent. */
@@ -52,10 +53,11 @@ class TelemetryErrorForwarder(private val maxEventsPerSession: Int = DEFAULT_MAX
     }
 
     private fun send(target: ChipboxTelemetry, message: String, recentErrors: () -> List<HatchetError>) {
-        val sent = sentMessages.value
-        if (message !in sent && sent.size < maxEventsPerSession) {
-            sentMessages.value = sent + message
-            target.recordError(operation(message, recentErrors()))
+        val operation = operation(message, recentErrors())
+        val sent = sentOperations.value
+        if (operation !in sent && sent.size < maxEventsPerSession) {
+            sentOperations.value = sent + operation
+            target.recordError(operation)
         }
     }
 

@@ -20,7 +20,7 @@ kotlin {
                 implementation(libs.sage.common.appinfo)
                 implementation(libs.sage.common.logging)
                 // CrashTelemetryDrain: the telemetry facade and consent, Storage for its marker, and
-                // TelemetryRedaction for what a report says.
+                // TelemetryCrashFields for what a report says.
                 implementation(projects.cbox.common.telemetry.real)
             }
         }

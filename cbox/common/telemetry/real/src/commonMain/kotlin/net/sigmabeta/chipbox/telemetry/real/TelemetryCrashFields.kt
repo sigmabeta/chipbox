@@ -33,8 +33,13 @@ object TelemetryCrashFields {
     /** How many recent-error tags a crash carries, newest kept. */
     const val MAX_RECENT_ERRORS = 16
 
-    /** An exception type or thread name, capped. Both are named by code, not by the user. */
+    /** A thread name, capped. Thread names are set by code, not by the user. */
     fun name(text: String): String = capLength(text, MAX_NAME_LENGTH)
+
+    /** An exception type: a [TYPE] name, capped; any other text is `unknown`, so no message rides along. */
+    fun exceptionClass(text: String): String =
+        text.takeIf(TYPE_PATTERN::matches)?.let { capLength(it, MAX_NAME_LENGTH) }
+            ?: TelemetryErrorForwarder.UNKNOWN_OPERATION
 
     /** The newest [MAX_RECENT_ERRORS] logger tags (oldest first), each capped; a blank one is `unknown`. */
     fun recentErrors(tags: List<String>): List<String> =
@@ -87,6 +92,8 @@ object TelemetryCrashFields {
     // A type name: dotted identifiers, such as `java.io.IOException`, `Outer$Inner` or `TypeError`.
     private const val TYPE = """[A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*)*"""
 
+    private val TYPE_PATTERN = Regex(TYPE)
+
     // The first line: `Type` or `Type: message`.
     private val FIRST_HEADER = Regex("""^(\s*)($TYPE)(?::.*)?$""")
 
@@ -106,8 +113,13 @@ object TelemetryCrashFields {
     private const val URL = """([A-Za-z][A-Za-z0-9+.-]*://[^\s"'<>()\[\]{}|^`]*?)((?::\d+){1,2})"""
 
     // V8: `    at fn (url:1:2)`, `    at new Foo (url:1:2)`, `    at Object.fn [as x] (url:1:2)` or
-    // `    at url:1:2`. The function part is code-named: identifiers, dots, brackets and spaces.
-    private val CHROME_FRAME = Regex("""^(\s*at (?:[\w$.<>\[\] ]+ \()?)$URL(\)?)\s*$""")
+    // `    at url:1:2`. The function part is code-named: an optional `new`/`async`, one identifier,
+    // an optional `[as x]`, and the space before the paren. Anything else (stray message text) fails
+    // the match and drops the line.
+    private const val CHROME_FUNCTION =
+        """(?:(?:new |async )?[\w$.<>]+(?: \[as [\w$]+\])? \()?"""
+
+    private val CHROME_FRAME = Regex("""^(\s*at $CHROME_FUNCTION)$URL(\)?)\s*$""")
 
     // SpiderMonkey / JavaScriptCore: `fn@url:1:2`, `fn/<@url:1:2`, `@url:1:2`.
     private val FIREFOX_FRAME = Regex("""^(\s*[\w$.<>/\[\]*-]*@)$URL()\s*$""")

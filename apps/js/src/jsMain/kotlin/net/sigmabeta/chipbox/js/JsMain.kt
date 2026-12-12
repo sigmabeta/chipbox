@@ -89,7 +89,7 @@ import net.sigmabeta.sage.webshell.removeSplashElement
  */
 fun main() {
     // Errors logged to the console also become Telemetry error Events once the graph attaches the
-    // app's telemetry below (once per message, 20 per Session).
+    // app's telemetry below (once per operation, 20 per Session).
     val errorForwarder = TelemetryErrorForwarder()
     val hatchet = TelemetryHatchet(ConsoleHatchet(tag = "Chipbox"), errorForwarder)
     // Uncaught errors and unhandled rejections are crash Events, sent at once. Listening starts
@@ -118,13 +118,13 @@ fun main() {
         // Install Coil's image loader before any Composable touches `LocalAsyncImagePainter` /
         // `rememberAsyncImagePainter`. Without this, JS has no http(s) fetcher and no Mapper to
         // prefix the server's relative photoUrl paths (`/api/games/{id}/cover`,
-        // `/api/artists/{id}/photo`) with the API base URL, so every `GridImage` renders its error state. Nothing is composed before this point.
+        // `/api/artists/{id}/photo`) with the API base URL, so every `GridImage` renders its error
+        // state. Nothing is composed before this point.
         SingletonImageLoader.setSafe { context: PlatformContext ->
             buildWebImageLoader(
                 context = context,
                 baseUrl = apiBaseUrl,
                 hatchet = hatchet,
-                analytics = graph.analytics,
             )
         }
         // Make the shipped build identity visible in the console alongside errors. This is the
