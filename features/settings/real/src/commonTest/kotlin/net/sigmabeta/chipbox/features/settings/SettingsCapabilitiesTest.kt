@@ -119,6 +119,19 @@ class SettingsCapabilitiesTest {
     }
 
     @Test
+    fun `the telemetry check rows render only inside the shown debug section`() {
+        val telemetryChecks = listOf(SettingsAction.LogTestErrorClicked, SettingsAction.ForceCrashClicked)
+
+        val shown = clickActions(SettingsState(showDebugSection = true, shouldShowDebug = true))
+        val toggleOff = clickActions(SettingsState(showDebugSection = true, shouldShowDebug = false))
+        val hostHidden = clickActions(SettingsState(showDebugSection = false, shouldShowDebug = true))
+
+        assertTrue(shown.containsAll(telemetryChecks))
+        assertTrue(toggleOff.none { it in telemetryChecks })
+        assertTrue(hostHidden.none { it in telemetryChecks })
+    }
+
+    @Test
     fun `view model seeds the state flags from capabilities`() = runTest {
         val vm = newViewModel(
             capabilities = AppCapabilities(
