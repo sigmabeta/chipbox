@@ -1,13 +1,22 @@
 # R8 rules for the Chipbox release (and benchmark) build, on top of proguard-android-optimize.txt.
 # Libraries (Room, Media3, kotlinx.serialization, Coil, Ktor, Okio, Compose, Voyager, Metro, the SAGE
 # modules) ship their own consumer rules; only what is specific to this app belongs here. Every
-# rule needs a concrete reason, and nothing may disable shrinking, obfuscation or optimization.
+# rule needs a concrete reason, and nothing may disable shrinking, obfuscation or optimization: a
+# `-keepnames` rule below keeps names only (its classes are still shrunk and optimized), and each
+# one says why those names must survive.
 #
 # JNI: the emulator classes (cbox/common/player/emulators/*/real) declare `external` funs bound by
 # the exported symbols Java_net_sigmabeta_chipbox_player_emulators_*. The optimize defaults'
 # `-keepclasseswithmembernames class * { native <methods>; }` keeps those classes' and methods'
 # names. The native code only calls FindClass("java/lang/String") (cbox/native/vgmstream/kotlin-jni.cpp)
 # and never GetMethodID/GetFieldID, so no upcall targets need keeping.
+
+# Logger tags: SAGE's StackTagHatchet derives a Hatchet event's tag from the name of the class on
+# the calling frame (sage/common/logging StackTagHatchet.kt:53,97-98). That tag is the `operation`
+# field of an error Event and the `tag` of a crash report's recent_errors, so a minified name like
+# `gf4` turns both into gibberish. Covers the narrower `-keepnames` rules further down; they stay
+# for their own reasons.
+-keepnames class net.sigmabeta.**
 
 # Stack traces: crash reports (cbox/common/crash) store and share stackTraceToString(), so keep line
 # numbers; the original file names are replaced by a constant and recovered through mapping.txt.
