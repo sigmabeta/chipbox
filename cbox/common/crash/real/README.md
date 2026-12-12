@@ -15,9 +15,10 @@ the app constructs these directly with a crash directory and `AppInfo` / `Hatche
 | --- | --- |
 | `RealCrashReporter.kt` | Implements `CrashReporter`. `install()` (idempotent via `AtomicBoolean`) registers the handler; on crash it writes each report to its own `crash-<ts>.json` through SAGE's `AtomicFiles` (temp file + atomic move; a failed write leaves no temp file), prunes to the most recent 20, then delegates to the previous handler. Writes are fully synchronous because the async `Storage` can't promise bytes hit disk in a dying process. |
 | `RealCrashReportStore.kt` | Implements `CrashReportStore` over the same directory. Decodes with `ignoreUnknownKeys` (forward-compatible) and skips/logs corrupt files so one bad write can't hide every other crash. |
+| `CrashTelemetryDrain.kt` | `commonMain`. Sends crash reports as `crash` Telemetry Events at the next launch: `drain()` records, redacted and oldest first, each report newer than the `Storage` marker `telemetry.crash.reported_through_ms`, then moves the marker to the newest report, also while consent is off, so those crashes are never sent later. The first drain only sets the marker (crashes from before Telemetry stay local). It never changes or deletes a file. Launched from `ChipboxApplication.onCreate` and the desktop `Main.kt`. |
 | `CrashReportFiles.kt` | `internal` shared naming scheme (`crash-<ts>.json`, list helper) so writer and reader can't drift on what a report file is called. |
 
-Tests (`jvmTest`): `RealCrashReporterTest`, `RealCrashReportStoreTest`.
+Tests (`jvmTest`): `RealCrashReporterTest`, `RealCrashReportStoreTest`, `CrashTelemetryDrainTest`.
 
 ## Why depend on this module
 
@@ -40,5 +41,5 @@ val crashes: List<CrashReport> = store.list()
 
 - **Plugin:** `sage.kmp` + `kotlin.serialization` + `chipbox.kmp.test`
 - **Targets:** Android + JVM (no JS — the impls are JVM-only)
-- **Source set:** `src/main/java` (`jvmSharedMain`); tests in `jvmTest`
-- **SAGE/module dependencies:** `:cbox:common:crash:api` (api); `kotlinx-serialization-json`, `sage.common.appinfo`, `sage.common.logging`, `sage.common.atomic.files` (jvmSharedMain, impl)
+- **Source set:** `src/main/java` (`jvmSharedMain`), plus `CrashTelemetryDrain` in `commonMain`; tests in `jvmTest`
+- **SAGE/module dependencies:** `:cbox:common:crash:api` (api); `kotlinx-serialization-json`, `sage.common.appinfo`, `sage.common.logging`, `:cbox:common:telemetry:real` (the drain's facade, consent, `Storage` and redaction), `sage.common.atomic.files` (jvmSharedMain, impl)
