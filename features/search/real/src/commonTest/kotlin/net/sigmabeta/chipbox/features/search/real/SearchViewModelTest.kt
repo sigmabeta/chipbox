@@ -456,6 +456,37 @@ class SearchViewModelTest {
     }
 
     @Test
+    fun `each of two successive queries is reported once`() = runTest(dispatcher) {
+        val telemetry = FakeChipboxTelemetry()
+        val repo = object : Repository by FakeRepository(emptyMap()) {
+            override fun searchGames(query: String) =
+                flowOnce<Data<List<Game>>>(Data.Succeeded(listOf(gameOf(1, "Chrono Trigger"))))
+            override fun searchSongs(query: String) =
+                flowOnce<Data<List<Track>>>(Data.Succeeded(listOf(trackOf(10, "A"))))
+            override fun searchArtists(query: String) =
+                flowOnce<Data<List<Artist>>>(Data.Succeeded(listOf(artistOf(1, "Mitsuda"))))
+        }
+        val vm = newViewModel(repository = repo, telemetry = telemetry)
+
+        vm.sendAction(SearchAction.QueryChanged("mits"))
+        advanceTimeBy(DEBOUNCE_MS + 1)
+        vm.state.first { it.submittedQuery == "mits" && it.gameResults is LCE.Content }
+        advanceUntilIdle()
+        assertEquals(searchCalls(3), telemetry.calls, "the first query counts once")
+
+        vm.sendAction(SearchAction.QueryChanged("schala"))
+        advanceTimeBy(DEBOUNCE_MS + 1)
+        vm.state.first { it.submittedQuery == "schala" && it.gameResults is LCE.Content }
+        advanceUntilIdle()
+
+        assertEquals(
+            searchCalls(3) + searchCalls(3),
+            telemetry.calls,
+            "the second query is a new search, so it counts too",
+        )
+    }
+
+    @Test
     fun `nothing is reported until every section has settled`() = runTest(dispatcher) {
         val telemetry = FakeChipboxTelemetry()
         val repo = object : Repository by FakeRepository(emptyMap()) {

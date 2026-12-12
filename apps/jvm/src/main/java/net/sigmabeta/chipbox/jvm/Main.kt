@@ -38,7 +38,7 @@ fun main() {
 private fun startTelemetryForwarding(graph: JvmChipboxGraph) {
     val launch = graph.asContribution<JvmTelemetryLaunch>()
     launch.telemetryErrorForwarder.attach(graph.telemetryReporter.telemetry)
-    graph.appScope.launch(launch.telemetryDispatchers.disk) { launch.crashTelemetryDrain.drain() }
+    launch.telemetryScope.launch(launch.telemetryDispatchers.disk) { launch.crashTelemetryDrain.drain() }
 }
 
 /**

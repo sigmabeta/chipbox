@@ -9,6 +9,7 @@ import net.sigmabeta.chipbox.contentsource.LibraryFileInfo
 import net.sigmabeta.chipbox.contentsource.LibraryFolderInfo
 import net.sigmabeta.chipbox.contentsource.LibraryLocationInfo
 import net.sigmabeta.chipbox.contentsource.LibrarySource
+import net.sigmabeta.chipbox.contentsource.fake.FakeLibrarySource
 import net.sigmabeta.chipbox.readers.Readers
 import net.sigmabeta.chipbox.repository.fake.FakeRepository
 import net.sigmabeta.chipbox.scanner.state.ScannerState
@@ -18,11 +19,14 @@ import net.sigmabeta.chipbox.telemetry.fake.FakeChipboxTelemetry.Call
 import net.sigmabeta.sage.logging.BluntHatchet
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertIs
 
 /**
  * A scan reports itself through [net.sigmabeta.chipbox.telemetry.ChipboxTelemetry] where it runs,
  * not from a screen: every entry point (Settings' rescan row, adding a folder, the library screen)
- * calls the same `Scanner` and so counts exactly once.
+ * calls the same `Scanner` and so counts exactly once. A scan that aborts before walking — no
+ * location configured, overlapping locations refused — counts nothing, so `rescan_started` only
+ * ever appears with the `rescan_finished` of a scan that actually ran.
  */
 class RealScannerTelemetryTest {
 
@@ -63,7 +67,7 @@ class RealScannerTelemetryTest {
     }
 
     @Test
-    fun `an empty library reports finished with zero counts`() = runTest {
+    fun `an empty library reports nothing`() = runTest {
         val telemetry = FakeChipboxTelemetry()
         val scanner = RealScanner(
             repository = FakeRepository(emptyMap()),
@@ -76,13 +80,33 @@ class RealScannerTelemetryTest {
         scanner.startScan()
         scanner.state().first { it is ScannerState.Complete || it is ScannerState.Failed }
 
-        assertEquals(
-            listOf(
-                Call.Action(TelemetryAction.RESCAN_STARTED, null),
-                Call.RescanFinished(games = 0, tracks = 0, failures = 0, skipped = 0),
+        // Nothing was scanned, so there is no rescan to count — not even a zero-count one.
+        assertEquals(emptyList(), telemetry.calls)
+    }
+
+    @Test
+    fun `a refused overlapping configuration reports nothing`() = runTest {
+        val telemetry = FakeChipboxTelemetry()
+        val scanner = RealScanner(
+            repository = FakeRepository(emptyMap()),
+            librarySource = FakeLibrarySource(
+                initial = listOf(
+                    LibraryLocationInfo("/library", "library"),
+                    LibraryLocationInfo("/library/SNES", "SNES"),
+                ),
             ),
-            telemetry.calls,
+            readers = Readers(BluntHatchet()),
+            hatchet = BluntHatchet(),
+            telemetry = telemetry,
         )
+
+        scanner.startScan()
+        assertIs<ScannerState.Failed>(
+            scanner.state().first { it is ScannerState.Complete || it is ScannerState.Failed },
+        )
+
+        // The scan never walked the library, so it reports neither started nor finished.
+        assertEquals(emptyList(), telemetry.calls)
     }
 
     private fun psfFile(folderId: String): TestFile {
