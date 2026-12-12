@@ -5,6 +5,10 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import net.sigmabeta.chipbox.telemetry.ChipboxTelemetry
+import net.sigmabeta.chipbox.telemetry.TelemetryAction
+import net.sigmabeta.chipbox.telemetry.TelemetryCrash
+import net.sigmabeta.chipbox.telemetry.TelemetryDetail
+import net.sigmabeta.chipbox.telemetry.TelemetryPlay
 import net.sigmabeta.chipbox.telemetry.TelemetryConsent
 import net.sigmabeta.sage.analytics.Analytics
 import net.sigmabeta.sage.analytics.NoopAnalytics
@@ -96,6 +100,18 @@ class ChipboxTelemetryReporter(
         override fun recordAppOpen() = Unit
 
         override fun recordScreenView(destination: Any) = Unit
+
+        override fun recordCrash(crash: TelemetryCrash) = Unit
+
+        override fun recordError(operation: String, message: String) = Unit
+
+        override fun recordPlay(play: TelemetryPlay) = Unit
+
+        override fun recordSearch(resultCount: Int, screen: String) = Unit
+
+        override fun recordAction(action: TelemetryAction, detail: TelemetryDetail?) = Unit
+
+        override fun recordRescanFinished(games: Int, tracks: Int, failures: Int, skipped: Int) = Unit
     }
 
     companion object {

@@ -14,4 +14,34 @@ interface ChipboxTelemetry {
      * and a screen equal to the previous one is not sent again.
      */
     fun recordScreenView(destination: Any)
+
+    /** `crash`: a crash the app recorded locally, drained at the next launch or when seen (browser). */
+    fun recordCrash(crash: TelemetryCrash)
+
+    /**
+     * `error`: a handled error the app logged. [operation] names what it was doing (a short tag),
+     * [message] is the error text, already redacted by the caller.
+     */
+    fun recordError(operation: String, message: String)
+
+    /** `play`: one **Recorded play**, with pseudonyms in place of every name. */
+    fun recordPlay(play: TelemetryPlay)
+
+    /**
+     * `search_performed`: a submitted search and how many results it had. The search text itself
+     * is never sent.
+     */
+    fun recordSearch(resultCount: Int, screen: String)
+
+    /**
+     * `action`: one allowlisted user action, with an optional structured [detail]. Actions not in
+     * [TelemetryAction] cannot be passed here, and no detail can carry free text.
+     */
+    fun recordAction(action: TelemetryAction, detail: TelemetryDetail? = null)
+
+    /**
+     * `action` with `action` = `rescan_finished`: a library rescan ended, with what it found. Every
+     * entry point reports through here so each scan counts once.
+     */
+    fun recordRescanFinished(games: Int, tracks: Int, failures: Int, skipped: Int)
 }
