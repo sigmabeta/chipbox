@@ -11,8 +11,10 @@ Telemetry is on by default and can be switched off in Settings → Privacy. It
 carries crash reports, error events, and a small usage vocabulary: app opens,
 screen views, **Recorded play**s, searches (result counts only), and an
 allowlist of feature actions. Library content never leaves: tracks travel as
-**Track pseudonym**s and artists as **Artist pseudonym**s, and crash text has
-paths reduced to basenames. Every **Event** carries a random **Install id**,
+**Track pseudonym**s and artists as **Artist pseudonym**s, and crash and error
+Events carry no message text: a crash sends the exception type, the thread, the
+stack's code locations and the logger tags of recent errors, and an error sends
+only its operation. Every **Event** carries a random **Install id**,
 never a stable device or person.
 
 The endpoint and its write token are supplied at build time; a build without

@@ -116,9 +116,9 @@ fun main() {
         errorForwarder.attach(graph.telemetryReporter.telemetry)
         crashes.attach(graph.telemetryReporter.telemetry)
         // Install Coil's image loader before any Composable touches `LocalAsyncImagePainter` /
-        // `rememberAsyncImagePainter`. Without this, JS has no http(s) fetcher and a Mapper to
-        // rewrite the scanner's host-side photoUrl paths into `/api/files/by-path` URLs, so every
-        // `GridImage` renders its error state. Nothing is composed before this point.
+        // `rememberAsyncImagePainter`. Without this, JS has no http(s) fetcher and no Mapper to
+        // prefix the server's relative photoUrl paths (`/api/games/{id}/cover`,
+        // `/api/artists/{id}/photo`) with the API base URL, so every `GridImage` renders its error state. Nothing is composed before this point.
         SingletonImageLoader.setSafe { context: PlatformContext ->
             buildWebImageLoader(
                 context = context,
