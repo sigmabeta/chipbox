@@ -66,8 +66,9 @@ class RealScanner(
     // Server-only: rewrites RSN archive tracks to standalone extracted .spc files. Null on
     // desktop/Android/CLI, where playback stages the member out of the archive itself.
     private val rsnExtractor: RsnExtractor? = null,
-    // Null for a scan that has no Telemetry to report to (the CLI, benchmarks, a build with no
-    // endpoint): the scan runs exactly the same and reports nothing.
+    // Null only where the caller has no Telemetry to report to at all — the CLI, the server and
+    // perfbench. That is not the same as a build with no endpoint: those get an inert telemetry
+    // that reports nothing. Either way the scan runs exactly the same.
     private val telemetry: ChipboxTelemetry? = null,
 ) : Scanner(dispatcher) {
 
