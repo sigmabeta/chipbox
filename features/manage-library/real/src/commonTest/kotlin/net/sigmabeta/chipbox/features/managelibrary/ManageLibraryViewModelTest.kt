@@ -146,9 +146,8 @@ class ManageLibraryViewModelTest {
     fun `FolderPicked reports nothing when the source refuses the folder`() = runTest {
         val telemetry = FakeChipboxTelemetry()
         val source = object : LibrarySource by FakeLibrarySource() {
-            override fun addLibraryLocation(identifier: String) {
+            override fun addLibraryLocation(identifier: String): Unit =
                 throw IllegalArgumentException("Folder overlaps one already added")
-            }
         }
         val vm = newViewModel(source = source, telemetry = telemetry)
 
