@@ -46,4 +46,8 @@ sealed class SettingsAction : ChipboxAction() {
 
     // Debug-only: reveals an inline path field; submitting it imports a library snapshot.
     data object ImportSnapshotClicked : SettingsAction()
+
+    // Debug-only telemetry checks: log one error, or crash the process on a background thread.
+    data object LogTestErrorClicked : SettingsAction()
+    data object ForceCrashClicked : SettingsAction()
 }

@@ -310,6 +310,10 @@ class SettingsViewModel(
                 it.copy(snapshotImportVisible = !it.snapshotImportVisible)
             }
 
+            // Telemetry check: the error forwarder turns this into an `error` Event whose operation
+            // is this class.
+            SettingsAction.LogTestErrorClicked -> hatchet.e(TEST_ERROR_MESSAGE)
+
             is SageAction.EditTextSubmitted -> if (action.id == SettingsState.SNAPSHOT_IMPORT_EDIT_ID) {
                 onSnapshotImportSubmitted(action.text)
             }
@@ -495,6 +499,8 @@ class SettingsViewModel(
         SettingsAction.CrashLogClicked,
         SettingsAction.ComponentLibraryClicked,
         SettingsAction.ImportSnapshotClicked,
+        SettingsAction.LogTestErrorClicked,
+        SettingsAction.ForceCrashClicked,
         is SettingsAction.RepositorySourceSelected,
         is SettingsAction.GeneratorSourceSelected,
         is SettingsAction.SpeakerSourceSelected,
@@ -519,6 +525,7 @@ class SettingsViewModel(
         private const val LOAD_OP_CLEAR = "settings.clear_library"
         private const val LOAD_OP_CLEAR_HISTORY = "settings.clear_history"
         private const val DEBUG_TAP_THRESHOLD = 5
+        private const val TEST_ERROR_MESSAGE = "Test error from the debug section"
         private const val GITHUB_URL = "https://github.com/sigmabeta/chipbox"
     }
 }
