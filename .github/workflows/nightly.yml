@@ -44,7 +44,10 @@ jobs:
       # The date is the nightly's version: SAGE_NIGHTLY_DATE and the files' names both take it.
       version: ${{ needs.prepare.outputs.date }}
       ref: ${{ needs.prepare.outputs.sha }}
+      # Nightlies report Telemetry like releases (see PRIVACY.md).
+      telemetry-url: ${{ vars.TELEMETRY_URL }}
     secrets:
+      telemetry-token: ${{ secrets.TELEMETRY_TOKEN }}
       # A nightly is signed with the same release keystore as the release APK, so it installs over a
       # previous nightly and beside the release app.
       key-alias: ${{ secrets.CHIPBOX_KEY_ALIAS }}

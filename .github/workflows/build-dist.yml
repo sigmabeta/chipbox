@@ -29,6 +29,10 @@ on:
         description: The commit or ref to build. Empty builds the caller's own.
         type: string
         default: ''
+      telemetry-url:
+        description: The Telemetry collector's logs URL (the caller's `vars.TELEMETRY_URL`). Empty builds apps that send nothing.
+        type: string
+        default: ''
     secrets:
       key-alias:
         description: The release keystore's key alias. Without it a build here fails (the APK is signed).
@@ -48,12 +52,20 @@ on:
       cache-encryption-key:
         description: Encrypts the carried configuration-cache entry; empty keeps today's behaviour.
         required: false
+      telemetry-token:
+        description: The Telemetry collector's write token. Empty builds apps that send nothing.
+        required: false
 
 env:
   SAGE_RELEASE: ${{ inputs.mode == 'release' && 'true' || '' }}
   SAGE_NIGHTLY_DATE: ${{ inputs.mode == 'nightly' && inputs.version || '' }}
   # The name every installer below takes: the release's tag, or `nightly-<date>`.
   DIST_NAME: ${{ inputs.mode == 'nightly' && format('chipbox-nightly-{0}', inputs.version) || format('chipbox-{0}', inputs.version) }}
+  # Telemetry endpoint and write token, baked into the APKs and installers at build time (see
+  # PRIVACY.md). Only release and nightly builds pass them; PR CI (ci.yml) builds apps that send
+  # nothing. The token is a secret, so Actions masks it in the logs.
+  CHIPBOX_TELEMETRY_URL: ${{ inputs.telemetry-url }}
+  CHIPBOX_TELEMETRY_TOKEN: ${{ secrets.telemetry-token }}
 
 permissions:
   contents: read
