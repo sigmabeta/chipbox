@@ -26,6 +26,11 @@ import net.sigmabeta.chipbox.player.director.fake.FakeDirector
 import net.sigmabeta.chipbox.repository.Data
 import net.sigmabeta.chipbox.repository.Repository
 import net.sigmabeta.chipbox.repository.fake.FakeRepository
+import net.sigmabeta.chipbox.telemetry.FavoriteKind
+import net.sigmabeta.chipbox.telemetry.TelemetryAction
+import net.sigmabeta.chipbox.telemetry.TelemetryDetail
+import net.sigmabeta.chipbox.telemetry.fake.FakeChipboxTelemetry
+import net.sigmabeta.chipbox.telemetry.fake.FakeChipboxTelemetry.Call
 import net.sigmabeta.sage.appcomm.LCE
 import net.sigmabeta.sage.appcomm.SageEvent
 import net.sigmabeta.sage.logging.BluntHatchet
@@ -172,19 +177,42 @@ class ArtistDetailViewModelTest {
         assertEquals(TracksForArtist(1L, "Nobuo Uematsu"), event.destination)
     }
 
+    @Test
+    fun `AddToFavoritesClicked toggles the artist favorite and reports it once`() = runTest {
+        val telemetry = FakeChipboxTelemetry()
+        val favorites = FakeFavoritesRepository()
+        val vm = newViewModel(artistId = 7L, favorites = favorites, telemetry = telemetry)
+
+        vm.sendAction(ArtistDetailAction.AddToFavoritesClicked)
+
+        assertTrue(favorites.artistIds.value.contains(7L), "the artist is favorited")
+        assertEquals(
+            listOf<Call>(
+                Call.Action(
+                    TelemetryAction.FAVORITE_TOGGLED,
+                    TelemetryDetail.kind(FavoriteKind.ARTIST),
+                ),
+            ),
+            telemetry.calls,
+        )
+    }
+
     // ---- helpers ----
 
     private fun newViewModel(
         artistId: Long,
         repository: Repository = FakeRepository(emptyMap()),
         director: FakeDirector = FakeDirector(),
+        favorites: FakeFavoritesRepository = FakeFavoritesRepository(),
+        telemetry: FakeChipboxTelemetry = FakeChipboxTelemetry(),
     ) = ArtistDetailViewModel(
         artistId = artistId,
         repository = repository,
         director = director,
-        favorites = FakeFavoritesRepository(),
+        favorites = favorites,
         stringProvider = FakeStringProvider.ids(),
         hatchet = BluntHatchet(),
+        telemetry = telemetry,
     )
 
     private fun <T> sharedFlowOf(): MutableSharedFlow<T> = MutableSharedFlow(

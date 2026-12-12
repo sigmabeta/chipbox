@@ -20,6 +20,10 @@ import net.sigmabeta.chipbox.player.director.SessionRequest
 import net.sigmabeta.chipbox.repository.Data
 import net.sigmabeta.chipbox.repository.Repository
 import net.sigmabeta.chipbox.strings.api.ChipboxStringId
+import net.sigmabeta.chipbox.telemetry.ChipboxTelemetry
+import net.sigmabeta.chipbox.telemetry.FavoriteKind
+import net.sigmabeta.chipbox.telemetry.TelemetryAction
+import net.sigmabeta.chipbox.telemetry.TelemetryDetail
 import net.sigmabeta.chipbox.common.ui.list.api.ChipboxListViewModel
 import net.sigmabeta.sage.appcomm.LCE
 import net.sigmabeta.sage.appcomm.SageAction
@@ -33,6 +37,7 @@ class ArtistDetailViewModel(
     private val repository: Repository,
     private val director: Director,
     private val favorites: FavoritesRepository,
+    private val telemetry: ChipboxTelemetry,
     stringProvider: StringProvider,
     hatchet: Hatchet,
 ) : ChipboxListViewModel<ArtistDetailState>(
@@ -95,6 +100,10 @@ class ArtistDetailViewModel(
     private fun toggleFavorite() {
         viewModelScope.launch {
             favorites.setArtistFavorite(artistId, !state.value.isFavorite)
+            telemetry.recordAction(
+                TelemetryAction.FAVORITE_TOGGLED,
+                TelemetryDetail.kind(FavoriteKind.ARTIST),
+            )
         }
     }
 

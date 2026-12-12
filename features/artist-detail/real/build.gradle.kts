@@ -17,6 +17,7 @@ kotlin {
                 implementation(projects.cbox.common.models.api)
                 implementation(projects.cbox.common.player.common.api)
                 implementation(projects.cbox.common.player.director.api)
+                implementation(projects.cbox.common.telemetry.api)
 
                 implementation(projects.features.gameDetail.api)
                 implementation(projects.features.playlists.api)
@@ -30,6 +31,7 @@ kotlin {
                 implementation(projects.cbox.common.repository.fake)
                 implementation(projects.cbox.common.favorites.fake)
                 implementation(projects.cbox.common.player.director.fake)
+                implementation(projects.cbox.common.telemetry.fake)
             }
         }
     }
