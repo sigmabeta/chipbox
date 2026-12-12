@@ -14,7 +14,10 @@ import kotlinx.coroutines.test.setMain
 import net.sigmabeta.chipbox.appcomm.ChipboxEvent
 import net.sigmabeta.chipbox.debug.ImageLoaderSource
 import net.sigmabeta.chipbox.debug.fake.FakeDebugSettingsManager
+import net.sigmabeta.chipbox.features.library.Library
+import net.sigmabeta.chipbox.features.settings.Settings
 import net.sigmabeta.chipbox.settings.fake.FakeChipboxSettingsManager
+import net.sigmabeta.chipbox.telemetry.fake.FakeChipboxTelemetry
 import net.sigmabeta.chipbox.ui.fonts.ChipboxFont
 import net.sigmabeta.sage.appcomm.SageEvent
 import net.sigmabeta.sage.appinfo.AppInfo
@@ -55,14 +58,14 @@ class ChipboxAppUiViewModelTest {
     @Test
     fun `themeMode seeds with the settings manager's initial value`() = runTest {
         val settings = FakeChipboxSettingsManager(initialThemeMode = ThemeMode.LIGHT)
-        val vm = ChipboxAppUiViewModel(settings, FakeDebugSettingsManager(), testAppInfo, BluntHatchet())
+        val vm = ChipboxAppUiViewModel(settings, FakeDebugSettingsManager(), testAppInfo, BluntHatchet(), FakeChipboxTelemetry())
         assertEquals(ThemeMode.LIGHT, vm.themeMode.first())
     }
 
     @Test
     fun `themeMode updates as the settings flow emits`() = runTest {
         val settings = FakeChipboxSettingsManager(initialThemeMode = ThemeMode.SYSTEM)
-        val vm = ChipboxAppUiViewModel(settings, FakeDebugSettingsManager(), testAppInfo, BluntHatchet())
+        val vm = ChipboxAppUiViewModel(settings, FakeDebugSettingsManager(), testAppInfo, BluntHatchet(), FakeChipboxTelemetry())
         assertEquals(ThemeMode.SYSTEM, vm.themeMode.first())
 
         settings.setThemeMode(ThemeMode.DARK)
@@ -75,7 +78,7 @@ class ChipboxAppUiViewModelTest {
         // (the cold-install case) should land on DEFAULT_BRAND, not crash or return some
         // arbitrary first-alphabetical entry.
         val settings = FakeChipboxSettingsManager(initialBrandFont = null)
-        val vm = ChipboxAppUiViewModel(settings, FakeDebugSettingsManager(), testAppInfo, BluntHatchet())
+        val vm = ChipboxAppUiViewModel(settings, FakeDebugSettingsManager(), testAppInfo, BluntHatchet(), FakeChipboxTelemetry())
         assertEquals(ChipboxFont.DEFAULT_BRAND, vm.brandFont.first())
     }
 
@@ -84,7 +87,7 @@ class ChipboxAppUiViewModelTest {
         // Same mapping path: if the persisted string doesn't match any enum entry,
         // fromStorageValue returns the supplied default rather than throwing.
         val settings = FakeChipboxSettingsManager(initialBrandFont = "a-font-that-was-removed")
-        val vm = ChipboxAppUiViewModel(settings, FakeDebugSettingsManager(), testAppInfo, BluntHatchet())
+        val vm = ChipboxAppUiViewModel(settings, FakeDebugSettingsManager(), testAppInfo, BluntHatchet(), FakeChipboxTelemetry())
         assertEquals(ChipboxFont.DEFAULT_BRAND, vm.brandFont.first())
     }
 
@@ -93,14 +96,14 @@ class ChipboxAppUiViewModelTest {
         // Pick any enum entry and feed its name; the VM should resolve to that entry.
         val target = ChipboxFont.entries.first { it != ChipboxFont.DEFAULT_BRAND }
         val settings = FakeChipboxSettingsManager(initialBrandFont = target.name)
-        val vm = ChipboxAppUiViewModel(settings, FakeDebugSettingsManager(), testAppInfo, BluntHatchet())
+        val vm = ChipboxAppUiViewModel(settings, FakeDebugSettingsManager(), testAppInfo, BluntHatchet(), FakeChipboxTelemetry())
         assertEquals(target, vm.brandFont.first())
     }
 
     @Test
     fun `null plain font name resolves to DEFAULT_PLAIN`() = runTest {
         val settings = FakeChipboxSettingsManager(initialPlainFont = null)
-        val vm = ChipboxAppUiViewModel(settings, FakeDebugSettingsManager(), testAppInfo, BluntHatchet())
+        val vm = ChipboxAppUiViewModel(settings, FakeDebugSettingsManager(), testAppInfo, BluntHatchet(), FakeChipboxTelemetry())
         assertEquals(ChipboxFont.DEFAULT_PLAIN, vm.plainFont.first())
     }
 
@@ -109,12 +112,12 @@ class ChipboxAppUiViewModelTest {
         val debug = AppInfo(isDebug = true, versionName = "x", versionCode = 1, buildTimeMs = null, buildBranch = "b")
         val release = testAppInfo.copy(isDebug = false)
         assertTrue(
-            ChipboxAppUiViewModel(FakeChipboxSettingsManager(), FakeDebugSettingsManager(), debug, BluntHatchet())
+            ChipboxAppUiViewModel(FakeChipboxSettingsManager(), FakeDebugSettingsManager(), debug, BluntHatchet(), FakeChipboxTelemetry())
                 .isDebugBuild,
         )
         assertEquals(
             false,
-            ChipboxAppUiViewModel(FakeChipboxSettingsManager(), FakeDebugSettingsManager(), release, BluntHatchet())
+            ChipboxAppUiViewModel(FakeChipboxSettingsManager(), FakeDebugSettingsManager(), release, BluntHatchet(), FakeChipboxTelemetry())
                 .isDebugBuild,
         )
     }
@@ -122,7 +125,7 @@ class ChipboxAppUiViewModelTest {
     @Test
     fun `forceFakeImages reflects the debug image-loader setting`() = runTest {
         val debug = FakeDebugSettingsManager(initialImageLoaderSource = ImageLoaderSource.FAKE)
-        val vm = ChipboxAppUiViewModel(FakeChipboxSettingsManager(), debug, testAppInfo, BluntHatchet())
+        val vm = ChipboxAppUiViewModel(FakeChipboxSettingsManager(), debug, testAppInfo, BluntHatchet(), FakeChipboxTelemetry())
         assertTrue(vm.forceFakeImages.first())
 
         debug.setImageLoaderSource(ImageLoaderSource.REAL)
@@ -131,7 +134,7 @@ class ChipboxAppUiViewModelTest {
 
     @Test
     fun `currentRoute starts null and updates on setCurrentRoute`() = runTest {
-        val vm = ChipboxAppUiViewModel(FakeChipboxSettingsManager(), FakeDebugSettingsManager(), testAppInfo, BluntHatchet())
+        val vm = ChipboxAppUiViewModel(FakeChipboxSettingsManager(), FakeDebugSettingsManager(), testAppInfo, BluntHatchet(), FakeChipboxTelemetry())
         assertNull(vm.currentRoute.value)
 
         vm.setCurrentRoute("HomeTab/HomeTabRoot")
@@ -146,7 +149,7 @@ class ChipboxAppUiViewModelTest {
 
     @Test
     fun `handleEvent forwards events through effects`() = runTest {
-        val vm = ChipboxAppUiViewModel(FakeChipboxSettingsManager(), FakeDebugSettingsManager(), testAppInfo, BluntHatchet())
+        val vm = ChipboxAppUiViewModel(FakeChipboxSettingsManager(), FakeDebugSettingsManager(), testAppInfo, BluntHatchet(), FakeChipboxTelemetry())
         // Subscribe first so the SharedFlow has a collector when we emit — same pattern as
         // the screen sink/applyEffect collector wiring in production.
         val collected = async(start = CoroutineStart.UNDISPATCHED) { vm.effects.first() }
@@ -158,7 +161,7 @@ class ChipboxAppUiViewModelTest {
 
     @Test
     fun `handleEvent passes every event type through verbatim today`() = runTest {
-        val vm = ChipboxAppUiViewModel(FakeChipboxSettingsManager(), FakeDebugSettingsManager(), testAppInfo, BluntHatchet())
+        val vm = ChipboxAppUiViewModel(FakeChipboxSettingsManager(), FakeDebugSettingsManager(), testAppInfo, BluntHatchet(), FakeChipboxTelemetry())
         val ordered = listOf<SageEvent>(
             SageEvent.NavigateBack(source = "Test"),
             ChipboxEvent.OpenUrl("https://example.com"),
@@ -175,7 +178,7 @@ class ChipboxAppUiViewModelTest {
     @Test
     fun `font flows update as the underlying settings stream emits`() = runTest {
         val settings = FakeChipboxSettingsManager(initialBrandFont = null, initialPlainFont = null)
-        val vm = ChipboxAppUiViewModel(settings, FakeDebugSettingsManager(), testAppInfo, BluntHatchet())
+        val vm = ChipboxAppUiViewModel(settings, FakeDebugSettingsManager(), testAppInfo, BluntHatchet(), FakeChipboxTelemetry())
 
         val targetBrand = ChipboxFont.entries.first { it != ChipboxFont.DEFAULT_BRAND }
         settings.setBrandFont(targetBrand.name)
@@ -184,5 +187,35 @@ class ChipboxAppUiViewModelTest {
         val targetPlain = ChipboxFont.entries.last { it != ChipboxFont.DEFAULT_PLAIN }
         settings.setPlainFont(targetPlain.name)
         assertEquals(targetPlain, vm.plainFont.first { it == targetPlain })
+    }
+
+    @Test
+    fun `a tab root is sent as that tab's route key`() {
+        val telemetry = FakeChipboxTelemetry()
+        val vm = ChipboxAppUiViewModel(FakeChipboxSettingsManager(), FakeDebugSettingsManager(), testAppInfo, BluntHatchet(), telemetry)
+
+        vm.onScreenShown(ShellTarget.Tab(ShellTab.LIBRARY))
+
+        assertEquals(listOf<Any>(Library), telemetry.screenViews)
+    }
+
+    @Test
+    fun `a deep screen is sent as the route key that produced it`() {
+        val telemetry = FakeChipboxTelemetry()
+        val vm = ChipboxAppUiViewModel(FakeChipboxSettingsManager(), FakeDebugSettingsManager(), testAppInfo, BluntHatchet(), telemetry)
+
+        vm.onScreenShown(ShellTarget.Deep(Settings))
+
+        assertEquals(listOf<Any>(Settings), telemetry.screenViews)
+    }
+
+    @Test
+    fun `a screen pushed without a route key is not sent`() {
+        val telemetry = FakeChipboxTelemetry()
+        val vm = ChipboxAppUiViewModel(FakeChipboxSettingsManager(), FakeDebugSettingsManager(), testAppInfo, BluntHatchet(), telemetry)
+
+        vm.onScreenShown(null)
+
+        assertEquals(emptyList(), telemetry.screenViews)
     }
 }

@@ -52,6 +52,9 @@ val harnessDependencies: KotlinDependencyHandler.() -> Unit = {
     implementation(projects.cbox.common.debugInfo.api)
     implementation(projects.cbox.common.debugInfo.fake)
     implementation(projects.cbox.common.crash.api)
+    // Telemetry fakes: the shell records screen_views and Settings reads/writes the consent setting.
+    implementation(projects.cbox.common.telemetry.api)
+    implementation(projects.cbox.common.telemetry.fake)
     implementation(libs.okio.fakefilesystem)
     implementation(projects.cbox.common.models.api)
     implementation(projects.cbox.common.ui.list.api)

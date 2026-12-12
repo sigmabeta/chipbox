@@ -37,6 +37,10 @@ import net.sigmabeta.chipbox.scanner.fake.CountingScanner
 import net.sigmabeta.chipbox.settings.ChipboxSettingsManager
 import net.sigmabeta.chipbox.settings.fake.FakeChipboxSettingsManager
 import net.sigmabeta.chipbox.strings.real.loadChipboxStrings
+import net.sigmabeta.chipbox.telemetry.ChipboxTelemetry
+import net.sigmabeta.chipbox.telemetry.TelemetryConsent
+import net.sigmabeta.chipbox.telemetry.fake.FakeChipboxTelemetry
+import net.sigmabeta.chipbox.telemetry.fake.FakeTelemetryConsent
 import net.sigmabeta.sage.appinfo.AppInfo
 import net.sigmabeta.sage.di.AppScope
 import net.sigmabeta.sage.logging.BasicHatchet
@@ -87,6 +91,13 @@ interface TestAppGraph : ViewModelGraph {
 
     /** The bound [NotifManager] as a [FakeNotifManager], so specs can seed in-app notifications. */
     val fakeNotifManager: FakeNotifManager
+
+    /** The bound [TelemetryConsent] as a [FakeTelemetryConsent], so specs can re-read the stored
+     *  Settings → Privacy choice after toggling it. */
+    val fakeTelemetryConsent: FakeTelemetryConsent
+
+    /** The bound [ChipboxTelemetry] as a [FakeChipboxTelemetry]: records Events, sends nothing. */
+    val fakeChipboxTelemetry: FakeChipboxTelemetry
 
     /** The shared logger — screens log through it, and the harness reuses it to announce where it
      *  wrote failure artifacts. A real [BasicHatchet] (prints to stdout), not a no-op stub. */
@@ -202,6 +213,22 @@ interface TestAppGraph : ViewModelGraph {
     @SingleIn(AppScope::class)
     fun provideDebugSettingsManager(): DebugSettingsManager =
         FakeDebugSettingsManager(initialImageLoaderSource = ImageLoaderSource.FAKE)
+
+    @Provides
+    @SingleIn(AppScope::class)
+    fun provideFakeTelemetryConsent(): FakeTelemetryConsent = FakeTelemetryConsent()
+
+    @Provides
+    @SingleIn(AppScope::class)
+    fun provideTelemetryConsent(fake: FakeTelemetryConsent): TelemetryConsent = fake
+
+    @Provides
+    @SingleIn(AppScope::class)
+    fun provideFakeChipboxTelemetry(): FakeChipboxTelemetry = FakeChipboxTelemetry()
+
+    @Provides
+    @SingleIn(AppScope::class)
+    fun provideChipboxTelemetry(fake: FakeChipboxTelemetry): ChipboxTelemetry = fake
 
     @Provides
     @SingleIn(AppScope::class)
