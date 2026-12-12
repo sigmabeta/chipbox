@@ -33,7 +33,7 @@ object TelemetryCrashFields {
     /** How many recent-error tags a crash carries, newest kept. */
     const val MAX_RECENT_ERRORS = 16
 
-    /** An exception type or thread name, capped. Both are named by code, not by the user. */
+    /** A thread name, capped. Thread names are set by code, not by the user. */
     fun name(text: String): String = capLength(text, MAX_NAME_LENGTH)
 
     /** An exception type: a [TYPE] name, capped; any other text is `unknown`, so no message rides along. */
