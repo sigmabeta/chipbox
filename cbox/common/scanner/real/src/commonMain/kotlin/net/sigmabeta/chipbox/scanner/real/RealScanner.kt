@@ -113,13 +113,11 @@ class RealScanner(
         hatchet.i("Starting library scan.")
         val scanStart = TimeSource.Monotonic.markNow()
         emitState(ScannerState.Scanning())
-        telemetry?.recordAction(TelemetryAction.RESCAN_STARTED)
 
         val locations = librarySource.locations.value
         if (locations.isEmpty()) {
             hatchet.w("No library locations configured — aborting scan.")
             emitState(ScannerState.Complete(0, 0, 0, 0))
-            telemetry?.recordRescanFinished(games = 0, tracks = 0, failures = 0, skipped = 0)
             emitEvent(ScannerEvent.Unknown)
             return@traceAsync
         }
@@ -145,6 +143,12 @@ class RealScanner(
             emitEvent(ScannerEvent.Unknown)
             return@traceAsync
         }
+
+        // Every abort above (an empty location list, an overlapping configuration) stops before
+        // anything is walked, so neither the started nor the finished Event is reported for it: a
+        // rescan Event pair describes a scan that actually ran. From here on the walk is real, and
+        // a scan that throws mid-walk leaves `started` unpaired — its crash Event says why.
+        telemetry?.recordAction(TelemetryAction.RESCAN_STARTED)
 
         // Pre-scan snapshot of stored folder signatures, so a folder whose files are unchanged
         // (same paths, sizes, mtimes) is skipped without any reads or parsing.
