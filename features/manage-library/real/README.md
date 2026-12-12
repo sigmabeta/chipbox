@@ -29,9 +29,10 @@ tapping a folder row removes it from the library.
 - `ManageLibraryViewModel.kt` — `ChipboxListViewModel<ManageLibraryState>`,
   `@ContributesIntoMap(AppScope)` + `@ViewModelKey` + `@Inject`. `init` mirrors
   `LibrarySource.locations` into `state.folders`; `handleAction` maps
-  `AddFolderClicked → ChipboxEvent.PickFolder`, `FolderPicked` → add location +
-  `scanner.startScan()` + navigate to `RescanStatus`, `FolderClicked` → remove
-  location + confirmation snackbar.
+  `AddFolderClicked → ChipboxEvent.PickFolder`, `FolderPicked` → add location
+  (reporting `folder_added` once it succeeded) + `scanner.startScan()` + navigate
+  to `RescanStatus`, `FolderClicked` → remove location (reporting
+  `folder_removed`) + confirmation snackbar.
 
 **Route** — `expect`/`actual` Compose `ManageLibraryRoute(onEvent, modifier)`
 - `commonMain/ManageLibraryRoute.kt` — the `expect` declaration. It's
@@ -86,6 +87,7 @@ ChipboxListEntry(viewModel, routedOnEvent, modifier)
 - **SAGE/module dependencies:** `:features:manage-library:api`,
   `:cbox:common:ui:list:api`, `:cbox:common:appcomm:api`,
   `:cbox:common:strings:api`, `:cbox:common:contentsource:api`,
-  `:cbox:common:scanner:api`, `:features:rescan-status:api`; `:features:folder-picker:api`
+  `:cbox:common:scanner:api`, `:cbox:common:telemetry:api`,
+  `:features:rescan-status:api`; `:features:folder-picker:api`
   (androidMain + jvmMain); test: `:cbox:common:contentsource:fake`,
-  `:cbox:common:scanner:fake`
+  `:cbox:common:scanner:fake`, `:cbox:common:telemetry:fake`
