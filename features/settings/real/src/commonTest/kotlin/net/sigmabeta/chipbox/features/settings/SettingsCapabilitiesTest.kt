@@ -193,6 +193,41 @@ class SettingsCapabilitiesTest {
         assertTrue(debug.setShouldShowDebugCalls.isEmpty())
     }
 
+    @Test
+    fun `the telemetry checks are inert when the host hides debug`() = runTest {
+        val hatchet = BluntHatchet()
+        var crashes = 0
+        val vm = newViewModel(
+            capabilities = AppCapabilities(showDebugSection = false),
+            debug = FakeDebugSettingsManager(initialShouldShowDebug = true),
+            hatchet = hatchet,
+            crashTrigger = CrashTrigger { crashes++ },
+        )
+
+        vm.sendAction(SettingsAction.LogTestErrorClicked)
+        vm.sendAction(SettingsAction.ForceCrashClicked)
+
+        assertTrue(hatchet.recentErrors.isEmpty())
+        assertEquals(0, crashes)
+    }
+
+    @Test
+    fun `the telemetry checks are inert until the five-tap toggle reveals the debug section`() = runTest {
+        val hatchet = BluntHatchet()
+        var crashes = 0
+        val vm = newViewModel(
+            debug = FakeDebugSettingsManager(initialShouldShowDebug = false),
+            hatchet = hatchet,
+            crashTrigger = CrashTrigger { crashes++ },
+        )
+
+        vm.sendAction(SettingsAction.LogTestErrorClicked)
+        vm.sendAction(SettingsAction.ForceCrashClicked)
+
+        assertTrue(hatchet.recentErrors.isEmpty())
+        assertEquals(0, crashes)
+    }
+
     private fun newViewModel(
         capabilities: AppCapabilities = AppCapabilities(),
         settings: FakeChipboxSettingsManager = FakeChipboxSettingsManager(),
@@ -201,6 +236,8 @@ class SettingsCapabilitiesTest {
         playbackHistoryRepository: FakePlaybackHistoryRepository = FakePlaybackHistoryRepository(),
         scanner: CountingScanner = CountingScanner(),
         librarySource: LibrarySource = FakeLibrarySource(),
+        hatchet: BluntHatchet = BluntHatchet(),
+        crashTrigger: CrashTrigger = CrashTrigger { error("unexpected crash trigger") },
     ) = SettingsViewModel(
         capabilities = capabilities,
         settingsManager = settings,
@@ -219,7 +256,8 @@ class SettingsCapabilitiesTest {
             buildBranch = "test",
         ),
         stringProvider = FakeStringProvider.ids(),
-        hatchet = BluntHatchet(),
+        hatchet = hatchet,
+        crashTrigger = crashTrigger,
     )
 
     private suspend fun CoroutineScope.collectAndDispatch(

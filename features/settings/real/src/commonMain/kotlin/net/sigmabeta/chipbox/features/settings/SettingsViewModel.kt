@@ -181,6 +181,9 @@ class SettingsViewModel(
         // a synthetic event must not reach server-owned library state or hidden debug surfaces.
         if (!capabilities.canManageLibrary && action.requiresLibraryAdmin()) return
         if (!capabilities.showDebugSection && action.requiresDebugSection()) return
+        // The telemetry checks log errors and kill the process, so they also need the five-tap
+        // toggle on: a stale row must not fire them once the section is hidden again.
+        if (action.isTelemetryCheck() && state.value.shouldShowDebug != true) return
 
         when (action) {
             // At most one dropdown open at a time: re-tapping the open one closes it; tapping
@@ -520,6 +523,9 @@ class SettingsViewModel(
 
         else -> false
     }
+
+    private fun SageAction.isTelemetryCheck(): Boolean =
+        this == SettingsAction.LogTestErrorClicked || this == SettingsAction.ForceCrashClicked
 
     private fun formatBuildDate(epochMs: Long?): String? =
         epochMs?.let { formatLongDate(it) }
