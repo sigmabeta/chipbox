@@ -80,9 +80,12 @@ block in `build.gradle.kts`), which reads the latest git tag (`git describe --ta
 
 ## Telemetry
 
-`Main.kt` starts this launch's Telemetry right after installing the crash handler. The graph
-lists `TelemetryBindings` (`:cbox:common:telemetry:real`); `di/JvmTelemetryModule.kt`
-provides the `ChipboxTelemetryReporter` (OkHttp engine, queue in
+`Main.kt` starts this launch's Telemetry right after installing the crash handler: the logged
+errors become error Events from there on, and the crashes recorded since the last launch are sent
+by the crash drain on `JvmTelemetryLaunch`'s `telemetryScope` (the app scope) and disk dispatcher —
+the same launch shape `ChipboxApplication` uses on Android. The graph lists
+`TelemetryBindings` (`:cbox:common:telemetry:real`); `di/JvmTelemetryModule.kt` provides the
+`ChipboxTelemetryReporter` (OkHttp engine, queue in
 `<appDataDir>/telemetry/queue.jsonl`, OS name/version and `os.arch` as device facts). The
 endpoint and write token are compiled into the generated
 `net.sigmabeta.chipbox.jvm.TelemetryBuildConfig` (`writeTelemetryConfig`, under

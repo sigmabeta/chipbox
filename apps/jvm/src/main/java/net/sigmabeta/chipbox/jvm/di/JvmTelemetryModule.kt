@@ -79,13 +79,15 @@ object JvmTelemetryModule {
 
 /**
  * What `Main.kt` needs to finish starting Telemetry: the forwarder that turns logged errors into
- * `error` Events, and the drain that sends the previous runs' crashes. Contributed to the app
- * graph, so launch code reads it with `asContribution`.
+ * `error` Events, the drain that sends the previous runs' crashes, and the scope the launch code
+ * runs on. Contributed to the app graph, so launch code reads it with `asContribution` — the same
+ * shape as Android's launch contribution, so both platforms launch the drain one way.
  */
 @ContributesTo(AppScope::class)
 interface JvmTelemetryLaunch {
     val telemetryErrorForwarder: TelemetryErrorForwarder
     val crashTelemetryDrain: CrashTelemetryDrain
+    val telemetryScope: CoroutineScope
     val telemetryDispatchers: SageDispatchers
 }
 
