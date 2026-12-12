@@ -11,7 +11,9 @@ choice without seeing the reporter, Ktor or storage.
 | File | What it is |
 | --- | --- |
 | `TelemetryConsent.kt` | The Settings → Privacy choice: `enabled` (a `Flow<Boolean>` that emits once the stored value is read), `isEnabled()` (synchronous, false until then; the reporter's consent check) and `setEnabled()`. On by default. |
-| `ChipboxTelemetry.kt` | Chipbox's own Events: `recordAppOpen()` (`app_open`) and `recordScreenView(destination)` (`screen_view`, the route key's class name only, consecutive repeats dropped). Non-blocking, never throws, records nothing while consent is off. |
+| `ChipboxTelemetry.kt` | Chipbox's own Events: `app_open`, `screen_view` (the route key's class name only, consecutive repeats dropped), `crash`, `error`, `play`, `search_performed`, `action` and `rescan_finished`. Non-blocking, never throws, records nothing while consent is off. |
+| `TelemetryCrash.kt`, `TelemetryPlay.kt` | What a crash and a **Recorded play** carry. Crash text arrives already redacted; play names arrive as **Track** / **Artist pseudonym**s. |
+| `TelemetryAction.kt`, `FavoriteKind.kt`, `SettingName.kt`, `TelemetryDetail.kt` | The default-deny action list, the favorite kinds and Settings entries it may name, and `TelemetryDetail`: a closed, enum-only string, so an action's detail can never carry free text. |
 
 ## Why depend on this module
 

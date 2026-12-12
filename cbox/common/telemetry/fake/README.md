@@ -10,7 +10,7 @@ Kotlin Multiplatform, `commonMain`. Used by unit tests (`SettingsPrivacyTest`,
 | File | What it is |
 | --- | --- |
 | `FakeTelemetryConsent.kt` | An already-loaded consent setting (default on). `stored` is what a real store would hold, so a test can re-read it after driving the UI; `setEnabledCalls` records every write. |
-| `FakeChipboxTelemetry.kt` | Records each call in `calls` (`AppOpen`, `ScreenView(destination)`); `screenViews` lists the destinations. Sends nothing and applies no consent or de-duplication. |
+| `FakeChipboxTelemetry.kt` | Records each call in `calls` (`AppOpen`, `ScreenView(destination)`, `Crash`, `Error`, `Play`, `Search`, `Action`, `RescanFinished`); `screenViews` lists the destinations. Sends nothing and applies no consent or de-duplication. |
 
 ## Module facts
 

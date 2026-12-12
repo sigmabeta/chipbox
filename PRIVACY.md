@@ -21,6 +21,11 @@ Each **Event** is a small record with a name, a time and a few fields:
 | --- | --- | --- |
 | `app_open` | Once per launch, when the app starts. | none |
 | `screen_view` | Each time a different screen is shown. | `screen`: the screen's type, such as `Settings` or `GameDetail`. Never which game, artist, playlist or search it shows. |
+| `crash` | On the next launch after a crash (Android and desktop), or at once in the browser. | The exception's type, the thread it was thrown on, its message and stack, and the recent error lines the app kept. File paths are reduced to file names and long text is capped. |
+| `error` | When the app logs an error. At most once per distinct message, and a capped number per session. | `operation`: a short tag naming what it was doing; `message`: the error text, with paths reduced to file names and addresses removed. |
+| `play` | When a play counts toward playback history. | `track_pseudonym`, `game_pseudonym` and `artist_pseudonyms`: opaque hashes made from the titles, never the titles themselves. The chip platform, the file extension and the track's length. |
+| `search_performed` | When a search is submitted. | `result_count`: how many results it found, never the search text. `screen`: the screen's type (`Search`). |
+| `action` | When you use one of the listed controls: favorite toggled, playlist created or changed, rescan started or finished, folder added or removed, or a setting changed. | `action`: which action, from a fixed list. `detail`: a fixed value such as `kind=track` or `normalize_volume=on`, never free text. A finished rescan also carries how many games, tracks, failures and skipped files it found. |
 | `sage.error` | Browser app only: when cover art fails to load. | The error's type and message, with every path and URL reduced to its last part and addresses removed. |
 
 Every Event carries the same description of the app and device it came from:
