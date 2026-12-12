@@ -89,7 +89,7 @@ import net.sigmabeta.sage.webshell.removeSplashElement
  */
 fun main() {
     // Errors logged to the console also become Telemetry error Events once the graph attaches the
-    // app's telemetry below (once per message, 20 per Session).
+    // app's telemetry below (once per operation, 20 per Session).
     val errorForwarder = TelemetryErrorForwarder()
     val hatchet = TelemetryHatchet(ConsoleHatchet(tag = "Chipbox"), errorForwarder)
     // Uncaught errors and unhandled rejections are crash Events, sent at once. Listening starts

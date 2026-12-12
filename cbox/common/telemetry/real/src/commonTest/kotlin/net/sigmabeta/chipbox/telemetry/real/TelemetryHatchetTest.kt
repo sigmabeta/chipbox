@@ -49,13 +49,9 @@ class TelemetryHatchetTest {
     fun `only errors become error Events, named by tag`() {
         hatchet.w("Slow read of /home/alice/Music/track.spc")
         hatchet.e("Failed to read /home/alice/Music/track.spc")
-        hatchet.log(Severity.ASSERT, "Lost contact with 192.168.1.20")
 
         assertEquals(
-            listOf<FakeChipboxTelemetry.Call>(
-                FakeChipboxTelemetry.Call.Error("Player"),
-                FakeChipboxTelemetry.Call.Error("Player"),
-            ),
+            listOf<FakeChipboxTelemetry.Call>(FakeChipboxTelemetry.Call.Error("Player")),
             telemetry.calls,
         )
     }
@@ -66,26 +62,43 @@ class TelemetryHatchetTest {
         hatchet.e("Failed to read /home/alice/Music/track.spc")
         hatchet.e("Failed to read /home/alice/Music/other.spc")
 
-        assertEquals(2, telemetry.calls.size)
+        assertEquals(1, telemetry.calls.size)
         // The platform logger still sees every one.
         assertEquals(3, logged.size)
     }
 
     @Test
-    fun `two different errors with the same hash are both sent`() {
-        // "Aa" and "BB" share a String.hashCode().
+    fun `two different messages from the same operation send one Event`() {
         hatchet.e("Aa")
         hatchet.e("BB")
 
-        assertEquals(2, telemetry.calls.size)
+        assertEquals(listOf<FakeChipboxTelemetry.Call>(FakeChipboxTelemetry.Call.Error("Player")), telemetry.calls)
+    }
+
+    @Test
+    fun `two operations send two Events`() {
+        hatchet.e("Failed to read /home/alice/Music/track.spc")
+        val scanner = RoutedHatchet(tag = "Scanner", thread = "main") { _, _ -> }
+        TelemetryHatchet(scanner, forwarder).log(Severity.ASSERT, "Lost contact with 192.168.1.20")
+
+        assertEquals(
+            listOf<FakeChipboxTelemetry.Call>(
+                FakeChipboxTelemetry.Call.Error("Player"),
+                FakeChipboxTelemetry.Call.Error("Scanner"),
+            ),
+            telemetry.calls,
+        )
     }
 
     @Test
     fun `at most 20 error Events are sent per session`() {
-        repeat(25) { hatchet.e("Failure number $it") }
+        repeat(25) { index ->
+            val logger = RoutedHatchet(tag = "Tag$index", thread = "main") { _, _ -> }
+            TelemetryHatchet(logger, forwarder).e("Failure number $index")
+        }
 
         assertEquals(20, telemetry.calls.size)
-        assertEquals(25, logged.size)
+        assertEquals(20, telemetry.calls.map { (it as FakeChipboxTelemetry.Call.Error).operation }.toSet().size)
     }
 
     @Test
