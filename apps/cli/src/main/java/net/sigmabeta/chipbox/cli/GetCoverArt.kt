@@ -80,7 +80,8 @@ class GetCoverArt(
             finished.set(true)
             synchronized(printLock) { printSummary(tally.snapshot(), stoppedEarly = false) }
         } finally {
-            runCatching { runtime.removeShutdownHook(hook) }
+            // Throws once the JVM is already shutting down; nothing to undo then.
+            val _ = runCatching { runtime.removeShutdownHook(hook) }
             cache.save()
             httpClient.dispatcher.executorService.shutdown()
             httpClient.connectionPool.evictAll()
