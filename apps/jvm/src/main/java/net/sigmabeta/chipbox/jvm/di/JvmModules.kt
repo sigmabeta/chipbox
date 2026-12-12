@@ -41,6 +41,7 @@ import net.sigmabeta.chipbox.player.speaker.file.FileSpeaker
 import net.sigmabeta.chipbox.player.speaker.real.SourceDataLineSpeaker
 import net.sigmabeta.chipbox.player.speaker.text.TextSpeaker
 import net.sigmabeta.chipbox.strings.real.loadChipboxStrings
+import net.sigmabeta.chipbox.telemetry.ChipboxTelemetry
 import net.sigmabeta.chipbox.telemetry.real.TelemetryErrorForwarder
 import net.sigmabeta.chipbox.telemetry.real.TelemetryJvmHatchet
 import net.sigmabeta.chipbox.player.buffer.BufferDebugSource
@@ -302,7 +303,8 @@ object JvmScannerModule {
         librarySource: LibrarySource,
         readers: Readers,
         hatchet: Hatchet,
-    ): RealScanner = RealScanner(repository, librarySource, readers, hatchet)
+        telemetry: ChipboxTelemetry,
+    ): RealScanner = RealScanner(repository, librarySource, readers, hatchet, telemetry = telemetry)
 
     @Provides @SingleIn(AppScope::class)
     fun provideScanner(impl: RealScanner): Scanner = impl

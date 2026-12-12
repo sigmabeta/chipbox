@@ -81,6 +81,7 @@ import net.sigmabeta.chipbox.scanner.Scanner
 import net.sigmabeta.chipbox.settings.ChipboxSettingsManager
 import net.sigmabeta.chipbox.settings.ResamplerMode
 import net.sigmabeta.chipbox.settings.real.RealChipboxSettingsManager
+import net.sigmabeta.chipbox.telemetry.ChipboxTelemetry
 import net.sigmabeta.sage.appinfo.AppInfo
 import net.sigmabeta.sage.di.AppScope
 import net.sigmabeta.sage.logging.Hatchet
@@ -417,7 +418,15 @@ object WebHistoryModule {
         director: Director,
         repository: PlaybackHistoryRepository,
         hatchet: Hatchet,
-    ): PlaybackHistoryRecorder = RealPlaybackHistoryRecorder(director, repository, hatchet)
+        telemetry: ChipboxTelemetry,
+        library: Repository,
+    ): PlaybackHistoryRecorder = RealPlaybackHistoryRecorder(
+        director = director,
+        repository = repository,
+        hatchet = hatchet,
+        telemetry = telemetry,
+        library = library,
+    )
 }
 
 @BindingContainer
