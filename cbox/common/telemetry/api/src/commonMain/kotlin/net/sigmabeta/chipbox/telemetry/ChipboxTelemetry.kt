@@ -19,10 +19,10 @@ interface ChipboxTelemetry {
     fun recordCrash(crash: TelemetryCrash)
 
     /**
-     * `error`: a handled error the app logged. [operation] names what it was doing (a short tag),
-     * [message] is the error text, already redacted by the caller.
+     * `error`: a handled error the app logged. [operation] names the part of the app that logged it
+     * (a short tag). The error's text is never sent: it can name the user's tracks and files.
      */
-    fun recordError(operation: String, message: String)
+    fun recordError(operation: String)
 
     /** `play`: one **Recorded play**, with pseudonyms in place of every name. */
     fun recordPlay(play: TelemetryPlay)

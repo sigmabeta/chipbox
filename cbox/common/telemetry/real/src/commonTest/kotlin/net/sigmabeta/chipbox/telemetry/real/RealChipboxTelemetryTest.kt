@@ -71,14 +71,13 @@ class RealChipboxTelemetryTest {
     }
 
     @Test
-    fun `crash carries its fields and the recent errors joined by newlines`() {
+    fun `crash carries its fields and the recent error tags joined by newlines`() {
         telemetry(consent = true).recordCrash(
             TelemetryCrash(
                 exceptionClass = "IllegalStateException",
                 thread = "main",
-                message = "boom",
                 stack = "at Game.kt:12",
-                recentErrors = listOf("first", "second"),
+                recentErrors = listOf("Scanner", "Player"),
             )
         )
 
@@ -87,26 +86,19 @@ class RealChipboxTelemetryTest {
             mapOf(
                 "exception_class" to TelemetryValue.Text("IllegalStateException"),
                 "thread" to TelemetryValue.Text("main"),
-                "message" to TelemetryValue.Text("boom"),
                 "stack" to TelemetryValue.Text("at Game.kt:12"),
-                "recent_errors" to TelemetryValue.Text("first\nsecond"),
+                "recent_errors" to TelemetryValue.Text("Scanner\nPlayer"),
             ),
             sink.events.single().attributes,
         )
     }
 
     @Test
-    fun `error carries the operation and the message`() {
-        telemetry(consent = true).recordError(operation = "scan", message = "no such folder")
+    fun `error carries only the operation`() {
+        telemetry(consent = true).recordError(operation = "scan")
 
         assertEquals(listOf("error"), sink.events.map { it.name })
-        assertEquals(
-            mapOf(
-                "operation" to TelemetryValue.Text("scan"),
-                "message" to TelemetryValue.Text("no such folder"),
-            ),
-            sink.events.single().attributes,
-        )
+        assertEquals(mapOf("operation" to TelemetryValue.Text("scan")), sink.events.single().attributes)
     }
 
     @Test
@@ -150,6 +142,22 @@ class RealChipboxTelemetryTest {
         )
 
         assertTrue("artist_pseudonyms" !in sink.events.single().attributes)
+    }
+
+    @Test
+    fun `play omits game_pseudonym when the game is unknown`() {
+        telemetry(consent = true).recordPlay(
+            TelemetryPlay(
+                trackPseudonym = "track-hash",
+                gamePseudonym = null,
+                artistPseudonyms = listOf("artist"),
+                trackPlatform = "nes",
+                extension = "nsf",
+                lengthMs = 1,
+            )
+        )
+
+        assertTrue("game_pseudonym" !in sink.events.single().attributes)
     }
 
     @Test
@@ -215,8 +223,8 @@ class RealChipboxTelemetryTest {
     fun `the new Events are not recorded when consent is off`() {
         val telemetry = telemetry(consent = false)
 
-        telemetry.recordCrash(TelemetryCrash("Type", "main", "message", "stack", emptyList()))
-        telemetry.recordError(operation = "scan", message = "message")
+        telemetry.recordCrash(TelemetryCrash("Type", "main", "stack", emptyList()))
+        telemetry.recordError(operation = "scan")
         telemetry.recordPlay(TelemetryPlay("track", "game", listOf("artist"), "snes", "spc", 1))
         telemetry.recordSearch(resultCount = 3, screen = "Search")
         telemetry.recordAction(TelemetryAction.FOLDER_ADDED)

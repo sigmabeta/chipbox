@@ -6,14 +6,15 @@ import net.sigmabeta.chipbox.crash.CrashReportStore
 import net.sigmabeta.chipbox.telemetry.ChipboxTelemetry
 import net.sigmabeta.chipbox.telemetry.TelemetryConsent
 import net.sigmabeta.chipbox.telemetry.TelemetryCrash
-import net.sigmabeta.chipbox.telemetry.real.TelemetryRedaction
+import net.sigmabeta.chipbox.telemetry.real.TelemetryCrashFields
 import net.sigmabeta.sage.storage.common.Storage
 
 /**
  * Sends the crashes the app recorded locally as `crash` **Events**, at the next launch (Android and
  * desktop: the crash handler writes synchronously and the process dies, so nothing is sent then).
  *
- * [drain] reads [store] and records, oldest first and redacted ([TelemetryRedaction]), each report
+ * [drain] reads [store] and records, oldest first and reduced to structural fields
+ * ([TelemetryCrashFields]: no message, no error text), each report
  * newer than the marker kept in [storage] under [MARKER_KEY], then moves the marker to the newest
  * report. The marker moves even while [consent] is off, so a crash from a time with Telemetry off is
  * never sent later. The first drain only sets the marker: crashes recorded before Telemetry existed
@@ -46,15 +47,14 @@ class CrashTelemetryDrain(
     companion object {
         /** The newest crash timestamp (epoch ms) already handled. */
         const val MARKER_KEY = "telemetry.crash.reported_through_ms"
-
-        private const val MAX_NAME_LENGTH = 256
     }
 
+    // The report's message and its recent errors' text stay in the file on disk; the Event takes
+    // only the type, the thread, the stack's structural lines and the recent errors' tags.
     private fun CrashReport.toTelemetryCrash() = TelemetryCrash(
-        exceptionClass = TelemetryRedaction.text(exceptionClass, MAX_NAME_LENGTH),
-        thread = TelemetryRedaction.text(threadName, MAX_NAME_LENGTH),
-        message = TelemetryRedaction.message(message.orEmpty()),
-        stack = TelemetryRedaction.stack(stackTrace),
-        recentErrors = TelemetryRedaction.recentErrors(recentErrors.map { "${it.tag}: ${it.message}" }),
+        exceptionClass = TelemetryCrashFields.name(exceptionClass),
+        thread = TelemetryCrashFields.name(threadName),
+        stack = TelemetryCrashFields.stack(stackTrace),
+        recentErrors = TelemetryCrashFields.recentErrors(recentErrors.map { it.tag }),
     )
 }

@@ -116,9 +116,9 @@ fun main() {
         errorForwarder.attach(graph.telemetryReporter.telemetry)
         crashes.attach(graph.telemetryReporter.telemetry)
         // Install Coil's image loader before any Composable touches `LocalAsyncImagePainter` /
-        // `rememberAsyncImagePainter`. Without this, JS has no http(s) fetcher and a Mapper to
-        // rewrite the scanner's host-side photoUrl paths into `/api/files/by-path` URLs, so every
-        // `GridImage` renders its error state. Nothing is composed before this point.
+        // `rememberAsyncImagePainter`. Without this, JS has no http(s) fetcher and no Mapper to
+        // prefix the server's relative photoUrl paths (`/api/games/{id}/cover`,
+        // `/api/artists/{id}/photo`) with the API base URL, so every `GridImage` renders its error state. Nothing is composed before this point.
         SingletonImageLoader.setSafe { context: PlatformContext ->
             buildWebImageLoader(
                 context = context,
@@ -230,8 +230,8 @@ fun main() {
 
 /**
  * Turns the page's uncaught errors (`error`) and unhandled promise rejections (`unhandledrejection`)
- * into crash Events through [crashes]: the error's name, message and stack (redacted by
- * [browserCrash]) and [hatchet]'s recent errors. A rejection whose reason is not an `Error` is an
+ * into crash Events through [crashes]: the error's name, its stack's frames and the tags of
+ * [hatchet]'s recent errors ([browserCrash]); never a message. A rejection whose reason is not an `Error` is an
  * `UnhandledRejection`. The listeners only observe: the browser still logs the error as usual.
  */
 private fun installCrashListeners(crashes: PendingCrashes, hatchet: Hatchet) {
@@ -240,7 +240,6 @@ private fun installCrashListeners(crashes: PendingCrashes, hatchet: Hatchet) {
         crashes.record(
             browserCrash(
                 name = stringProperty(error, "name"),
-                message = stringProperty(error, "message") ?: stringProperty(event, "message"),
                 stack = stringProperty(error, "stack"),
                 rejection = false,
                 recentErrors = hatchet.recentErrors,
@@ -254,7 +253,6 @@ private fun installCrashListeners(crashes: PendingCrashes, hatchet: Hatchet) {
         crashes.record(
             browserCrash(
                 name = if (isError) stringProperty(reason, "name") else null,
-                message = stringProperty(reason, "message") ?: (reason as? String),
                 stack = stringProperty(reason, "stack"),
                 rejection = true,
                 recentErrors = hatchet.recentErrors,

@@ -1,4 +1,4 @@
-package net.sigmabeta.chipbox.telemetry.real
+package net.sigmabeta.chipbox.telemetry
 
 import okio.ByteString.Companion.encodeUtf8
 

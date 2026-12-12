@@ -3,9 +3,13 @@ package net.sigmabeta.chipbox.crash.real
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
 import net.sigmabeta.chipbox.crash.CrashReport
+import net.sigmabeta.chipbox.telemetry.ChipboxTelemetry
 import net.sigmabeta.chipbox.telemetry.TelemetryCrash
 import net.sigmabeta.chipbox.telemetry.fake.FakeChipboxTelemetry
 import net.sigmabeta.chipbox.telemetry.fake.FakeTelemetryConsent
+import net.sigmabeta.chipbox.telemetry.real.RealChipboxTelemetry
+import net.sigmabeta.sage.analytics.http.TelemetryEvent
+import net.sigmabeta.sage.analytics.http.TelemetrySink
 import net.sigmabeta.sage.logging.BluntHatchet
 import net.sigmabeta.sage.testing.FakeStorage
 import java.io.File
@@ -44,14 +48,14 @@ class CrashTelemetryDrainTest {
 
     @Test
     fun `crashes newer than the marker are sent oldest first and the marker advances`() = runTest {
-        writeReport(timestampMs = 100L, message = "old")
-        writeReport(timestampMs = 300L, message = "newest")
-        writeReport(timestampMs = 200L, message = "newer")
+        writeReport(timestampMs = 100L, threadName = "old")
+        writeReport(timestampMs = 300L, threadName = "newest")
+        writeReport(timestampMs = 200L, threadName = "newer")
         val storage = FakeStorage(mapOf(MARKER to "100"))
 
         drain(storage).drain()
 
-        assertEquals(listOf("newer", "newest"), sentCrashes().map { it.message })
+        assertEquals(listOf("newer", "newest"), sentCrashes().map { it.thread })
         assertEquals("300", storage.raw(MARKER))
     }
 
@@ -90,7 +94,7 @@ class CrashTelemetryDrainTest {
     }
 
     @Test
-    fun `a sent crash is redacted`() = runTest {
+    fun `a sent crash carries the type, thread, frames and recent error tags only`() = runTest {
         writeReport(
             timestampMs = 200L,
             message = "cannot read /storage/emulated/0/Music/alice/track.spc",
@@ -107,24 +111,60 @@ class CrashTelemetryDrainTest {
             TelemetryCrash(
                 exceptionClass = "java.io.IOException",
                 thread = "main",
-                message = "cannot read track.spc",
-                stack = "java.io.IOException: cannot read track.spc\n" +
+                stack = "java.io.IOException\n" +
                     "\tat net.sigmabeta.chipbox.Reader.read(Reader.kt:42)",
-                recentErrors = listOf("Scanner: Skipped bad.vgm"),
+                recentErrors = listOf("Scanner"),
             ),
             sentCrashes().single(),
         )
     }
 
+    @Test
+    fun `a sent crash Event carries none of the crash's text`() = runTest {
+        val secret = "Failed to load Secret Title from /music/Some Game/01 Secret Title.spc " +
+            "(content://com.android.externalstorage.documents/tree/primary%3ASecret) for a@b.c"
+        writeReport(
+            timestampMs = 200L,
+            message = secret,
+            stackTrace = listOf(
+                "java.lang.IllegalStateException: $secret",
+                "\tat net.sigmabeta.chipbox.Reader.read(Reader.kt:42)",
+                "Caused by: java.io.IOException: Secret Title",
+                "\tat java.io.FileInputStream.open0(Native Method)",
+                "\t... 3 more",
+                "Secret Title continues on its own line",
+            ).joinToString("\n"),
+            recentErrors = listOf(CrashReport.RecentError(150L, "Scanner", "scan-1", secret)),
+        )
+        val sink = RecordingSink()
+        val consent = FakeTelemetryConsent()
+
+        drain(FakeStorage(mapOf(MARKER to "100")), consent, RealChipboxTelemetry(sink, consent)).drain()
+
+        assertEquals(listOf("crash"), sink.events.map { it.name })
+        sink.events.single().attributes.forEach { (name, value) ->
+            assertTrue("Secret" !in value.toString(), "crash.$name leaks: $value")
+        }
+    }
+
     private fun drain(
         storage: FakeStorage,
         consent: FakeTelemetryConsent = FakeTelemetryConsent(),
+        telemetry: ChipboxTelemetry = this.telemetry,
     ) = CrashTelemetryDrain(
         store = RealCrashReportStore(crashDir, BluntHatchet()),
         storage = storage,
         consent = consent,
         telemetry = telemetry,
     )
+
+    private class RecordingSink : TelemetrySink {
+        val events = mutableListOf<TelemetryEvent>()
+
+        override fun record(event: TelemetryEvent) {
+            events += event
+        }
+    }
 
     private fun sentCrashes(): List<TelemetryCrash> =
         telemetry.calls.filterIsInstance<FakeChipboxTelemetry.Call.Crash>().map { it.crash }
@@ -134,13 +174,14 @@ class CrashTelemetryDrainTest {
 
     private fun writeReport(
         timestampMs: Long,
+        threadName: String = "main",
         message: String = "boom",
         stackTrace: String = "java.io.IOException: boom",
         recentErrors: List<CrashReport.RecentError> = emptyList(),
     ) {
         val report = CrashReport(
             timestampMs = timestampMs,
-            threadName = "main",
+            threadName = threadName,
             exceptionClass = "java.io.IOException",
             message = message,
             stackTrace = stackTrace,

@@ -12,10 +12,9 @@ import kotlin.test.assertTrue
 
 class BrowserCrashTest {
     @Test
-    fun `an uncaught error becomes a redacted crash on the main thread`() {
+    fun `an uncaught error becomes a crash with its name, its frames and the recent error tags`() {
         val crash = browserCrash(
             name = "TypeError",
-            message = "Cannot read properties of undefined (reading 'play') at https://music.example.org/app/",
             stack = "TypeError: Cannot read properties of undefined\n" +
                 "    at play (https://music.example.org/chipbox.js:12:345)",
             rejection = false,
@@ -26,9 +25,8 @@ class BrowserCrashTest {
             TelemetryCrash(
                 exceptionClass = "TypeError",
                 thread = "main",
-                message = "Cannot read properties of undefined (reading 'play') at https://…/app",
-                stack = "TypeError: Cannot read properties of undefined\n    at play (https://…/chipbox.js:12:345)",
-                recentErrors = listOf("Chipbox: Failed to load a.spc"),
+                stack = "TypeError\n    at play (https://…/chipbox.js:12:345)",
+                recentErrors = listOf("Chipbox"),
             ),
             crash,
         )
@@ -38,27 +36,24 @@ class BrowserCrashTest {
     fun `a rejection without an error name is an UnhandledRejection`() {
         val crash = browserCrash(
             name = null,
-            message = null,
             stack = null,
             rejection = true,
             recentErrors = emptyList(),
         )
 
-        assertEquals(TelemetryCrash("UnhandledRejection", "main", "", "", emptyList()), crash)
+        assertEquals(TelemetryCrash("UnhandledRejection", "main", "", emptyList()), crash)
     }
 
     @Test
     fun `an error event without an error object is an Error`() {
         val crash = browserCrash(
             name = "",
-            message = "Script error.",
             stack = null,
             rejection = false,
             recentErrors = emptyList(),
         )
 
         assertEquals("Error", crash.exceptionClass)
-        assertEquals("Script error.", crash.message)
     }
 
     @Test
@@ -66,13 +61,13 @@ class BrowserCrashTest {
         val buffer = PendingCrashes()
         val telemetry = FakeChipboxTelemetry()
 
-        repeat(7) { buffer.record(crash("early $it")) }
+        repeat(7) { buffer.record(crash("Early$it")) }
         buffer.attach(telemetry)
-        buffer.record(crash("late"))
+        buffer.record(crash("Late"))
 
         assertEquals(
-            listOf("early 0", "early 1", "early 2", "early 3", "early 4", "late"),
-            telemetry.calls.map { (it as FakeChipboxTelemetry.Call.Crash).crash.message },
+            listOf("Early0", "Early1", "Early2", "Early3", "Early4", "Late"),
+            telemetry.calls.map { (it as FakeChipboxTelemetry.Call.Crash).crash.exceptionClass },
         )
     }
 
@@ -81,14 +76,14 @@ class BrowserCrashTest {
         val sink = RecordingSink()
         val buffer = PendingCrashes()
 
-        buffer.record(crash("early"))
+        buffer.record(crash("Early"))
         buffer.attach(RealChipboxTelemetry(sink, FakeTelemetryConsent(initial = false)))
-        buffer.record(crash("late"))
+        buffer.record(crash("Late"))
 
         assertTrue(sink.events.isEmpty())
     }
 
-    private fun crash(message: String) = TelemetryCrash("Error", "main", message, "", emptyList())
+    private fun crash(type: String) = TelemetryCrash(type, "main", "", emptyList())
 
     private class RecordingSink : TelemetrySink {
         val events = mutableListOf<TelemetryEvent>()

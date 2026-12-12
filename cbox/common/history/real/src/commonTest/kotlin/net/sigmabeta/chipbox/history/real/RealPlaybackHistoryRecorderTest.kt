@@ -1,6 +1,7 @@
 package net.sigmabeta.chipbox.history.real
 
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
@@ -14,13 +15,15 @@ import net.sigmabeta.chipbox.player.common.SessionType
 import net.sigmabeta.chipbox.player.director.ChipboxPlaybackState
 import net.sigmabeta.chipbox.player.director.PlayerState
 import net.sigmabeta.chipbox.player.director.fake.FakeDirector
+import net.sigmabeta.chipbox.repository.Repository
 import net.sigmabeta.chipbox.repository.fake.FakeRepository
+import net.sigmabeta.chipbox.telemetry.Pseudonyms
 import net.sigmabeta.chipbox.telemetry.TelemetryPlay
 import net.sigmabeta.chipbox.telemetry.fake.FakeChipboxTelemetry
-import net.sigmabeta.chipbox.telemetry.real.Pseudonyms
 import net.sigmabeta.sage.logging.BluntHatchet
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNull
 
 /**
  * Unit tests for [RealPlaybackHistoryRecorder]. A [FakeDirector] feeds the metadata / playback /
@@ -282,7 +285,7 @@ class RealPlaybackHistoryRecorderTest {
     }
 
     @Test
-    fun `emits the empty game pseudonym and no artists when the game cannot be resolved`() = runTest {
+    fun `emits no game pseudonym and no artists when the game cannot be resolved`() = runTest {
         val director = FakeDirector()
         val repo = FakePlaybackHistoryRepository()
         val telemetry = FakeChipboxTelemetry()
@@ -295,9 +298,31 @@ class RealPlaybackHistoryRecorderTest {
         director.emitPlayback(playback(PlayerState.PLAYING, positionMs = 10_000L))
 
         val play = telemetry.plays.single()
-        assertEquals(Pseudonyms.game("", "SNES"), play.gamePseudonym)
+        assertNull(play.gamePseudonym)
         assertEquals(emptyList(), play.artistPseudonyms)
         recorder.release()
+    }
+
+    @Test
+    fun `emits no play Event when cancelled while the library lookup is pending`() = runTest {
+        val director = FakeDirector()
+        val repo = FakePlaybackHistoryRepository()
+        val telemetry = FakeChipboxTelemetry()
+        val suspendingLibrary = object : Repository by FakeRepository(emptyMap()) {
+            override suspend fun getTrack(id: Long, withGame: Boolean, withArtists: Boolean): Track? =
+                awaitCancellation()
+        }
+        val bare = trackOf(9L).copy(game = null, artists = null, gameId = 3L, platform = Platform.SNES)
+        val recorder = newRecorder(director, repo, telemetry, library = suspendingLibrary)
+        recorder.observe()
+
+        director.emitSession(session())
+        director.emitMetadata(bare)
+        director.emitPlayback(playback(PlayerState.PLAYING, positionMs = 10_000L))
+        recorder.release()
+
+        assertEquals(listOf(9L), repo.recordedPlays.map { it.id }, "the history row was written")
+        assertEquals(emptyList(), telemetry.plays, "a cancelled recorder sends nothing")
     }
 
     // ---- helpers ----
@@ -306,7 +331,7 @@ class RealPlaybackHistoryRecorderTest {
         director: FakeDirector,
         repo: FakePlaybackHistoryRepository,
         telemetry: FakeChipboxTelemetry = FakeChipboxTelemetry(),
-        library: FakeRepository = FakeRepository(emptyMap()),
+        library: Repository = FakeRepository(emptyMap()),
     ): RealPlaybackHistoryRecorder = RealPlaybackHistoryRecorder(
         director = director,
         repository = repo,

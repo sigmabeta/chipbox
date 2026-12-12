@@ -18,25 +18,22 @@ const val BROWSER_THREAD = "main"
 
 /**
  * A browser `error` or `unhandledrejection` as a `crash` **Event**: the error's [name] (or
- * [UNHANDLED_REJECTION] / [UNNAMED_ERROR] without one), the main thread, the [message] and
- * [stack] redacted, and the logger's [recentErrors] as `tag: message` lines, redacted.
+ * [UNHANDLED_REJECTION] / [UNNAMED_ERROR] without one), the main thread, the [stack]'s frames
+ * ([TelemetryCrashFields.stack]) and the tags of the logger's [recentErrors]. The error's message
+ * and the recent errors' text are never taken.
  */
 fun browserCrash(
     name: String?,
-    message: String?,
     stack: String?,
     rejection: Boolean,
     recentErrors: List<HatchetError>,
 ): TelemetryCrash = TelemetryCrash(
-    exceptionClass = name?.takeIf(String::isNotBlank)?.let { TelemetryRedaction.text(it, MAX_NAME_LENGTH) }
+    exceptionClass = name?.takeIf(String::isNotBlank)?.let(TelemetryCrashFields::name)
         ?: if (rejection) UNHANDLED_REJECTION else UNNAMED_ERROR,
     thread = BROWSER_THREAD,
-    message = TelemetryRedaction.message(message.orEmpty()),
-    stack = TelemetryRedaction.stack(stack.orEmpty()),
-    recentErrors = TelemetryRedaction.recentErrors(recentErrors.map { "${it.tag}: ${it.message}" }),
+    stack = TelemetryCrashFields.stack(stack.orEmpty()),
+    recentErrors = TelemetryCrashFields.recentErrors(recentErrors.map { it.tag }),
 )
-
-private const val MAX_NAME_LENGTH = 256
 
 /**
  * Holds the first [capacity] crashes seen before the app's telemetry exists (the browser listens

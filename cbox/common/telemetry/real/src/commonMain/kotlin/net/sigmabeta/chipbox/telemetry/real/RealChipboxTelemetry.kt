@@ -40,19 +40,15 @@ class RealChipboxTelemetry(
         val attributes = mapOf(
             ATTRIBUTE_EXCEPTION_CLASS to TelemetryValue.Text(crash.exceptionClass),
             ATTRIBUTE_THREAD to TelemetryValue.Text(crash.thread),
-            ATTRIBUTE_MESSAGE to TelemetryValue.Text(crash.message),
             ATTRIBUTE_STACK to TelemetryValue.Text(crash.stack),
             ATTRIBUTE_RECENT_ERRORS to TelemetryValue.Text(crash.recentErrors.joinToString("\n")),
         )
         sink.record(TelemetryEvent(EVENT_CRASH, attributes = attributes))
     }
 
-    override fun recordError(operation: String, message: String) {
+    override fun recordError(operation: String) {
         if (!consent.isEnabled()) return
-        val attributes = mapOf(
-            ATTRIBUTE_OPERATION to TelemetryValue.Text(operation),
-            ATTRIBUTE_MESSAGE to TelemetryValue.Text(message),
-        )
+        val attributes = mapOf(ATTRIBUTE_OPERATION to TelemetryValue.Text(operation))
         sink.record(TelemetryEvent(EVENT_ERROR, attributes = attributes))
     }
 
@@ -61,7 +57,7 @@ class RealChipboxTelemetry(
         val artists = play.artistPseudonyms.sorted().joinToString(",")
         val attributes = buildMap {
             put(ATTRIBUTE_TRACK_PSEUDONYM, TelemetryValue.Text(play.trackPseudonym))
-            put(ATTRIBUTE_GAME_PSEUDONYM, TelemetryValue.Text(play.gamePseudonym))
+            play.gamePseudonym?.let { put(ATTRIBUTE_GAME_PSEUDONYM, TelemetryValue.Text(it)) }
             if (artists.isNotEmpty()) put(ATTRIBUTE_ARTIST_PSEUDONYMS, TelemetryValue.Text(artists))
             put(ATTRIBUTE_TRACK_PLATFORM, TelemetryValue.Text(play.trackPlatform))
             put(ATTRIBUTE_EXTENSION, TelemetryValue.Text(play.extension))
@@ -111,7 +107,6 @@ class RealChipboxTelemetry(
         const val ATTRIBUTE_SCREEN = "screen"
         const val ATTRIBUTE_EXCEPTION_CLASS = "exception_class"
         const val ATTRIBUTE_THREAD = "thread"
-        const val ATTRIBUTE_MESSAGE = "message"
         const val ATTRIBUTE_STACK = "stack"
         const val ATTRIBUTE_RECENT_ERRORS = "recent_errors"
         const val ATTRIBUTE_OPERATION = "operation"
