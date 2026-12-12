@@ -239,27 +239,24 @@ class TelemetrySmokeTest {
         awaitText(PLAY_ALL, NAV_TIMEOUT_MS, "game detail")
     }
 
+    /**
+     * Opens Settings from the top bar's Menu. Search hides the bar, and leaving a deep screen on the
+     * Search tab for Home can let Search's late "hide the top bar" land after Home's reset; entering
+     * a tab root resets the chrome. A Menu tap while a tab switch is still settling pushes Settings
+     * onto the tab being left, so each attempt lets the switch settle and checks Settings appeared.
+     */
     private fun openSettings() {
-        if (device.hasObject(By.text(SETTINGS_TITLE))) return
-        // Search hides the top bar (and its Menu); Home has it, though it may be scrolled away.
-        if (device.wait(Until.findObject(By.desc(MENU)), SHORT_WAIT_MS) == null) tab(HOME)
-        // The bar collapses as content scrolls (enter-always); a small scroll back reveals it.
-        for (attempt in 1..REVEAL_ATTEMPTS) {
-            if (device.wait(Until.findObject(By.desc(MENU)), SHORT_WAIT_MS) != null) break
-            val x = device.displayWidth / 2
-            val y = device.displayHeight
-            device.swipe(x, (y * SWIPE_FROM).toInt(), x, (y * SWIPE_TO).toInt(), SWIPE_STEPS)
-            device.waitForIdle()
+        for (attempt in 1..OPEN_SETTINGS_ATTEMPTS) {
+            if (device.hasObject(By.text(SETTINGS_TITLE))) return
+            if (device.wait(Until.findObject(By.desc(MENU)), SHORT_WAIT_MS) == null) {
+                if (attempt > 1) tab(LIBRARY)
+                tab(HOME)
+            }
+            SystemClock.sleep(TAB_SETTLE_MS)
+            device.findObject(By.desc(MENU))?.click()
+            if (device.wait(Until.hasObject(By.text(SETTINGS_TITLE)), NAV_TIMEOUT_MS / 2)) return
         }
-        // Leaving a deep screen on the Search tab for Home can let Search's late "hide the top bar"
-        // land after Home's reset; entering another tab root resets the chrome again.
-        if (device.wait(Until.findObject(By.desc(MENU)), SHORT_WAIT_MS) == null) {
-            tab(LIBRARY)
-            tab(HOME)
-        }
-        val menu = device.wait(Until.findObject(By.desc(MENU)), NAV_TIMEOUT_MS) ?: error("no '$MENU' button")
-        menu.click()
-        awaitText(SETTINGS_TITLE, NAV_TIMEOUT_MS, "Settings")
+        error("Settings did not open from the '$MENU' button after $OPEN_SETTINGS_ATTEMPTS attempts")
     }
 
     /** Backs out of the picker / Rescan Status to the Settings screen. */
@@ -496,10 +493,8 @@ class TelemetrySmokeTest {
         const val NAV_TIMEOUT_MS = 20_000L
         const val SEARCH_TIMEOUT_MS = 30_000L
         const val SHORT_WAIT_MS = 2_000L
-        const val REVEAL_ATTEMPTS = 3
-        const val SWIPE_STEPS = 20
-        const val SWIPE_FROM = 0.4
-        const val SWIPE_TO = 0.6
+        const val OPEN_SETTINGS_ATTEMPTS = 3
+        const val TAB_SETTLE_MS = 1_500L
         const val DIALOG_TIMEOUT_MS = 5_000L
         const val PROCESS_DEATH_TIMEOUT_MS = 30_000L
         const val SCAN_TIMEOUT_MS = 15 * 60_000L
