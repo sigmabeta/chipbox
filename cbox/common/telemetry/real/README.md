@@ -15,7 +15,7 @@ and queue path, and the device facts. See `PRIVACY.md` for what is sent and
 | `InstallIdStore.kt` | The Install id: a random UUID minted on first read and stored in SAGE `Storage` under `telemetry.install_id`. Clearing app or site data loses it. |
 | `TelemetrySession.kt` | This launch's Session id: random, in memory, one per process or page load. |
 | `StorageTelemetryConsent.kt` | `TelemetryConsent` over `Storage` (`setting.telemetry.enabled`, default true). |
-| `RealChipboxTelemetry.kt` | `ChipboxTelemetry` over the reporter's `TelemetrySink`: `app_open`, and `screen_view` with `screen` = the route key's simple class name, consecutive repeats dropped. |
+| `RealChipboxTelemetry.kt` | `ChipboxTelemetry` over the reporter's `TelemetrySink`: `app_open`, `screen_view` (the route key's simple class name, consecutive repeats dropped), `crash`, `error`, `play` (artist pseudonyms sorted and comma-joined), `search_performed`, `action` and `rescan_finished`. |
 | `TelemetryResourceAttributes.kt` | `TelemetryPlatform`, `TelemetryDevice` and `telemetryResourceAttributes()`: exactly `session.id`, `app.platform`, `os.version`, `device.model.identifier`, `device.abi`, `telemetry.schema_version` (1). A blank device fact is sent as `unknown`. |
 | `TelemetryEndpoint.kt` | The build-time collector URL and write token; a blank URL turns reporting off. `toString()` hides the token. |
 | `ChipboxTelemetryReporter.kt` | Builds `AnalyticsHttpReporter` with service `chipbox` and exposes the app's `analytics` and `telemetry`. `start()` reads the Install id and the stored consent, attaches the reporter, records `app_open` and starts sending. With a blank endpoint it binds SAGE's `NoopAnalytics` and an inert `telemetry`: no client, no file, no request. |

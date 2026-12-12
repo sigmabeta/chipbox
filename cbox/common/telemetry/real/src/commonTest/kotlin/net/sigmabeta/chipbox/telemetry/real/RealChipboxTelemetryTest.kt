@@ -1,5 +1,10 @@
 package net.sigmabeta.chipbox.telemetry.real
 
+import net.sigmabeta.chipbox.telemetry.FavoriteKind
+import net.sigmabeta.chipbox.telemetry.TelemetryAction
+import net.sigmabeta.chipbox.telemetry.TelemetryCrash
+import net.sigmabeta.chipbox.telemetry.TelemetryDetail
+import net.sigmabeta.chipbox.telemetry.TelemetryPlay
 import net.sigmabeta.chipbox.telemetry.fake.FakeTelemetryConsent
 import net.sigmabeta.sage.analytics.http.TelemetryEvent
 import net.sigmabeta.sage.analytics.http.TelemetrySink
@@ -63,6 +68,161 @@ class RealChipboxTelemetryTest {
             listOf("Settings", "GameDetail", "Settings"),
             sink.events.map { (it.attributes.getValue("screen") as TelemetryValue.Text).value },
         )
+    }
+
+    @Test
+    fun `crash carries its fields and the recent errors joined by newlines`() {
+        telemetry(consent = true).recordCrash(
+            TelemetryCrash(
+                exceptionClass = "IllegalStateException",
+                thread = "main",
+                message = "boom",
+                stack = "at Game.kt:12",
+                recentErrors = listOf("first", "second"),
+            )
+        )
+
+        assertEquals(listOf("crash"), sink.events.map { it.name })
+        assertEquals(
+            mapOf(
+                "exception_class" to TelemetryValue.Text("IllegalStateException"),
+                "thread" to TelemetryValue.Text("main"),
+                "message" to TelemetryValue.Text("boom"),
+                "stack" to TelemetryValue.Text("at Game.kt:12"),
+                "recent_errors" to TelemetryValue.Text("first\nsecond"),
+            ),
+            sink.events.single().attributes,
+        )
+    }
+
+    @Test
+    fun `error carries the operation and the message`() {
+        telemetry(consent = true).recordError(operation = "scan", message = "no such folder")
+
+        assertEquals(listOf("error"), sink.events.map { it.name })
+        assertEquals(
+            mapOf(
+                "operation" to TelemetryValue.Text("scan"),
+                "message" to TelemetryValue.Text("no such folder"),
+            ),
+            sink.events.single().attributes,
+        )
+    }
+
+    @Test
+    fun `play carries the pseudonyms, platform, extension and length`() {
+        telemetry(consent = true).recordPlay(
+            TelemetryPlay(
+                trackPseudonym = "track-hash",
+                gamePseudonym = "game-hash",
+                artistPseudonyms = listOf("second", "first"),
+                trackPlatform = "snes",
+                extension = "spc",
+                lengthMs = 123_456,
+            )
+        )
+
+        assertEquals(listOf("play"), sink.events.map { it.name })
+        assertEquals(
+            mapOf(
+                "track_pseudonym" to TelemetryValue.Text("track-hash"),
+                "game_pseudonym" to TelemetryValue.Text("game-hash"),
+                "artist_pseudonyms" to TelemetryValue.Text("first,second"),
+                "track_platform" to TelemetryValue.Text("snes"),
+                "extension" to TelemetryValue.Text("spc"),
+                "length_ms" to TelemetryValue.Integer(123_456),
+            ),
+            sink.events.single().attributes,
+        )
+    }
+
+    @Test
+    fun `play omits artist_pseudonyms when there is no artist`() {
+        telemetry(consent = true).recordPlay(
+            TelemetryPlay(
+                trackPseudonym = "track-hash",
+                gamePseudonym = "game-hash",
+                artistPseudonyms = emptyList(),
+                trackPlatform = "nes",
+                extension = "nsf",
+                lengthMs = 1,
+            )
+        )
+
+        assertTrue("artist_pseudonyms" !in sink.events.single().attributes)
+    }
+
+    @Test
+    fun `search_performed carries the result count and the screen`() {
+        telemetry(consent = true).recordSearch(resultCount = 7, screen = "Search")
+
+        assertEquals(listOf("search_performed"), sink.events.map { it.name })
+        assertEquals(
+            mapOf(
+                "result_count" to TelemetryValue.Integer(7),
+                "screen" to TelemetryValue.Text("Search"),
+            ),
+            sink.events.single().attributes,
+        )
+    }
+
+    @Test
+    fun `action carries its wire name and omits a null detail`() {
+        telemetry(consent = true).recordAction(TelemetryAction.RESCAN_STARTED)
+
+        assertEquals(listOf("action"), sink.events.map { it.name })
+        assertEquals(
+            mapOf("action" to TelemetryValue.Text("rescan_started")),
+            sink.events.single().attributes,
+        )
+    }
+
+    @Test
+    fun `action includes a detail when given`() {
+        telemetry(consent = true).recordAction(
+            action = TelemetryAction.FAVORITE_TOGGLED,
+            detail = TelemetryDetail.kind(FavoriteKind.TRACK),
+        )
+
+        assertEquals(listOf("action"), sink.events.map { it.name })
+        assertEquals(
+            mapOf(
+                "action" to TelemetryValue.Text("favorite_toggled"),
+                "detail" to TelemetryValue.Text("kind=track"),
+            ),
+            sink.events.single().attributes,
+        )
+    }
+
+    @Test
+    fun `rescan_finished is an action Event with the four counts`() {
+        telemetry(consent = true).recordRescanFinished(games = 3, tracks = 40, failures = 1, skipped = 2)
+
+        assertEquals(listOf("action"), sink.events.map { it.name })
+        assertEquals(
+            mapOf(
+                "action" to TelemetryValue.Text("rescan_finished"),
+                "games" to TelemetryValue.Integer(3),
+                "tracks" to TelemetryValue.Integer(40),
+                "failures" to TelemetryValue.Integer(1),
+                "skipped" to TelemetryValue.Integer(2),
+            ),
+            sink.events.single().attributes,
+        )
+    }
+
+    @Test
+    fun `the new Events are not recorded when consent is off`() {
+        val telemetry = telemetry(consent = false)
+
+        telemetry.recordCrash(TelemetryCrash("Type", "main", "message", "stack", emptyList()))
+        telemetry.recordError(operation = "scan", message = "message")
+        telemetry.recordPlay(TelemetryPlay("track", "game", listOf("artist"), "snes", "spc", 1))
+        telemetry.recordSearch(resultCount = 3, screen = "Search")
+        telemetry.recordAction(TelemetryAction.FOLDER_ADDED)
+        telemetry.recordRescanFinished(games = 1, tracks = 2, failures = 0, skipped = 0)
+
+        assertTrue(sink.events.isEmpty())
     }
 
     @Test
