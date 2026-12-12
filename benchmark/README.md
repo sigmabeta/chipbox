@@ -475,7 +475,8 @@ through the `device-<axis>.sh` wrappers: run it alone by class filter.
 1. Stage the corpus as `scripts/benchmark/device-setup.sh` does
    (`chipbox_stage_corpus`; that file is sourced by the axis wrappers, not run):
    ```sh
-   ./gradlew :testing:perfbench:run --args="snapshot --dir /path/to/corpus --out build/perfbench/library-snapshot.json"
+   # A relative --out resolves against testing/perfbench/, so pass an absolute one.
+   ./gradlew :testing:perfbench:run --args="snapshot --dir /path/to/corpus --out $PWD/build/perfbench/library-snapshot.json"
    adb shell rm -rf /sdcard/Music/chipbox-test/corpus
    adb shell mkdir -p /sdcard/Music/chipbox-test/corpus
    adb push build/perfbench/library-snapshot.json /sdcard/Music/chipbox-test/
