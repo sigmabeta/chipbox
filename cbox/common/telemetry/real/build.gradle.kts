@@ -26,6 +26,7 @@ kotlin {
 
         named("commonTest") {
             dependencies {
+                implementation(projects.cbox.common.telemetry.fake)
                 implementation(libs.sage.testing.testSupport)
                 implementation(libs.ktor.client.mock)
                 implementation(libs.okio.fakefilesystem)
