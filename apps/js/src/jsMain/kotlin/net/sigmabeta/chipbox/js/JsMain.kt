@@ -118,13 +118,13 @@ fun main() {
         // Install Coil's image loader before any Composable touches `LocalAsyncImagePainter` /
         // `rememberAsyncImagePainter`. Without this, JS has no http(s) fetcher and no Mapper to
         // prefix the server's relative photoUrl paths (`/api/games/{id}/cover`,
-        // `/api/artists/{id}/photo`) with the API base URL, so every `GridImage` renders its error state. Nothing is composed before this point.
+        // `/api/artists/{id}/photo`) with the API base URL, so every `GridImage` renders its error
+        // state. Nothing is composed before this point.
         SingletonImageLoader.setSafe { context: PlatformContext ->
             buildWebImageLoader(
                 context = context,
                 baseUrl = apiBaseUrl,
                 hatchet = hatchet,
-                analytics = graph.analytics,
             )
         }
         // Make the shipped build identity visible in the console alongside errors. This is the
