@@ -8,17 +8,19 @@ module it's Android-only and never shipped: it wraps `SettingsState` in
 matrix (phone/tablet sizes × light/dark). It renders the **state object**, not the
 ViewModel, so it carries no runtime/DI dependencies.
 
-The previews cover the Privacy section's Telemetry toggle in both states. On the
-desktop/Android screen the section sits below the Library actions, so only the
-taller configurations show it; the browser variant (no library administration, no
-debug section) is short enough to show it on most.
+The previews cover the Privacy section's Telemetry toggle in both states. Settings
+is longer than any device's screen, so the test class overrides `devices()`: the
+same twelve matrix rows (widths, densities and themes unchanged, so the same width
+classes), each made 1400dp tall and portrait so the whole list, About included,
+fits. Their labels read `<category> (Full List) <width>x<height>`, with the real
+pixel height.
 
 ## Contents
 
 | File | What it is |
 | --- | --- |
 | `preview/Settings.kt` | `@DevicePreviews` previews: `Settings` (Telemetry on, the default), `SettingsTelemetryOff`, and `SettingsBrowser(telemetryEnabled)`. A fixed `AppInfo` keeps the About rows stable. |
-| `preview/SettingsScreenshots.kt` | `ScreenshotTest` subclass (Paparazzi): `settingsScreen`, `settingsScreenTelemetryOff`, `settingsScreenBrowserTelemetryOn`, `settingsScreenBrowserTelemetryOff`, each once per `ScreenshotDevices.matrix` config. |
+| `preview/SettingsScreenshots.kt` | `ScreenshotTest` subclass (Paparazzi): `settingsScreen`, `settingsScreenTelemetryOff`, `settingsScreenBrowserTelemetryOn`, `settingsScreenBrowserTelemetryOff`, each once per full-list-height copy of a `ScreenshotDevices.matrix` config. |
 
 ## Why depend on this module
 
