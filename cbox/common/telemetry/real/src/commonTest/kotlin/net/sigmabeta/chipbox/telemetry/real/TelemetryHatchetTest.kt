@@ -46,32 +46,38 @@ class TelemetryHatchetTest {
     }
 
     @Test
-    fun `only errors become error Events, named by tag and redacted`() {
+    fun `only errors become error Events, named by tag`() {
         hatchet.w("Slow read of /home/alice/Music/track.spc")
         hatchet.e("Failed to read /home/alice/Music/track.spc")
         hatchet.log(Severity.ASSERT, "Lost contact with 192.168.1.20")
 
         assertEquals(
             listOf<FakeChipboxTelemetry.Call>(
-                FakeChipboxTelemetry.Call.Error("Player", "Failed to read track.spc"),
-                FakeChipboxTelemetry.Call.Error("Player", "Lost contact with …"),
+                FakeChipboxTelemetry.Call.Error("Player"),
+                FakeChipboxTelemetry.Call.Error("Player"),
             ),
             telemetry.calls,
         )
     }
 
     @Test
-    fun `an error with the same redacted text is sent once per session`() {
+    fun `an error with the same text is sent once per session`() {
         hatchet.e("Failed to read /home/alice/Music/track.spc")
-        hatchet.e("Failed to read /mnt/usb/backup/track.spc")
+        hatchet.e("Failed to read /home/alice/Music/track.spc")
         hatchet.e("Failed to read /home/alice/Music/other.spc")
 
-        assertEquals(
-            listOf("Failed to read track.spc", "Failed to read other.spc"),
-            telemetry.calls.map { (it as FakeChipboxTelemetry.Call.Error).message },
-        )
+        assertEquals(2, telemetry.calls.size)
         // The platform logger still sees every one.
         assertEquals(3, logged.size)
+    }
+
+    @Test
+    fun `two different errors with the same hash are both sent`() {
+        // "Aa" and "BB" share a String.hashCode().
+        hatchet.e("Aa")
+        hatchet.e("BB")
+
+        assertEquals(2, telemetry.calls.size)
     }
 
     @Test
@@ -86,8 +92,8 @@ class TelemetryHatchetTest {
     fun `an error logged while an error Event is recorded makes no Event of its own`() {
         lateinit var decorated: Hatchet
         val reentrant = object : ChipboxTelemetry by telemetry {
-            override fun recordError(operation: String, message: String) {
-                telemetry.recordError(operation, message)
+            override fun recordError(operation: String) {
+                telemetry.recordError(operation)
                 decorated.e("Telemetry failed to queue the error")
             }
         }
@@ -96,7 +102,7 @@ class TelemetryHatchetTest {
         decorated.e("Playback failed")
 
         assertEquals(
-            listOf<FakeChipboxTelemetry.Call>(FakeChipboxTelemetry.Call.Error("Player", "Playback failed")),
+            listOf<FakeChipboxTelemetry.Call>(FakeChipboxTelemetry.Call.Error("Player")),
             telemetry.calls,
         )
         assertEquals(listOf("Playback failed", "Telemetry failed to queue the error"), logged.map { it.message })
@@ -122,10 +128,7 @@ class TelemetryHatchetTest {
         forwarder.attach(telemetry)
         hatchet.e("On time")
 
-        assertEquals(
-            listOf<FakeChipboxTelemetry.Call>(FakeChipboxTelemetry.Call.Error("Player", "On time")),
-            telemetry.calls,
-        )
+        assertEquals(listOf<FakeChipboxTelemetry.Call>(FakeChipboxTelemetry.Call.Error("Player")), telemetry.calls)
     }
 
     @Test

@@ -19,7 +19,7 @@ class FakeChipboxTelemetryTest {
         val telemetry = FakeChipboxTelemetry()
 
         telemetry.recordCrash(crash)
-        telemetry.recordError(operation = "scan", message = "message")
+        telemetry.recordError(operation = "scan")
         telemetry.recordPlay(play)
         telemetry.recordSearch(resultCount = 4, screen = "Search")
         telemetry.recordAction(TelemetryAction.FAVORITE_TOGGLED, detail)
@@ -28,7 +28,7 @@ class FakeChipboxTelemetryTest {
         assertEquals(
             listOf(
                 Call.Crash(crash),
-                Call.Error("scan", "message"),
+                Call.Error("scan"),
                 Call.Play(play),
                 Call.Search(4, "Search"),
                 Call.Action(TelemetryAction.FAVORITE_TOGGLED, detail),

@@ -96,17 +96,11 @@ class RealChipboxTelemetryTest {
     }
 
     @Test
-    fun `error carries the operation and the message`() {
-        telemetry(consent = true).recordError(operation = "scan", message = "no such folder")
+    fun `error carries only the operation`() {
+        telemetry(consent = true).recordError(operation = "scan")
 
         assertEquals(listOf("error"), sink.events.map { it.name })
-        assertEquals(
-            mapOf(
-                "operation" to TelemetryValue.Text("scan"),
-                "message" to TelemetryValue.Text("no such folder"),
-            ),
-            sink.events.single().attributes,
-        )
+        assertEquals(mapOf("operation" to TelemetryValue.Text("scan")), sink.events.single().attributes)
     }
 
     @Test
@@ -216,7 +210,7 @@ class RealChipboxTelemetryTest {
         val telemetry = telemetry(consent = false)
 
         telemetry.recordCrash(TelemetryCrash("Type", "main", "message", "stack", emptyList()))
-        telemetry.recordError(operation = "scan", message = "message")
+        telemetry.recordError(operation = "scan")
         telemetry.recordPlay(TelemetryPlay("track", "game", listOf("artist"), "snes", "spc", 1))
         telemetry.recordSearch(resultCount = 3, screen = "Search")
         telemetry.recordAction(TelemetryAction.FOLDER_ADDED)

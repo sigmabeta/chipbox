@@ -11,10 +11,11 @@ import net.sigmabeta.sage.logging.Severity
  * `error` **Events**, for the app's logger to call after each log. One per **Session** and app
  * graph:
  *
- * - The message is redacted ([TelemetryRedaction.message]); `operation` is the tag the platform
- *   logger recorded for it (the calling class), or `unknown`.
- * - An error whose redacted text was already sent this Session is not sent again, and at most
- *   [maxEventsPerSession] are sent.
+ * - The Event's only field is `operation`: the tag the platform logger recorded for the error (the
+ *   calling class), or `unknown`. The message itself never leaves the device: it can name the
+ *   user's tracks and files, which no redaction can reliably spot.
+ * - The raw message is kept in memory only to de-duplicate: an error whose exact text was already
+ *   sent this Session is not sent again, and at most [maxEventsPerSession] are sent.
  * - Nothing is sent until [attach] hands over the app's telemetry, which the launch code does once
  *   the graph exists.
  * - An error logged while one is being recorded (telemetry logging its own failure through the same
@@ -26,7 +27,7 @@ import net.sigmabeta.sage.logging.Severity
  */
 class TelemetryErrorForwarder(private val maxEventsPerSession: Int = DEFAULT_MAX_EVENTS_PER_SESSION) {
     private val telemetry = MutableStateFlow<ChipboxTelemetry?>(null)
-    private val sentHashes = MutableStateFlow<Set<Int>>(emptySet())
+    private val sentMessages = MutableStateFlow<Set<String>>(emptySet())
     private val forwarding = MutableStateFlow(false)
 
     /** Starts sending to [telemetry]; errors logged before this are not sent. */
@@ -35,7 +36,7 @@ class TelemetryErrorForwarder(private val maxEventsPerSession: Int = DEFAULT_MAX
     }
 
     /**
-     * Sends [message] as an `error` Event if [severity] is an error level and the rules above allow.
+     * Sends an `error` Event for [message] if [severity] is an error level and the rules above allow.
      * [recentErrors] is the platform logger's error ring, read only for an error, to find its tag.
      */
     fun forward(severity: Int, message: String, recentErrors: () -> List<HatchetError>) {
@@ -51,12 +52,10 @@ class TelemetryErrorForwarder(private val maxEventsPerSession: Int = DEFAULT_MAX
     }
 
     private fun send(target: ChipboxTelemetry, message: String, recentErrors: () -> List<HatchetError>) {
-        val redacted = TelemetryRedaction.message(message)
-        val hash = redacted.hashCode()
-        val sent = sentHashes.value
-        if (hash !in sent && sent.size < maxEventsPerSession) {
-            sentHashes.value = sent + hash
-            target.recordError(operation(message, recentErrors()), redacted)
+        val sent = sentMessages.value
+        if (message !in sent && sent.size < maxEventsPerSession) {
+            sentMessages.value = sent + message
+            target.recordError(operation(message, recentErrors()))
         }
     }
 

@@ -103,7 +103,7 @@ class ChipboxTelemetryReporter(
 
         override fun recordCrash(crash: TelemetryCrash) = Unit
 
-        override fun recordError(operation: String, message: String) = Unit
+        override fun recordError(operation: String) = Unit
 
         override fun recordPlay(play: TelemetryPlay) = Unit
 

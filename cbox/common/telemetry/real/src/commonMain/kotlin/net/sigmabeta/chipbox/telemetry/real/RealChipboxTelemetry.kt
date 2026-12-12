@@ -47,12 +47,9 @@ class RealChipboxTelemetry(
         sink.record(TelemetryEvent(EVENT_CRASH, attributes = attributes))
     }
 
-    override fun recordError(operation: String, message: String) {
+    override fun recordError(operation: String) {
         if (!consent.isEnabled()) return
-        val attributes = mapOf(
-            ATTRIBUTE_OPERATION to TelemetryValue.Text(operation),
-            ATTRIBUTE_MESSAGE to TelemetryValue.Text(message),
-        )
+        val attributes = mapOf(ATTRIBUTE_OPERATION to TelemetryValue.Text(operation))
         sink.record(TelemetryEvent(EVENT_ERROR, attributes = attributes))
     }
 

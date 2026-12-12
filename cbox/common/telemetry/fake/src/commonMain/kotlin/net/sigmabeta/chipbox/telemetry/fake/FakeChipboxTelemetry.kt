@@ -16,7 +16,7 @@ class FakeChipboxTelemetry : ChipboxTelemetry {
 
         data class Crash(val crash: TelemetryCrash) : Call
 
-        data class Error(val operation: String, val message: String) : Call
+        data class Error(val operation: String) : Call
 
         data class Play(val play: TelemetryPlay) : Call
 
@@ -44,8 +44,8 @@ class FakeChipboxTelemetry : ChipboxTelemetry {
         calls += Call.Crash(crash)
     }
 
-    override fun recordError(operation: String, message: String) {
-        calls += Call.Error(operation, message)
+    override fun recordError(operation: String) {
+        calls += Call.Error(operation)
     }
 
     override fun recordPlay(play: TelemetryPlay) {
