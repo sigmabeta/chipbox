@@ -155,7 +155,7 @@ class TelemetrySmokeTest {
         openSettings()
         repeat(DEBUG_TAPS) {
             // Re-found per tap: the row can recompose under the previous node.
-            (findInList(BUILD_DATE, NAV_TIMEOUT_MS) ?: error("no '$BUILD_DATE' row")).click()
+            click(BUILD_DATE, "Settings")
             SystemClock.sleep(DEBUG_TAP_GAP_MS)
         }
         click(LOG_TEST_ERROR, "the debug section")
@@ -419,10 +419,23 @@ class TelemetrySmokeTest {
         check(device.wait(Until.hasObject(By.text(text)), timeoutMs)) { "no '$text' on $where after $timeoutMs ms" }
     }
 
+    /**
+     * Finds the row labelled [text] and clicks it. Settings' last rows can sit under the mini player
+     * even at the list's end, where a tap would hit the player or miss, so a row whose clickable
+     * ancestor is in the accessibility tree is clicked through it; a screen tap is the fallback.
+     */
     private fun click(text: String, where: String) {
         val node = findInList(text, NAV_TIMEOUT_MS) ?: error("no '$text' on $where")
-        node.click()
+        if (!clickByAccessibility(text)) node.click()
         device.waitForIdle()
+    }
+
+    private fun clickByAccessibility(text: String): Boolean {
+        val root = InstrumentationRegistry.getInstrumentation().uiAutomation.rootInActiveWindow ?: return false
+        var node: AccessibilityNodeInfo? =
+            root.findAccessibilityNodeInfosByText(text).firstOrNull { it.text?.toString() == text }
+        while (node != null && !node.isClickable) node = node.parent
+        return node?.performAction(AccessibilityNodeInfo.ACTION_CLICK) == true
     }
 
     /**
