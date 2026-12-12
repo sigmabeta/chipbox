@@ -43,6 +43,8 @@ dependencies {
     // organizer / Mordant CLI bits this server doesn't need).
     implementation(projects.cbox.common.scanner.real)
     implementation(projects.cbox.common.scanner.api)
+    // RealScanner's optional `telemetry` parameter: its type must be visible to use the default.
+    implementation(projects.cbox.common.telemetry.api)
     implementation(projects.cbox.common.repository.real)
     implementation(projects.cbox.common.repository.api)
     implementation(projects.cbox.common.database.real)
