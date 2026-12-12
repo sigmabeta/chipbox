@@ -28,6 +28,10 @@ gradlePlugin {
             id = "chipbox.build.identity"
             implementationClass = "ChipboxBuildIdentityPlugin"
         }
+        register("chipboxTelemetryConfig") {
+            id = "chipbox.telemetry.config"
+            implementationClass = "ChipboxTelemetryConfigPlugin"
+        }
     }
 }
 

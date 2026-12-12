@@ -55,7 +55,6 @@ import kotlinx.coroutines.flow.merge
 import net.sigmabeta.chipbox.player.persistence.PlaybackSessionPersister
 import net.sigmabeta.chipbox.common.ui.components.api.ProvideChipboxText
 import net.sigmabeta.chipbox.strings.real.loadChipboxStrings
-import net.sigmabeta.sage.analytics.NoopAnalytics
 import net.sigmabeta.sage.logging.ConsoleHatchet
 import net.sigmabeta.sage.ui.MapStringProvider
 import net.sigmabeta.sage.ui.perf.LocalLogger
@@ -85,22 +84,9 @@ import net.sigmabeta.sage.webshell.removeSplashElement
  */
 fun main() {
     val hatchet = ConsoleHatchet(tag = "Chipbox")
-    // Install Coil's image loader before any Composable touches `LocalAsyncImagePainter` /
-    // `rememberAsyncImagePainter`. Without this, JS has no http(s) fetcher and a Mapper to
-    // rewrite the scanner's host-side photoUrl paths into `/api/files/by-path` URLs, so every
-    // `GridImage` renders its error state.
-    val analytics = NoopAnalytics(hatchet)
     // Reuse the same baseUrl logic RemoteRepository + HttpContentSource use — handles the
     // webpack-devserver-on-:8081 → API-on-:8080 swap so images load in dev too.
     val apiBaseUrl = RemoteRepository.resolveBaseUrl()
-    SingletonImageLoader.setSafe { context: PlatformContext ->
-        buildWebImageLoader(
-            context = context,
-            baseUrl = apiBaseUrl,
-            hatchet = hatchet,
-            analytics = analytics,
-        )
-    }
     MainScope().launch {
         // Each WasmXxxEmulator lazy-loads its WASM module on first use via
         // `Emulator.ensureNativeLibReady()` — the factory awaits it before the source is
@@ -111,6 +97,22 @@ fun main() {
             hatchet = hatchet,
             stringProvider = stringProvider,
         )
+        // Telemetry for this launch, as early as the graph allows (the reporter is a graph binding):
+        // app_open (only with consent) once the Install id and the consent setting are read from
+        // localStorage; a no-op when telemetry-config.js carries no endpoint.
+        graph.telemetryReporter.start()
+        // Install Coil's image loader before any Composable touches `LocalAsyncImagePainter` /
+        // `rememberAsyncImagePainter`. Without this, JS has no http(s) fetcher and a Mapper to
+        // rewrite the scanner's host-side photoUrl paths into `/api/files/by-path` URLs, so every
+        // `GridImage` renders its error state. Nothing is composed before this point.
+        SingletonImageLoader.setSafe { context: PlatformContext ->
+            buildWebImageLoader(
+                context = context,
+                baseUrl = apiBaseUrl,
+                hatchet = hatchet,
+                analytics = graph.analytics,
+            )
+        }
         // Make the shipped build identity visible in the console alongside errors. This is the
         // version Settings > About shows; the commit distinguishes locally rebuilt bundles.
         hatchet.i(

@@ -12,6 +12,9 @@ import net.sigmabeta.chipbox.notif.ScanFailureNotifRecorder
 import net.sigmabeta.chipbox.notif.real.InsecureOriginNotifRecorder
 import net.sigmabeta.chipbox.player.director.Director
 import net.sigmabeta.chipbox.player.persistence.PlaybackSessionPersister
+import net.sigmabeta.chipbox.telemetry.real.ChipboxTelemetryReporter
+import net.sigmabeta.chipbox.telemetry.real.TelemetryBindings
+import net.sigmabeta.sage.analytics.Analytics
 import net.sigmabeta.sage.appinfo.AppInfo
 import net.sigmabeta.sage.coroutines.bindings.AllDefaultDispatcherBindings
 import net.sigmabeta.sage.coroutines.bindings.AppScopeBindings
@@ -40,11 +43,18 @@ import net.sigmabeta.sage.viewmodel.factory.ViewModelFactoryBindings
         AllDefaultDispatcherBindings::class,
         AppScopeBindings::class,
         ViewModelFactoryBindings::class,
+        TelemetryBindings::class,
     ],
 )
 interface WebChipboxGraph : ViewModelGraph {
     val hatchet: Hatchet
     val stringProvider: StringProvider
+
+    /** The app's Analytics: SAGE's no-op when this build has no Telemetry endpoint. `JsMain` hands it to Coil. */
+    val analytics: Analytics
+
+    /** This launch's Telemetry; `JsMain` starts it right after the graph exists. */
+    val telemetryReporter: ChipboxTelemetryReporter
 
     /** Build metadata; `isDebug` is false and the version comes from git at build time. */
     val appInfo: AppInfo

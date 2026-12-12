@@ -7,6 +7,7 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ComposeTimeoutException
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.SemanticsNodeInteraction
@@ -50,6 +51,8 @@ import net.sigmabeta.chipbox.scanner.state.ScannerState
 import net.sigmabeta.chipbox.uitest.harness.PhoneViewport
 import net.sigmabeta.chipbox.uitest.harness.createTestAppGraph
 import net.sigmabeta.sage.components.ListModel
+import net.sigmabeta.sage.components.NameCaptionCheckboxListModel
+import net.sigmabeta.sage.ui.SageComponentStringId
 import net.sigmabeta.sage.logging.Hatchet
 import net.sigmabeta.sage.testing.uitest.SageUiTest
 import net.sigmabeta.sage.testing.uitest.UiTestConfig
@@ -197,6 +200,27 @@ class ChipboxUiTest internal constructor(compose: ComposeUiTest) : SageUiTest(co
 
     /** Whether the track with [id] is currently favorited — to assert a toggle took effect. */
     fun isTrackFavorited(id: Long): Boolean = runBlocking { graph.fakeFavoritesRepository.isTrackFavorite(id).first() }
+
+    /** The Settings → Privacy choice as the (fake) consent store holds it, re-read after the UI wrote it. */
+    fun storedTelemetryConsent(): Boolean = graph.fakeTelemetryConsent.stored
+
+    /** The destinations the shell has recorded a `screen_view` for, in order. */
+    fun recordedScreenViews(): List<Any> = graph.fakeChipboxTelemetry.screenViews
+
+    /**
+     * Asserts the captioned checkbox row reading [name] is shown [checked], by the state it
+     * announces to accessibility services (the row, not its inner checkbox, carries it).
+     */
+    fun assertCheckboxRow(name: String, checked: Boolean) {
+        revealItem<NameCaptionCheckboxListModel>(name)
+        val state = graph.stringProvider.getString(
+            if (checked) SageComponentStringId.ACCY_ST_DESC_CHECKED else SageComponentStringId.ACCY_ST_DESC_UNCHECKED,
+        )
+        val row = hasTestTag(NameCaptionCheckboxListModel::class.simpleName!!) and
+            (hasText(name) or hasAnyDescendant(hasText(name)))
+        compose.onNode(row)
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, state))
+    }
 
     /** Seed a playlist named [name] holding [trackIds] (in order) and return its id — for opening a
      *  playlist screen, or driving the "Add to Playlist" picker to a known target. */

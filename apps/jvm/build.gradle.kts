@@ -13,6 +13,8 @@ plugins {
     // travel through the future sage.compose.kmp convention for shared UI modules.
     alias(libs.plugins.compose.compiler)
     alias(libs.plugins.compose.multiplatform)
+    // The Telemetry endpoint and write token, resolved at execution time into generated source.
+    id("chipbox.telemetry.config")
 }
 
 // Host emulator native libs are built by the chipbox.native.host plugin (the shared cacheable
@@ -71,6 +73,21 @@ sageDesktopApp {
     overridePropertyPrefix.set("chipbox.build")
     fallbackBranch.set("desktop")
 }
+
+// The Telemetry endpoint and write token as generated source, `TelemetryBuildConfig` (read by
+// JvmTelemetryModule). `CHIPBOX_TELEMETRY_URL` / `_TOKEN` win over `-Pchipbox.telemetry.url` / `.token`;
+// with neither the values are blank and the app binds SAGE's no-op reporter, so dev builds and forks
+// send nothing. Release and nightly CI pass them; the file is generated under build/, never committed,
+// and its task is not build-cached because it holds the token.
+val writeTelemetryConfig = tasks.register<WriteTelemetryConfig>("writeTelemetryConfig") {
+    format = TelemetryConfigFormat.KOTLIN
+    fileName = "TelemetryBuildConfig.kt"
+    kotlinPackage = "net.sigmabeta.chipbox.jvm"
+    url = telemetryConfig.url()
+    token = telemetryConfig.token()
+    outputDirectory = layout.buildDirectory.dir("generated/telemetryConfig")
+}
+kotlin.sourceSets.named("main") { kotlin.srcDir(writeTelemetryConfig.flatMap { it.outputDirectory }) }
 
 val appResourcesRoot: Provider<Directory> = layout.buildDirectory.dir("jpackage-resources")
 // Windows .msi must be packaged on windows-latest (jpackage can't cross-compile), but there's no
@@ -211,6 +228,9 @@ dependencies {
     implementation(projects.cbox.common.notif.di)
     implementation(projects.cbox.common.settings.api)
     implementation(projects.cbox.common.settings.real)
+    // Telemetry: the shared bindings plus this app's reporter (OkHttp engine, app-data queue).
+    implementation(projects.cbox.common.telemetry.real)
+    implementation(libs.ktor.client.okhttp)
     // The JVM target now reuses the same `ChipboxAppUi` composable as Android — see
     // `cbox/android/appui/api` (now sage.kmp). `appui:api` already pulls in every feature
     // module via `api(...)`, so we don't list them individually here.

@@ -35,6 +35,11 @@ class ChipboxApplication :
         // fine — onCreate runs once and the graph is reused by every later Activity/Service.
         appGraph.crashReporter.install()
 
+        // Telemetry for this launch: reads the Install id and the consent setting off the main
+        // thread, then records app_open (only with consent) and starts sending. Without a
+        // build-time endpoint it binds SAGE's no-op and does nothing.
+        appGraph.telemetryReporter.start()
+
         // Watch for scan failures for the process's life so they show up as Home notifications.
         appGraph.scanFailureNotifRecorder.observe()
 

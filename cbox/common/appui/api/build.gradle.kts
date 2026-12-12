@@ -45,6 +45,8 @@ kotlin {
                 // Host capability policy (which surfaces this installation exposes), seeded by each
                 // app graph. The shell reads it to refuse blocked destinations.
                 implementation(projects.cbox.common.capabilities.api)
+                // ChipboxTelemetry: the shell records one screen_view per visible screen.
+                implementation(projects.cbox.common.telemetry.api)
                 // The route<->URL codec's pure home — it owns the shared `allowsNavigation`
                 // policy so the shell and the browser decoder cannot drift.
                 implementation(projects.cbox.common.webroutes)
@@ -133,6 +135,7 @@ kotlin {
                 implementation(libs.sage.testing.testSupport)
                 implementation(projects.cbox.common.settings.fake)
                 implementation(projects.cbox.common.debug.fake)
+                implementation(projects.cbox.common.telemetry.fake)
             }
         }
         // The mouse back button's desktop actual is SAGE's; Android and JS have their own.

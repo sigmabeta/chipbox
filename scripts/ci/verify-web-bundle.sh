@@ -53,6 +53,7 @@ check_file() {
 check_file "index.html"
 check_file "chipbox.js"
 check_file "build-info.js"
+check_file "telemetry-config.js"
 
 emulator_count=0
 while IFS='|' read -r dir output display; do
@@ -77,4 +78,4 @@ if [ "${#missing[@]}" -ne 0 ]; then
   exit 1
 fi
 
-echo "Web bundle OK: $BUNDLE_DIR ($emulator_count loader/WASM pairs + index.html + chipbox.js + build-info.js)"
+echo "Web bundle OK: $BUNDLE_DIR ($emulator_count loader/WASM pairs + index.html + chipbox.js + build-info.js + telemetry-config.js)"

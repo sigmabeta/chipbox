@@ -8,8 +8,8 @@ The `:real` half of the `settings` feature: `SettingsViewModel` and the
 `SettingsRoute` composable that implement the screen whose route key, actions, and
 state-renderer live in `:features:settings:api`. `:real` modules hold the screen
 implementation (a `ChipboxListViewModel` wired into the Metro `AppScope` graph,
-Compose content); the app includes this module. There is no `:screenshot`
-companion for this feature.
+Compose content); the app includes this module. Its screenshot companion is
+`:features:settings:screenshot` (state-only previews, including the Privacy toggle).
 
 The ViewModel observes a dozen settings/debug flows and pushes their values into
 `SettingsState`, persists every selection back through the managers, runs the
@@ -21,6 +21,10 @@ reveals the debug section, and the debug-only **snapshot import**: an inline pat
 field that reads a `library-snapshot.json` (via the injected `LibrarySource`) and
 upsert-merges it through `Repository.importLibrarySnapshot`, reporting the count
 in a snackbar.
+
+The **Privacy** section's toggle is backed by the injected `TelemetryConsent`
+(`:cbox:common:telemetry:api`): the VM mirrors `enabled` into `telemetryEnabled` and
+`ShareTelemetryToggled` stores the flipped value. It is shown on every host.
 
 Host policy comes from `AppCapabilities` (injected). It seeds
 `canManageLibrary` / `showDebugSection` / `showErrorLog` in the state and is also
@@ -59,4 +63,4 @@ Settings -> SettingsDeepScreen    // SettingsRoute(onEvent = LocalChipboxEventSi
 - **Plugin:** `chipbox.feature.real` + `chipbox.kmp.test`
 - **Targets:** Android + JVM; JS (Node) when built with `-Psage.js`
 - **Source set:** `commonMain` (VM + `expect` Route/build-date); `androidMain` / `jvmMain` / `jsMain` Route actuals; `src/main/java` (`jvmSharedMain`) + `jsMain` build-date actuals; `commonTest` for `SettingsViewModelTest`, `SettingsCapabilitiesTest` and `SettingsDropdownsTest` (the dropdown rows: options, order, selection, actions)
-- **SAGE/module dependencies:** `:features:settings:api`; `:cbox:common:ui:list:api`, `:cbox:common:ui:fonts:api`, `:cbox:common:appcomm:api`, `:cbox:common:capabilities:api`, `:cbox:common:strings:api`, `:cbox:common:settings:api`, `:cbox:common:debug:api`, `:cbox:common:repository:api`, `:cbox:common:history:api`, `:cbox:common:scanner:api`, `:cbox:common:contentsource:api` (the `LibrarySnapshot` DTO, `LibrarySnapshotJson`, and the `importLibrarySnapshot` capability all come from `:cbox:common:repository:api`); the `:api` route keys of `:features:playback-status`, `:error-log`, `:crash-log`, `:component-library`, `:manage-library`, `:rescan-status`, and `:folder-picker` (android/jvm); `sage.common.appinfo`, `sage.common.ui.components`, `kotlinx.collections.immutable`
+- **SAGE/module dependencies:** `:features:settings:api`; `:cbox:common:ui:list:api`, `:cbox:common:ui:fonts:api`, `:cbox:common:appcomm:api`, `:cbox:common:capabilities:api`, `:cbox:common:strings:api`, `:cbox:common:settings:api`, `:cbox:common:debug:api`, `:cbox:common:repository:api`, `:cbox:common:history:api`, `:cbox:common:scanner:api`, `:cbox:common:contentsource:api`, `:cbox:common:telemetry:api` (the `LibrarySnapshot` DTO, `LibrarySnapshotJson`, and the `importLibrarySnapshot` capability all come from `:cbox:common:repository:api`); the `:api` route keys of `:features:playback-status`, `:error-log`, `:crash-log`, `:component-library`, `:manage-library`, `:rescan-status`, and `:folder-picker` (android/jvm); `sage.common.appinfo`, `sage.common.ui.components`, `kotlinx.collections.immutable`
