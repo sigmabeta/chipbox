@@ -8,6 +8,7 @@ import net.sigmabeta.chipbox.contentsource.LocalFileContentSource
 import net.sigmabeta.chipbox.readers.Readers
 import net.sigmabeta.chipbox.repository.Repository
 import net.sigmabeta.chipbox.scanner.Scanner
+import net.sigmabeta.chipbox.telemetry.ChipboxTelemetry
 import net.sigmabeta.sage.di.AppScope
 import net.sigmabeta.sage.logging.Hatchet
 
@@ -25,5 +26,6 @@ object RealScannerModule {
         contentSource: LocalFileContentSource,
         readers: Readers,
         hatchet: Hatchet,
-    ): Scanner = RealScanner(repository, contentSource, readers, hatchet)
+        telemetry: ChipboxTelemetry,
+    ): Scanner = RealScanner(repository, contentSource, readers, hatchet, telemetry = telemetry)
 }

@@ -21,6 +21,7 @@ kotlin {
                 implementation(projects.cbox.common.contentsource.api)
                 // Adding a folder starts a scan and opens the rescan-status screen.
                 implementation(projects.cbox.common.scanner.api)
+                implementation(projects.cbox.common.telemetry.api)
                 implementation(projects.features.rescanStatus.api)
             }
         }
@@ -44,6 +45,7 @@ kotlin {
                 implementation(libs.sage.testing.testSupport)
                 implementation(projects.cbox.common.contentsource.fake)
                 implementation(projects.cbox.common.scanner.fake)
+                implementation(projects.cbox.common.telemetry.fake)
             }
         }
     }

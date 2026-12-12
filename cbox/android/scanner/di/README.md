@@ -12,7 +12,7 @@ DI wiring only, not the scanner impl (which lives in `:cbox:common:scanner:real`
 
 | File | What it is |
 | --- | --- |
-| `RealScannerModule.kt` | `@BindingContainer @ContributesTo(AppScope)` object. `provideReaders` builds `Readers`; `provideRealScanner` builds `RealScanner` from `Repository`, the Android `LocalFileContentSource`, `Readers`, and `Hatchet`, exposed as `Scanner`. |
+| `RealScannerModule.kt` | `@BindingContainer @ContributesTo(AppScope)` object. `provideReaders` builds `Readers`; `provideRealScanner` builds `RealScanner` from `Repository`, the Android `LocalFileContentSource`, `Readers`, `Hatchet` and the graph's `ChipboxTelemetry`, exposed as `Scanner`. |
 
 ## Why depend on this module
 
@@ -32,4 +32,4 @@ class RescanManager @Inject constructor(scanner: Scanner)
 - **Plugin:** `sage.android` + `sage.di`
 - **Targets:** Android only
 - **Source set:** `src/main/java`
-- **SAGE/module dependencies:** `:cbox:common:scanner:api`, `:cbox:common:scanner:real`, `:cbox:common:contentsource:file:real`
+- **SAGE/module dependencies:** `:cbox:common:scanner:api`, `:cbox:common:scanner:real`, `:cbox:common:contentsource:file:real`, `:cbox:common:telemetry:api`

@@ -36,6 +36,8 @@ import net.sigmabeta.chipbox.scanner.Scanner
 import net.sigmabeta.chipbox.scanner.state.ScanFailureKind
 import net.sigmabeta.chipbox.scanner.state.ScannerEvent
 import net.sigmabeta.chipbox.scanner.state.ScannerState
+import net.sigmabeta.chipbox.telemetry.ChipboxTelemetry
+import net.sigmabeta.chipbox.telemetry.TelemetryAction
 import net.sigmabeta.chipbox.utils.RSN_EXTENSION
 import net.sigmabeta.chipbox.utils.RSN_MEMBER_EXTENSION
 import net.sigmabeta.chipbox.utils.ioDispatcher
@@ -64,6 +66,9 @@ class RealScanner(
     // Server-only: rewrites RSN archive tracks to standalone extracted .spc files. Null on
     // desktop/Android/CLI, where playback stages the member out of the archive itself.
     private val rsnExtractor: RsnExtractor? = null,
+    // Null for a scan that has no Telemetry to report to (the CLI, benchmarks, a build with no
+    // endpoint): the scan runs exactly the same and reports nothing.
+    private val telemetry: ChipboxTelemetry? = null,
 ) : Scanner(dispatcher) {
 
     /**
@@ -108,11 +113,13 @@ class RealScanner(
         hatchet.i("Starting library scan.")
         val scanStart = TimeSource.Monotonic.markNow()
         emitState(ScannerState.Scanning())
+        telemetry?.recordAction(TelemetryAction.RESCAN_STARTED)
 
         val locations = librarySource.locations.value
         if (locations.isEmpty()) {
             hatchet.w("No library locations configured — aborting scan.")
             emitState(ScannerState.Complete(0, 0, 0, 0))
+            telemetry?.recordRescanFinished(games = 0, tracks = 0, failures = 0, skipped = 0)
             emitEvent(ScannerEvent.Unknown)
             return@traceAsync
         }
@@ -218,6 +225,12 @@ class RealScanner(
                 total.tracksFailed,
                 total.filesSkipped,
             )
+        )
+        telemetry?.recordRescanFinished(
+            games = total.gamesFound,
+            tracks = total.tracksFound,
+            failures = total.tracksFailed,
+            skipped = total.filesSkipped,
         )
         emitEvent(ScannerEvent.Unknown)
     }

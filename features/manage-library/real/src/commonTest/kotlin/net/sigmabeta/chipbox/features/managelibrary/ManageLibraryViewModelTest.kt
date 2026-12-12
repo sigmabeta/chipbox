@@ -12,10 +12,14 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import net.sigmabeta.chipbox.appcomm.ChipboxEvent
 import net.sigmabeta.chipbox.contentsource.LibraryLocationInfo
+import net.sigmabeta.chipbox.contentsource.LibrarySource
 import net.sigmabeta.chipbox.contentsource.fake.FakeLibrarySource
 import net.sigmabeta.chipbox.features.rescanstatus.RescanStatus
 import net.sigmabeta.chipbox.scanner.fake.CountingScanner
 import net.sigmabeta.chipbox.strings.api.ChipboxStringId
+import net.sigmabeta.chipbox.telemetry.TelemetryAction
+import net.sigmabeta.chipbox.telemetry.fake.FakeChipboxTelemetry
+import net.sigmabeta.chipbox.telemetry.fake.FakeChipboxTelemetry.Call
 import net.sigmabeta.sage.appcomm.SageEvent
 import net.sigmabeta.sage.logging.BluntHatchet
 import net.sigmabeta.sage.testing.FakeStringProvider
@@ -23,6 +27,7 @@ import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
 
 /**
@@ -123,16 +128,61 @@ class ManageLibraryViewModelTest {
         assertEquals("${ChipboxStringId.MANAGE_LIBRARY_SNACKBAR_FOLDER_REMOVED}", event.message)
     }
 
+    // ---- telemetry ----
+
+    @Test
+    fun `FolderPicked reports folder_added once`() = runTest {
+        val telemetry = FakeChipboxTelemetry()
+        val source = FakeLibrarySource()
+        val vm = newViewModel(source = source, telemetry = telemetry)
+
+        collectAndDispatch(vm, ManageLibraryAction.FolderPicked("file:///music/PSX"))
+
+        assertEquals(listOf("file:///music/PSX"), source.addedLocations)
+        assertEquals(listOf<Call>(Call.Action(TelemetryAction.FOLDER_ADDED, null)), telemetry.calls)
+    }
+
+    @Test
+    fun `FolderPicked reports nothing when the source refuses the folder`() = runTest {
+        val telemetry = FakeChipboxTelemetry()
+        val source = object : LibrarySource by FakeLibrarySource() {
+            override fun addLibraryLocation(identifier: String): Unit =
+                throw IllegalArgumentException("Folder overlaps one already added")
+        }
+        val vm = newViewModel(source = source, telemetry = telemetry)
+
+        assertFailsWith<IllegalArgumentException> {
+            vm.sendAction(ManageLibraryAction.FolderPicked("file:///music/PSX/SNES"))
+        }
+
+        assertEquals(emptyList<Call>(), telemetry.calls, "a refused add is not reported")
+    }
+
+    @Test
+    fun `FolderClicked reports folder_removed once`() = runTest {
+        val telemetry = FakeChipboxTelemetry()
+        val source = FakeLibrarySource(
+            initial = listOf(LibraryLocationInfo("file:///music/PSX", "PSX")),
+        )
+        val vm = newViewModel(source = source, telemetry = telemetry)
+
+        collectAndDispatch(vm, ManageLibraryAction.FolderClicked("file:///music/PSX"))
+
+        assertEquals(listOf<Call>(Call.Action(TelemetryAction.FOLDER_REMOVED, null)), telemetry.calls)
+    }
+
     // ---- helpers ----
 
     private fun newViewModel(
-        source: FakeLibrarySource = FakeLibrarySource(),
+        source: LibrarySource = FakeLibrarySource(),
         scanner: CountingScanner = CountingScanner(dispatcher),
+        telemetry: FakeChipboxTelemetry = FakeChipboxTelemetry(),
     ) = ManageLibraryViewModel(
         librarySource = source,
         scanner = scanner,
         stringProvider = FakeStringProvider.ids(),
         hatchet = BluntHatchet(),
+        telemetry = telemetry,
     )
 
     /** Subscribe to events first, dispatch the action, await the resulting event. */

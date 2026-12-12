@@ -21,6 +21,7 @@ import net.sigmabeta.chipbox.repository.Repository
 import net.sigmabeta.chipbox.repository.fake.FakeRepository
 import net.sigmabeta.chipbox.scanner.fake.CountingScanner
 import net.sigmabeta.chipbox.settings.fake.FakeChipboxSettingsManager
+import net.sigmabeta.chipbox.telemetry.fake.FakeChipboxTelemetry
 import net.sigmabeta.chipbox.telemetry.fake.FakeTelemetryConsent
 import net.sigmabeta.sage.appcomm.SageAction
 import net.sigmabeta.sage.appcomm.SageEvent
@@ -209,6 +210,7 @@ class SettingsCapabilitiesTest {
         scanner = scanner,
         librarySource = librarySource,
         telemetryConsent = FakeTelemetryConsent(),
+        telemetry = FakeChipboxTelemetry(),
         appInfo = AppInfo(
             isDebug = false,
             versionName = "test",

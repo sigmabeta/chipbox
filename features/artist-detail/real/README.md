@@ -12,7 +12,7 @@ screen; the app includes it so `ArtistDetail` route keys (from `:api`) can rende
 
 | File | What it is |
 | --- | --- |
-| `ArtistDetailViewModel.kt` | `@AssistedInject ChipboxListViewModel<ArtistDetailState>` — loads the artist, observes `director.metadataState()` for the playing track and `favorites.isArtistFavorite`; `handleAction` starts `ARTIST` sessions via `Director`, toggles favorite, and navigates to `GameDetail` / the `Playlists` picker / `TracksForArtist` (the view-all CTA). Nested `@AssistedFactory @ContributesIntoMap(AppScope) Factory`. |
+| `ArtistDetailViewModel.kt` | `@AssistedInject ChipboxListViewModel<ArtistDetailState>` — loads the artist, observes `director.metadataState()` for the playing track and `favorites.isArtistFavorite`; `handleAction` starts `ARTIST` sessions via `Director`, toggles favorite (reporting `favorite_toggled` with `kind=artist` once the write succeeded), and navigates to `GameDetail` / the `Playlists` picker / `TracksForArtist` (the view-all CTA). Nested `@AssistedFactory @ContributesIntoMap(AppScope) Factory`. |
 | `ArtistDetailRoute.kt` | `@Composable ArtistDetailRoute(artistId, onEvent, modifier)` — resolves the VM via `assistedMetroViewModel { create(artistId) }` and renders `ChipboxListEntry`. |
 | `ArtistDetailViewModelTest.kt` | `commonTest` coverage of the VM (Data → LCE fan, navigation, sessions). |
 
@@ -38,4 +38,4 @@ emit(NavigateTo(ArtistDetail(id = 42L)))
 - **Plugin:** `chipbox.plugins.feature.real` + `chipbox.plugins.kmp.test`
 - **Targets:** Android + JVM; JS (Node) when built with `-Psage.js`
 - **Source set:** `commonMain` (+ `commonTest`)
-- **SAGE/module dependencies:** `api` `:features:artist-detail:api`; implementation `:cbox:common:ui:list:api`, `:cbox:common:appcomm:api`, `:cbox:common:strings:api`, `:cbox:common:repository:api`, `:cbox:common:favorites:api`, `:cbox:common:models:api`, `:cbox:common:player:common:api`, `:cbox:common:player:director:api`, `:features:game-detail:api`, `:features:playlists:api`, `:features:tracks-for-artist:api`. Tests: `:cbox:common:repository:fake`, `:cbox:common:favorites:fake`, `:cbox:common:player:director:fake`.
+- **SAGE/module dependencies:** `api` `:features:artist-detail:api`; implementation `:cbox:common:ui:list:api`, `:cbox:common:appcomm:api`, `:cbox:common:strings:api`, `:cbox:common:repository:api`, `:cbox:common:favorites:api`, `:cbox:common:models:api`, `:cbox:common:player:common:api`, `:cbox:common:player:director:api`, `:cbox:common:telemetry:api`, `:features:game-detail:api`, `:features:playlists:api`, `:features:tracks-for-artist:api`. Tests: `:cbox:common:repository:fake`, `:cbox:common:favorites:fake`, `:cbox:common:player:director:fake`, `:cbox:common:telemetry:fake`.
