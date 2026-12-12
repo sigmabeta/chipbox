@@ -145,6 +145,22 @@ class RealChipboxTelemetryTest {
     }
 
     @Test
+    fun `play omits game_pseudonym when the game is unknown`() {
+        telemetry(consent = true).recordPlay(
+            TelemetryPlay(
+                trackPseudonym = "track-hash",
+                gamePseudonym = null,
+                artistPseudonyms = listOf("artist"),
+                trackPlatform = "nes",
+                extension = "nsf",
+                lengthMs = 1,
+            )
+        )
+
+        assertTrue("game_pseudonym" !in sink.events.single().attributes)
+    }
+
+    @Test
     fun `search_performed carries the result count and the screen`() {
         telemetry(consent = true).recordSearch(resultCount = 7, screen = "Search")
 

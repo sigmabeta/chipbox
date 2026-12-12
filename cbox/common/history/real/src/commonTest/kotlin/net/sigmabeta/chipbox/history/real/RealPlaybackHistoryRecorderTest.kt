@@ -23,6 +23,7 @@ import net.sigmabeta.chipbox.telemetry.real.Pseudonyms
 import net.sigmabeta.sage.logging.BluntHatchet
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNull
 
 /**
  * Unit tests for [RealPlaybackHistoryRecorder]. A [FakeDirector] feeds the metadata / playback /
@@ -284,7 +285,7 @@ class RealPlaybackHistoryRecorderTest {
     }
 
     @Test
-    fun `emits the empty game pseudonym and no artists when the game cannot be resolved`() = runTest {
+    fun `emits no game pseudonym and no artists when the game cannot be resolved`() = runTest {
         val director = FakeDirector()
         val repo = FakePlaybackHistoryRepository()
         val telemetry = FakeChipboxTelemetry()
@@ -297,7 +298,7 @@ class RealPlaybackHistoryRecorderTest {
         director.emitPlayback(playback(PlayerState.PLAYING, positionMs = 10_000L))
 
         val play = telemetry.plays.single()
-        assertEquals(Pseudonyms.game("", "SNES"), play.gamePseudonym)
+        assertNull(play.gamePseudonym)
         assertEquals(emptyList(), play.artistPseudonyms)
         recorder.release()
     }

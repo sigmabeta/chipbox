@@ -57,7 +57,7 @@ class RealChipboxTelemetry(
         val artists = play.artistPseudonyms.sorted().joinToString(",")
         val attributes = buildMap {
             put(ATTRIBUTE_TRACK_PSEUDONYM, TelemetryValue.Text(play.trackPseudonym))
-            put(ATTRIBUTE_GAME_PSEUDONYM, TelemetryValue.Text(play.gamePseudonym))
+            play.gamePseudonym?.let { put(ATTRIBUTE_GAME_PSEUDONYM, TelemetryValue.Text(it)) }
             if (artists.isNotEmpty()) put(ATTRIBUTE_ARTIST_PSEUDONYMS, TelemetryValue.Text(artists))
             put(ATTRIBUTE_TRACK_PLATFORM, TelemetryValue.Text(play.trackPlatform))
             put(ATTRIBUTE_EXTENSION, TelemetryValue.Text(play.extension))

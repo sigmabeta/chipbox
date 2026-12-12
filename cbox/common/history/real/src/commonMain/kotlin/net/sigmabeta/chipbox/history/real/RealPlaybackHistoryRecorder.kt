@@ -42,8 +42,9 @@ import net.sigmabeta.sage.logging.Hatchet
  * written, so Telemetry counts exactly the plays history counts. Its names are replaced by the
  * Track / game / Artist pseudonyms; the game title and the artist names come from the hydrated
  * [Track] and, when it isn't hydrated, from [library] (the same `getTrack` lookup the director uses,
- * one round trip for both). A game that is still unknown sends the empty-string pseudonym, and a
- * track credited to nobody sends no artist pseudonyms.
+ * one round trip for both). A game that is still unknown sends no game pseudonym (its Track
+ * pseudonym is made with an empty game title), and a track credited to nobody sends no artist
+ * pseudonyms.
  */
 class RealPlaybackHistoryRecorder(
     private val director: Director,
@@ -144,14 +145,14 @@ class RealPlaybackHistoryRecorder(
      *  Telemetry failure is logged and swallowed, like the history write's own. */
     private suspend fun recordPlayEvent(track: Track) {
         val hydrated = hydrate(track)
-        val gameTitle = hydrated.game?.title.orEmpty()
+        val gameTitle = hydrated.game?.title
         val platform = hydrated.platform.name
 
         runCatching {
             telemetry.recordPlay(
                 TelemetryPlay(
-                    trackPseudonym = Pseudonyms.track(gameTitle, hydrated.title, platform),
-                    gamePseudonym = Pseudonyms.game(gameTitle, platform),
+                    trackPseudonym = Pseudonyms.track(gameTitle.orEmpty(), hydrated.title, platform),
+                    gamePseudonym = gameTitle?.let { Pseudonyms.game(it, platform) },
                     artistPseudonyms = hydrated.artists.orEmpty().map { Pseudonyms.artist(it.name) },
                     trackPlatform = platform.lowercase(),
                     extension = hydrated.extension.lowercase().removePrefix("."),
