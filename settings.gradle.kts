@@ -268,6 +268,7 @@ include(
     ":features:search:screenshot",
     ":features:settings:api",
     ":features:settings:real",
+    ":features:settings:screenshot",
 )
 
 // 2sf starts with a digit — map to a valid project name. :real moved to cbox/common; :native stays in cbox/android.
