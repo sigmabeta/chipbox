@@ -251,6 +251,12 @@ class TelemetrySmokeTest {
             device.swipe(x, (y * SWIPE_FROM).toInt(), x, (y * SWIPE_TO).toInt(), SWIPE_STEPS)
             device.waitForIdle()
         }
+        // Leaving a deep screen on the Search tab for Home can let Search's late "hide the top bar"
+        // land after Home's reset; entering another tab root resets the chrome again.
+        if (device.wait(Until.findObject(By.desc(MENU)), SHORT_WAIT_MS) == null) {
+            tab(LIBRARY)
+            tab(HOME)
+        }
         val menu = device.wait(Until.findObject(By.desc(MENU)), NAV_TIMEOUT_MS) ?: error("no '$MENU' button")
         menu.click()
         awaitText(SETTINGS_TITLE, NAV_TIMEOUT_MS, "Settings")
