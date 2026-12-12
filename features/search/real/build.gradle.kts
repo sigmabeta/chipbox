@@ -21,6 +21,7 @@ kotlin {
                 implementation(projects.cbox.common.player.director.api)
                 implementation(projects.features.gameDetail.api)
                 implementation(projects.features.artistDetail.api)
+                implementation(projects.cbox.common.telemetry.api)
 
                 implementation(libs.sage.common.appcomm)
                 implementation(libs.sage.common.images)
@@ -38,6 +39,7 @@ kotlin {
                 implementation(libs.sage.testing.testSupport)
                 implementation(projects.cbox.common.repository.fake)
                 implementation(projects.cbox.common.player.director.fake)
+                implementation(projects.cbox.common.telemetry.fake)
             }
         }
 

@@ -14,6 +14,7 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.test.TestCoroutineScheduler
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
@@ -30,6 +31,8 @@ import net.sigmabeta.chipbox.player.director.fake.FakeDirector
 import net.sigmabeta.chipbox.repository.Data
 import net.sigmabeta.chipbox.repository.Repository
 import net.sigmabeta.chipbox.repository.fake.FakeRepository
+import net.sigmabeta.chipbox.telemetry.fake.FakeChipboxTelemetry
+import net.sigmabeta.chipbox.telemetry.fake.FakeChipboxTelemetry.Call
 import net.sigmabeta.sage.appcomm.LCE
 import net.sigmabeta.sage.appcomm.SageEvent
 import net.sigmabeta.sage.logging.BluntHatchet
@@ -38,6 +41,7 @@ import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -375,16 +379,146 @@ class SearchViewModelTest {
         assertTrue(director.startCalls.isEmpty())
     }
 
+    // ---- telemetry ----
+
+    @Test
+    fun `a settled search reports its total result count once`() = runTest(dispatcher) {
+        val telemetry = FakeChipboxTelemetry()
+        val repo = object : Repository by FakeRepository(emptyMap()) {
+            override fun searchGames(query: String) =
+                flowOnce<Data<List<Game>>>(Data.Succeeded(listOf(gameOf(1, "Chrono Trigger"))))
+            override fun searchSongs(query: String) = flowOnce<Data<List<Track>>>(
+                Data.Succeeded(listOf(trackOf(10, "A"), trackOf(20, "B"))),
+            )
+            override fun searchArtists(query: String) =
+                flowOnce<Data<List<Artist>>>(Data.Succeeded(listOf(artistOf(1, "Mitsuda"))))
+        }
+        val vm = newViewModel(repository = repo, telemetry = telemetry)
+
+        vm.sendAction(SearchAction.QueryChanged("mits"))
+        advanceTimeBy(DEBOUNCE_MS + 1)
+        vm.state.first {
+            it.gameResults is LCE.Content && it.songResults is LCE.Content && it.artistResults is LCE.Content
+        }
+        advanceUntilIdle()
+
+        assertEquals(searchCalls(4), telemetry.calls)
+    }
+
+    @Test
+    fun `a search that found nothing reports a count of zero`() = runTest(dispatcher) {
+        val telemetry = FakeChipboxTelemetry()
+        val repo = object : Repository by FakeRepository(emptyMap()) {
+            override fun searchGames(query: String) = flowOnce<Data<List<Game>>>(Data.Empty)
+            override fun searchSongs(query: String) = flowOnce<Data<List<Track>>>(Data.Empty)
+            override fun searchArtists(query: String) = flowOnce<Data<List<Artist>>>(Data.Empty)
+        }
+        val vm = newViewModel(repository = repo, telemetry = telemetry)
+
+        vm.sendAction(SearchAction.QueryChanged("nothing-matches"))
+        advanceTimeBy(DEBOUNCE_MS + 1)
+        vm.state.first {
+            it.gameResults is LCE.Content && it.songResults is LCE.Content && it.artistResults is LCE.Content
+        }
+        advanceUntilIdle()
+
+        assertEquals(searchCalls(0), telemetry.calls)
+    }
+
+    @Test
+    fun `a late re-emission of a settled search does not report it again`() = runTest(dispatcher) {
+        val telemetry = FakeChipboxTelemetry()
+        val games = sharedFlowOf<Data<List<Game>>>()
+        val repo = object : Repository by FakeRepository(emptyMap()) {
+            override fun searchGames(query: String): Flow<Data<List<Game>>> = games
+            override fun searchSongs(query: String) =
+                flowOnce<Data<List<Track>>>(Data.Succeeded(listOf(trackOf(10, "A"))))
+            override fun searchArtists(query: String) =
+                flowOnce<Data<List<Artist>>>(Data.Succeeded(emptyList()))
+        }
+        val vm = newViewModel(repository = repo, telemetry = telemetry)
+
+        games.tryEmit(Data.Succeeded(listOf(gameOf(1, "Chrono Trigger"))))
+        vm.sendAction(SearchAction.QueryChanged("chrono"))
+        advanceTimeBy(DEBOUNCE_MS + 1)
+        vm.state.first { it.songResults is LCE.Content && it.artistResults is LCE.Content }
+        advanceUntilIdle()
+        assertEquals(1, telemetry.calls.size, "the first settled emission reports once")
+
+        // A section re-emitting the same final value must not count the submission a second time.
+        games.tryEmit(Data.Succeeded(listOf(gameOf(1, "Chrono Trigger"))))
+        advanceUntilIdle()
+        assertEquals(
+            searchCalls(2),
+            telemetry.calls,
+            "a re-emission of settled results is the same submission, not a new search",
+        )
+    }
+
+    @Test
+    fun `nothing is reported until every section has settled`() = runTest(dispatcher) {
+        val telemetry = FakeChipboxTelemetry()
+        val repo = object : Repository by FakeRepository(emptyMap()) {
+            override fun searchGames(query: String): Flow<Data<List<Game>>> = flow {
+                emit(Data.Loading)
+                delay(SLOW_SEARCH_MS)
+                emit(Data.Succeeded(listOf(gameOf(1, "Chrono Trigger"))))
+            }
+            override fun searchSongs(query: String) =
+                flowOnce<Data<List<Track>>>(Data.Succeeded(listOf(trackOf(10, "A"))))
+            override fun searchArtists(query: String) =
+                flowOnce<Data<List<Artist>>>(Data.Succeeded(emptyList()))
+        }
+        val vm = newViewModel(repository = repo, telemetry = telemetry)
+
+        vm.sendAction(SearchAction.QueryChanged("chrono"))
+        advanceTimeBy(DEBOUNCE_MS + SLOW_SEARCH_MS / 2)
+        assertEquals(emptyList<Call>(), telemetry.calls, "a still-loading section holds the count back")
+
+        advanceTimeBy(SLOW_SEARCH_MS)
+        advanceUntilIdle()
+        assertEquals(searchCalls(2), telemetry.calls)
+    }
+
+    @Test
+    fun `the submitted query appears in no recorded value`() = runTest(dispatcher) {
+        val telemetry = FakeChipboxTelemetry()
+        val query = "chrono trigger secret words"
+        val repo = object : Repository by FakeRepository(emptyMap()) {
+            override fun searchGames(query: String) =
+                flowOnce<Data<List<Game>>>(Data.Succeeded(listOf(gameOf(1, "Chrono Trigger"))))
+        }
+        val vm = newViewModel(repository = repo, telemetry = telemetry)
+
+        vm.sendAction(SearchAction.QueryChanged(query))
+        advanceTimeBy(DEBOUNCE_MS + 1)
+        vm.state.first { it.gameResults is LCE.Content }
+        advanceUntilIdle()
+
+        assertEquals(
+            searchCalls(1),
+            telemetry.calls,
+            "only the count and the screen are sent",
+        )
+        telemetry.calls.forEach { call ->
+            assertFalse(call.toString().contains(query), "a recorded value carries the query: $call")
+        }
+    }
+
     // ---- helpers ----
+
+    private fun searchCalls(resultCount: Int): List<Call> = listOf(Call.Search(resultCount, "Search"))
 
     private fun newViewModel(
         repository: Repository = FakeRepository(emptyMap()),
         director: RecordingDirector = RecordingDirector(),
+        telemetry: FakeChipboxTelemetry = FakeChipboxTelemetry(),
     ) = SearchViewModel(
         repository = repository,
         director = director,
         stringProvider = FakeStringProvider.ids(),
         hatchet = BluntHatchet(),
+        telemetry = telemetry,
     )
 
     private fun <T> sharedFlowOf(): MutableSharedFlow<T> = MutableSharedFlow(

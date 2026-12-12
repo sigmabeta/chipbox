@@ -23,6 +23,7 @@ import net.sigmabeta.chipbox.player.director.Director
 import net.sigmabeta.chipbox.player.director.SessionRequest
 import net.sigmabeta.chipbox.repository.Data
 import net.sigmabeta.chipbox.repository.Repository
+import net.sigmabeta.chipbox.telemetry.ChipboxTelemetry
 import net.sigmabeta.chipbox.common.ui.list.api.ChipboxListViewModel
 import net.sigmabeta.sage.appcomm.LCE
 import net.sigmabeta.sage.appcomm.SageAction
@@ -30,6 +31,7 @@ import net.sigmabeta.sage.appcomm.SageEvent
 import net.sigmabeta.sage.di.AppScope
 import net.sigmabeta.sage.logging.Hatchet
 import net.sigmabeta.sage.search.SearchPipeline
+import net.sigmabeta.sage.search.SearchSubmission
 import net.sigmabeta.sage.search.SearchTimings
 import net.sigmabeta.sage.search.allSettled
 import net.sigmabeta.sage.search.anyHasContent
@@ -40,12 +42,16 @@ private const val OP_GAMES = "search.games"
 private const val OP_SONGS = "search.songs"
 private const val OP_ARTISTS = "search.artists"
 
+/** The screen name a `search_performed` Event carries. */
+private const val SEARCH_SCREEN = "Search"
+
 @ContributesIntoMap(AppScope::class, binding = binding<ViewModel>())
 @ViewModelKey
 @Inject
 class SearchViewModel(
     private val repository: Repository,
     private val director: Director,
+    private val telemetry: ChipboxTelemetry,
     stringProvider: StringProvider,
     hatchet: Hatchet,
 ) : ChipboxListViewModel<SearchState>(
@@ -64,6 +70,13 @@ class SearchViewModel(
         record = { query -> repository.addSearchHistory(query) },
         timings = SearchTimings(),
     )
+
+    /**
+     * Whether the current submission's settled results have been reported, so a re-emission of the
+     * same submission (a section updating, a recomposition) is not counted twice. A new submission
+     * starts with the pipeline's null-results emission, which re-arms this.
+     */
+    private var reportedSettled = false
 
     init {
         observeSearchHistory()
@@ -138,8 +151,30 @@ class SearchViewModel(
                         artistResults = if (submission == null) LCE.Uninitialized else results.artists,
                     )
                 }
+                reportSettledSearch(submission)
             }
             .launchIn(viewModelScope)
+    }
+
+    /**
+     * One `search_performed` per submitted query, once all three sections are final — a zero-result
+     * search counts too. A submission re-emits as each section settles, so the first settled
+     * emission is reported and the rest are the same submission; the text itself never leaves the
+     * device.
+     */
+    private fun reportSettledSearch(submission: SearchSubmission<SearchResults>?) {
+        val results = submission?.results
+        if (submission == null || results == null) {
+            // Nothing on screen, or a new submission is starting: the next settled result counts.
+            reportedSettled = false
+            return
+        }
+        if (reportedSettled || !allSettled(results.games, results.songs, results.artists)) return
+        reportedSettled = true
+        telemetry.recordSearch(
+            resultCount = results.games.rowCount() + results.songs.rowCount() + results.artists.rowCount(),
+            screen = SEARCH_SCREEN,
+        )
     }
 
     private fun searchAll(query: String): Flow<SearchResults> = combine(
@@ -182,3 +217,6 @@ private fun <T> Data<List<T>>.toLce(operation: String): LCE<List<T>> = when (thi
     is Data.Succeeded -> LCE.Content(data)
     is Data.Failed -> LCE.Error(operation, IllegalStateException(message))
 }
+
+/** How many rows a settled section found; an error section contributes none. */
+private fun LCE<List<*>>.rowCount(): Int = (this as? LCE.Content)?.data?.size ?: 0
