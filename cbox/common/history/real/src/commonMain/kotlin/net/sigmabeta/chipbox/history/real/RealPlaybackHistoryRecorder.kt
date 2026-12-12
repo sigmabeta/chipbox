@@ -12,6 +12,10 @@ import net.sigmabeta.chipbox.history.PlaybackHistoryRepository
 import net.sigmabeta.chipbox.models.Track
 import net.sigmabeta.chipbox.player.director.Director
 import net.sigmabeta.chipbox.player.director.PlayerState
+import net.sigmabeta.chipbox.repository.Repository
+import net.sigmabeta.chipbox.telemetry.ChipboxTelemetry
+import net.sigmabeta.chipbox.telemetry.TelemetryPlay
+import net.sigmabeta.chipbox.telemetry.real.Pseudonyms
 import net.sigmabeta.sage.logging.Hatchet
 
 /**
@@ -32,11 +36,24 @@ import net.sigmabeta.sage.logging.Hatchet
  *
  * Known limitation (deferred): a repeat-one loop, or the same track twice consecutively in a
  * setlist, keeps the same key, so only the first play is recorded.
+ *
+ * A **Recorded play** is also one `play` Event: [record] sends it right after the history row is
+ * written, so Telemetry counts exactly the plays history counts. Its names are replaced by the
+ * Track / game / Artist pseudonyms; the game title and the artist names come from the hydrated
+ * [Track] and, when it isn't hydrated, from [library] (the same `getTrack` lookup the director uses,
+ * one round trip for both). A game that is still unknown sends the empty-string pseudonym, and a
+ * track credited to nobody sends no artist pseudonyms.
+ *
+ * [telemetry] and [library] are nullable so a composition root that has no Telemetry yet (the
+ * browser, until its graph passes one) can still build the recorder; with [telemetry] null no play
+ * Event is sent.
  */
 class RealPlaybackHistoryRecorder(
     private val director: Director,
     private val repository: PlaybackHistoryRepository,
     private val hatchet: Hatchet,
+    private val telemetry: ChipboxTelemetry? = null,
+    private val library: Repository? = null,
     dispatcher: CoroutineDispatcher = Dispatchers.Default,
 ) : PlaybackHistoryRecorder {
     private val scope = CoroutineScope(SupervisorJob() + dispatcher)
@@ -119,7 +136,42 @@ class RealPlaybackHistoryRecorder(
             repository.recordPlay(track)
         } catch (@Suppress("TooGenericExceptionCaught") t: Throwable) {
             hatchet.w("Failed to record playback history for track ${track.id}: $t")
+            return
         }
+        recordPlayEvent(track)
+    }
+
+    /** One `play` Event for the history row just written. Never disturbs playback history: a
+     *  Telemetry failure is logged and swallowed, like the history write's own. */
+    private suspend fun recordPlayEvent(track: Track) {
+        val telemetry = telemetry ?: return
+        val hydrated = hydrate(track)
+        val gameTitle = hydrated.game?.title.orEmpty()
+        val platform = hydrated.platform.name
+
+        runCatching {
+            telemetry.recordPlay(
+                TelemetryPlay(
+                    trackPseudonym = Pseudonyms.track(gameTitle, hydrated.title, platform),
+                    gamePseudonym = Pseudonyms.game(gameTitle, platform),
+                    artistPseudonyms = hydrated.artists.orEmpty().map { Pseudonyms.artist(it.name) },
+                    trackPlatform = platform.lowercase(),
+                    extension = hydrated.extension.lowercase().removePrefix("."),
+                    lengthMs = hydrated.trackLengthMs,
+                ),
+            )
+        }.onFailure { t -> hatchet.w("Failed to record the play Event for track ${track.id}: $t") }
+    }
+
+    /** [track] with its game and artists filled in. The director emits hydrated tracks, so this is
+     *  a no-op in practice; it only asks [library] for the rare track whose game row or artist
+     *  links are missing (a library rescan landing between the lookup and the play). */
+    private suspend fun hydrate(track: Track): Track {
+        val library = library
+        if ((track.game != null && track.artists != null) || library == null) return track
+        return runCatching {
+            library.getTrack(track.id, withGame = true, withArtists = true)
+        }.getOrNull() ?: track
     }
 
     /** Identifies one play of a track. Two plays of the same track id are distinct instances when

@@ -25,6 +25,9 @@ kotlin {
                 implementation(libs.sage.common.logging)
                 // AppScope, for TelemetryBindings' scoped bindings.
                 implementation(libs.sage.common.di)
+                // SHA-256 for the Track / Artist pseudonyms, identically on every target (as the
+                // scanner's folder signature does).
+                implementation(libs.okio)
             }
         }
 

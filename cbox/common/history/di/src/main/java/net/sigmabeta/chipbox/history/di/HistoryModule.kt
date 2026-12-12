@@ -15,6 +15,8 @@ import net.sigmabeta.chipbox.history.fake.FakePlaybackHistoryRepository
 import net.sigmabeta.chipbox.history.real.RealPlaybackHistoryRecorder
 import net.sigmabeta.chipbox.history.real.RealPlaybackHistoryRepository
 import net.sigmabeta.chipbox.player.director.Director
+import net.sigmabeta.chipbox.repository.Repository
+import net.sigmabeta.chipbox.telemetry.ChipboxTelemetry
 import net.sigmabeta.sage.di.AppScope
 import net.sigmabeta.sage.logging.Hatchet
 
@@ -46,6 +48,16 @@ object HistoryModule {
     fun providePlaybackHistoryRecorder(
         director: Director,
         repository: PlaybackHistoryRepository,
+        // The same library repository every screen reads, for the rare track whose game or artists
+        // aren't hydrated when its play Event is built.
+        libraryRepository: Repository,
+        telemetry: ChipboxTelemetry,
         hatchet: Hatchet,
-    ): PlaybackHistoryRecorder = RealPlaybackHistoryRecorder(director, repository, hatchet)
+    ): PlaybackHistoryRecorder = RealPlaybackHistoryRecorder(
+        director = director,
+        repository = repository,
+        hatchet = hatchet,
+        telemetry = telemetry,
+        library = libraryRepository,
+    )
 }
