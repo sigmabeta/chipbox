@@ -71,12 +71,10 @@ class SearchViewModel(
         timings = SearchTimings(),
     )
 
-    /**
-     * Whether the current submission's settled results have been reported, so a re-emission of the
-     * same submission (a section updating, a recomposition) is not counted twice. A new submission
-     * starts with the pipeline's null-results emission, which re-arms this.
-     */
-    private var reportedSettled = false
+    /** Counts one `search_performed` per settled submission; see [SearchTelemetryReporter]. */
+    private val searchTelemetry = SearchTelemetryReporter { resultCount ->
+        telemetry.recordSearch(resultCount = resultCount, screen = SEARCH_SCREEN)
+    }
 
     init {
         observeSearchHistory()
@@ -151,30 +149,9 @@ class SearchViewModel(
                         artistResults = if (submission == null) LCE.Uninitialized else results.artists,
                     )
                 }
-                reportSettledSearch(submission)
+                searchTelemetry.onSubmission(submission)
             }
             .launchIn(viewModelScope)
-    }
-
-    /**
-     * One `search_performed` per submitted query, once all three sections are final — a zero-result
-     * search counts too. A submission re-emits as each section settles, so the first settled
-     * emission is reported and the rest are the same submission; the text itself never leaves the
-     * device.
-     */
-    private fun reportSettledSearch(submission: SearchSubmission<SearchResults>?) {
-        val results = submission?.results
-        if (submission == null || results == null) {
-            // Nothing on screen, or a new submission is starting: the next settled result counts.
-            reportedSettled = false
-            return
-        }
-        if (reportedSettled || !allSettled(results.games, results.songs, results.artists)) return
-        reportedSettled = true
-        telemetry.recordSearch(
-            resultCount = results.games.rowCount() + results.songs.rowCount() + results.artists.rowCount(),
-            screen = SEARCH_SCREEN,
-        )
     }
 
     private fun searchAll(query: String): Flow<SearchResults> = combine(
@@ -190,8 +167,40 @@ class SearchViewModel(
         map { it.toLce(operation) }.onStart { emit(LCE.Loading(operation)) }
 }
 
+/**
+ * Counts one `search_performed` per submitted query whose three sections have all reached their
+ * final result — a zero-result search counts too, and the query text never leaves the device.
+ *
+ * The reported state is keyed on the submission, not on the pipeline's null-results emission that
+ * starts one: a `StateFlow` may conflate that transition away, so a new query can arrive already
+ * settled. A null submission retires the current one (nothing on screen, or the pipeline cleared),
+ * so a query searched again later counts again.
+ */
+internal class SearchTelemetryReporter(private val record: (resultCount: Int) -> Unit) {
+    /** The query whose settled results were reported; null when no submission is live. */
+    private var reportedQuery: String? = null
+
+    fun onSubmission(submission: SearchSubmission<SearchResults>?) {
+        val results = submission?.results
+        if (submission == null || results == null) {
+            // Nothing on screen, or a new submission is starting: the next settled result counts.
+            reportedQuery = null
+            return
+        }
+        if (submission.query == reportedQuery || !isSettled(results)) return
+        reportedQuery = submission.query
+        record(rowCount(results))
+    }
+
+    private fun isSettled(results: SearchResults): Boolean =
+        allSettled(results.games, results.songs, results.artists)
+
+    private fun rowCount(results: SearchResults): Int =
+        results.games.rowCount() + results.songs.rowCount() + results.artists.rowCount()
+}
+
 /** What a search found, section by section; each section settles on its own. */
-private data class SearchResults(
+internal data class SearchResults(
     val games: LCE<List<Game>>,
     val songs: LCE<List<Track>>,
     val artists: LCE<List<Artist>>,
