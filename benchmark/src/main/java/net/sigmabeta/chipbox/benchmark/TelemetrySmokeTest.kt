@@ -240,23 +240,26 @@ class TelemetrySmokeTest {
     }
 
     /**
-     * Opens Settings from the top bar's Menu. Search hides the bar, and leaving a deep screen on the
-     * Search tab for Home can let Search's late "hide the top bar" land after Home's reset; entering
-     * a tab root resets the chrome. A Menu tap while a tab switch is still settling pushes Settings
-     * onto the tab being left, so each attempt lets the switch settle and checks Settings appeared.
+     * Opens Settings from the top bar's Menu. After a deep screen on the Search tab the app's
+     * chrome can lag behind a tab switch (the bar hidden, or a Menu tap landing on another tab's
+     * stack), so if a plain Menu tap doesn't open Settings this restarts the app, which always
+     * opens on a fresh Home. Events are already in the on-disk queue, so the restart loses none.
      */
     private fun openSettings() {
         for (attempt in 1..OPEN_SETTINGS_ATTEMPTS) {
             if (device.hasObject(By.text(SETTINGS_TITLE))) return
-            if (device.wait(Until.findObject(By.desc(MENU)), SHORT_WAIT_MS) == null) {
-                if (attempt > 1) tab(LIBRARY)
-                tab(HOME)
-            }
-            SystemClock.sleep(TAB_SETTLE_MS)
-            device.findObject(By.desc(MENU))?.click()
-            if (device.wait(Until.hasObject(By.text(SETTINGS_TITLE)), NAV_TIMEOUT_MS / 2)) return
+            if (attempt > 1) restartApp()
+            device.wait(Until.findObject(By.desc(MENU)), NAV_TIMEOUT_MS)?.click()
+            if (device.wait(Until.hasObject(By.text(SETTINGS_TITLE)), NAV_TIMEOUT_MS)) return
+            Log.i(LOG_TAG, "Settings did not open on attempt $attempt")
         }
         error("Settings did not open from the '$MENU' button after $OPEN_SETTINGS_ATTEMPTS attempts")
+    }
+
+    private fun restartApp() {
+        SystemClock.sleep(QUEUE_SETTLE_MS)
+        device.executeShellCommand("am force-stop ${DeviceBenchmark.TARGET_PACKAGE}")
+        launchApp()
     }
 
     /** Backs out of the picker / Rescan Status to the Settings screen. */
@@ -321,7 +324,8 @@ class TelemetrySmokeTest {
      * does within [NAV_TIMEOUT_MS].
      */
     private fun awaitTelemetryState(accept: (Boolean?) -> Boolean): ToggleRead {
-        val deadline = SystemClock.uptimeMillis() + NAV_TIMEOUT_MS
+        // Each read may scroll the list for several seconds, so this gets more than NAV_TIMEOUT_MS.
+        val deadline = SystemClock.uptimeMillis() + TOGGLE_TIMEOUT_MS
         var read = readTelemetryRow()
         while (!accept(read.state)) {
             check(SystemClock.uptimeMillis() < deadline) {
@@ -493,8 +497,8 @@ class TelemetrySmokeTest {
         const val NAV_TIMEOUT_MS = 20_000L
         const val SEARCH_TIMEOUT_MS = 30_000L
         const val SHORT_WAIT_MS = 2_000L
-        const val OPEN_SETTINGS_ATTEMPTS = 3
-        const val TAB_SETTLE_MS = 1_500L
+        const val OPEN_SETTINGS_ATTEMPTS = 2
+        const val TOGGLE_TIMEOUT_MS = 60_000L
         const val DIALOG_TIMEOUT_MS = 5_000L
         const val PROCESS_DEATH_TIMEOUT_MS = 30_000L
         const val SCAN_TIMEOUT_MS = 15 * 60_000L
