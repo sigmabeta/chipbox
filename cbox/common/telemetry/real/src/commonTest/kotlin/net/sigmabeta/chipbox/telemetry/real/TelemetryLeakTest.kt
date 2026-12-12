@@ -3,6 +3,7 @@ package net.sigmabeta.chipbox.telemetry.real
 import net.sigmabeta.chipbox.telemetry.fake.FakeTelemetryConsent
 import net.sigmabeta.sage.analytics.http.TelemetryEvent
 import net.sigmabeta.sage.analytics.http.TelemetrySink
+import net.sigmabeta.sage.logging.HatchetError
 import net.sigmabeta.sage.logging.RoutedHatchet
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -24,6 +25,26 @@ class TelemetryLeakTest {
         TelemetryHatchet(platform, forwarder).e(SECRET_TEXT)
 
         assertEquals(listOf("error"), sink.events.map { it.name })
+        assertNoSecret()
+    }
+
+    @Test
+    fun `a browser crash Event carries none of the error's text`() {
+        val crashes = PendingCrashes().apply { attach(telemetry) }
+
+        crashes.record(
+            browserCrash(
+                name = "TypeError",
+                stack = "TypeError: $SECRET_TEXT\n" +
+                    "    at play (https://music.example.org/Secret%20Title/chipbox.js:12:345)\n" +
+                    "load@https://music.example.org/Secret/chipbox.js:1:2\n" +
+                    "Secret Title continues on its own line",
+                rejection = false,
+                recentErrors = listOf(HatchetError(1L, "Player", "main", SECRET_TEXT)),
+            ),
+        )
+
+        assertEquals(listOf("crash"), sink.events.map { it.name })
         assertNoSecret()
     }
 

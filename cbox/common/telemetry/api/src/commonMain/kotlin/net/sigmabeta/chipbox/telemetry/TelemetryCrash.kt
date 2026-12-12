@@ -1,16 +1,16 @@
 package net.sigmabeta.chipbox.telemetry
 
 /**
- * A **Crash** to send as a `crash` Event: the exception's type, the thread it was thrown on, its
- * message and stack, and the recent error lines the logger kept.
+ * A **Crash** to send as a `crash` Event: the exception's type, the thread it was thrown on, the
+ * structural lines of its stack, and the logger tags (the `operation`s) of the recent errors.
  *
- * The caller passes every field **already redacted**: paths reduced to file names, addresses
- * removed and long text capped. This type adds no redaction of its own.
+ * There is deliberately no message: an exception's or a logged error's text can name the user's
+ * tracks and files, which no redaction can reliably spot. The caller passes a stack already reduced
+ * to its frames and exception types, and tags, never the errors' messages.
  */
 data class TelemetryCrash(
     val exceptionClass: String,
     val thread: String,
-    val message: String,
     val stack: String,
     val recentErrors: List<String>,
 )

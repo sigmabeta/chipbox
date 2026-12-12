@@ -40,7 +40,6 @@ class RealChipboxTelemetry(
         val attributes = mapOf(
             ATTRIBUTE_EXCEPTION_CLASS to TelemetryValue.Text(crash.exceptionClass),
             ATTRIBUTE_THREAD to TelemetryValue.Text(crash.thread),
-            ATTRIBUTE_MESSAGE to TelemetryValue.Text(crash.message),
             ATTRIBUTE_STACK to TelemetryValue.Text(crash.stack),
             ATTRIBUTE_RECENT_ERRORS to TelemetryValue.Text(crash.recentErrors.joinToString("\n")),
         )
@@ -108,7 +107,6 @@ class RealChipboxTelemetry(
         const val ATTRIBUTE_SCREEN = "screen"
         const val ATTRIBUTE_EXCEPTION_CLASS = "exception_class"
         const val ATTRIBUTE_THREAD = "thread"
-        const val ATTRIBUTE_MESSAGE = "message"
         const val ATTRIBUTE_STACK = "stack"
         const val ATTRIBUTE_RECENT_ERRORS = "recent_errors"
         const val ATTRIBUTE_OPERATION = "operation"

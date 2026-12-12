@@ -13,7 +13,7 @@ import kotlin.test.assertEquals
 class FakeChipboxTelemetryTest {
     @Test
     fun `records each call as its typed value, in order`() {
-        val crash = TelemetryCrash("Type", "main", "message", "stack", listOf("recent"))
+        val crash = TelemetryCrash("Type", "main", "stack", listOf("recent"))
         val play = TelemetryPlay("track", "game", listOf("artist"), "snes", "spc", 123_456)
         val detail = TelemetryDetail.of(FavoriteKind.GAME)
         val telemetry = FakeChipboxTelemetry()
