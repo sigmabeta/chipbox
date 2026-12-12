@@ -12,6 +12,25 @@ plugins {
     // The models themselves are already @Serializable (cbox/common/models/api); this plugin just
     // pulls the codegen into apps/js so the Ktor JS client can call `body<List<Game>>()`.
     alias(libs.plugins.kotlin.serialization)
+    // The Telemetry endpoint and write token, resolved at execution time into telemetry-config.js.
+    id("chipbox.telemetry.config")
+}
+
+// The Telemetry endpoint and write token as `telemetry-config.js`, which sets
+// `globalThis.chipboxTelemetry` (read by WebTelemetryModule) and which index.html loads before
+// chipbox.js, like build-info.js. It goes into the distribution only, so the compile and webpack
+// stay cacheable. `CHIPBOX_TELEMETRY_URL` / `_TOKEN` win over `-Pchipbox.telemetry.url` / `.token`;
+// with neither the values are blank and the app binds SAGE's no-op reporter, so dev builds and forks
+// send nothing. Release and nightly CI pass them; the task is not build-cached because it holds the token.
+val writeTelemetryConfig = tasks.register<WriteTelemetryConfig>("writeTelemetryConfig") {
+    format = TelemetryConfigFormat.JAVASCRIPT
+    fileName = "telemetry-config.js"
+    url = telemetryConfig.url()
+    token = telemetryConfig.token()
+    outputDirectory = layout.buildDirectory.dir("generated/telemetryConfigScript")
+}
+tasks.named { it == "jsBrowserDistribution" || it == "jsBrowserDevelopmentExecutableDistribution" }.configureEach {
+    (this as Sync).from(writeTelemetryConfig.flatMap { it.outputDirectory })
 }
 
 // Build identity for the browser app. The Settings/About rows read `AppInfo`, which on JS comes from
@@ -68,7 +87,8 @@ sageJsEmscripten {
 // plus the app entry points. Runs as a normal Gradle task and mirrors
 // scripts/ci/verify-web-bundle.sh, which CI/Docker invoke directly.
 tasks.register("verifyWebBundle") {
-    description = "Asserts the production web bundle contains index.html, chipbox.js, build-info.js, and all " +
+    description = "Asserts the production web bundle contains index.html, chipbox.js, build-info.js, " +
+        "telemetry-config.js, and all " +
         "nine emulator loader/WASM pairs."
     group = "verification"
     dependsOn("jsBrowserDistribution")
@@ -79,6 +99,7 @@ tasks.register("verifyWebBundle") {
         add("index.html")
         add("chipbox.js")
         add("build-info.js")
+        add("telemetry-config.js")
         emulators.forEach {
             add("wasm/${it.output}.js")
             add("wasm/${it.output}.wasm")
@@ -88,7 +109,7 @@ tasks.register("verifyWebBundle") {
         val dir = distDir.get().asFile
         val missing = requiredFiles.filterNot { File(dir, it).isFile }
         check(missing.isEmpty()) { "Web bundle at $dir is missing: ${missing.joinToString()}" }
-        logger.lifecycle("Web bundle OK: index.html + chipbox.js + build-info.js + $emulatorCount loader/WASM pairs.")
+        logger.lifecycle("Web bundle OK: index.html + chipbox.js + build-info.js + telemetry-config.js + $emulatorCount loader/WASM pairs.")
     }
 }
 
@@ -197,6 +218,9 @@ kotlin {
                 implementation(libs.sage.common.viewmodel.factory)
                 implementation(libs.sage.common.coroutines.bindings)
                 implementation(libs.sage.common.analytics)
+                // Telemetry: the shared bindings plus WebTelemetryModule's reporter (Ktor JS engine).
+                implementation(projects.cbox.common.telemetry.api)
+                implementation(projects.cbox.common.telemetry.real)
                 implementation(libs.sage.common.logging)
                 implementation(libs.sage.common.appinfo)
                 implementation(libs.sage.common.ui.perfCompose)
