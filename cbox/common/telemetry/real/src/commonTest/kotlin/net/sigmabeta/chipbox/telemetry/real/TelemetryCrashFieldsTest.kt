@@ -45,6 +45,41 @@ class TelemetryCrashFieldsTest {
     }
 
     @Test
+    fun `a browser frame whose function part carries text is dropped`() {
+        assertEquals(
+            "TypeError",
+            TelemetryCrashFields.stack(
+                "TypeError: x\n    at Secret Title (https://music.example.org/app/chipbox.js:1:2)",
+            ),
+        )
+    }
+
+    @Test
+    fun `a browser frame keeps its new, async and as-function prefixes`() {
+        val stack = listOf(
+            "TypeError",
+            "    at new Foo (https://music.example.org/app/chipbox.js:1:2)",
+            "    at async bar (https://music.example.org/app/chipbox.js:3:4)",
+            "    at Object.baz [as qux] (https://music.example.org/app/chipbox.js:5:6)",
+        ).joinToString("\n")
+
+        assertEquals(
+            listOf(
+                "TypeError",
+                "    at new Foo (https://…/chipbox.js:1:2)",
+                "    at async bar (https://…/chipbox.js:3:4)",
+                "    at Object.baz [as qux] (https://…/chipbox.js:5:6)",
+            ).joinToString("\n"),
+            TelemetryCrashFields.stack(stack),
+        )
+    }
+
+    @Test
+    fun `an exception class that is not a type becomes unknown`() {
+        assertEquals("unknown", TelemetryCrashFields.exceptionClass("Secret Title"))
+    }
+
+    @Test
     fun `a browser stack keeps the error name and its frames, with each URL reduced`() {
         val stack = listOf(
             "TypeError: Secret Title is undefined",

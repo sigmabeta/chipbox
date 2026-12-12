@@ -52,7 +52,7 @@ class CrashTelemetryDrain(
     // The report's message and its recent errors' text stay in the file on disk; the Event takes
     // only the type, the thread, the stack's structural lines and the recent errors' tags.
     private fun CrashReport.toTelemetryCrash() = TelemetryCrash(
-        exceptionClass = TelemetryCrashFields.name(exceptionClass),
+        exceptionClass = TelemetryCrashFields.exceptionClass(exceptionClass),
         thread = TelemetryCrashFields.name(threadName),
         stack = TelemetryCrashFields.stack(stackTrace),
         recentErrors = TelemetryCrashFields.recentErrors(recentErrors.map { it.tag }),

@@ -28,7 +28,7 @@ fun browserCrash(
     rejection: Boolean,
     recentErrors: List<HatchetError>,
 ): TelemetryCrash = TelemetryCrash(
-    exceptionClass = name?.takeIf(String::isNotBlank)?.let(TelemetryCrashFields::name)
+    exceptionClass = name?.takeIf(String::isNotBlank)?.let(TelemetryCrashFields::exceptionClass)
         ?: if (rejection) UNHANDLED_REJECTION else UNNAMED_ERROR,
     thread = BROWSER_THREAD,
     stack = TelemetryCrashFields.stack(stack.orEmpty()),
