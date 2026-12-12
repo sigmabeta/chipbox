@@ -9,7 +9,7 @@
     <string name="settings_section_diagnostics">Diagnostics</string>
     <string name="settings_section_privacy">Privacy</string>
     <string name="settings_label_share_telemetry">Share anonymous usage and crash data</string>
-    <string name="settings_caption_share_telemetry">Screens, device and crashes; never your music. On by default.</string>
+    <string name="settings_caption_share_telemetry">Screens, device and crashes; never your music.</string>
 
     <string name="settings_label_theme">Theme</string>
     <string name="settings_theme_light">Light</string>
