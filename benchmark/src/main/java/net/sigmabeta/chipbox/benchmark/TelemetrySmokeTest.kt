@@ -54,20 +54,26 @@ class TelemetrySmokeTest {
         DeviceBenchmark.beginTest(TEST_NAME)
         try {
             write("TELEMETRY_SMOKE model=${Build.MODEL} t=${System.currentTimeMillis()}")
-            // Read before anything else, so a missing snapshot fails setup and not a later step.
-            val artist = BenchmarkArtists.richestArtistName(DeviceBenchmark.snapshotFile())
-
-            phase("setup") { setUp() }
+            // This APK needs its own All Files Access to read the snapshot; grant it before the read,
+            // so a missing snapshot fails setup and not a later step.
+            DeviceBenchmark.grantStorageAccess(device)
+            var artist = ""
+            phase("setup") {
+                artist = checkNotNull(BenchmarkArtists.richestArtistName(DeviceBenchmark.snapshotFile())) {
+                    "no artist in the pushed library snapshot"
+                }
+                setUp()
+            }
             phase("navigation") { navigate() }
             phase("play") { play() }
-            phase("search") { search(checkNotNull(artist) { "no artist in the pushed library snapshot" }) }
-            phase("favorite") { favoriteFromSearchResults(checkNotNull(artist)) }
+            phase("search") { search(artist) }
+            phase("favorite") { favoriteFromSearchResults(artist) }
             phase("rescan") { rescan() }
             phase("test_error") { logTestError() }
             phase("crash") { crash() }
             phase("relaunch") { relaunchAfterCrash() }
             phase("opt_out") { optOut() }
-            phase("opt_out_actions") { actWhileOptedOut(checkNotNull(artist)) }
+            phase("opt_out_actions") { actWhileOptedOut(artist) }
             phase("opt_out_flush_wait") { SystemClock.sleep(FLUSH_WAIT_MS) }
             phase("cleanup") { setTelemetry(enabled = true) }
             marker("done")
