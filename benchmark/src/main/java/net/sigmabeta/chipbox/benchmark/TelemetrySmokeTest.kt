@@ -241,8 +241,16 @@ class TelemetrySmokeTest {
 
     private fun openSettings() {
         if (device.hasObject(By.text(SETTINGS_TITLE))) return
-        // Search hides the top bar (and its Menu); Home always shows it.
+        // Search hides the top bar (and its Menu); Home has it, though it may be scrolled away.
         if (device.wait(Until.findObject(By.desc(MENU)), SHORT_WAIT_MS) == null) tab(HOME)
+        // The bar collapses as content scrolls (enter-always); a small scroll back reveals it.
+        for (attempt in 1..REVEAL_ATTEMPTS) {
+            if (device.wait(Until.findObject(By.desc(MENU)), SHORT_WAIT_MS) != null) break
+            val x = device.displayWidth / 2
+            val y = device.displayHeight
+            device.swipe(x, (y * SWIPE_FROM).toInt(), x, (y * SWIPE_TO).toInt(), SWIPE_STEPS)
+            device.waitForIdle()
+        }
         val menu = device.wait(Until.findObject(By.desc(MENU)), NAV_TIMEOUT_MS) ?: error("no '$MENU' button")
         menu.click()
         awaitText(SETTINGS_TITLE, NAV_TIMEOUT_MS, "Settings")
@@ -482,6 +490,10 @@ class TelemetrySmokeTest {
         const val NAV_TIMEOUT_MS = 20_000L
         const val SEARCH_TIMEOUT_MS = 30_000L
         const val SHORT_WAIT_MS = 2_000L
+        const val REVEAL_ATTEMPTS = 3
+        const val SWIPE_STEPS = 20
+        const val SWIPE_FROM = 0.4
+        const val SWIPE_TO = 0.6
         const val DIALOG_TIMEOUT_MS = 5_000L
         const val PROCESS_DEATH_TIMEOUT_MS = 30_000L
         const val SCAN_TIMEOUT_MS = 15 * 60_000L
