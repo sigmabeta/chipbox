@@ -43,17 +43,13 @@ import net.sigmabeta.sage.logging.Hatchet
  * [Track] and, when it isn't hydrated, from [library] (the same `getTrack` lookup the director uses,
  * one round trip for both). A game that is still unknown sends the empty-string pseudonym, and a
  * track credited to nobody sends no artist pseudonyms.
- *
- * [telemetry] and [library] are nullable so a composition root that has no Telemetry yet (the
- * browser, until its graph passes one) can still build the recorder; with [telemetry] null no play
- * Event is sent.
  */
 class RealPlaybackHistoryRecorder(
     private val director: Director,
     private val repository: PlaybackHistoryRepository,
     private val hatchet: Hatchet,
-    private val telemetry: ChipboxTelemetry? = null,
-    private val library: Repository? = null,
+    private val telemetry: ChipboxTelemetry,
+    private val library: Repository,
     dispatcher: CoroutineDispatcher = Dispatchers.Default,
 ) : PlaybackHistoryRecorder {
     private val scope = CoroutineScope(SupervisorJob() + dispatcher)
@@ -144,7 +140,6 @@ class RealPlaybackHistoryRecorder(
     /** One `play` Event for the history row just written. Never disturbs playback history: a
      *  Telemetry failure is logged and swallowed, like the history write's own. */
     private suspend fun recordPlayEvent(track: Track) {
-        val telemetry = telemetry ?: return
         val hydrated = hydrate(track)
         val gameTitle = hydrated.game?.title.orEmpty()
         val platform = hydrated.platform.name
@@ -167,8 +162,7 @@ class RealPlaybackHistoryRecorder(
      *  a no-op in practice; it only asks [library] for the rare track whose game row or artist
      *  links are missing (a library rescan landing between the lookup and the play). */
     private suspend fun hydrate(track: Track): Track {
-        val library = library
-        if ((track.game != null && track.artists != null) || library == null) return track
+        if (track.game != null && track.artists != null) return track
         return runCatching {
             library.getTrack(track.id, withGame = true, withArtists = true)
         }.getOrNull() ?: track

@@ -306,7 +306,7 @@ class RealPlaybackHistoryRecorderTest {
         director: FakeDirector,
         repo: FakePlaybackHistoryRepository,
         telemetry: FakeChipboxTelemetry = FakeChipboxTelemetry(),
-        library: FakeRepository? = null,
+        library: FakeRepository = FakeRepository(emptyMap()),
     ): RealPlaybackHistoryRecorder = RealPlaybackHistoryRecorder(
         director = director,
         repository = repo,

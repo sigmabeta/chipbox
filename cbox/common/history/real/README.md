@@ -41,9 +41,9 @@ val recorder = RealPlaybackHistoryRecorder(
 recorder.observe()
 ```
 
-`telemetry` and `library` are optional constructor parameters so a composition
-root without Telemetry can still build the recorder; with `telemetry` null no
-`play` Event is sent.
+`telemetry` and `library` are required: every composition root that builds the
+recorder (Android, desktop, browser) passes its own, so each recorded play also
+sends one `play` Event.
 
 ## Module facts
 
