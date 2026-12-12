@@ -2,6 +2,8 @@ plugins {
     alias(libs.plugins.sage.kmp)
     alias(libs.plugins.sage.kmp.js)
     alias(chipbox.plugins.kmp.test)
+    // TelemetryBindings is a Metro binding container each app graph lists.
+    alias(libs.plugins.metro)
 }
 
 // Chipbox's side of the Telemetry pipeline: the Install id, the Session id, the consent setting,
@@ -21,6 +23,8 @@ kotlin {
                 api(libs.sage.common.analytics.http)
                 api(libs.sage.common.storage.common)
                 implementation(libs.sage.common.logging)
+                // AppScope, for TelemetryBindings' scoped bindings.
+                implementation(libs.sage.common.di)
             }
         }
 

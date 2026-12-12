@@ -17,6 +17,9 @@ private const val LIBRARY_DB_NAME = "library.sqlite"
 fun main() {
     val graph = buildGraph()
     graph.crashReporter.install()
+    // Telemetry for this launch: app_open (only with consent) once the Install id and the consent
+    // setting are read; a no-op when this build has no endpoint.
+    graph.telemetryReporter.start()
     installMediaControls(graph)
     installSessionPersistence(graph)
     graph.playbackHistoryRecorder.observe()

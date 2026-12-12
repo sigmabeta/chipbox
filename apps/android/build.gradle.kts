@@ -14,6 +14,8 @@ plugins {
     alias(libs.plugins.metro)
     // Build identity (branch, commit time) resolved at execution time into a generated asset.
     id("chipbox.build.identity")
+    // The Telemetry endpoint and write token, resolved at execution time into a generated asset.
+    id("chipbox.telemetry.config")
 }
 
 /** The build's versioning mode: a release, a nightly, or a dev build. */
@@ -216,6 +218,25 @@ androidComponents {
     }
 }
 
+// The Telemetry endpoint and write token as an asset, `telemetry.properties` (see AndroidTelemetryConfig).
+// `CHIPBOX_TELEMETRY_URL` / `_TOKEN` win over `-Pchipbox.telemetry.url` / `.token`; with neither the
+// values are blank and the app binds SAGE's no-op reporter, so dev builds and forks send nothing.
+// Release and nightly CI pass them; the asset is generated, never committed, and its task is not
+// build-cached because it holds the token.
+androidComponents {
+    onVariants { variant ->
+        val writeTelemetryConfig = tasks.register<WriteTelemetryConfig>(
+            "write${variant.name.replaceFirstChar(Char::uppercaseChar)}TelemetryConfig",
+        ) {
+            format = TelemetryConfigFormat.PROPERTIES
+            fileName = "telemetry.properties"
+            url = telemetryConfig.url()
+            token = telemetryConfig.token()
+        }
+        variant.sources.assets?.addGeneratedSourceDirectory(writeTelemetryConfig, WriteTelemetryConfig::outputDirectory)
+    }
+}
+
 dependencies {
     implementation(projects.cbox.common.appui.api)
     // Host capability policy bound to the Android surface (full library + debug).
@@ -256,6 +277,9 @@ dependencies {
     implementation(libs.sage.common.viewmodel.factory)
     implementation(projects.cbox.common.notif.di)
     implementation(projects.cbox.common.settings.di)
+    // Telemetry: the shared bindings plus this app's reporter (OkHttp engine, filesDir queue).
+    implementation(projects.cbox.common.telemetry.real)
+    implementation(libs.ktor.client.okhttp)
     implementation(projects.features.settings.api)
     implementation(projects.features.settings.real)
 

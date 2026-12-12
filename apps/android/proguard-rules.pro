@@ -27,6 +27,11 @@
 -keepnames class * extends net.sigmabeta.chipbox.player.generator.GeneratorEvent
 -keepnames class * extends net.sigmabeta.chipbox.player.speaker.SpeakerEvent
 
+# Telemetry's screen_view sends the route key's simple class name (RealChipboxTelemetry,
+# cbox/common/telemetry/real); route keys are the @Serializable data objects/classes in each feature's
+# API package, so keep their names readable. Names only: they are still shrunk and optimized.
+-keepnames @kotlinx.serialization.Serializable class net.sigmabeta.chipbox.features.**
+
 # Voyager Screens are java.io.Serializable and are restored from saved instance state, where their
 # default key and serialized form are built from the class name; keep names stable and readable.
 -keepnames class * implements cafe.adriel.voyager.core.screen.Screen
