@@ -35,7 +35,9 @@ produces the installable app.
   only what the libraries' own consumer rules don't cover, each with its reason:
   line numbers + `SourceFile` for crash reports, readable names for `Throwable`s,
   resamplers and generator/speaker event types (the playback status screen and error
-  messages show their `simpleName`), and Voyager screens. The JNI emulators need no
+  messages show their `simpleName`), Voyager screens, and the names (only) of the
+  `@Serializable` route keys under `net.sigmabeta.chipbox.features`, which Telemetry's
+  `screen_view` sends. The JNI emulators need no
   extra rule — the optimize defaults keep native-method classes/names, and the native
   code makes no JNI upcalls. If a change adds `external` funs, reflection
   (`Class.forName`, `getIdentifier`), `ServiceLoader`, or a persisted/displayed class
@@ -55,7 +57,8 @@ produces the installable app.
 ## Entry points
 
 - `ChipboxApplication` — the `Application`. Owns the `appGraph` (lazy
-  `ChipboxAppGraph`), installs the crash handler in `onCreate`, sets the artwork
+  `ChipboxAppGraph`), installs the crash handler in `onCreate` and then starts this
+  launch's Telemetry (`telemetryReporter.start()`), sets the artwork
   provider authority in `attachBaseContext`, and implements the narrow
   `ArtworkProviderGraph` / `ChipboxServiceGraph` faces that the
   `ContentProvider` / playback service cast to.
@@ -73,10 +76,17 @@ root — it extends `ViewModelGraph` so `metroViewModel<T>()` resolves, exposes 
 accessors the entry points read (`repository`, `director`, `libraryBrowser`,
 `crashReporter`, etc.), and binds `Context` from `Application`. `AndroidAppModule`
 is the `@ContributesTo(AppScope::class)` `@BindingContainer` supplying the
-Android-specific bindings (`AndroidHatchet`, `NoopAnalytics`, `AppInfo` from
+Android-specific bindings (`AndroidHatchet`, `AppInfo` from
 `BuildConfig`, crash dir/reporter/store, the `MapStringProvider`-backed `StringProvider`,
 `LocalFileContentSource` as `LibrarySource`, `FileSystem.SYSTEM`). Every other
 binding comes from the contributed `:di` modules listed in `dependencies {}`.
+
+Telemetry: the graph lists `TelemetryBindings` (`:cbox:common:telemetry:real`), which binds
+`Analytics` and `ChipboxTelemetry` from the `ChipboxTelemetryReporter` that
+`AndroidTelemetryModule` provides (OkHttp engine, queue in `filesDir/telemetry/queue.jsonl`).
+The endpoint and write token come from the generated `telemetry.properties` asset
+(`write<Variant>TelemetryConfig`, from `CHIPBOX_TELEMETRY_URL` / `_TOKEN` or
+`-Pchipbox.telemetry.url` / `.token`); a build without them sends nothing. See `PRIVACY.md`.
 
 ## Contents
 
@@ -87,6 +97,8 @@ binding comes from the contributed `:di` modules listed in `dependencies {}`.
 | `MainActivity.kt` | Single `ComponentActivity`; mounts `ChipboxAppUi`, binds the media service. |
 | `di/ChipboxAppGraph.kt` | `@DependencyGraph(AppScope)` root extending `ViewModelGraph`. |
 | `di/AndroidAppModule.kt` | `@ContributesTo(AppScope)` `@BindingContainer` with Android-specific bindings. |
+| `di/AndroidTelemetryModule.kt` | Provides `ChipboxTelemetryReporter` (OkHttp, `filesDir` queue, device facts). |
+| `AndroidTelemetryConfig.kt` | Reads the `telemetry.properties` asset (missing or blank ⇒ no Telemetry) and the device's OS release, model and primary ABI. |
 | `src/main/AndroidManifest.xml` | Permissions (storage, foreground-service media playback), the launcher activity, Android Auto descriptor. |
 | `src/main/res/`, `src/debug/res/` | Launcher icons, themes, colors, splash theme, strings. |
 

@@ -71,9 +71,10 @@ acceptance checklist.
 
 ## Entry point
 
-`JsMain.kt`'s `main()` builds a SAGE `ConsoleHatchet` + Coil image loader, then in a
+`JsMain.kt`'s `main()` builds a SAGE `ConsoleHatchet`, then in a
 `MainScope().launch` preloads i18n strings (suspend), builds the
-`WebChipboxGraph`, installs the browser `WebMediaSession`, starts playback-history
+`WebChipboxGraph`, starts this page load's Telemetry (`telemetryReporter.start()`), installs
+the Coil image loader with the graph's `Analytics`, installs the browser `WebMediaSession`, starts playback-history
 recording, restores the saved playback session (paused) and registers the
 page-teardown flush, wires Escape→back and arrow-key→focus handling, creates the
 `chipboxBrowserNavigation` bridge (`pushState`/`popstate` ↔ Voyager routes, SAGE's `BrowserHistoryBridge`),
@@ -87,7 +88,15 @@ removes the `index.html` splash, and mounts `ChipboxAppUi` in a
   `StringProvider`; exposes `appInfo` + `appCapabilities` to the entry point),
   `di/WebModules.kt` (binds real localStorage settings/favorites/playlists/
   history/session, the real playback chain, a web `AppInfo` generated from git,
-  and the web `AppCapabilities`). The graph lists SAGE's `ViewModelFactoryBindings`, `AppScopeBindings` and `AllDefaultDispatcherBindings` containers.
+  and the web `AppCapabilities`). The graph lists SAGE's `ViewModelFactoryBindings`, `AppScopeBindings` and `AllDefaultDispatcherBindings` containers, and chipbox's `TelemetryBindings`.
+- **Telemetry:** `di/WebTelemetryModule.kt` provides the `ChipboxTelemetryReporter` (Ktor JS
+  engine; queue in the in-memory `FakeFileSystem`, so unsent Events do not survive a reload;
+  `navigator.platform` as the OS fact). The endpoint and write token come from
+  `telemetry-config.js`, which `writeTelemetryConfig` generates from `CHIPBOX_TELEMETRY_URL` /
+  `_TOKEN` (or `-Pchipbox.telemetry.url` / `.token`; the Dockerfile takes them as build args)
+  into both distributions, and which `index.html` loads before `chipbox.js`. Without them it
+  sets blank values and the app binds SAGE's no-op. `verifyWebBundle` and
+  `scripts/ci/verify-web-bundle.sh` require the file. See `PRIVACY.md`.
 - **Inert admin bindings:** `inert/NoopScanner.kt` + `inert/EmptyLibrarySource.kt`.
   The shared view models still take a `Scanner`/`LibrarySource`, but on web the
   server owns the library: these report idle/empty and never scan or persist a

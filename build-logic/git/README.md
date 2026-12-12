@@ -1,6 +1,7 @@
 # build-logic/git
 
-The `chipbox.build.identity` plugin: build branch, commit and commit time for the
+Two dependency-free plugins. `chipbox.telemetry.config` is described under "Telemetry
+endpoint" below. The `chipbox.build.identity` plugin: build branch, commit and commit time for the
 Android app's `build-info.properties` asset and the benchmark APK's
 `benchmark-build-info.properties` asset (its `chipboxCommit`/`sageCommit`).
 
@@ -49,12 +50,49 @@ needs the commit object, so it runs `git log -1 --format=%ct` — at execution t
 `CHIPBOX_BUILD_BRANCH` / `CHIPBOX_BUILD_COMMIT` / `CHIPBOX_BUILD_TIME_MS`) override the
 checkout identity.
 
+## Telemetry endpoint: `chipbox.telemetry.config`
+
+A second plugin in the same build carries the Telemetry collector URL and write token from
+the build environment into each app, so neither is ever committed (see `PRIVACY.md`).
+
+```kotlin
+plugins {
+    id("chipbox.telemetry.config")
+}
+
+val writeTelemetryConfig = tasks.register<WriteTelemetryConfig>("writeTelemetryConfig") {
+    format = TelemetryConfigFormat.KOTLIN          // or PROPERTIES (Android asset), JAVASCRIPT (web script)
+    fileName = "TelemetryBuildConfig.kt"
+    kotlinPackage = "net.sigmabeta.chipbox.jvm"    // KOTLIN only
+    url = telemetryConfig.url()
+    token = telemetryConfig.token()
+    outputDirectory = layout.buildDirectory.dir("generated/telemetryConfig")
+}
+```
+
+- `telemetryConfig.url()` / `token()` — lazy providers: `CHIPBOX_TELEMETRY_URL` /
+  `CHIPBOX_TELEMETRY_TOKEN` win over `-Pchipbox.telemetry.url` / `-Pchipbox.telemetry.token`;
+  a blank environment value counts as unset (GitHub Actions passes an undefined variable or
+  secret as an empty string). With neither, both are blank and the app binds the no-op
+  reporter. (The `chipbox.build.*` identity above reads the property first; Telemetry reads
+  the environment first so CI's values cannot be shadowed by a stray `gradle.properties`.)
+- `WriteTelemetryConfig` — writes one file per `TelemetryConfigFormat`: `url=`/`token=` lines
+  (Android `telemetry.properties` asset), an `internal object TelemetryBuildConfig` with
+  `URL`/`TOKEN` (desktop generated source), or a script setting
+  `globalThis.chipboxTelemetry` (the browser's `telemetry-config.js`). Values are escaped for
+  each format. The task is `@DisableCachingByDefault`: the output holds the token, and a
+  build-cache entry would copy it to every reader of the cache. Gradle fingerprints inputs by
+  hash, so the token is not printed in logs or build scans' input listings.
+
+Release and nightly CI set the two environment variables; `ci.yml` (pull requests) does not.
+
 ## Tests
 
 The `.git` resolution is a pure resolver (`GitMetadata.branch(repoDir, readFile)` /
 `shortCommit(repoDir, readFile)`) that `GitIdentitySource` calls. `src/test/kotlin/GitMetadataTest.kt` drives it over real temp directories: loose refs, `packed-refs`, detached HEAD, the
 `gitdir:`/`commondir` linked-worktree shape, a malformed `.git`, and a missing
-`.git`. `WriteBuildInfoTest.kt` pins the asset format. Neither needs a Gradle test
+`.git`. `WriteBuildInfoTest.kt` pins the asset format, and `WriteTelemetryConfigTest.kt` the
+environment-over-property precedence and the three Telemetry formats. Neither needs a Gradle test
 fixture, only kotlin-test/JUnit 4, so they stay out of the build path:
 
 ```sh

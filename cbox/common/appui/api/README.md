@@ -62,7 +62,11 @@ Grouped by role (commonMain unless noted):
 
 - **ViewModel** — `ChipboxAppUiViewModel.kt`: `@ContributesIntoMap` singleton VM
   that exposes theme mode, brand/plain fonts, `isDebugBuild`, and
-  `forceFakeImages` as `StateFlow`s for the theme, tracks `currentRoute`, and
+  `forceFakeImages` as `StateFlow`s for the theme, tracks `currentRoute`, records
+  Telemetry's `screen_view` through `onScreenShown(target)` (called from `ChipboxNavHost`'s
+  route-change effect with the shell's current `ShellTarget`: a tab root as `Home` /
+  `Library` / `Search`, a deep screen as its route key; the one observation point for list
+  and freeform screens alike), and
   forwards screen events (`SageEvent`s; chipbox's own are `ChipboxEvent`s) through
   `handleEvent` → `effects`. Also
   declares `LocalChipboxAppUiViewModel` so the shell reaches the same instance.
@@ -92,8 +96,8 @@ Grouped by role (commonMain unless noted):
   The per-screen `ViewModelStore` (`WithPerScreenViewModelStore`) and
   `LocalScreenLifecycleOwner` come from SAGE's `:common:ui:voyager`.
 
-- **Tests** — `commonTest/ChipboxAppUiViewModelTest.kt` covers the VM's flows
-  and `handleEvent`; `commonTest/AppCapabilitiesPolicyTest.kt` covers the
+- **Tests** — `commonTest/ChipboxAppUiViewModelTest.kt` covers the VM's flows,
+  `handleEvent` and the `screen_view` mapping; `commonTest/AppCapabilitiesPolicyTest.kt` covers the
   capability → destination policy (defaults allow everything; the web policy
   blocks library/debug destinations but keeps Error Log). `jsTest` is
   **disabled** (see the long note in `build.gradle.kts`): the top-level
@@ -166,4 +170,5 @@ internal fun screenFor(destination: Any): Screen = when (destination) {
   `sage.common.di`, `sage.common.appinfo`, `sage.common.ui.listScreens`,
   `sage.common.ui.iconsReal`; Voyager (navigator / tab-navigator / transitions /
   screenmodel), Metro-X viewmodel, JetBrains Compose adaptive navigation-suite.
-  Test: `:cbox:common:settings:fake`, `:cbox:common:debug:fake`.
+  Also `:cbox:common:telemetry:api` (`ChipboxTelemetry`, for `screen_view`).
+  Test: `:cbox:common:settings:fake`, `:cbox:common:debug:fake`, `:cbox:common:telemetry:fake`.
