@@ -37,6 +37,7 @@ import net.sigmabeta.chipbox.scanner.fake.CountingScanner
 import net.sigmabeta.chipbox.scanner.state.ScannerState
 import net.sigmabeta.chipbox.settings.fake.FakeChipboxSettingsManager
 import net.sigmabeta.chipbox.strings.api.ChipboxStringId
+import net.sigmabeta.chipbox.telemetry.fake.FakeTelemetryConsent
 import net.sigmabeta.chipbox.ui.fonts.ChipboxFont
 import net.sigmabeta.sage.appcomm.LCE
 import net.sigmabeta.sage.appcomm.SageAction
@@ -451,6 +452,7 @@ class SettingsViewModelTest {
         playbackHistoryRepository = playbackHistoryRepository,
         scanner = scanner,
         librarySource = librarySource,
+        telemetryConsent = FakeTelemetryConsent(),
         appInfo = appInfo,
         stringProvider = FakeStringProvider.prefixed(joiner = ","),
         hatchet = BluntHatchet(),

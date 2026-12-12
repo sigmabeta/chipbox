@@ -51,6 +51,8 @@ data class SettingsState(
     val shuffleSkipsShortTracks: Boolean = true,
     val normalizeVolume: Boolean = true,
     val muffleGlitchesOnStart: Boolean = true,
+    // Settings → Privacy: whether the app sends Telemetry. On by default, like the stored setting.
+    val telemetryEnabled: Boolean = true,
     val repositorySource: RepositorySource = RepositorySource.DEFAULT,
     val generatorSource: GeneratorSource = GeneratorSource.DEFAULT,
     val speakerSource: SpeakerSource = SpeakerSource.DEFAULT,
@@ -72,6 +74,7 @@ data class SettingsState(
     override fun toListItems(stringProvider: StringProvider): List<ListModel> = appearanceSection(stringProvider) +
             audioSection(stringProvider) +
             librarySection(stringProvider) +
+            privacySection(stringProvider) +
             aboutSection(stringProvider) +
             diagnosticsSection(stringProvider) +
             debugSection(stringProvider)
@@ -201,6 +204,19 @@ data class SettingsState(
         name = stringProvider.getString(ChipboxStringId.MANAGE_LIBRARY_TITLE),
         caption = stringProvider.getString(ChipboxStringId.MANAGE_LIBRARY_CAPTION),
         clickAction = SettingsAction.ManageLibraryClicked,
+    )
+
+    // After the other toggles and before About's read-only rows. Shown on every host: the browser
+    // sends Telemetry too, so it gets the same switch.
+    private fun privacySection(stringProvider: StringProvider): List<ListModel> = listOf(
+        sectionHeader(stringProvider, ChipboxStringId.SETTINGS_SECTION_PRIVACY),
+        NameCaptionCheckboxListModel(
+            settingId = ChipboxStringId.SETTINGS_LABEL_SHARE_TELEMETRY.name,
+            name = stringProvider.getString(ChipboxStringId.SETTINGS_LABEL_SHARE_TELEMETRY),
+            caption = stringProvider.getString(ChipboxStringId.SETTINGS_CAPTION_SHARE_TELEMETRY),
+            checked = telemetryEnabled,
+            clickAction = SettingsAction.ShareTelemetryToggled,
+        ),
     )
 
     private fun aboutSection(stringProvider: StringProvider): List<ListModel> = listOf(

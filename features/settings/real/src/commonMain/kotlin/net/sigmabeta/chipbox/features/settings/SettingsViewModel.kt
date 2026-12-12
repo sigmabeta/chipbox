@@ -28,6 +28,7 @@ import net.sigmabeta.chipbox.scanner.Scanner
 import net.sigmabeta.chipbox.scanner.state.ScannerState
 import net.sigmabeta.chipbox.settings.ChipboxSettingsManager
 import net.sigmabeta.chipbox.strings.api.ChipboxStringId
+import net.sigmabeta.chipbox.telemetry.TelemetryConsent
 import net.sigmabeta.chipbox.common.ui.list.api.ChipboxListViewModel
 import net.sigmabeta.sage.appcomm.LCE
 import net.sigmabeta.sage.appcomm.SageAction
@@ -49,6 +50,7 @@ class SettingsViewModel(
     private val playbackHistoryRepository: PlaybackHistoryRepository,
     private val scanner: Scanner,
     private val librarySource: LibrarySource,
+    private val telemetryConsent: TelemetryConsent,
     private val appInfo: AppInfo,
     stringProvider: StringProvider,
     private val hatchet: Hatchet,
@@ -101,6 +103,11 @@ class SettingsViewModel(
         viewModelScope.launch {
             settingsManager.getFadeInEnabled().collect { value ->
                 updateState { it.copy(muffleGlitchesOnStart = value) }
+            }
+        }
+        viewModelScope.launch {
+            telemetryConsent.enabled.collect { value ->
+                updateState { it.copy(telemetryEnabled = value) }
             }
         }
         viewModelScope.launch {
@@ -186,6 +193,9 @@ class SettingsViewModel(
                 collapseDropdowns()
             }
 
+            // Stores at once; the reporter stops recording and drops its queue on its next flush.
+            SettingsAction.ShareTelemetryToggled ->
+                telemetryConsent.setEnabled(!state.value.telemetryEnabled)
             SettingsAction.ShuffleSkipsShortTracksToggled ->
                 settingsManager.setShuffleSkipsShortTracks(!state.value.shuffleSkipsShortTracks)
 
