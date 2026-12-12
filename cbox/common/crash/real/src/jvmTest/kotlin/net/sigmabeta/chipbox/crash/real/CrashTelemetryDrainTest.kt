@@ -126,12 +126,14 @@ class CrashTelemetryDrainTest {
         writeReport(
             timestampMs = 200L,
             message = secret,
-            stackTrace = "java.lang.IllegalStateException: $secret\n" +
-                "\tat net.sigmabeta.chipbox.Reader.read(Reader.kt:42)\n" +
-                "Caused by: java.io.IOException: Secret Title\n" +
-                "\tat java.io.FileInputStream.open0(Native Method)\n" +
-                "\t... 3 more\n" +
+            stackTrace = listOf(
+                "java.lang.IllegalStateException: $secret",
+                "\tat net.sigmabeta.chipbox.Reader.read(Reader.kt:42)",
+                "Caused by: java.io.IOException: Secret Title",
+                "\tat java.io.FileInputStream.open0(Native Method)",
+                "\t... 3 more",
                 "Secret Title continues on its own line",
+            ).joinToString("\n"),
             recentErrors = listOf(CrashReport.RecentError(150L, "Scanner", "scan-1", secret)),
         )
         val sink = RecordingSink()

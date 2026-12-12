@@ -56,9 +56,8 @@ object TelemetryCrashFields {
     }
 
     private fun header(line: String, first: Boolean): String? {
-        CHAINED_HEADER.matchEntire(line)?.let { return it.groupValues[1] + it.groupValues[2] }
-        if (!first) return null
-        return FIRST_HEADER.matchEntire(line)?.let { it.groupValues[1] + it.groupValues[2] }
+        val match = CHAINED_HEADER.matchEntire(line) ?: FIRST_HEADER.matchEntire(line)?.takeIf { first }
+        return match?.let { it.groupValues[1] + it.groupValues[2] }
     }
 
     private fun browserFrame(line: String): String? {

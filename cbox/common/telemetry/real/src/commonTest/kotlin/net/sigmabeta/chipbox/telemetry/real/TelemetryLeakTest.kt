@@ -35,10 +35,12 @@ class TelemetryLeakTest {
         crashes.record(
             browserCrash(
                 name = "TypeError",
-                stack = "TypeError: $SECRET_TEXT\n" +
-                    "    at play (https://music.example.org/Secret%20Title/chipbox.js:12:345)\n" +
-                    "load@https://music.example.org/Secret/chipbox.js:1:2\n" +
+                stack = listOf(
+                    "TypeError: $SECRET_TEXT",
+                    "    at play (https://music.example.org/Secret%20Title/chipbox.js:12:345)",
+                    "load@https://music.example.org/Secret/chipbox.js:1:2",
                     "Secret Title continues on its own line",
+                ).joinToString("\n"),
                 rejection = false,
                 recentErrors = listOf(HatchetError(1L, "Player", "main", SECRET_TEXT)),
             ),

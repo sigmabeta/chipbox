@@ -46,21 +46,25 @@ class TelemetryCrashFieldsTest {
 
     @Test
     fun `a browser stack keeps the error name and its frames, with each URL reduced`() {
-        val stack = "TypeError: Secret Title is undefined\n" +
-            "and more of the message\n" +
-            "    at play (https://music.example.org/app/chipbox.js:12:345)\n" +
-            "    at new Player (https://music.example.org/chipbox.js:1:2)\n" +
-            "    at https://music.example.org/chipbox.js?v=3:4:5\n" +
-            "play@https://music.example.org/app/chipbox.js:12:345\n" +
-            "@https://music.example.org/chipbox.js:7:8"
+        val stack = listOf(
+            "TypeError: Secret Title is undefined",
+            "and more of the message",
+            "    at play (https://music.example.org/app/chipbox.js:12:345)",
+            "    at new Player (https://music.example.org/chipbox.js:1:2)",
+            "    at https://music.example.org/chipbox.js?v=3:4:5",
+            "play@https://music.example.org/app/chipbox.js:12:345",
+            "@https://music.example.org/chipbox.js:7:8",
+        ).joinToString("\n")
 
         assertEquals(
-            "TypeError\n" +
-                "    at play (https://…/chipbox.js:12:345)\n" +
-                "    at new Player (https://…/chipbox.js:1:2)\n" +
-                "    at https://…/chipbox.js:4:5\n" +
-                "play@https://…/chipbox.js:12:345\n" +
+            listOf(
+                "TypeError",
+                "    at play (https://…/chipbox.js:12:345)",
+                "    at new Player (https://…/chipbox.js:1:2)",
+                "    at https://…/chipbox.js:4:5",
+                "play@https://…/chipbox.js:12:345",
                 "@https://…/chipbox.js:7:8",
+            ).joinToString("\n"),
             TelemetryCrashFields.stack(stack),
         )
     }
