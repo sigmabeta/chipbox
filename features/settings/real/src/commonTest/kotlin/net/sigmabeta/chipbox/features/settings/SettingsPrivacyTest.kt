@@ -14,6 +14,7 @@ import net.sigmabeta.chipbox.repository.fake.FakeRepository
 import net.sigmabeta.chipbox.scanner.fake.CountingScanner
 import net.sigmabeta.chipbox.settings.fake.FakeChipboxSettingsManager
 import net.sigmabeta.chipbox.strings.api.ChipboxStringId
+import net.sigmabeta.chipbox.telemetry.fake.FakeChipboxTelemetry
 import net.sigmabeta.chipbox.telemetry.fake.FakeTelemetryConsent
 import net.sigmabeta.sage.appinfo.AppInfo
 import net.sigmabeta.sage.components.NameCaptionCheckboxListModel
@@ -102,6 +103,7 @@ class SettingsPrivacyTest {
         scanner = CountingScanner(),
         librarySource = FakeLibrarySource(),
         telemetryConsent = consent,
+        telemetry = FakeChipboxTelemetry(),
         appInfo = AppInfo(
             isDebug = false,
             versionName = "test",

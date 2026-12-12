@@ -28,7 +28,11 @@ import net.sigmabeta.chipbox.scanner.Scanner
 import net.sigmabeta.chipbox.scanner.state.ScannerState
 import net.sigmabeta.chipbox.settings.ChipboxSettingsManager
 import net.sigmabeta.chipbox.strings.api.ChipboxStringId
+import net.sigmabeta.chipbox.telemetry.ChipboxTelemetry
+import net.sigmabeta.chipbox.telemetry.SettingName
+import net.sigmabeta.chipbox.telemetry.TelemetryAction
 import net.sigmabeta.chipbox.telemetry.TelemetryConsent
+import net.sigmabeta.chipbox.telemetry.TelemetryDetail
 import net.sigmabeta.chipbox.common.ui.list.api.ChipboxListViewModel
 import net.sigmabeta.sage.appcomm.LCE
 import net.sigmabeta.sage.appcomm.SageAction
@@ -51,6 +55,7 @@ class SettingsViewModel(
     private val scanner: Scanner,
     private val librarySource: LibrarySource,
     private val telemetryConsent: TelemetryConsent,
+    private val telemetry: ChipboxTelemetry,
     private val appInfo: AppInfo,
     stringProvider: StringProvider,
     private val hatchet: Hatchet,
@@ -185,26 +190,40 @@ class SettingsViewModel(
 
             is SettingsAction.ThemeModeSelected -> {
                 settingsManager.setThemeMode(action.mode)
+                reportSetting(SettingName.THEME, action.mode)
                 collapseDropdowns()
             }
 
             is SettingsAction.ResamplerModeSelected -> {
                 settingsManager.setResamplerMode(action.mode)
+                reportSetting(SettingName.RESAMPLER, action.mode)
                 collapseDropdowns()
             }
 
             // Stores at once; the reporter stops recording and drops its queue on its next flush.
-            SettingsAction.ShareTelemetryToggled ->
-                telemetryConsent.setEnabled(!state.value.telemetryEnabled)
+            SettingsAction.ShareTelemetryToggled -> {
+                val enabled = !state.value.telemetryEnabled
+                telemetryConsent.setEnabled(enabled)
+                reportSetting(SettingName.TELEMETRY, enabled)
+            }
 
-            SettingsAction.ShuffleSkipsShortTracksToggled ->
-                settingsManager.setShuffleSkipsShortTracks(!state.value.shuffleSkipsShortTracks)
+            SettingsAction.ShuffleSkipsShortTracksToggled -> {
+                val enabled = !state.value.shuffleSkipsShortTracks
+                settingsManager.setShuffleSkipsShortTracks(enabled)
+                reportSetting(SettingName.SHUFFLE_SKIPS_SHORT_TRACKS, enabled)
+            }
 
-            SettingsAction.NormalizeVolumeToggled ->
-                settingsManager.setVolumeNormalizationEnabled(!state.value.normalizeVolume)
+            SettingsAction.NormalizeVolumeToggled -> {
+                val enabled = !state.value.normalizeVolume
+                settingsManager.setVolumeNormalizationEnabled(enabled)
+                reportSetting(SettingName.NORMALIZE_VOLUME, enabled)
+            }
 
-            SettingsAction.MuffleGlitchesToggled ->
-                settingsManager.setFadeInEnabled(!state.value.muffleGlitchesOnStart)
+            SettingsAction.MuffleGlitchesToggled -> {
+                val enabled = !state.value.muffleGlitchesOnStart
+                settingsManager.setFadeInEnabled(enabled)
+                reportSetting(SettingName.MUFFLE_GLITCHES, enabled)
+            }
 
             is SettingsAction.RepositorySourceSelected -> {
                 debugSettingsManager.setRepositorySource(action.source)
@@ -243,11 +262,13 @@ class SettingsViewModel(
 
             is SettingsAction.BrandFontSelected -> {
                 settingsManager.setBrandFont(action.font.name)
+                reportSetting(SettingName.LARGE_FONT, action.font)
                 collapseDropdowns()
             }
 
             is SettingsAction.PlainFontSelected -> {
                 settingsManager.setPlainFont(action.font.name)
+                reportSetting(SettingName.SMALL_FONT, action.font)
                 collapseDropdowns()
             }
 
@@ -305,8 +326,19 @@ class SettingsViewModel(
     // *Selected actions, so collapse in one place.
     private fun collapseDropdowns() = updateState { it.copy(expandedDropdownId = null) }
 
+    /** One `setting_changed` for a Settings entry whose value is an enum (a theme, a font, …). */
+    private fun reportSetting(name: SettingName, value: Enum<*>) =
+        telemetry.recordAction(TelemetryAction.SETTING_CHANGED, TelemetryDetail.setting(name, value))
+
+    /** One `setting_changed` for a toggle, reported as `on` / `off`. */
+    private fun reportSetting(name: SettingName, value: Boolean) = telemetry.recordAction(
+        TelemetryAction.SETTING_CHANGED,
+        TelemetryDetail.setting(name, TelemetryDetail.on(value)),
+    )
+
     private fun onFolderPicked(uri: String) {
         librarySource.addLibraryLocation(uri)
+        telemetry.recordAction(TelemetryAction.FOLDER_ADDED)
         // Adding a folder kicks off a scan and opens the live status screen (via onRescanClicked).
         onRescanClicked()
     }

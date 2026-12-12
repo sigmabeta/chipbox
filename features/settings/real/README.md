@@ -26,6 +26,11 @@ The **Privacy** section's toggle is backed by the injected `TelemetryConsent`
 (`:cbox:common:telemetry:api`): the VM mirrors `enabled` into `telemetryEnabled` and
 `ShareTelemetryToggled` stores the flipped value. It is shown on every host.
 
+Each Settings entry a user can change reports `setting_changed` through
+`ChipboxTelemetry.recordAction` — the theme, resampler, brand and plain fonts with their
+enum value, the three audio toggles and the Privacy toggle as `on` / `off` — and adding a
+library folder reports `folder_added`. The hidden debug switches send nothing.
+
 Host policy comes from `AppCapabilities` (injected). It seeds
 `canManageLibrary` / `showDebugSection` / `showErrorLog` in the state and is also
 enforced at the action seam: on a host that does not manage its library, every
