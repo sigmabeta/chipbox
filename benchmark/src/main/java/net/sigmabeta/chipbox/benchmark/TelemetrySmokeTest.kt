@@ -1,0 +1,484 @@
+package net.sigmabeta.chipbox.benchmark
+
+import android.app.Instrumentation
+import android.os.Build
+import android.os.Bundle
+import android.os.SystemClock
+import android.util.Log
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import androidx.test.uiautomator.By
+import androidx.test.uiautomator.BySelector
+import androidx.test.uiautomator.Direction
+import androidx.test.uiautomator.UiDevice
+import androidx.test.uiautomator.UiObject2
+import androidx.test.uiautomator.Until
+import net.sigmabeta.chipbox.benchmark.UiScrollBenchmark.Companion.SEARCH_SECTION_HEADERS
+import net.sigmabeta.chipbox.benchmark.UiScrollBenchmark.Companion.awaitSearchField
+import net.sigmabeta.chipbox.benchmark.UiScrollBenchmark.Companion.enterSearchQuery
+import net.sigmabeta.chipbox.benchmark.UiScrollBenchmark.Companion.tapArtistTile
+import net.sigmabeta.chipbox.benchmark.UiScrollBenchmark.Companion.verticalScroller
+import net.sigmabeta.chipbox.perfbench.DeviceBenchmarkLayout
+import net.sigmabeta.sage.perfbench.device.lockPortrait
+import org.junit.Test
+import org.junit.runner.RunWith
+
+/**
+ * Drives the installed `benchmark` build through every telemetry Event kind, so a run can prove the
+ * pipeline end to end on a phone: app open, screen views, a play, searches with and without results,
+ * a favorite, a rescan, an error, a crash (sent on the relaunch after it), and the opt-out.
+ *
+ * It only drives the app; the Events are checked afterwards in the log store. To cut those queries,
+ * each phase boundary writes `TELEMETRY_SMOKE phase=<name> t=<epoch ms>` to logcat (tag
+ * `TelemetrySmoke`) and as an instrumentation status, after one `TELEMETRY_SMOKE model=<model>` line.
+ * Nothing it writes carries the text it types.
+ *
+ * It is not a perfbench axis and writes no result: run it alone by class filter (see the module
+ * README's "Telemetry smoke test"). It needs the pushed corpus + snapshot, and an app built with a
+ * telemetry endpoint; without one the app sends nothing and this still passes.
+ */
+@RunWith(AndroidJUnit4::class)
+class TelemetrySmokeTest {
+
+    private val instrumentation: Instrumentation = InstrumentationRegistry.getInstrumentation()
+    private val device: UiDevice = UiDevice.getInstance(instrumentation)
+
+    /** Set while the telemetry toggle is off, so a failure still turns it back on. */
+    private var optedOut = false
+
+    @Test
+    fun telemetrySmoke() {
+        DeviceBenchmark.beginTest(TEST_NAME)
+        try {
+            write("TELEMETRY_SMOKE model=${Build.MODEL} t=${System.currentTimeMillis()}")
+            // Read before anything else, so a missing snapshot fails setup and not a later step.
+            val artist = BenchmarkArtists.richestArtistName(DeviceBenchmark.snapshotFile())
+
+            phase("setup") { setUp() }
+            phase("navigation") { navigate() }
+            phase("play") { play() }
+            phase("search") { search(checkNotNull(artist) { "no artist in the pushed library snapshot" }) }
+            phase("favorite") { favoriteFromSearchResults(checkNotNull(artist)) }
+            phase("rescan") { rescan() }
+            phase("test_error") { logTestError() }
+            phase("crash") { crash() }
+            phase("relaunch") { relaunchAfterCrash() }
+            phase("opt_out") { optOut() }
+            phase("opt_out_actions") { actWhileOptedOut(checkNotNull(artist)) }
+            phase("opt_out_flush_wait") { SystemClock.sleep(FLUSH_WAIT_MS) }
+            phase("cleanup") { setTelemetry(enabled = true) }
+            marker("done")
+        } finally {
+            // Best effort: a failure here must not hide the step that failed.
+            if (optedOut) {
+                val _ = runCatching { setTelemetry(enabled = true) }
+            }
+            DeviceBenchmark.endTest(TEST_NAME)
+        }
+    }
+
+    // ---- phases ----
+
+    /** A fresh install id and crash marker, storage for the seed, the seeded library, telemetry on. */
+    private fun setUp() {
+        device.executeShellCommand("pm clear ${DeviceBenchmark.TARGET_PACKAGE}")
+        DeviceBenchmark.grantStorageAccess(device)
+        lockPortrait(device)
+        launchApp()
+        // This first launch also records the crash marker, so the crash later in the run is sent.
+        setTelemetry(enabled = true)
+    }
+
+    /** Home, Library, a game's detail, Search and Settings: one screen view each. */
+    private fun navigate() {
+        tab(HOME)
+        awaitText(GAME_OF_THE_DAY, NAV_TIMEOUT_MS, "Home")
+        openFirstGame()
+        tab(SEARCH)
+        checkNotNull(awaitSearchField(device)) { "the Search screen showed no search field" }
+        openSettings()
+    }
+
+    /** Plays a game past the history threshold, then pauses so the rest of the run is quiet. */
+    private fun play() {
+        openFirstGame()
+        click(PLAY_ALL, "game detail")
+        SystemClock.sleep(PLAY_MS)
+        device.executeShellCommand("input keyevent $KEYCODE_MEDIA_PAUSE")
+    }
+
+    /** One query with no results, then one that matches the snapshot's richest artist. */
+    private fun search(artist: String) {
+        tab(SEARCH)
+        enterQuery(NO_MATCH_QUERY)
+        check(device.wait(Until.hasObject(By.textStartsWith(NO_RESULTS_PREFIX)), SEARCH_TIMEOUT_MS)) {
+            "the no-match query never showed its empty state"
+        }
+        enterQuery(artist)
+        awaitSearchResults()
+        // Past the 3 s history gate, so the submission settles before the next phase.
+        SystemClock.sleep(SEARCH_SETTLE_MS)
+    }
+
+    /** Opens the artist from the results the search phase left on screen and toggles a favorite. */
+    private fun favoriteFromSearchResults(artist: String) {
+        val searchBarBottom = awaitSearchField(device)?.visibleBounds?.bottom ?: 0
+        check(tapArtistTile(device, artist, searchBarBottom)) { "could not open the artist from the results" }
+        toggleFavorite()
+    }
+
+    /** Adds the pushed corpus as a library folder if there is none, then runs a rescan to the end. */
+    private fun rescan() {
+        openSettings()
+        if (findInList(ADD_FOLDER, NAV_TIMEOUT_MS) != null) {
+            click(ADD_FOLDER, "Settings")
+            addCorpusFolder()
+            backToSettings()
+            awaitScanFinished()
+        }
+        click(RESCAN_LIBRARY, "Settings")
+        backToSettings()
+        awaitScanFinished()
+    }
+
+    /** Reveals the debug section (five taps on Build date) and logs one test error. */
+    private fun logTestError() {
+        openSettings()
+        repeat(DEBUG_TAPS) {
+            // Re-found per tap: the row can recompose under the previous node.
+            (findInList(BUILD_DATE, NAV_TIMEOUT_MS) ?: error("no '$BUILD_DATE' row")).click()
+            SystemClock.sleep(DEBUG_TAP_GAP_MS)
+        }
+        click(LOG_TEST_ERROR, "the debug section")
+        // Let the Event reach the on-disk queue before the crash phase kills the process.
+        SystemClock.sleep(QUEUE_SETTLE_MS)
+    }
+
+    /** Crashes the app from the debug section and waits for the process to die. */
+    private fun crash() {
+        click(FORCE_CRASH, "the debug section")
+        val deadline = SystemClock.uptimeMillis() + PROCESS_DEATH_TIMEOUT_MS
+        while (appIsRunning() && SystemClock.uptimeMillis() < deadline) {
+            SystemClock.sleep(POLL_MS)
+        }
+        check(!appIsRunning()) { "the app was still running ${PROCESS_DEATH_TIMEOUT_MS / MS_PER_S} s after the crash" }
+        // The system's "has stopped" dialog, where the device shows one.
+        device.wait(Until.findObject(By.text(CLOSE_APP)), DIALOG_TIMEOUT_MS)?.click()
+    }
+
+    /** Relaunches, which sends the crash, and waits out a flush interval so the reporter sends it. */
+    private fun relaunchAfterCrash() {
+        launchApp()
+        SystemClock.sleep(FLUSH_WAIT_MS)
+    }
+
+    /** Turns the telemetry toggle off; this phase's marker is the opt-out moment. */
+    private fun optOut() = setTelemetry(enabled = false)
+
+    /** A navigation, a search and a favorite toggle that must send nothing. */
+    private fun actWhileOptedOut(artist: String) {
+        tab(LIBRARY)
+        tab(HOME)
+        tab(SEARCH)
+        enterQuery(artist)
+        awaitSearchResults()
+        favoriteFromSearchResults(artist)
+    }
+
+    // ---- app steps ----
+
+    private fun launchApp() {
+        device.executeShellCommand("am start -W -n ${DeviceBenchmark.TARGET_PACKAGE}/$MAIN_ACTIVITY")
+        // The benchmark build seeds its library before the first frame, so Home's section shows it.
+        awaitText(GAME_OF_THE_DAY, LAUNCH_TIMEOUT_MS, "Home after launch (is the snapshot pushed?)")
+    }
+
+    private fun appIsRunning(): Boolean =
+        device.executeShellCommand("pidof ${DeviceBenchmark.TARGET_PACKAGE}").isNotBlank()
+
+    /**
+     * Taps the bottom-bar tab labelled [name]. A Settings or detail screen may share the label (the
+     * Settings "Library" section) or hide the bar, so it backs out until the tab is at the bottom.
+     */
+    private fun tab(name: String) {
+        repeat(BACK_ATTEMPTS) {
+            val tab = device.findObjects(By.text(name))
+                .mapNotNull { node -> runCatching { node to node.visibleBounds }.getOrNull() }
+                .filter { (_, bounds) -> bounds.top > device.displayHeight * BOTTOM_BAR_FRACTION }
+                .maxByOrNull { (_, bounds) -> bounds.bottom }
+                ?.first
+            if (tab != null) {
+                tab.click()
+                device.waitForIdle()
+                return
+            }
+            device.pressBack()
+            device.waitForIdle()
+        }
+        error("no '$name' tab in the bottom bar")
+    }
+
+    /** Library → Browse by Game → the grid's first tile, landing on its game detail. */
+    private fun openFirstGame() {
+        tab(LIBRARY)
+        click(BROWSE_BY_GAME, "Library")
+        check(device.wait(Until.hasObject(By.scrollable(true)), NAV_TIMEOUT_MS)) { "Browse by Game showed no grid" }
+        device.waitForIdle()
+        val tile = verticalScroller(device).findObjects(By.clickable(true)).firstOrNull()
+            ?: error("Browse by Game showed no game tile")
+        tile.click()
+        awaitText(PLAY_ALL, NAV_TIMEOUT_MS, "game detail")
+    }
+
+    private fun openSettings() {
+        if (device.hasObject(By.text(SETTINGS_TITLE))) return
+        val menu = device.wait(Until.findObject(By.desc(MENU)), NAV_TIMEOUT_MS) ?: error("no '$MENU' button")
+        menu.click()
+        awaitText(SETTINGS_TITLE, NAV_TIMEOUT_MS, "Settings")
+    }
+
+    /** Backs out of the picker / Rescan Status to the Settings screen. */
+    private fun backToSettings() {
+        repeat(BACK_ATTEMPTS) {
+            if (device.wait(Until.hasObject(By.text(SETTINGS_TITLE)), SHORT_WAIT_MS)) return
+            device.pressBack()
+        }
+        check(device.hasObject(By.text(SETTINGS_TITLE))) { "could not get back to Settings" }
+    }
+
+    /** Settings shows "Scan in progress" only while a scan runs; done is its absence, held a while. */
+    private fun awaitScanFinished() {
+        checkNotNull(findInList(RESCAN_LIBRARY, NAV_TIMEOUT_MS)) { "no '$RESCAN_LIBRARY' row" }
+        val deadline = SystemClock.uptimeMillis() + SCAN_TIMEOUT_MS
+        var idlePolls = 0
+        while (idlePolls < SCAN_IDLE_POLLS) {
+            check(SystemClock.uptimeMillis() < deadline) {
+                "the scan was still running after ${SCAN_TIMEOUT_MS / MS_PER_S} s"
+            }
+            idlePolls = if (device.hasObject(By.text(SCAN_IN_PROGRESS))) 0 else idlePolls + 1
+            SystemClock.sleep(POLL_MS)
+        }
+    }
+
+    /**
+     * In the in-app folder picker (raw paths, rooted at external storage), descends to the pushed
+     * corpus folder and adds it. A phone with an SD card opens on the volume chooser first.
+     */
+    private fun addCorpusFolder() {
+        if (!device.wait(Until.hasObject(By.text(ADD_THIS_FOLDER)), NAV_TIMEOUT_MS)) {
+            val volume = device.findObject(By.textContains(INTERNAL_VOLUME)) ?: error("no internal storage volume")
+            volume.click()
+            awaitText(ADD_THIS_FOLDER, NAV_TIMEOUT_MS, "the folder picker")
+        }
+        CORPUS_PATH_SEGMENTS.forEach { segment ->
+            val row = findInList(segment, NAV_TIMEOUT_MS) ?: error("no '$segment' folder in the picker")
+            row.click()
+            device.waitForIdle()
+        }
+        click(ADD_THIS_FOLDER, "the folder picker")
+    }
+
+    /** Turns the Settings telemetry toggle to [enabled] and checks the row now reads so. */
+    private fun setTelemetry(enabled: Boolean) {
+        openSettings()
+        // The row shows a spinner (no checked state) until the stored choice loads; tap only after.
+        if (awaitTelemetryState() != enabled) {
+            (findInList(SHARE_TELEMETRY, NAV_TIMEOUT_MS) ?: error("no '$SHARE_TELEMETRY' row")).click()
+        }
+        val deadline = SystemClock.uptimeMillis() + NAV_TIMEOUT_MS
+        while (awaitTelemetryState() != enabled) {
+            check(SystemClock.uptimeMillis() < deadline) {
+                "the telemetry toggle did not turn ${if (enabled) "on" else "off"}"
+            }
+            SystemClock.sleep(POLL_MS)
+        }
+        optedOut = !enabled
+    }
+
+    /** The telemetry row's checked state, once it has one. */
+    private fun awaitTelemetryState(): Boolean {
+        val deadline = SystemClock.uptimeMillis() + NAV_TIMEOUT_MS
+        while (true) {
+            val row = findInList(SHARE_TELEMETRY, SHORT_WAIT_MS)
+            row?.let { isChecked(it) }?.let { return it }
+            check(SystemClock.uptimeMillis() < deadline) { "the '$SHARE_TELEMETRY' row never showed a checked state" }
+            SystemClock.sleep(POLL_MS)
+        }
+    }
+
+    /**
+     * The row's checked state, from the state description the row (not its inner Checkbox) carries.
+     * The label's node may be the merged row itself or a child of it, so this walks up a few parents.
+     */
+    private fun isChecked(label: UiObject2): Boolean? {
+        var node: UiObject2? = label
+        repeat(STATE_PARENT_DEPTH) {
+            val state = node?.let { runCatching { it.accessibilityNodeInfo.stateDescription }.getOrNull() }
+            if (state != null) return state.toString() == CHECKED
+            node = node?.let { runCatching { it.parent }.getOrNull() }
+        }
+        return null
+    }
+
+    private fun toggleFavorite() {
+        val add = device.findObject(By.text(ADD_TO_FAVORITES))
+        val (tap, expected) = if (add != null) {
+            add to REMOVE_FROM_FAVORITES
+        } else {
+            (device.findObject(By.text(REMOVE_FROM_FAVORITES)) ?: error("no favorite button on artist detail")) to
+                ADD_TO_FAVORITES
+        }
+        tap.click()
+        awaitText(expected, NAV_TIMEOUT_MS, "artist detail after the favorite tap")
+    }
+
+    private fun enterQuery(query: String) {
+        val field = awaitSearchField(device) ?: error("the Search screen showed no search field")
+        check(enterSearchQuery(device, field, query)) { "the search field did not take the query" }
+    }
+
+    private fun awaitSearchResults() {
+        val deadline = SystemClock.uptimeMillis() + SEARCH_TIMEOUT_MS
+        while (SEARCH_SECTION_HEADERS.none { device.hasObject(By.text(it)) }) {
+            check(SystemClock.uptimeMillis() < deadline) { "the query never showed results" }
+            SystemClock.sleep(POLL_MS)
+        }
+    }
+
+    // ---- UiAutomator helpers ----
+
+    private fun awaitText(text: String, timeoutMs: Long, where: String) {
+        check(device.wait(Until.hasObject(By.text(text)), timeoutMs)) { "no '$text' on $where after $timeoutMs ms" }
+    }
+
+    private fun click(text: String, where: String) {
+        val node = findInList(text, NAV_TIMEOUT_MS) ?: error("no '$text' on $where")
+        node.click()
+        device.waitForIdle()
+    }
+
+    /**
+     * Finds the node labelled [text], waiting up to [appearTimeoutMs] for it and then scrolling the
+     * screen's list down, then up, until it is on screen. `null` if it never shows.
+     */
+    private fun findInList(text: String, appearTimeoutMs: Long): UiObject2? {
+        val selector: BySelector = By.text(text)
+        var found = device.wait(Until.findObject(selector), appearTimeoutMs)
+        for (direction in listOf(Direction.DOWN, Direction.UP)) {
+            var scrolls = 0
+            var canScroll = true
+            while (found == null && canScroll && scrolls < LIST_SCROLLS) {
+                // `scroll` reports whether the list can still move that way.
+                canScroll = runCatching {
+                    val list = verticalScroller(device)
+                    list.setGestureMargin(device.displayWidth / GESTURE_MARGIN_DIVISOR)
+                    list.scroll(direction, LIST_SCROLL_FRACTION)
+                }.getOrDefault(false)
+                scrolls++
+                device.waitForIdle()
+                found = device.findObject(selector)
+            }
+        }
+        return found
+    }
+
+    // ---- markers ----
+
+    /** Writes a phase marker, then runs [block]; a failure names the step. */
+    @Suppress("TooGenericExceptionCaught") // any failure is reported as this step's
+    private fun phase(name: String, block: () -> Unit) {
+        marker(name)
+        try {
+            DeviceBenchmark.section(name) { block() }
+        } catch (failure: Throwable) {
+            throw AssertionError("Telemetry smoke step '$name' failed: ${failure.message}", failure)
+        }
+    }
+
+    private fun marker(phase: String) = write("TELEMETRY_SMOKE phase=$phase t=${System.currentTimeMillis()}")
+
+    /** One line to logcat and as an instrumentation status, so either capture finds it. */
+    private fun write(line: String) {
+        Log.i(LOG_TAG, line)
+        instrumentation.sendStatus(
+            STATUS_IN_PROGRESS,
+            Bundle().apply {
+                putString(LOG_TAG, line)
+                putString(Instrumentation.REPORT_KEY_STREAMRESULT, "$line\n")
+            },
+        )
+    }
+
+    private companion object {
+        const val TEST_NAME = "telemetrySmoke"
+        const val LOG_TAG = "TelemetrySmoke"
+
+        /** The status code androidx.benchmark also reports progress with: neither a start nor a result. */
+        const val STATUS_IN_PROGRESS = 2
+
+        const val MAIN_ACTIVITY = ".MainActivity"
+        const val KEYCODE_MEDIA_PAUSE = 127
+
+        // Generous for a slow phone (a Pixel 3 XL): a cold launch also blocks on the snapshot seed.
+        const val LAUNCH_TIMEOUT_MS = 90_000L
+        const val NAV_TIMEOUT_MS = 20_000L
+        const val SEARCH_TIMEOUT_MS = 30_000L
+        const val SHORT_WAIT_MS = 2_000L
+        const val DIALOG_TIMEOUT_MS = 5_000L
+        const val PROCESS_DEATH_TIMEOUT_MS = 30_000L
+        const val SCAN_TIMEOUT_MS = 15 * 60_000L
+        const val POLL_MS = 1_000L
+        const val MS_PER_S = 1_000L
+
+        /** Consecutive one-second polls without "Scan in progress" that count as finished. */
+        const val SCAN_IDLE_POLLS = 3
+
+        /** History records a play at 10 s; leave margin. */
+        const val PLAY_MS = 15_000L
+
+        /** The search pipeline's 3 s history gate, plus margin. */
+        const val SEARCH_SETTLE_MS = 5_000L
+
+        /** The batcher flushes every 60 s (SAGE's AnalyticsHttpConfig default); wait that plus 30 s. */
+        const val FLUSH_WAIT_MS = 90_000L
+
+        const val QUEUE_SETTLE_MS = 3_000L
+        const val DEBUG_TAPS = 5
+        const val DEBUG_TAP_GAP_MS = 300L
+        const val BACK_ATTEMPTS = 5
+        const val STATE_PARENT_DEPTH = 4
+        const val LIST_SCROLLS = 12
+        const val LIST_SCROLL_FRACTION = 0.6f
+        const val GESTURE_MARGIN_DIVISOR = 5
+        const val BOTTOM_BAR_FRACTION = 0.85
+
+        // App text the steps find. The search queries are never written anywhere.
+        const val HOME = "Home"
+        const val LIBRARY = "Library"
+        const val SEARCH = "Search"
+        const val MENU = "Menu"
+        const val SETTINGS_TITLE = "Settings"
+        const val GAME_OF_THE_DAY = "Game of the day"
+        const val BROWSE_BY_GAME = "Browse by Game"
+        const val PLAY_ALL = "Play All"
+        const val ADD_TO_FAVORITES = "Add to Favorites"
+        const val REMOVE_FROM_FAVORITES = "Remove from Favorites"
+        const val NO_RESULTS_PREFIX = "No results for"
+        const val NO_MATCH_QUERY = "zqxjvkw"
+        const val ADD_FOLDER = "Add folder to library"
+        const val RESCAN_LIBRARY = "Rescan library"
+        const val SCAN_IN_PROGRESS = "Scan in progress"
+        const val ADD_THIS_FOLDER = "Add this folder"
+        const val INTERNAL_VOLUME = "nternal"
+        const val SHARE_TELEMETRY = "Share usage and crash data"
+        const val CHECKED = "Checked"
+        const val BUILD_DATE = "Build date"
+        const val LOG_TEST_ERROR = "Log a test error"
+        const val FORCE_CRASH = "Force a crash"
+        const val CLOSE_APP = "Close app"
+
+        /** DeviceBenchmarkLayout's corpus folder, under external storage, one picker row at a time. */
+        val CORPUS_PATH_SEGMENTS =
+            DeviceBenchmarkLayout.ROOT_DIR.split('/') + DeviceBenchmarkLayout.CORPUS_DIR_NAME
+    }
+}

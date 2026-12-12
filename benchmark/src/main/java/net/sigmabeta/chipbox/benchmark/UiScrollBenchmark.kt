@@ -152,7 +152,7 @@ class UiScrollBenchmark {
      * same state. Without it the first iteration decodes the screen's images into a cold cache and
      * the rest hit a warm one.
      */
-    private class UiScrollScenario(
+    internal class UiScrollScenario(
         val scenario: UiScenario,
         val testName: String,
         val traceSections: List<String>,
@@ -161,7 +161,8 @@ class UiScrollBenchmark {
         val warmUp: MacrobenchmarkScope.() -> Unit = {},
     )
 
-    private companion object {
+    // Internal, not private: TelemetrySmokeTest drives Search with the same helpers.
+    internal companion object {
         const val NAV_TIMEOUT_MS = 10_000L
         const val FLINGS_PER_DIRECTION = 3
         const val GESTURE_ATTEMPTS = 3
