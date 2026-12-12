@@ -447,6 +447,19 @@ class SettingsViewModelTest {
         assertEquals(listOf("Test error from the debug section"), hatchet.recentErrors.map { it.message })
     }
 
+    @Test
+    fun `ForceCrashClicked fires the crash trigger once when the debug section is shown`() = runTest {
+        var crashes = 0
+        val vm = newViewModel(
+            debug = FakeDebugSettingsManager(initialShouldShowDebug = true),
+            crashTrigger = CrashTrigger { crashes++ },
+        )
+
+        vm.sendAction(SettingsAction.ForceCrashClicked)
+
+        assertEquals(1, crashes)
+    }
+
     // ---- helpers ----
 
     private fun newViewModel(
@@ -458,6 +471,7 @@ class SettingsViewModelTest {
         librarySource: LibrarySource = FakeLibrarySource(),
         appInfo: AppInfo = appInfoOf(),
         hatchet: BluntHatchet = BluntHatchet(),
+        crashTrigger: CrashTrigger = CrashTrigger { error("unexpected crash trigger") },
     ) = SettingsViewModel(
         capabilities = AppCapabilities(),
         settingsManager = settings,
@@ -471,6 +485,7 @@ class SettingsViewModelTest {
         appInfo = appInfo,
         stringProvider = FakeStringProvider.prefixed(joiner = ","),
         hatchet = hatchet,
+        crashTrigger = crashTrigger,
     )
 
     private fun appInfoOf(buildTimeMs: Long? = null): AppInfo = AppInfo(

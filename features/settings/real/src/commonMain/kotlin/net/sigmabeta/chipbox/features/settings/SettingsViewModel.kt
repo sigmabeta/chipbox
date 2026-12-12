@@ -59,6 +59,7 @@ class SettingsViewModel(
     private val appInfo: AppInfo,
     stringProvider: StringProvider,
     private val hatchet: Hatchet,
+    private val crashTrigger: CrashTrigger = BackgroundCrashTrigger,
 ) : ChipboxListViewModel<SettingsState>(
     SettingsState(),
     stringProvider,
@@ -313,6 +314,9 @@ class SettingsViewModel(
             // Telemetry check: the error forwarder turns this into an `error` Event whose operation
             // is this class.
             SettingsAction.LogTestErrorClicked -> hatchet.e(TEST_ERROR_MESSAGE)
+
+            // Telemetry check: the process dies; the next launch sends the recorded crash.
+            SettingsAction.ForceCrashClicked -> crashTrigger.crash()
 
             is SageAction.EditTextSubmitted -> if (action.id == SettingsState.SNAPSHOT_IMPORT_EDIT_ID) {
                 onSnapshotImportSubmitted(action.text)
