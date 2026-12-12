@@ -8,8 +8,8 @@ page lists everything that is sent. The decision record is
 
 ## Turning it off
 
-Telemetry is **on by default**. Switch it off in **Settings → Privacy → Share anonymous
-usage and crash data**. From that moment nothing new is recorded, anything still waiting
+Telemetry is **on by default**. Switch it off in **Settings → Privacy → Share usage and
+crash data**. From that moment nothing new is recorded, anything still waiting
 to be sent is deleted at the next send attempt instead of being sent, and later launches
 send nothing (not even the app-open Event) until you switch it back on.
 

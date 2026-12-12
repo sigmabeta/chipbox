@@ -40,6 +40,6 @@ class PrivacySettingsTest {
     }
 
     private companion object {
-        const val SHARE_ROW = "Share anonymous usage and crash data"
+        const val SHARE_ROW = "Share usage and crash data"
     }
 }
