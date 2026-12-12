@@ -177,13 +177,7 @@ class SettingsViewModel(
     }
 
     override fun handleAction(action: SageAction) {
-        // Host policy, enforced at the action seam as well as in the rendered list: a stale row or
-        // a synthetic event must not reach server-owned library state or hidden debug surfaces.
-        if (!capabilities.canManageLibrary && action.requiresLibraryAdmin()) return
-        if (!capabilities.showDebugSection && action.requiresDebugSection()) return
-        // The telemetry checks log errors and kill the process, so they also need the five-tap
-        // toggle on: a stale row must not fire them once the section is hidden again.
-        if (action.isTelemetryCheck() && state.value.shouldShowDebug != true) return
+        if (!isAllowed(action)) return
 
         when (action) {
             // At most one dropdown open at a time: re-tapping the open one closes it; tapping
@@ -481,6 +475,19 @@ class SettingsViewModel(
         } else {
             updateState { it.copy(debugClickCount = next) }
         }
+    }
+
+    /**
+     * Host policy, enforced at the action seam as well as in the rendered list: a stale row or a
+     * synthetic event must not reach server-owned library state or hidden debug surfaces. The
+     * telemetry checks log errors and kill the process, so they also need the five-tap toggle on:
+     * a stale row must not fire them once the section is hidden again.
+     */
+    private fun isAllowed(action: SageAction): Boolean = when {
+        !capabilities.canManageLibrary && action.requiresLibraryAdmin() -> false
+        !capabilities.showDebugSection && action.requiresDebugSection() -> false
+        action.isTelemetryCheck() && state.value.shouldShowDebug != true -> false
+        else -> true
     }
 
     /** Actions that mutate or navigate through server-owned library administration. */
