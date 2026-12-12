@@ -426,16 +426,29 @@ class TelemetrySmokeTest {
      */
     private fun click(text: String, where: String) {
         val node = findInList(text, NAV_TIMEOUT_MS) ?: error("no '$text' on $where")
-        if (!clickByAccessibility(text)) node.click()
+        if (!clickByAccessibility(text)) {
+            Log.i(LOG_TAG, "no accessibility click for '$text'; tapping it")
+            node.click()
+        }
         device.waitForIdle()
     }
 
     private fun clickByAccessibility(text: String): Boolean {
         val root = InstrumentationRegistry.getInstrumentation().uiAutomation.rootInActiveWindow ?: return false
-        var node: AccessibilityNodeInfo? =
-            root.findAccessibilityNodeInfosByText(text).firstOrNull { it.text?.toString() == text }
+        // Compose's virtual tree doesn't answer findAccessibilityNodeInfosByText, so walk it.
+        var node = findNodeWithText(root, text)
         while (node != null && !node.isClickable) node = node.parent
         return node?.performAction(AccessibilityNodeInfo.ACTION_CLICK) == true
+    }
+
+    private fun findNodeWithText(root: AccessibilityNodeInfo, text: String): AccessibilityNodeInfo? {
+        val pending = ArrayDeque(listOf(root))
+        while (pending.isNotEmpty()) {
+            val node = pending.removeFirst()
+            if (node.text?.toString() == text) return node
+            for (index in 0 until node.childCount) node.getChild(index)?.let(pending::addLast)
+        }
+        return null
     }
 
     /**
