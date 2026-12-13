@@ -222,7 +222,7 @@ verify_collect() {
 
 verify_describe() {
   verify_desc paparazzi    "screenshot diff/failure images (per module)"
-  verify_desc apk          "release APKs, debug-signed unless CHIPBOX_KEY_* is set (apps/android)"
+  verify_desc apk          "release APKs and the R8 mapping, debug-signed unless CHIPBOX_KEY_* is set (apps/android)"
   verify_desc jvm-native   "desktop emulator native libs (apps/jvm)"
 }
 
