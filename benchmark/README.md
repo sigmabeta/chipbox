@@ -422,6 +422,19 @@ driver the scenarios use:
   missing from one `hasObject`. Poll (`device.wait(Until.hasObject(…), timeout)`) rather than
   sampling once, and keep a screenshot on failure (`keepFailureArtifacts`): the macrobenchmark
   teardown kills the app, so the failing screen is gone by the time the harness reports it.
+- **`UiObject2.scroll`'s return value means nothing on a Compose list.** It reports `false`
+  ("can't scroll further") after every stroke, because Compose sends no scroll accessibility
+  events. To scroll until something shows, stop when a stroke leaves the visible text unchanged:
+  `TelemetrySmokeTest.findInList` does this, capped at a fixed stroke count.
+- **Searching the accessibility tree by text finds nothing in Compose.**
+  `findAccessibilityNodeInfosByText` returns nothing for Compose's virtual nodes, and a
+  `UiObject2.click()` on a label can land beside the clickable row. Walk the tree from
+  `rootInActiveWindow`, climb a bounded number of parents to the first clickable node, and
+  `performAction(ACTION_CLICK)`: see `TelemetrySmokeTest.clickByAccessibility`, which falls back
+  to a tap.
+- **Once something plays, the mini player covers the bottom of every list.** A swipe that starts
+  there drags the player, not the list. Raise the list's bottom gesture margin clear of it
+  (`setGestureMargins`, as `findInList` does) and tap rows only while they are above it.
 - A trace section is recorded only when its composable **enters composition**. To measure a
   screen's images on a long page, scroll a bounded distance toward the end and back so they leave
   and re-enter; flinging to the end never returns to the top and reads a zero sum.
@@ -470,7 +483,9 @@ across machines.
 telemetry Event kind, so a run can prove the pipeline end to end on a phone. It
 only drives the app; the Events are checked afterwards in the log store. It is
 not a perfbench axis and writes no `results-<axis>.json`, so it never goes
-through the `device-<axis>.sh` wrappers: run it alone by class filter.
+through the `device-<axis>.sh` wrappers: run it alone by class filter. Before
+changing how it scrolls, finds or taps, read [Device-driver gotchas](#device-driver-gotchas):
+each of its helpers works around one of them.
 
 1. Stage the corpus as `scripts/benchmark/device-setup.sh` does
    (`chipbox_stage_corpus`; that file is sourced by the axis wrappers, not run):
