@@ -1,0 +1,12 @@
+# compiler: R8
+# compiler_version: synthetic fixture for scripts/tests/check-r8-keepnames-test.sh
+# A compliant mapping: first-party classes kept, one removed, one synthesized, a library class renamed,
+# and a member line that mentions a first-party type.
+net.sigmabeta.chipbox.features.library.LibraryScreen -> net.sigmabeta.chipbox.features.library.LibraryScreen:
+    net.sigmabeta.chipbox.player.speaker.Speaker net.sigmabeta.chipbox.features.library.LibraryState.speaker -> a
+    void net.sigmabeta.chipbox.features.library.LibraryScreen.open() -> b
+net.sigmabeta.chipbox.player.Speaker -> net.sigmabeta.chipbox.player.Speaker:
+net.sigmabeta.chipbox.removed.Gone -> R8$$REMOVED$$CLASS$$0:
+net.sigmabeta.chipbox.use.Gone$$ExternalSyntheticLambda0 -> m6:
+androidx.compose.runtime.Composer -> a1:
+    void androidx.compose.runtime.Composer.changed(int) -> c

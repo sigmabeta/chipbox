@@ -214,3 +214,9 @@ jobs:
         with:
           name: release-mapping
           path: apps/android/build/outputs/release-apks/chipbox-*-mapping.txt.gz
+      # The keepnames gate reads the mapping the build above just wrote: first-party class names are
+      # logger tags (an error event's `operation`, a crash report's recent error tags), so a renamed
+      # `net.sigmabeta` class degrades telemetry silently. After the uploads, so a red gate still
+      # leaves the mapping downloadable for the fix.
+      - name: Check that R8 kept first-party class names
+        run: scripts/ci/check-r8-keepnames.sh

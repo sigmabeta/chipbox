@@ -29,7 +29,7 @@ app_test_stub scripts/benchmark/device-startup.sh STUB_DEVICE_RC
 # ---- --list keeps every task name, device axes included
 app_test_run -- --list
 assert_rc "--list rc" 0 "$RC"
-assert_eq "--list names" "static-analysis docker-release benchmark unit-test screenshot shared-build web web-image android-lint release-jvm apk device-audio device-ui device-startup" "$(echo $OUT)"
+assert_eq "--list names" "static-analysis docker-release download-page r8-keepnames-test benchmark unit-test screenshot shared-build web web-image android-lint release-jvm apk device-audio device-ui device-startup" "$(echo $OUT)"
 
 # ---- --help prints the header
 app_test_run -- --help
@@ -62,6 +62,21 @@ assert_contains "sa still ran later steps" "$CALLS" "verify-no-config-git"
 # ---- --skip-apps leaves out the heavy tasks
 app_test_run -- --skip-apps unit-test apk
 assert_not_contains "skip-apps" "$CALLS" "collectReleaseApks"
+
+# ---- apk: builds the release APKs, then gates the mapping they wrote
+app_test_stub scripts/ci/check-r8-keepnames.sh STUB_R8_RC
+app_test_run -- apk
+assert_rc "apk rc" 0 "$RC"
+assert_contains "apk build" "$CALLS" \
+  "gradlew :apps:android:collectReleaseApks --build-cache --configuration-cache --console=plain"
+assert_contains "apk mapping check" "$CALLS" "check-r8-keepnames.sh"
+app_test_run STUB_R8_RC=1 -- apk
+assert_rc "apk mapping fail rc" 1 "$RC"
+assert_contains "apk mapping fail" "$OUT" "OVERALL: FAIL"
+# A failed build leaves no new mapping: the check must not read whatever an earlier run left behind.
+app_test_run STUB_FAIL=:apps:android:collectReleaseApks -- apk
+assert_rc "apk build fail rc" 1 "$RC"
+assert_not_contains "apk build fail: the mapping check does not run" "$CALLS" "check-r8-keepnames.sh"
 
 # ---- web / web-image opt-in
 app_test_run -- docker-release

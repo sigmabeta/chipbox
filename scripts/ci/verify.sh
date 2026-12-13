@@ -74,12 +74,14 @@ VERIFY_GRADLE_FLAGS=(--build-cache --configuration-cache --console=plain)
 # The apk/release-jvm tasks build native on purpose. apk runs SAGE's collectReleaseApks (which
 # assembles the RELEASE variant and names the APKs and R8 mapping by version and ABI under
 # build/outputs/release-apks), as CI's apk job and release.yml do, so release-only config (R8,
-# resource shrinking, the collect task itself) is exercised. Without SAGE_RELEASE the version is
-# the synthetic 0.0.0-dev, as in every check build; only release.yml sets SAGE_RELEASE, which is
-# what swaps in the git-tag versionCode and name. Without
-# the CHIPBOX_KEY_* signing env it falls back to debug signing, so it builds on any machine. release-jvm builds the desktop emulator natives
-# (chipboxHostNativeLibs); the full jpackage packaging (createDistributable / .deb / .rpm) is CI-only,
-# since jpackage needs a full JDK a dev JBR may lack. Otherwise this matches CI.
+# resource shrinking, the collect task itself) is exercised. It then runs
+# scripts/ci/check-r8-keepnames.sh over the mapping it wrote (see verify_apk): one row, because the
+# check has nothing to read when the build failed, so its status is the build's. Without SAGE_RELEASE
+# the version is the synthetic 0.0.0-dev, as in every check build; only release.yml sets SAGE_RELEASE,
+# which is what swaps in the git-tag versionCode and name. Without the CHIPBOX_KEY_* signing env it
+# falls back to debug signing, so it builds on any machine. release-jvm builds the desktop emulator
+# natives (chipboxHostNativeLibs); the full jpackage packaging (createDistributable / .deb / .rpm) is
+# CI-only, since jpackage needs a full JDK a dev JBR may lack. Otherwise this matches CI.
 # web, web-image and the device-* axes are opt-in (VERIFY_OPT_IN, and verify_device_tasks for the
 # axes): they SKIP (exit 3) when their toolchain, daemon or device is unavailable, so a bare machine
 # stays green.
@@ -88,6 +90,8 @@ VERIFY_TASKS=(
   "docker-release|shell|scripts/ci/verify-docker-release.sh"
   # The download page generator against stub `gh` fixtures: no network, no build, no token.
   "download-page|shell|scripts/tests/gen-download-page-test.sh"
+  # The R8 keepnames gate against small mapping fixtures: no build, no APK.
+  "r8-keepnames-test|shell|scripts/tests/check-r8-keepnames-test.sh"
   "benchmark|gradle|:benchmark:compileBenchmarkKotlin -Pchipbox.skipNative"
   "unit-test|gradle|jvmTest --continue"
   "screenshot|gradle|verifyPaparazziDebug --continue"
@@ -96,7 +100,7 @@ VERIFY_TASKS=(
   "web-image|shell|scripts/ci/web.sh image"
   "android-lint|gradle|:apps:android:lintRelease -Pchipbox.skipNative"
   "release-jvm|gradle|:apps:jvm:chipboxHostNativeLibs"
-  "apk|gradle|:apps:android:collectReleaseApks"
+  "apk|fn|verify_apk"
 )
 VERIFY_OPT_IN="web web-image"
 VERIFY_HEAVY="release-jvm apk web web-image"
@@ -170,6 +174,18 @@ verify_device() {
   "scripts/benchmark/device-$1.sh" "$(device_corpus_get "$1")"
 }
 
+# The apk task: build the release APKs (and with them the R8 mapping), then gate the mapping. The
+# keepnames rule in apps/android/proguard-rules.pro keeps first-party class names because SAGE's
+# StackTagHatchet turns a class name into a log tag (an error's `operation`, a crash report's recent
+# error tags), so a mapping that renamed one is a silent telemetry regression the build would not
+# otherwise catch. A failed build returns at once: there is no new mapping to check, and a stale one
+# from an earlier run would report on the wrong build. A mapping that is missing after a successful
+# build is exit 3 from the check, which this task — not opt-in — reports as FAIL, as it should.
+verify_apk() {
+  "$VERIFY_GRADLE" :apps:android:collectReleaseApks "${VERIFY_GRADLE_FLAGS[@]}" || return
+  scripts/ci/check-r8-keepnames.sh
+}
+
 # CI's static-analysis job runs two extra script checks around Gradle lint; run all of them under the
 # one task name and keep the first non-zero status, so the task is FAIL whenever CI's job would be,
 # whichever step fails.
@@ -206,7 +222,7 @@ verify_collect() {
 
 verify_describe() {
   verify_desc paparazzi    "screenshot diff/failure images (per module)"
-  verify_desc apk          "release APKs, debug-signed unless CHIPBOX_KEY_* is set (apps/android)"
+  verify_desc apk          "release APKs and the R8 mapping, debug-signed unless CHIPBOX_KEY_* is set (apps/android)"
   verify_desc jvm-native   "desktop emulator native libs (apps/jvm)"
 }
 
