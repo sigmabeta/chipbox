@@ -78,6 +78,21 @@ block in `build.gradle.kts`), which reads the latest git tag (`git describe --ta
   `_BRANCH`, `_COMMIT`, `_TIME_MS` (or `-Pchipbox.build.*`). Without either the version is
   `0.0.0` / `0` (package `1.0.0`), the branch `desktop`, and the build logs a warning.
 
+## Telemetry
+
+`Main.kt` starts this launch's Telemetry right after installing the crash handler: the logged
+errors become error Events from there on, and the crashes recorded since the last launch are sent
+by the crash drain on `JvmTelemetryLaunch`'s `telemetryScope` (the app scope) and disk dispatcher —
+the same launch shape `ChipboxApplication` uses on Android. The graph lists
+`TelemetryBindings` (`:cbox:common:telemetry:real`); `di/JvmTelemetryModule.kt` provides the
+`ChipboxTelemetryReporter` (OkHttp engine, queue in
+`<appDataDir>/telemetry/queue.jsonl`, OS name/version and `os.arch` as device facts). The
+endpoint and write token are compiled into the generated
+`net.sigmabeta.chipbox.jvm.TelemetryBuildConfig` (`writeTelemetryConfig`, under
+`build/generated/telemetryConfig`) from `CHIPBOX_TELEMETRY_URL` / `_TOKEN` or
+`-Pchipbox.telemetry.url` / `.token`. Without them both are blank and the app binds SAGE's
+no-op, so local builds send nothing. See `PRIVACY.md`.
+
 ## Verification status (host, x86-64 Linux)
 
 All seven decode real, audible audio end-to-end on the JVM target via

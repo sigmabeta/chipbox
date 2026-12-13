@@ -51,6 +51,8 @@ data class SettingsState(
     val shuffleSkipsShortTracks: Boolean = true,
     val normalizeVolume: Boolean = true,
     val muffleGlitchesOnStart: Boolean = true,
+    // Settings → Privacy: whether the app sends Telemetry. On by default, like the stored setting.
+    val telemetryEnabled: Boolean = true,
     val repositorySource: RepositorySource = RepositorySource.DEFAULT,
     val generatorSource: GeneratorSource = GeneratorSource.DEFAULT,
     val speakerSource: SpeakerSource = SpeakerSource.DEFAULT,
@@ -72,6 +74,7 @@ data class SettingsState(
     override fun toListItems(stringProvider: StringProvider): List<ListModel> = appearanceSection(stringProvider) +
             audioSection(stringProvider) +
             librarySection(stringProvider) +
+            privacySection(stringProvider) +
             aboutSection(stringProvider) +
             diagnosticsSection(stringProvider) +
             debugSection(stringProvider)
@@ -203,6 +206,19 @@ data class SettingsState(
         clickAction = SettingsAction.ManageLibraryClicked,
     )
 
+    // After the other toggles and before About's read-only rows. Shown on every host: the browser
+    // sends Telemetry too, so it gets the same switch.
+    private fun privacySection(stringProvider: StringProvider): List<ListModel> = listOf(
+        sectionHeader(stringProvider, ChipboxStringId.SETTINGS_SECTION_PRIVACY),
+        NameCaptionCheckboxListModel(
+            settingId = ChipboxStringId.SETTINGS_LABEL_SHARE_TELEMETRY.name,
+            name = stringProvider.getString(ChipboxStringId.SETTINGS_LABEL_SHARE_TELEMETRY),
+            caption = stringProvider.getString(ChipboxStringId.SETTINGS_CAPTION_SHARE_TELEMETRY),
+            checked = telemetryEnabled,
+            clickAction = SettingsAction.ShareTelemetryToggled,
+        ),
+    )
+
     private fun aboutSection(stringProvider: StringProvider): List<ListModel> = listOf(
         sectionHeader(stringProvider, ChipboxStringId.SETTINGS_SECTION_ABOUT),
         appVersionRow(stringProvider),
@@ -236,6 +252,8 @@ data class SettingsState(
             playbackStatusRow(stringProvider),
             errorLogRow(stringProvider).takeIf { showErrorLog },
             crashLogRow(stringProvider),
+            logTestErrorRow(),
+            forceCrashRow(),
             componentLibraryRow(stringProvider),
             appBranchRow(stringProvider),
             versionCodeRow(stringProvider),
@@ -485,6 +503,21 @@ data class SettingsState(
         clickAction = SettingsAction.CrashLogClicked,
     )
 
+    // Telemetry checks for an on-device smoke test. Debug-only, so the labels are literal.
+    private fun logTestErrorRow() = NameCaptionListModel(
+        dataId = LOG_TEST_ERROR_SETTING_ID.hashCode().toLong(),
+        name = "Log a test error",
+        caption = "Send one error Event.",
+        clickAction = SettingsAction.LogTestErrorClicked,
+    )
+
+    private fun forceCrashRow() = NameCaptionListModel(
+        dataId = FORCE_CRASH_SETTING_ID.hashCode().toLong(),
+        name = "Force a crash",
+        caption = "Kill the app; the crash is sent on the next launch.",
+        clickAction = SettingsAction.ForceCrashClicked,
+    )
+
     private fun componentLibraryRow(stringProvider: StringProvider) = NameCaptionListModel(
         dataId = ChipboxStringId.SETTINGS_LABEL_COMPONENT_LIBRARY.hashCode().toLong(),
         name = stringProvider.getString(ChipboxStringId.SETTINGS_LABEL_COMPONENT_LIBRARY),
@@ -511,5 +544,8 @@ data class SettingsState(
         // The inline field's identifier, carried back in SageAction.EditTextSubmitted/Cancelled so
         // the VM knows the submitted text is a snapshot path. A sentinel below any real dataId.
         const val SNAPSHOT_IMPORT_EDIT_ID = Long.MIN_VALUE
+
+        private const val LOG_TEST_ERROR_SETTING_ID = "debug.log_test_error"
+        private const val FORCE_CRASH_SETTING_ID = "debug.force_crash"
     }
 }

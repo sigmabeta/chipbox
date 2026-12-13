@@ -41,6 +41,9 @@ import net.sigmabeta.chipbox.player.speaker.file.FileSpeaker
 import net.sigmabeta.chipbox.player.speaker.real.SourceDataLineSpeaker
 import net.sigmabeta.chipbox.player.speaker.text.TextSpeaker
 import net.sigmabeta.chipbox.strings.real.loadChipboxStrings
+import net.sigmabeta.chipbox.telemetry.ChipboxTelemetry
+import net.sigmabeta.chipbox.telemetry.real.TelemetryErrorForwarder
+import net.sigmabeta.chipbox.telemetry.real.TelemetryJvmHatchet
 import net.sigmabeta.chipbox.player.buffer.BufferDebugSource
 import net.sigmabeta.chipbox.player.buffer.ConsumerBufferManager
 import net.sigmabeta.chipbox.player.buffer.ProducerBufferManager
@@ -73,7 +76,6 @@ import net.sigmabeta.chipbox.settings.real.RealChipboxSettingsManager
 import net.sigmabeta.sage.appinfo.AppInfo
 import net.sigmabeta.sage.di.AppScope
 import net.sigmabeta.sage.logging.Hatchet
-import net.sigmabeta.sage.logging.JvmHatchet
 import net.sigmabeta.sage.storage.common.PropertiesFileStorage
 import net.sigmabeta.sage.storage.common.Storage
 import net.sigmabeta.sage.ui.StringProvider
@@ -99,9 +101,16 @@ import okio.Path.Companion.toPath
 @BindingContainer
 @ContributesTo(AppScope::class)
 object HatchetModule {
+    // Errors logged before Main.kt attaches the app's telemetry are not sent.
+    @Provides @SingleIn(AppScope::class)
+    fun provideTelemetryErrorForwarder(): TelemetryErrorForwarder = TelemetryErrorForwarder()
+
     // SAGE's JvmHatchet mirrors AndroidHatchet (caller-derived tag, Thr/Msg body, Log.* severity
-    // ints), routed through stdout/stderr instead of logcat.
-    @Provides @SingleIn(AppScope::class) fun provideHatchet(): Hatchet = JvmHatchet(fallbackTag = "Chipbox")
+    // ints), routed through stdout/stderr instead of logcat. This subclass also turns every error
+    // into a Telemetry error Event (once per message, 20 per Session).
+    @Provides @SingleIn(AppScope::class)
+    fun provideHatchet(forwarder: TelemetryErrorForwarder): Hatchet =
+        TelemetryJvmHatchet(fallbackTag = "Chipbox", forwarder = forwarder)
 }
 
 @BindingContainer
@@ -294,7 +303,8 @@ object JvmScannerModule {
         librarySource: LibrarySource,
         readers: Readers,
         hatchet: Hatchet,
-    ): RealScanner = RealScanner(repository, librarySource, readers, hatchet)
+        telemetry: ChipboxTelemetry,
+    ): RealScanner = RealScanner(repository, librarySource, readers, hatchet, telemetry = telemetry)
 
     @Provides @SingleIn(AppScope::class)
     fun provideScanner(impl: RealScanner): Scanner = impl

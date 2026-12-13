@@ -22,9 +22,8 @@ import net.sigmabeta.chipbox.repository.SampleSeed
 import net.sigmabeta.sage.ui.MapStringProvider
 import java.io.File
 import net.sigmabeta.chipbox.strings.real.loadChipboxStrings
-import net.sigmabeta.sage.analytics.Analytics
-import net.sigmabeta.sage.analytics.NoopAnalytics
-import net.sigmabeta.sage.android.logging.AndroidHatchet
+import net.sigmabeta.chipbox.telemetry.real.TelemetryAndroidHatchet
+import net.sigmabeta.chipbox.telemetry.real.TelemetryErrorForwarder
 import net.sigmabeta.sage.appinfo.AppInfo
 import net.sigmabeta.sage.di.AppScope
 import net.sigmabeta.sage.logging.Hatchet
@@ -63,15 +62,17 @@ object AndroidAppModule {
     // 2026-11-24, UTC.
     private const val BENCHMARK_EPOCH_DAY = 20_781L
 
+    // Errors logged before ChipboxApplication attaches the app's telemetry are not sent.
     @Provides
     @SingleIn(AppScope::class)
-    fun provideHatchet(): Hatchet = AndroidHatchet()
+    fun provideTelemetryErrorForwarder(): TelemetryErrorForwarder = TelemetryErrorForwarder()
 
-    // Chipbox's Android build ships no real analytics backend — bind the no-op impl (now in
-    // common:analytics). This replaces the former :fake:analytics module's contributed binding.
+    // Logcat like SAGE's AndroidHatchet (output in debuggable builds only, caller-derived tags),
+    // and every error also becomes a Telemetry error Event (once per message, 20 per Session).
     @Provides
     @SingleIn(AppScope::class)
-    fun provideAnalytics(hatchet: Hatchet): Analytics = NoopAnalytics(hatchet)
+    fun provideHatchet(forwarder: TelemetryErrorForwarder): Hatchet =
+        TelemetryAndroidHatchet(enabled = BuildFlags.DEBUG, forwarder = forwarder)
 
     @Provides
     @SingleIn(AppScope::class)

@@ -464,6 +464,68 @@ read and hashed into the result's corpus block, so a run is corpus-pinned). RTF 
 inherently machine-independent, so this is the one device axis directly comparable
 across machines.
 
+## Telemetry smoke test
+
+`TelemetrySmokeTest` drives the installed `benchmark` build through every
+telemetry Event kind, so a run can prove the pipeline end to end on a phone. It
+only drives the app; the Events are checked afterwards in the log store. It is
+not a perfbench axis and writes no `results-<axis>.json`, so it never goes
+through the `device-<axis>.sh` wrappers: run it alone by class filter.
+
+1. Stage the corpus as `scripts/benchmark/device-setup.sh` does
+   (`chipbox_stage_corpus`; that file is sourced by the axis wrappers, not run):
+   ```sh
+   # A relative --out resolves against testing/perfbench/, so pass an absolute one.
+   ./gradlew :testing:perfbench:run --args="snapshot --dir /path/to/corpus --out $PWD/build/perfbench/library-snapshot.json"
+   adb shell rm -rf /sdcard/Music/chipbox-test/corpus
+   adb shell mkdir -p /sdcard/Music/chipbox-test/corpus
+   adb push build/perfbench/library-snapshot.json /sdcard/Music/chipbox-test/
+   adb push /path/to/corpus/. /sdcard/Music/chipbox-test/corpus/
+   ```
+   Pick a small corpus with tracks longer than 10 s: the test rescans it, and a
+   play is recorded only after 10 s.
+2. Run it, with the telemetry endpoint in the environment of the build (the app
+   APK reads it at build time; without it the app sends nothing and the test still
+   passes). `--no-daemon` makes sure the variables reach the build:
+   ```sh
+   CHIPBOX_TELEMETRY_URL=… CHIPBOX_TELEMETRY_TOKEN=… \
+   ANDROID_SERIAL='<adb serial>' ./gradlew --no-daemon :benchmark:connectedBenchmarkAndroidTest \
+     -Pandroid.testInstrumentationRunnerArguments.class=net.sigmabeta.chipbox.benchmark.TelemetrySmokeTest
+   ```
+
+The steps, in order (each phase name is its marker): `setup` (`pm clear`, storage
+grant, launch, telemetry toggle on), `navigation` (Home, Library, a game's detail,
+Search, Settings), `play` (Play All on a game for 15 s, then pause), `search` (a
+query with no results, then the snapshot's richest artist), `favorite` (toggle it
+on that artist's detail), `rescan` (adds `/sdcard/Music/chipbox-test/corpus` through
+the in-app folder picker when no folder is registered, waits for that scan, then
+Rescan library and waits again), `test_error` (five taps on Build date, then *Log a
+test error*), `crash` (*Force a crash*, wait for the process to die), `relaunch`
+(launch again, which sends the crash, then wait 90 s), `opt_out` (toggle off),
+`opt_out_actions` (a navigation, a search and a favorite toggle),
+`opt_out_flush_wait` (90 s), `cleanup` (toggle back on), then `done`.
+
+When a Menu tap doesn't open Settings (the app's chrome can lag a fast tab switch), the
+test force-stops and relaunches the app and tries again; the log says `Settings did not
+open on attempt 1`. Queued Events survive, but each restart adds an `app_open`, a new
+session and a Home `screen_view` to that phase, so expect more of those than the steps
+above imply.
+
+At each boundary it writes `TELEMETRY_SMOKE phase=<name> t=<epoch ms>` to logcat
+(tag `TelemetrySmoke`) and as an instrumentation status, after one
+`TELEMETRY_SMOKE model=<Build.MODEL>` line. The 90 s waits are the reporter's
+60 s flush interval (SAGE's `AnalyticsHttpConfig` default) plus a margin. The
+whole run takes about six minutes plus the two scans. Its log lines never carry
+what it types: the artist query is read from the snapshot and never logged. A
+failed step keeps a screenshot and window dump
+(`failure-telemetry-smoke-<step>.{png,xml}`) in the additional test output the
+task copies back; those show the screen, so they can include a typed query.
+Each read of the telemetry toggle is logged with the nodes it walked.
+
+The two debug rows it uses (*Log a test error*, *Force a crash*) live in the
+Settings debug section, gated like the rest of it (the host capability plus the
+five taps), not by `BuildFlags.DEBUG`, which the `benchmark` build type turns off.
+
 ## Contents
 
 | File | What it is |
@@ -472,6 +534,7 @@ across machines.
 | `DeviceAudioBenchmark.kt` | `audioRealTimeFactor` — walks the pushed corpus and times raw-core renders file by file, reporting real-time factor (`audio` axis + device fingerprint), written to `results-audio.json`. |
 | `UiScrollBenchmark.kt` | `scrollScenarios` — WARM-startup benchmark that opens each core surface (BrowseByGame, Home, BrowseAllTracks, artist detail via the snapshot's most-credited artist), scrolls its vertical list, then maps every scenario's macrobenchmark result into one perfbench `results-ui.json` (`ui` axis + device fingerprint). The scenario instrumentation argument (`net.sigmabeta.sage.perfbench.scenario`, or `scenario`) narrows it to one scenario for tuning. |
 | `DeviceCacheBenchmark.kt` | `productionCacheColdWarmSeekTrimAndMemory` — the production PCM-cache probe; asserts its own bounds, then writes `cache-device.tsv` and the same rows as `results-cache.json` (`cache` axis). |
+| `TelemetrySmokeTest.kt` | `telemetrySmoke` — not an axis: drives the app through every telemetry Event kind and writes `TELEMETRY_SMOKE` phase markers (see "Telemetry smoke test"). Reuses `UiScrollBenchmark`'s Search helpers. |
 | `LibraryStartupBenchmark.kt` | `coldAndWarmStartup` — SAGE's `DeviceBench.startup` over the cold and warm specs: measures launches up to first content and reports time-to-first-content percentiles (`startup` axis + device fingerprint), written to `results-startup.json`. The scenario argument narrows it to `startup.cold` or `startup.warm`. |
 | `src/main/AndroidManifest.xml` | Test manifest. |
 

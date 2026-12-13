@@ -194,6 +194,9 @@ include(
     ":cbox:common:settings:real",
     ":cbox:common:strings:api",
     ":cbox:common:strings:real",
+    ":cbox:common:telemetry:api",
+    ":cbox:common:telemetry:fake",
+    ":cbox:common:telemetry:real",
     ":cbox:common:ui:fonts:api",
     ":cbox:common:ui:fonts:real",
     ":cbox:common:ui:theme:api",
@@ -265,6 +268,7 @@ include(
     ":features:search:screenshot",
     ":features:settings:api",
     ":features:settings:real",
+    ":features:settings:screenshot",
 )
 
 // 2sf starts with a digit — map to a valid project name. :real moved to cbox/common; :native stays in cbox/android.

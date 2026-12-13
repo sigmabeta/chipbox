@@ -14,6 +14,8 @@ import net.sigmabeta.chipbox.player.director.Director
 import net.sigmabeta.chipbox.player.persistence.PlaybackSessionPersister
 import net.sigmabeta.chipbox.repository.Repository
 import net.sigmabeta.chipbox.services.api.LibraryBrowser
+import net.sigmabeta.chipbox.telemetry.real.ChipboxTelemetryReporter
+import net.sigmabeta.chipbox.telemetry.real.TelemetryBindings
 import net.sigmabeta.sage.appinfo.AppInfo
 import net.sigmabeta.sage.di.AppScope
 import net.sigmabeta.sage.logging.Hatchet
@@ -30,7 +32,7 @@ import net.sigmabeta.sage.viewmodel.factory.ViewModelFactoryBindings
  * `@EntryPoint` machinery removed in M6.
  */
 @SingleIn(AppScope::class)
-@DependencyGraph(AppScope::class, bindingContainers = [ViewModelFactoryBindings::class])
+@DependencyGraph(AppScope::class, bindingContainers = [ViewModelFactoryBindings::class, TelemetryBindings::class])
 interface ChipboxAppGraph : ViewModelGraph {
     val appInfo: AppInfo
     val hatchet: Hatchet
@@ -38,6 +40,9 @@ interface ChipboxAppGraph : ViewModelGraph {
 
     // Pulled in ChipboxApplication.onCreate() to install the uncaught-exception handler.
     val crashReporter: CrashReporter
+
+    // Started in ChipboxApplication.onCreate(); a no-op when this build has no Telemetry endpoint.
+    val telemetryReporter: ChipboxTelemetryReporter
 
     // ChipboxPlaybackService dependencies — pulled in `ChipboxPlaybackService.onCreate()`
     // (post-M6, no more @Inject lateinit).

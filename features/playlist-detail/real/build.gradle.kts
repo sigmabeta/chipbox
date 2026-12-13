@@ -16,6 +16,7 @@ kotlin {
                 implementation(projects.cbox.common.models.api)
                 implementation(projects.cbox.common.repository.api)
                 implementation(projects.cbox.common.playlists.api)
+                implementation(projects.cbox.common.telemetry.api)
                 implementation(projects.cbox.common.player.common.api)
                 implementation(projects.cbox.common.player.director.api)
             }
@@ -26,6 +27,7 @@ kotlin {
                 implementation(libs.sage.testing.testSupport)
                 implementation(projects.cbox.common.repository.fake)
                 implementation(projects.cbox.common.playlists.fake)
+                implementation(projects.cbox.common.telemetry.fake)
                 implementation(projects.cbox.common.player.director.fake)
             }
         }

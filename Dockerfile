@@ -64,6 +64,13 @@ ARG CHIPBOX_BUILD_COMMIT=""
 ARG CHIPBOX_BUILD_BRANCH=""
 ARG CHIPBOX_BUILD_TIME_MS=""
 
+# Telemetry endpoint and write token for the browser app's telemetry-config.js. Release CI passes
+# them; empty locally and in PR builds, which ships a bundle that sends nothing. They only reach the
+# build stage: the runtime image carries the generated script, not the build args. The token is
+# write-only and is public by design once served to browsers.
+ARG CHIPBOX_TELEMETRY_URL=""
+ARG CHIPBOX_TELEMETRY_TOKEN=""
+
 SHELL ["/bin/bash", "-c"]
 
 RUN apt-get update && apt-get install -y --no-install-recommends \

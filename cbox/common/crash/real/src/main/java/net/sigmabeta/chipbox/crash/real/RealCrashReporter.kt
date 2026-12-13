@@ -65,7 +65,12 @@ class RealCrashReporter(
 
         crashDir.mkdirs()
         val target = File(crashDir, CrashReportFiles.fileName(report.timestampMs))
-        AtomicFiles.write(target.toPath(), json.encodeToString(CrashReport.serializer(), report))
+        // Encode to bytes and use the ByteArray overload: the String overload goes through
+        // AtomicFiles' Files.writeString, which Android's java.nio.file.Files does not have at any
+        // API level, so on a device it throws NoSuchMethodError and the report is never written.
+        // Files.write(Path, ByteArray) has been there since API 26 (our minSdk).
+        val jsonBytes = json.encodeToString(CrashReport.serializer(), report).encodeToByteArray()
+        AtomicFiles.write(target.toPath(), jsonBytes)
         pruneOldReports()
     }
 

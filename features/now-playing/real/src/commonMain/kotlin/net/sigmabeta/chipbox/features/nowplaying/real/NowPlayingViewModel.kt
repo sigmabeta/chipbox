@@ -29,6 +29,10 @@ import net.sigmabeta.chipbox.player.director.PlayerState
 import net.sigmabeta.chipbox.player.director.SessionRequest
 import net.sigmabeta.chipbox.player.director.SetlistEntry
 import net.sigmabeta.chipbox.repository.Repository
+import net.sigmabeta.chipbox.telemetry.ChipboxTelemetry
+import net.sigmabeta.chipbox.telemetry.FavoriteKind
+import net.sigmabeta.chipbox.telemetry.TelemetryAction
+import net.sigmabeta.chipbox.telemetry.TelemetryDetail
 import net.sigmabeta.chipbox.common.ui.freeform.api.ChipboxFreeformViewModel
 import net.sigmabeta.sage.appcomm.SageAction
 import net.sigmabeta.sage.appcomm.SageEvent
@@ -60,6 +64,7 @@ class NowPlayingViewModel(
     private val director: Director,
     private val repository: Repository,
     private val favorites: FavoritesRepository,
+    private val telemetry: ChipboxTelemetry,
     private val stringProvider: StringProvider,
     hatchet: Hatchet,
 ) : ChipboxFreeformViewModel<NowPlayingState, NowPlayingModel>(
@@ -337,7 +342,13 @@ class NowPlayingViewModel(
     private fun toggleTrackFavorite() {
         val trackId = state.value.track?.id ?: return
         val makeFavorite = !state.value.trackFavorite
-        viewModelScope.launch { favorites.setTrackFavorite(trackId, makeFavorite) }
+        viewModelScope.launch {
+            favorites.setTrackFavorite(trackId, makeFavorite)
+            telemetry.recordAction(
+                TelemetryAction.FAVORITE_TOGGLED,
+                TelemetryDetail.kind(FavoriteKind.TRACK),
+            )
+        }
     }
 
     /**

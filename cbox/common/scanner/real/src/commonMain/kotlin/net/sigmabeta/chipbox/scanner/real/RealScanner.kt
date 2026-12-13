@@ -36,6 +36,8 @@ import net.sigmabeta.chipbox.scanner.Scanner
 import net.sigmabeta.chipbox.scanner.state.ScanFailureKind
 import net.sigmabeta.chipbox.scanner.state.ScannerEvent
 import net.sigmabeta.chipbox.scanner.state.ScannerState
+import net.sigmabeta.chipbox.telemetry.ChipboxTelemetry
+import net.sigmabeta.chipbox.telemetry.TelemetryAction
 import net.sigmabeta.chipbox.utils.RSN_EXTENSION
 import net.sigmabeta.chipbox.utils.RSN_MEMBER_EXTENSION
 import net.sigmabeta.chipbox.utils.ioDispatcher
@@ -64,6 +66,10 @@ class RealScanner(
     // Server-only: rewrites RSN archive tracks to standalone extracted .spc files. Null on
     // desktop/Android/CLI, where playback stages the member out of the archive itself.
     private val rsnExtractor: RsnExtractor? = null,
+    // Null only where the caller has no Telemetry to report to at all — the CLI, the server and
+    // perfbench. That is not the same as a build with no endpoint: those get an inert telemetry
+    // that reports nothing. Either way the scan runs exactly the same.
+    private val telemetry: ChipboxTelemetry? = null,
 ) : Scanner(dispatcher) {
 
     /**
@@ -138,6 +144,13 @@ class RealScanner(
             emitEvent(ScannerEvent.Unknown)
             return@traceAsync
         }
+
+        // Every abort above (an empty location list, an overlapping configuration) stops before
+        // anything is walked, so neither the started nor the finished Event is reported for it: a
+        // rescan Event pair describes a scan that actually ran. From here on the walk is real. A
+        // scan that throws mid-walk leaves `started` unpaired: the Scanner logs the exception at
+        // ERROR, which makes an `error` Event; a cancelled walk sends no Event.
+        telemetry?.recordAction(TelemetryAction.RESCAN_STARTED)
 
         // Pre-scan snapshot of stored folder signatures, so a folder whose files are unchanged
         // (same paths, sizes, mtimes) is skipped without any reads or parsing.
@@ -218,6 +231,12 @@ class RealScanner(
                 total.tracksFailed,
                 total.filesSkipped,
             )
+        )
+        telemetry?.recordRescanFinished(
+            games = total.gamesFound,
+            tracks = total.tracksFound,
+            failures = total.tracksFailed,
+            skipped = total.filesSkipped,
         )
         emitEvent(ScannerEvent.Unknown)
     }

@@ -13,6 +13,8 @@ import net.sigmabeta.chipbox.contentsource.LibrarySource
 import net.sigmabeta.chipbox.features.rescanstatus.RescanStatus
 import net.sigmabeta.chipbox.scanner.Scanner
 import net.sigmabeta.chipbox.strings.api.ChipboxStringId
+import net.sigmabeta.chipbox.telemetry.ChipboxTelemetry
+import net.sigmabeta.chipbox.telemetry.TelemetryAction
 import net.sigmabeta.sage.appcomm.SageAction
 import net.sigmabeta.sage.appcomm.SageEvent
 import net.sigmabeta.sage.di.AppScope
@@ -25,6 +27,7 @@ import net.sigmabeta.sage.ui.StringProvider
 class ManageLibraryViewModel(
     private val librarySource: LibrarySource,
     private val scanner: Scanner,
+    private val telemetry: ChipboxTelemetry,
     stringProvider: StringProvider,
     hatchet: Hatchet,
 ) : ChipboxListViewModel<ManageLibraryState>(
@@ -57,6 +60,7 @@ class ManageLibraryViewModel(
 
     private fun onFolderPicked(uri: String) {
         librarySource.addLibraryLocation(uri)
+        telemetry.recordAction(TelemetryAction.FOLDER_ADDED)
         // Adding a folder kicks off a scan and opens the live status screen.
         scanner.startScan()
         emit(ChipboxEvent.NavigateTo(RescanStatus))
@@ -64,6 +68,7 @@ class ManageLibraryViewModel(
 
     private fun onFolderRemoved(identifier: String) {
         librarySource.removeLibraryLocation(identifier)
+        telemetry.recordAction(TelemetryAction.FOLDER_REMOVED)
         emit(
             SageEvent.ShowSnackbar(
                 stringProvider.getString(ChipboxStringId.MANAGE_LIBRARY_SNACKBAR_FOLDER_REMOVED),

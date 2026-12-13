@@ -2,9 +2,12 @@ package net.sigmabeta.chipbox
 
 import android.app.Application
 import android.content.Context
+import dev.zacsweers.metro.asContribution
 import dev.zacsweers.metro.createGraphFactory
+import kotlinx.coroutines.launch
 import net.sigmabeta.chipbox.artworkprovider.api.ArtworkProviderGraph
 import net.sigmabeta.chipbox.artworkprovider.api.ArtworkUris
+import net.sigmabeta.chipbox.di.AndroidTelemetryLaunch
 import net.sigmabeta.chipbox.di.ChipboxAppGraph
 import net.sigmabeta.chipbox.services.api.ChipboxServiceGraph
 import net.sigmabeta.sage.ui.perf.isPerfMeasurementEnabled
@@ -35,12 +38,29 @@ class ChipboxApplication :
         // fine — onCreate runs once and the graph is reused by every later Activity/Service.
         appGraph.crashReporter.install()
 
+        // Telemetry for this launch: reads the Install id and the consent setting off the main
+        // thread, then records app_open (only with consent) and starts sending. Without a
+        // build-time endpoint it binds SAGE's no-op and does nothing.
+        appGraph.telemetryReporter.start()
+        startTelemetryForwarding()
+
         // Watch for scan failures for the process's life so they show up as Home notifications.
         appGraph.scanFailureNotifRecorder.observe()
 
         // Benchmark builds only: ingest the pushed library snapshot before the UI composes, so a
         // device benchmark scrolls a deterministic library rather than racing a scan.
         BenchmarkLibrarySeed.seedIfBenchmark(this, appGraph.repository, appGraph.hatchet)
+    }
+
+    /**
+     * Logged errors become error Events from here on, and the crashes recorded since the last
+     * launch are sent (redacted; the crash files stay for the crash-log screen). The drain reads
+     * the files on the disk dispatcher.
+     */
+    private fun startTelemetryForwarding() {
+        val launch = appGraph.asContribution<AndroidTelemetryLaunch>()
+        launch.telemetryErrorForwarder.attach(appGraph.telemetryReporter.telemetry)
+        launch.telemetryScope.launch(launch.telemetryDispatchers.disk) { launch.crashTelemetryDrain.drain() }
     }
 
     /**

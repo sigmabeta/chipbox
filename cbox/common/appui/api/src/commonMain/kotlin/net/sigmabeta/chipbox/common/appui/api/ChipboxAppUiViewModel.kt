@@ -19,7 +19,11 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import net.sigmabeta.chipbox.debug.DebugSettingsManager
 import net.sigmabeta.chipbox.debug.ImageLoaderSource
+import net.sigmabeta.chipbox.features.home.Home
+import net.sigmabeta.chipbox.features.library.Library
+import net.sigmabeta.chipbox.features.search.Search
 import net.sigmabeta.chipbox.settings.ChipboxSettingsManager
+import net.sigmabeta.chipbox.telemetry.ChipboxTelemetry
 import net.sigmabeta.chipbox.ui.fonts.ChipboxFont
 import net.sigmabeta.sage.appcomm.SageEvent
 import net.sigmabeta.sage.appinfo.AppInfo
@@ -35,6 +39,7 @@ class ChipboxAppUiViewModel(
     debugSettingsManager: DebugSettingsManager,
     appInfo: AppInfo,
     private val hatchet: Hatchet,
+    private val telemetry: ChipboxTelemetry,
 ) : ViewModel() {
     /**
      * Whether this is a debug build. Drives `ChipboxTheme`'s primary/secondary swap so debug
@@ -89,6 +94,27 @@ class ChipboxAppUiViewModel(
         if (_currentRoute.value == key) return
         hatchet.v("${this::class.simpleName} route: ${_currentRoute.value} -> $key")
         _currentRoute.value = key
+    }
+
+    /**
+     * Records a `screen_view` for the screen the shell now shows: a tab root as its tab's route
+     * key (`Home`, `Library`, `Search`), a deep screen as the route key that produced it. A screen
+     * pushed without a route key ([target] null) is not recorded. [ChipboxTelemetry] sends only
+     * the route key's class name, never its arguments, and drops a repeat of the previous screen.
+     */
+    fun onScreenShown(target: ShellTarget?) {
+        val destination: Any = when (target) {
+            null -> return
+
+            is ShellTarget.Deep -> target.destination
+
+            is ShellTarget.Tab -> when (target.tab) {
+                ShellTab.HOME -> Home
+                ShellTab.LIBRARY -> Library
+                ShellTab.SEARCH -> Search
+            }
+        }
+        telemetry.recordScreenView(destination)
     }
 
     private val _effects = MutableSharedFlow<SageEvent>(

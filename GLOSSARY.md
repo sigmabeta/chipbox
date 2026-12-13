@@ -2,9 +2,11 @@
 
 Chipbox is a chiptune jukebox that plays raw sound-chip program/data dumps by
 emulating the original hardware in real time. This is the shared language for
-talking about its performance measurement.
+talking about its performance measurement and its device telemetry.
 
 ## Language
+
+### Measurement
 
 **Corpus**:
 The user-supplied set of audio files, rooted at a single directory, that a
@@ -46,3 +48,43 @@ _Avoid_: profile, spec, environment.
 A fixed-duration run of playback and scrolling used to measure memory and
 thermal behaviour over time.
 _Avoid_: soak test, stress test.
+
+### Telemetry
+
+**Analytics**:
+SAGE's in-process seam through which a screen reports what it showed or did; an
+implementation either logs it locally or hands it to **Telemetry**.
+_Avoid_: tracking, instrumentation.
+
+**Telemetry**:
+The off-device stream of **Events** the app sends to the maintainer's own
+endpoint, controlled by the Settings privacy toggle.
+_Avoid_: analytics, reporting, metrics.
+
+**Event**:
+One typed, versioned record in **Telemetry** — what happened, on which build and
+device, attributed to an **Install id**.
+_Avoid_: log line, ping, metric.
+
+**Install id**:
+A random identifier created on first run that names one installation of the app,
+never a person; clearing app or site data replaces it.
+_Avoid_: user id, device id.
+
+**Session**:
+One run of the app from launch to exit, whose id groups the **Events** it sends.
+_Avoid_: visit, connection.
+
+**Track pseudonym**:
+A truncated hash of a track's game title, track title and platform, sent in
+place of its name so plays can be counted without revealing the library.
+_Avoid_: track id, track name.
+
+**Artist pseudonym**:
+The same construction as a **Track pseudonym**, applied to an artist's name.
+_Avoid_: artist id, composer name.
+
+**Recorded play**:
+A play that passed the history rule (ten seconds listened or reached the end)
+and was written to playback history; **Telemetry** counts exactly these.
+_Avoid_: listen, stream, scrobble.

@@ -28,6 +28,11 @@ import net.sigmabeta.chipbox.scanner.Scanner
 import net.sigmabeta.chipbox.scanner.state.ScannerState
 import net.sigmabeta.chipbox.settings.ChipboxSettingsManager
 import net.sigmabeta.chipbox.strings.api.ChipboxStringId
+import net.sigmabeta.chipbox.telemetry.ChipboxTelemetry
+import net.sigmabeta.chipbox.telemetry.SettingName
+import net.sigmabeta.chipbox.telemetry.TelemetryAction
+import net.sigmabeta.chipbox.telemetry.TelemetryConsent
+import net.sigmabeta.chipbox.telemetry.TelemetryDetail
 import net.sigmabeta.chipbox.common.ui.list.api.ChipboxListViewModel
 import net.sigmabeta.sage.appcomm.LCE
 import net.sigmabeta.sage.appcomm.SageAction
@@ -49,9 +54,12 @@ class SettingsViewModel(
     private val playbackHistoryRepository: PlaybackHistoryRepository,
     private val scanner: Scanner,
     private val librarySource: LibrarySource,
+    private val telemetryConsent: TelemetryConsent,
+    private val telemetry: ChipboxTelemetry,
     private val appInfo: AppInfo,
     stringProvider: StringProvider,
     private val hatchet: Hatchet,
+    private val crashTrigger: CrashTrigger = BackgroundCrashTrigger,
 ) : ChipboxListViewModel<SettingsState>(
     SettingsState(),
     stringProvider,
@@ -101,6 +109,11 @@ class SettingsViewModel(
         viewModelScope.launch {
             settingsManager.getFadeInEnabled().collect { value ->
                 updateState { it.copy(muffleGlitchesOnStart = value) }
+            }
+        }
+        viewModelScope.launch {
+            telemetryConsent.enabled.collect { value ->
+                updateState { it.copy(telemetryEnabled = value) }
             }
         }
         viewModelScope.launch {
@@ -164,10 +177,7 @@ class SettingsViewModel(
     }
 
     override fun handleAction(action: SageAction) {
-        // Host policy, enforced at the action seam as well as in the rendered list: a stale row or
-        // a synthetic event must not reach server-owned library state or hidden debug surfaces.
-        if (!capabilities.canManageLibrary && action.requiresLibraryAdmin()) return
-        if (!capabilities.showDebugSection && action.requiresDebugSection()) return
+        if (!isAllowed(action)) return
 
         when (action) {
             // At most one dropdown open at a time: re-tapping the open one closes it; tapping
@@ -178,22 +188,40 @@ class SettingsViewModel(
 
             is SettingsAction.ThemeModeSelected -> {
                 settingsManager.setThemeMode(action.mode)
+                reportSetting(SettingName.THEME, action.mode)
                 collapseDropdowns()
             }
 
             is SettingsAction.ResamplerModeSelected -> {
                 settingsManager.setResamplerMode(action.mode)
+                reportSetting(SettingName.RESAMPLER, action.mode)
                 collapseDropdowns()
             }
 
-            SettingsAction.ShuffleSkipsShortTracksToggled ->
-                settingsManager.setShuffleSkipsShortTracks(!state.value.shuffleSkipsShortTracks)
+            // Stores at once; the reporter stops recording and drops its queue on its next flush.
+            SettingsAction.ShareTelemetryToggled -> {
+                val enabled = !state.value.telemetryEnabled
+                telemetryConsent.setEnabled(enabled)
+                reportSetting(SettingName.TELEMETRY, enabled)
+            }
 
-            SettingsAction.NormalizeVolumeToggled ->
-                settingsManager.setVolumeNormalizationEnabled(!state.value.normalizeVolume)
+            SettingsAction.ShuffleSkipsShortTracksToggled -> {
+                val enabled = !state.value.shuffleSkipsShortTracks
+                settingsManager.setShuffleSkipsShortTracks(enabled)
+                reportSetting(SettingName.SHUFFLE_SKIPS_SHORT_TRACKS, enabled)
+            }
 
-            SettingsAction.MuffleGlitchesToggled ->
-                settingsManager.setFadeInEnabled(!state.value.muffleGlitchesOnStart)
+            SettingsAction.NormalizeVolumeToggled -> {
+                val enabled = !state.value.normalizeVolume
+                settingsManager.setVolumeNormalizationEnabled(enabled)
+                reportSetting(SettingName.NORMALIZE_VOLUME, enabled)
+            }
+
+            SettingsAction.MuffleGlitchesToggled -> {
+                val enabled = !state.value.muffleGlitchesOnStart
+                settingsManager.setFadeInEnabled(enabled)
+                reportSetting(SettingName.MUFFLE_GLITCHES, enabled)
+            }
 
             is SettingsAction.RepositorySourceSelected -> {
                 debugSettingsManager.setRepositorySource(action.source)
@@ -232,11 +260,13 @@ class SettingsViewModel(
 
             is SettingsAction.BrandFontSelected -> {
                 settingsManager.setBrandFont(action.font.name)
+                reportSetting(SettingName.LARGE_FONT, action.font)
                 collapseDropdowns()
             }
 
             is SettingsAction.PlainFontSelected -> {
                 settingsManager.setPlainFont(action.font.name)
+                reportSetting(SettingName.SMALL_FONT, action.font)
                 collapseDropdowns()
             }
 
@@ -278,6 +308,13 @@ class SettingsViewModel(
                 it.copy(snapshotImportVisible = !it.snapshotImportVisible)
             }
 
+            // Telemetry check: the error forwarder turns this into an `error` Event whose operation
+            // is this class.
+            SettingsAction.LogTestErrorClicked -> hatchet.e(TEST_ERROR_MESSAGE)
+
+            // Telemetry check: the process dies; the next launch sends the recorded crash.
+            SettingsAction.ForceCrashClicked -> crashTrigger.crash()
+
             is SageAction.EditTextSubmitted -> if (action.id == SettingsState.SNAPSHOT_IMPORT_EDIT_ID) {
                 onSnapshotImportSubmitted(action.text)
             }
@@ -294,8 +331,19 @@ class SettingsViewModel(
     // *Selected actions, so collapse in one place.
     private fun collapseDropdowns() = updateState { it.copy(expandedDropdownId = null) }
 
+    /** One `setting_changed` for a Settings entry whose value is an enum (a theme, a font, …). */
+    private fun reportSetting(name: SettingName, value: Enum<*>) =
+        telemetry.recordAction(TelemetryAction.SETTING_CHANGED, TelemetryDetail.setting(name, value))
+
+    /** One `setting_changed` for a toggle, reported as `on` / `off`. */
+    private fun reportSetting(name: SettingName, value: Boolean) = telemetry.recordAction(
+        TelemetryAction.SETTING_CHANGED,
+        TelemetryDetail.setting(name, TelemetryDetail.on(value)),
+    )
+
     private fun onFolderPicked(uri: String) {
         librarySource.addLibraryLocation(uri)
+        telemetry.recordAction(TelemetryAction.FOLDER_ADDED)
         // Adding a folder kicks off a scan and opens the live status screen (via onRescanClicked).
         onRescanClicked()
     }
@@ -429,6 +477,19 @@ class SettingsViewModel(
         }
     }
 
+    /**
+     * Host policy, enforced at the action seam as well as in the rendered list: a stale row or a
+     * synthetic event must not reach server-owned library state or hidden debug surfaces. The
+     * telemetry checks log errors and kill the process, so they also need the five-tap toggle on:
+     * a stale row must not fire them once the section is hidden again.
+     */
+    private fun isAllowed(action: SageAction): Boolean = when {
+        !capabilities.canManageLibrary && action.requiresLibraryAdmin() -> false
+        !capabilities.showDebugSection && action.requiresDebugSection() -> false
+        action.isTelemetryCheck() && state.value.shouldShowDebug != true -> false
+        else -> true
+    }
+
     /** Actions that mutate or navigate through server-owned library administration. */
     private fun SageAction.requiresLibraryAdmin(): Boolean = when (this) {
         SettingsAction.AddFolderClicked,
@@ -452,6 +513,8 @@ class SettingsViewModel(
         SettingsAction.CrashLogClicked,
         SettingsAction.ComponentLibraryClicked,
         SettingsAction.ImportSnapshotClicked,
+        SettingsAction.LogTestErrorClicked,
+        SettingsAction.ForceCrashClicked,
         is SettingsAction.RepositorySourceSelected,
         is SettingsAction.GeneratorSourceSelected,
         is SettingsAction.SpeakerSourceSelected,
@@ -468,6 +531,9 @@ class SettingsViewModel(
         else -> false
     }
 
+    private fun SageAction.isTelemetryCheck(): Boolean =
+        this == SettingsAction.LogTestErrorClicked || this == SettingsAction.ForceCrashClicked
+
     private fun formatBuildDate(epochMs: Long?): String? =
         epochMs?.let { formatLongDate(it) }
 
@@ -476,6 +542,7 @@ class SettingsViewModel(
         private const val LOAD_OP_CLEAR = "settings.clear_library"
         private const val LOAD_OP_CLEAR_HISTORY = "settings.clear_history"
         private const val DEBUG_TAP_THRESHOLD = 5
+        private const val TEST_ERROR_MESSAGE = "Test error from the debug section"
         private const val GITHUB_URL = "https://github.com/sigmabeta/chipbox"
     }
 }

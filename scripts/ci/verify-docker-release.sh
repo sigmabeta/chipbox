@@ -344,8 +344,11 @@ check(img['if'].nil?,
       'release web-image job must run on a tag push (no job-level if)')
 check((img['permissions'] || {})['contents'] == 'read',
       'release web-image job must declare permissions: contents: read')
-check(!img.to_s.include?('secrets.'),
-      'release web-image job must not consume credentials/secrets')
+# The one exception is the Telemetry write token: the browser app serves it in telemetry-config.js,
+# so it is public once deployed, and it grants writes to the collector only. No credential may
+# reach this job.
+check(!img.to_s.gsub('secrets.TELEMETRY_TOKEN', '').include?('secrets.'),
+      'release web-image job must not consume credentials/secrets (only the Telemetry write token)')
 check(!steps(img).any? { |s| s['uses'].to_s.include?('docker/login-action') },
       'release web-image job must not log in to a registry')
 

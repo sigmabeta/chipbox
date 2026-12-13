@@ -19,6 +19,9 @@ kotlin {
                 implementation(libs.kotlinx.serialization.json)
                 implementation(libs.sage.common.appinfo)
                 implementation(libs.sage.common.logging)
+                // CrashTelemetryDrain: the telemetry facade and consent, Storage for its marker, and
+                // TelemetryCrashFields for what a report says.
+                implementation(projects.cbox.common.telemetry.real)
             }
         }
 
@@ -36,6 +39,7 @@ kotlin {
                 implementation(libs.kotlinx.serialization.json)
                 implementation(libs.sage.common.appinfo)
                 implementation(libs.sage.common.logging)
+                implementation(projects.cbox.common.telemetry.fake)
             }
         }
     }

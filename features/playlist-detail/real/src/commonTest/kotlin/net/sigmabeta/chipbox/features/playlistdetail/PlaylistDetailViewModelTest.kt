@@ -15,6 +15,9 @@ import net.sigmabeta.chipbox.player.director.SessionRequest
 import net.sigmabeta.chipbox.player.director.fake.FakeDirector
 import net.sigmabeta.chipbox.playlists.fake.FakePlaylistsRepository
 import net.sigmabeta.chipbox.repository.fake.FakeRepository
+import net.sigmabeta.chipbox.telemetry.TelemetryAction
+import net.sigmabeta.chipbox.telemetry.fake.FakeChipboxTelemetry
+import net.sigmabeta.chipbox.telemetry.fake.FakeChipboxTelemetry.Call
 import net.sigmabeta.sage.appcomm.LCE
 import net.sigmabeta.sage.appcomm.SageAction
 import net.sigmabeta.sage.components.EditTextListModel
@@ -49,7 +52,15 @@ class PlaylistDetailViewModelTest {
                 2L to trackOf(2L, "Second"),
             ),
         )
-        val vm = PlaylistDetailViewModel(id, repository, playlists, FakeDirector(), FakeStringProvider.ids(), BluntHatchet())
+        val vm = PlaylistDetailViewModel(
+            id,
+            repository,
+            playlists,
+            FakeDirector(),
+            FakeChipboxTelemetry(),
+            FakeStringProvider.ids(),
+            BluntHatchet(),
+        )
 
         val state = vm.state.first { (it.tracks as? LCE.Content)?.data?.isNotEmpty() == true }
         // Order follows the playlist's positions (2 then 1), not the id order.
@@ -64,6 +75,7 @@ class PlaylistDetailViewModelTest {
             repository = FakeRepository(emptyMap()),
             playlists = FakePlaylistsRepository(),
             director = FakeDirector(),
+            telemetry = FakeChipboxTelemetry(),
             stringProvider = FakeStringProvider.ids(),
             hatchet = BluntHatchet(),
         )
@@ -126,6 +138,21 @@ class PlaylistDetailViewModelTest {
         vm.sendAction(PlaylistDetailAction.TrackRemoved(2L))
 
         assertEquals(listOf(1L, 3L), playlists.trackIds(id).first())
+    }
+
+    @Test
+    fun `TrackRemoved reports the removed track once`() = runTest {
+        val telemetry = FakeChipboxTelemetry()
+        val (vm, playlists, id) = seededVm(listOf(1L, 2L, 3L), telemetry)
+        vm.state.first { (it.tracks as? LCE.Content)?.data?.size == 3 }
+
+        vm.sendAction(PlaylistDetailAction.TrackRemoved(2L))
+
+        assertEquals(listOf(1L, 3L), playlists.trackIds(id).first())
+        assertEquals(
+            listOf<Call>(Call.Action(TelemetryAction.PLAYLIST_TRACK_REMOVED, null)),
+            telemetry.calls,
+        )
     }
 
     @Test
@@ -229,15 +256,27 @@ class PlaylistDetailViewModelTest {
         val playlists: FakePlaylistsRepository,
         val id: Long,
         val director: FakeDirector,
+        val telemetry: FakeChipboxTelemetry = FakeChipboxTelemetry(),
     )
 
-    private fun seededVm(trackIds: List<Long>): Seeded {
+    private fun seededVm(
+        trackIds: List<Long>,
+        telemetry: FakeChipboxTelemetry = FakeChipboxTelemetry(),
+    ): Seeded {
         val playlists = FakePlaylistsRepository()
         val id = playlists.seed("Mix", trackIds)
         val repository = FakeRepository(trackIds.associateWith { trackOf(it, "Track $it") })
         val director = FakeDirector()
-        val vm = PlaylistDetailViewModel(id, repository, playlists, director, FakeStringProvider.ids(), BluntHatchet())
-        return Seeded(vm, playlists, id, director)
+        val vm = PlaylistDetailViewModel(
+            id,
+            repository,
+            playlists,
+            director,
+            telemetry,
+            FakeStringProvider.ids(),
+            BluntHatchet(),
+        )
+        return Seeded(vm, playlists, id, director, telemetry)
     }
 
     private fun vmWithTracks(trackIds: List<Long>): PlaylistDetailViewModel = seededVm(trackIds).vm

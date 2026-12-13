@@ -1,9 +1,11 @@
 package net.sigmabeta.chipbox.jvm
 
+import dev.zacsweers.metro.asContribution
 import dev.zacsweers.metro.createGraphFactory
 import java.io.File
 import kotlinx.coroutines.launch
 import net.sigmabeta.chipbox.jvm.di.JvmChipboxGraph
+import net.sigmabeta.chipbox.jvm.di.JvmTelemetryLaunch
 import net.sigmabeta.chipbox.jvm.mediasession.createDesktopMediaControls
 import net.sigmabeta.sage.appdirs.appDataDir
 
@@ -17,11 +19,26 @@ private const val LIBRARY_DB_NAME = "library.sqlite"
 fun main() {
     val graph = buildGraph()
     graph.crashReporter.install()
+    // Telemetry for this launch: app_open (only with consent) once the Install id and the consent
+    // setting are read; a no-op when this build has no endpoint.
+    graph.telemetryReporter.start()
+    startTelemetryForwarding(graph)
     installMediaControls(graph)
     installSessionPersistence(graph)
     graph.playbackHistoryRecorder.observe()
     graph.scanFailureNotifRecorder.observe()
     runDesktop(graph)
+}
+
+/**
+ * Logged errors become error Events from here on, and the crashes recorded since the last launch
+ * are sent (redacted; the crash files stay for the crash-log screen). The crash handler itself
+ * stays synchronous and untouched; the drain reads the files on the disk dispatcher.
+ */
+private fun startTelemetryForwarding(graph: JvmChipboxGraph) {
+    val launch = graph.asContribution<JvmTelemetryLaunch>()
+    launch.telemetryErrorForwarder.attach(graph.telemetryReporter.telemetry)
+    launch.telemetryScope.launch(launch.telemetryDispatchers.disk) { launch.crashTelemetryDrain.drain() }
 }
 
 /**

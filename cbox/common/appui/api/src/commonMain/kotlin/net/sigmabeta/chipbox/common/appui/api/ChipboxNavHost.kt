@@ -309,6 +309,9 @@ internal object ChipboxTabsScreen : Screen {
                     val appUiViewModel = LocalChipboxAppUiViewModel.current
                     LaunchedEffect(activeRouteKey) {
                         appUiViewModel.setCurrentRoute(activeRouteKey)
+                        // Telemetry's one screen_view observation point: every tab root and deep
+                        // screen, list or freeform, passes through here once per change.
+                        appUiViewModel.onScreenShown(currentTarget())
                     }
                     ReExpandTopBarOnRouteChange(topBarScroll, activeRouteKey)
 

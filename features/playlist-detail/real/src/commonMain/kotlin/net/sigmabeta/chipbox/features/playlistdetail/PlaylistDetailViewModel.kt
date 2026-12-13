@@ -17,6 +17,8 @@ import net.sigmabeta.chipbox.player.director.SessionRequest
 import net.sigmabeta.chipbox.playlists.PlaylistsRepository
 import net.sigmabeta.chipbox.repository.Repository
 import net.sigmabeta.chipbox.strings.api.ChipboxStringId
+import net.sigmabeta.chipbox.telemetry.ChipboxTelemetry
+import net.sigmabeta.chipbox.telemetry.TelemetryAction
 import net.sigmabeta.sage.appcomm.LCE
 import net.sigmabeta.sage.appcomm.hasContent
 import net.sigmabeta.sage.appcomm.SageAction
@@ -33,6 +35,7 @@ class PlaylistDetailViewModel(
     private val repository: Repository,
     private val playlists: PlaylistsRepository,
     private val director: Director,
+    private val telemetry: ChipboxTelemetry,
     stringProvider: StringProvider,
     hatchet: Hatchet,
 ) : ChipboxListViewModel<PlaylistDetailState>(
@@ -156,7 +159,10 @@ class PlaylistDetailViewModel(
     }
 
     private fun removeTrack(trackId: Long) {
-        viewModelScope.launch { playlists.removeTrack(playlistId, trackId) }
+        viewModelScope.launch {
+            playlists.removeTrack(playlistId, trackId)
+            telemetry.recordAction(TelemetryAction.PLAYLIST_TRACK_REMOVED)
+        }
     }
 
     /**

@@ -18,6 +18,8 @@ import net.sigmabeta.chipbox.player.speaker.real.SourceDataLineSpeaker
 import net.sigmabeta.chipbox.player.generator.real.RealGenerator
 import net.sigmabeta.chipbox.repository.Repository
 import net.sigmabeta.chipbox.scanner.real.RealScanner
+import net.sigmabeta.chipbox.telemetry.real.ChipboxTelemetryReporter
+import net.sigmabeta.chipbox.telemetry.real.TelemetryBindings
 import net.sigmabeta.sage.appinfo.AppInfo
 import net.sigmabeta.sage.coroutines.bindings.AppScopeBindings
 import net.sigmabeta.sage.coroutines.bindings.JvmDispatcherBindings
@@ -44,6 +46,7 @@ import net.sigmabeta.sage.viewmodel.factory.ViewModelFactoryBindings
         JvmDispatcherBindings::class,
         AppScopeBindings::class,
         ViewModelFactoryBindings::class,
+        TelemetryBindings::class,
     ],
 )
 interface JvmChipboxGraph : ViewModelGraph {
@@ -59,6 +62,9 @@ interface JvmChipboxGraph : ViewModelGraph {
 
     /** Installs the uncaught-exception handler that serializes fatal crashes (see `Main.kt`). */
     val crashReporter: CrashReporter
+
+    /** This launch's Telemetry, started from `Main.kt`; a no-op when the build has no endpoint. */
+    val telemetryReporter: ChipboxTelemetryReporter
     val librarySource: LocalFileContentSource
     val scanner: RealScanner
     val generator: RealGenerator
