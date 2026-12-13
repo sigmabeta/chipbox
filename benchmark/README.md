@@ -505,6 +505,12 @@ test error*), `crash` (*Force a crash*, wait for the process to die), `relaunch`
 `opt_out_actions` (a navigation, a search and a favorite toggle),
 `opt_out_flush_wait` (90 s), `cleanup` (toggle back on), then `done`.
 
+When a Menu tap doesn't open Settings (the app's chrome can lag a fast tab switch), the
+test force-stops and relaunches the app and tries again; the log says `Settings did not
+open on attempt 1`. Queued Events survive, but each restart adds an `app_open`, a new
+session and a Home `screen_view` to that phase, so expect more of those than the steps
+above imply.
+
 At each boundary it writes `TELEMETRY_SMOKE phase=<name> t=<epoch ms>` to logcat
 (tag `TelemetrySmoke`) and as an instrumentation status, after one
 `TELEMETRY_SMOKE model=<Build.MODEL>` line. The 90 s waits are the reporter's

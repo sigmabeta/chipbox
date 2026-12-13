@@ -243,7 +243,8 @@ class TelemetrySmokeTest {
      * Opens Settings from the top bar's Menu. After a deep screen on the Search tab the app's
      * chrome can lag behind a tab switch (the bar hidden, or a Menu tap landing on another tab's
      * stack), so if a plain Menu tap doesn't open Settings this restarts the app, which always
-     * opens on a fresh Home. Events are already in the on-disk queue, so the restart loses none.
+     * opens on a fresh Home. Events are already in the on-disk queue, so the restart loses none,
+     * but it adds an app_open and a Home screen_view to the phase.
      */
     private fun openSettings() {
         for (attempt in 1..OPEN_SETTINGS_ATTEMPTS) {
@@ -324,7 +325,7 @@ class TelemetrySmokeTest {
     /**
      * Re-reads the telemetry row until [accept] takes its state, logging each read. Fails with the
      * last walk (each node's class, text, state description and checkable/checked flags) if it never
-     * does within [NAV_TIMEOUT_MS].
+     * does within [TOGGLE_TIMEOUT_MS].
      */
     private fun awaitTelemetryState(accept: (Boolean?) -> Boolean): ToggleRead {
         // Each read may scroll the list for several seconds, so this gets more than NAV_TIMEOUT_MS.
@@ -372,7 +373,7 @@ class TelemetrySmokeTest {
         return ToggleRead(row, state, walk)
     }
 
-    /** SAGE's checkbox row descriptions; Loading (or anything else) is not a state yet. */
+    /** The checkbox row's state descriptions (Chipbox's strings); Loading or anything else is not a state yet. */
     private fun stateFromDescription(description: String?): Boolean? = when (description) {
         CHECKED -> true
         UNCHECKED -> false
@@ -437,11 +438,16 @@ class TelemetrySmokeTest {
     }
 
     private fun clickByAccessibility(text: String): Boolean {
-        val root = InstrumentationRegistry.getInstrumentation().uiAutomation.rootInActiveWindow ?: return false
+        val root = instrumentation.uiAutomation.rootInActiveWindow ?: return false
         // Compose's virtual tree doesn't answer findAccessibilityNodeInfosByText, so walk it.
         var node = findNodeWithText(root, text)
-        while (node != null && !node.isClickable) node = node.parent
-        return node?.performAction(AccessibilityNodeInfo.ACTION_CLICK) == true
+        var depth = 0
+        // Bounded like readTelemetryRow, so a label without a clickable row never clicks a container.
+        while (node != null && !node.isClickable && depth < STATE_PARENT_DEPTH) {
+            node = node.parent
+            depth++
+        }
+        return node?.takeIf { it.isClickable }?.performAction(AccessibilityNodeInfo.ACTION_CLICK) == true
     }
 
     private fun findNodeWithText(root: AccessibilityNodeInfo, text: String): AccessibilityNodeInfo? {
@@ -495,6 +501,10 @@ class TelemetrySmokeTest {
     @Suppress("TooGenericExceptionCaught") // any failure is reported as this step's
     private fun phase(name: String, block: () -> Unit) {
         marker(name)
+        // Long waits (the scan, the flush waits) can outlast the screen timeout; a dark screen would
+        // send openSettings to its restart fallback and add Events the phase doesn't plan for.
+        device.wakeUp()
+        device.executeShellCommand("wm dismiss-keyguard")
         try {
             DeviceBenchmark.section(name) { block() }
         } catch (failure: Throwable) {
