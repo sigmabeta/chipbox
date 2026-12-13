@@ -7,6 +7,11 @@ plugins {
     application
 }
 
+sageJvm {
+    // Server only: the Ktor server, which no Android module depends on.
+    androidApiCheck = false
+}
+
 application {
     mainClass.set("net.sigmabeta.chipbox.server.MainKt")
     applicationName = "chipbox-server"

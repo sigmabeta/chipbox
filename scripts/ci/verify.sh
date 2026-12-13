@@ -197,8 +197,8 @@ verify_static_analysis() {
   echo "── scripts/ci/check-vendored-changes.sh"
   scripts/ci/check-vendored-changes.sh
   vendor_rc=$?
-  echo "── $VERIFY_GRADLE ktlintCheck detekt --continue -Pchipbox.skipNative"
-  "$VERIFY_GRADLE" ktlintCheck detekt --continue -Pchipbox.skipNative "${VERIFY_GRADLE_FLAGS[@]}"
+  echo "── $VERIFY_GRADLE ktlintCheck detekt androidApiCheck --continue -Pchipbox.skipNative"
+  "$VERIFY_GRADLE" ktlintCheck detekt androidApiCheck --continue -Pchipbox.skipNative "${VERIFY_GRADLE_FLAGS[@]}"
   rc=$?
   echo "── scripts/ci/verify-no-config-git.sh"
   scripts/ci/verify-no-config-git.sh

@@ -35,7 +35,7 @@ jobs:
     with:
       # No Paparazzi here: the LFS objects are only the goldens, so skip the fetch.
       lfs: 'false'
-      tasks: ktlintCheck detekt
+      tasks: ktlintCheck detekt androidApiCheck
       gradle-args: --continue --build-cache --no-daemon --max-workers=2 -Pchipbox.skipNative
       pre-script: |
         scripts/ci/verify-docker-release.sh

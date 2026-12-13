@@ -52,7 +52,7 @@ assert_rc "sa rc" 0 "$RC"
 assert_contains "sa strings" "$(cat "$APP/build/verification/logs/static-analysis.log")" \
   "check-user-facing-strings.sh --string-id-type ChipboxStringId"
 assert_contains "sa vendored" "$CALLS" "check-vendored-changes"
-assert_contains "sa gradle" "$CALLS" "gradlew ktlintCheck detekt --continue -Pchipbox.skipNative --build-cache"
+assert_contains "sa gradle" "$CALLS" "gradlew ktlintCheck detekt androidApiCheck --continue -Pchipbox.skipNative --build-cache"
 assert_contains "sa nocfg" "$CALLS" "verify-no-config-git"
 app_test_run STUB_VENDOR_RC=1 -- static-analysis
 assert_rc "sa fail rc" 1 "$RC"

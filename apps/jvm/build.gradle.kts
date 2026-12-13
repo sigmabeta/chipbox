@@ -17,6 +17,11 @@ plugins {
     id("chipbox.telemetry.config")
 }
 
+sageJvm {
+    // Desktop only: the Compose Desktop app, which no Android module depends on.
+    androidApiCheck = false
+}
+
 // Host emulator native libs are built by the chipbox.native.host plugin (the shared cacheable
 // build in build-logic) into build/jvm-native/libs/ via the `chipboxHostNativeLibs` aggregate
 // task. The compose.desktop `run` task + the jpackage app image wire to that directory + task below.
