@@ -18,7 +18,8 @@
 # `gf4` turns both into gibberish. A tag is still only as good as the stack: a method R8 inlines
 # into another class logs with that class's name. Overlaps the first-party part of the narrower
 # `-keepnames` rules further down (the Throwable rule also covers library exceptions); they stay
-# for their own reasons.
+# for their own reasons. scripts/ci/check-r8-keepnames.sh gates the release mapping on this rule
+# still holding.
 -keepnames class net.sigmabeta.**
 
 # Stack traces: crash reports (cbox/common/crash) store and share stackTraceToString(), so keep line
