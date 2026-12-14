@@ -21,13 +21,17 @@ Grouped by role:
   from the file header, so a warm hit does zero native loads/teardowns — and on
   JS skips the WASM module fetch)
   and `UncachedPcmTrackSourceFactory` (cache-bypass fallback: live emulator per
-  track, no read-through, no writer, no janitor — not wired in today).
+  track, no read-through, no writer, no janitor — not wired into the app; only
+  perfbench's `cache --uncached` uses it).
 - **`PcmTrackSource` implementations** — `CachedFilePcmSource` (cache **hit**:
   random-access reads over a complete file, no emulation), `CachingPcmSource`
   (cache **miss**: a writer coroutine races the emulator into `.pcm.tmp` while the
   reader trails on a separate handle, publishing a `watermark` and `awaitingRender`;
-  trims trailing silence, measures loudness, atomically promotes to `.pcm` on
-  completion), and `EmulatorPcmSource` (bare live emulator, all native calls
+  owns the shared `SilenceTracker` rule for all playback — fails a track with no
+  audible frame within 5 s and seals the file at a 5 s silent run after audio,
+  keeping shorter gaps as zeros — measures loudness, atomically promotes to `.pcm`
+  on completion), and
+  `EmulatorPcmSource` (bare live emulator, all native calls
   confined to the emulator dispatcher; `seek` unsupported; `measureLoudness`
   toggles its own BS.1770 pass — off when `CachingPcmSource` is the measurer).
 - **On-disk format** — `PcmCacheFile` (okio-backed read/write `object` with nested
@@ -49,6 +53,22 @@ Grouped by role:
   `PcmCacheHasherTest`, and JVM-only `CachingPcmSourceTest`,
   `EmulatorPcmSourceConfinementTest`, `EmulatorPcmSourceLoudnessTest`,
   `RealPcmTrackSourceFactoryTest`, `PcmCacheFileTest`, `PcmCacheJanitorTest`.
+
+## Silence handling
+
+The app plays every track through `RealPcmTrackSourceFactory`, so
+`CachingPcmSource`'s writer is the one place the trailing half of the shared
+silence rule runs (the generator only trims and aborts on leading silence). The
+writer reads 4096-frame buffers and feeds each to `SilenceTracker`: it holds
+whole silent buffers, writes them back as zeros when audio resumes, and on a
+5 s run drops them and seals the file. An audible buffer is always written
+whole, so the file ends at the end of the last audible buffer.
+
+The tracker measures true continuous silence: the silent tail after an audible
+buffer's last audible frame and the silent prefix before the next one's first
+audible frame count toward the 5 s. Before the shared rule the writer counted
+whole silent buffers only, so a gap now ends the track (or fails it, before any
+audio) up to two buffers' worth of partial silence sooner than it used to.
 
 ## Why depend on this module
 

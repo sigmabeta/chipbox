@@ -13,7 +13,9 @@ import net.sigmabeta.chipbox.player.cache.PcmCacheFormat
 import net.sigmabeta.chipbox.player.cache.PcmCacheKey
 import net.sigmabeta.chipbox.player.cache.PcmTrackSource
 import net.sigmabeta.chipbox.player.common.EbuR128
-import net.sigmabeta.chipbox.player.common.isBufferSilent
+import net.sigmabeta.chipbox.player.common.NO_AUDIO_ERROR_MESSAGE
+import net.sigmabeta.chipbox.player.common.SilenceDecision
+import net.sigmabeta.chipbox.player.common.SilenceTracker
 import net.sigmabeta.chipbox.utils.formatDecimal
 import net.sigmabeta.chipbox.utils.ioDispatcher
 import net.sigmabeta.sage.logging.Hatchet
@@ -103,8 +105,7 @@ internal class CachingPcmSource(
         val writeStart = TimeSource.Monotonic.markNow()
         val scratch = ShortArray(WRITER_BUFFER_FRAMES * 2)
         val zeroBuf = ShortArray(WRITER_BUFFER_FRAMES * 2)
-        val silenceTrimFrames = SILENCE_TRIM_SECONDS * emulatorSource.sampleRate
-        var pendingSilentFrames = 0L
+        val silenceTracker = SilenceTracker(emulatorSource.sampleRate)
         try {
             while (true) {
                 // emulatorSource.readFrames and writer.appendFrames are synchronous, so without
@@ -126,41 +127,45 @@ internal class CachingPcmSource(
                     break
                 }
 
-                if (isBufferSilent(scratch, framesGenerated)) {
-                    pendingSilentFrames += framesGenerated.toLong()
-                    if (pendingSilentFrames >= silenceTrimFrames) {
-                        if (writer.framesWritten == 0L) {
-                            // We've now counted the full silence window without a single
-                            // audible buffer, so this isn't trailing silence to trim — the
-                            // track has produced no audio at all. Surface it instead of
-                            // sealing an empty, "complete" cache entry that every future
-                            // play would serve back instantly as a silent track.
-                            writerError = "Track produced no audio within the first " +
-                                "$SILENCE_TRIM_SECONDS seconds."
-                        } else {
-                            // Trailing silence — trim by leaving pendingSilentFrames
-                            // unwritten and sealing the cache where the music actually ended.
-                            hatchet.d(
-                                "Cache trim for ${track.title}: dropping " +
-                                    "$pendingSilentFrames trailing silent frames."
-                            )
-                        }
+                when (val decision = silenceTracker.onBuffer(scratch, framesGenerated)) {
+                    is SilenceDecision.KeepPending -> {
+                        // Hold this silent buffer — only commit it if audible audio follows.
+                    }
+
+                    is SilenceDecision.NoAudio -> {
+                        // No audible buffer appeared before the shared timeout, so don't seal
+                        // an empty, "complete" cache entry that every future play would serve
+                        // back instantly as a silent track.
+                        writerError = NO_AUDIO_ERROR_MESSAGE
                         break
                     }
-                    // Hold this silent buffer — only commit it if audible audio follows.
-                } else {
-                    if (pendingSilentFrames > 0) {
-                        // Mid-track silent gap shorter than the trim threshold; persist it as
-                        // zero frames so it plays back in the right spot.
-                        writeZeroFrames(writer, zeroBuf, pendingSilentFrames)
-                        watermark.value = writer.framesWritten
-                        pendingSilentFrames = 0L
+
+                    is SilenceDecision.Ended -> {
+                        // Trailing silence — trim by leaving the held silent buffers unwritten and
+                        // sealing the cache where the music actually ended. The last written
+                        // buffer keeps its own sub-threshold tail (the run began inside it at
+                        // frame ${decision.runStartFrame}).
+                        hatchet.d(
+                            "Cache trim for ${track.title}: dropping " +
+                                "${decision.pendingSilentFrames} trailing silent frames " +
+                                "(silent from frame ${decision.runStartFrame})."
+                        )
+                        break
                     }
-                    measurer.process(scratch, framesGenerated)
-                    measuredLufs = measurer.integratedLoudness()
-                    measuredTruePeakDbtp = measurer.truePeakDbtp()
-                    writer.appendFrames(scratch, framesGenerated)
-                    watermark.value = writer.framesWritten
+
+                    is SilenceDecision.Audible -> {
+                        if (decision.pendingSilentFrames > 0) {
+                            // Mid-track silent gap shorter than the timeout; persist it as
+                            // zero frames so it plays back in the right spot.
+                            writeZeroFrames(writer, zeroBuf, decision.pendingSilentFrames)
+                            watermark.value = writer.framesWritten
+                        }
+                        measurer.process(scratch, framesGenerated)
+                        measuredLufs = measurer.integratedLoudness()
+                        measuredTruePeakDbtp = measurer.truePeakDbtp()
+                        writer.appendFrames(scratch, framesGenerated)
+                        watermark.value = writer.framesWritten
+                    }
                 }
             }
             if (writerError == null) {
@@ -307,9 +312,5 @@ internal class CachingPcmSource(
         /** ~93 ms @ 44.1 kHz; same shape as the existing buffer manager so writer throughput
          *  isn't bottlenecked by tiny native calls. */
         private const val WRITER_BUFFER_FRAMES = 4096
-
-        /** Trailing silence longer than this is dropped from the cache file. Mid-track silent
-         *  gaps shorter than this still get persisted so the track plays back in time. */
-        private const val SILENCE_TRIM_SECONDS = 5L
     }
 }

@@ -24,8 +24,10 @@ import net.sigmabeta.chipbox.models.Track
 import net.sigmabeta.chipbox.player.buffer.AudioBuffer
 import net.sigmabeta.chipbox.player.buffer.ProducerBufferManager
 import net.sigmabeta.chipbox.player.cache.PcmTrackSource
+import net.sigmabeta.chipbox.player.common.NO_AUDIO_ERROR_MESSAGE
 import net.sigmabeta.chipbox.player.common.SHORTS_PER_FRAME
-import net.sigmabeta.chipbox.player.common.STALL_TIMEOUT_MS
+import net.sigmabeta.chipbox.player.common.SilenceDecision
+import net.sigmabeta.chipbox.player.common.SilenceTracker
 import net.sigmabeta.chipbox.player.common.firstAudibleFrame
 import net.sigmabeta.chipbox.player.common.framesToMillis
 import net.sigmabeta.chipbox.player.common.isBufferSilent
@@ -92,9 +94,9 @@ abstract class BaseGenerator(
      *  leading silence is trimmed; once true the rest of the track passes through untouched. */
     private var audibleStarted: Boolean = false
 
-    /** Frames of leading silence dropped so far for the current track. Drives the
-     *  "no audio within the first N seconds" abort. */
-    private var silentLeadFrames: Int = 0
+    /** The shared silence rule over the current track's leading silence, created on its first
+     *  buffer. Drives the "no audio within the first N seconds" abort. */
+    private var leadingSilence: SilenceTracker? = null
 
     private val eventSink = MutableSharedFlow<GeneratorEvent>(
         replay = 0,
@@ -378,7 +380,7 @@ abstract class BaseGenerator(
 
         currentTrack = newTrack
         audibleStarted = false
-        silentLeadFrames = 0
+        leadingSilence = null
         val pcmSource = pcmSourceFactory.open(newTrack, bytes)
         currentSource = pcmSource
 
@@ -429,7 +431,7 @@ abstract class BaseGenerator(
         lastSilenceState = null
         lastSilenceTrackId = null
         audibleStarted = false
-        silentLeadFrames = 0
+        leadingSilence = null
         updateDebug {
             GeneratorDebugInfo(
                 looping = false,
@@ -480,7 +482,10 @@ abstract class BaseGenerator(
      * the freed space refilled so the buffer stays a full, contiguous block (the pipeline
      * always plays the whole array).
      *
-     * Aborts via [TrimResult.Aborted] if no audio appears within [STALL_TIMEOUT_MS].
+     * Aborts via [TrimResult.Aborted] when the shared [SilenceTracker] rule finds no audio
+     * within its timeout. Only the leading half of the rule lives here: the cache writer already
+     * cut every played track at its trailing silent run, and on a cached file this re-check is
+     * a no-op because the writer only keeps a leading run shorter than the timeout.
      */
     private suspend fun trimLeadingSilence(
         source: PcmTrackSource,
@@ -488,12 +493,17 @@ abstract class BaseGenerator(
         initialFrames: Int,
         sampleRate: Int,
     ): TrimResult {
+        val tracker = leadingSilence ?: SilenceTracker(sampleRate).also { leadingSilence = it }
         var frames = initialFrames
         var result: TrimResult? = null
         while (result == null) {
+            val decision = if (frames > 0) tracker.onBuffer(buffer, frames) else null
             val firstAudible = if (frames > 0) firstAudibleFrame(buffer, frames) else 0
             when {
                 frames <= 0 -> result = TrimResult.PassThrough(frames)
+
+                // The silent run (whole buffers plus this one's silent prefix) reached the timeout.
+                decision is SilenceDecision.NoAudio -> result = TrimResult.Aborted(NO_AUDIO_ERROR_MESSAGE)
 
                 firstAudible == 0 -> result = TrimResult.Audible(frames, 0)
 
@@ -511,16 +521,8 @@ abstract class BaseGenerator(
                 }
 
                 else -> {
-                    // Whole buffer silent.
-                    silentLeadFrames += frames
-                    val silenceTimeoutFrames = sampleRate.toLong() * STALL_TIMEOUT_MS / MILLIS_PER_SECOND
+                    // Whole buffer silent, still under the timeout.
                     when {
-                        silentLeadFrames.toLong() >= silenceTimeoutFrames ->
-                            result = TrimResult.Aborted(
-                                "Track produced no audio within the first " +
-                                    "${STALL_TIMEOUT_MS / MILLIS_PER_SECOND} seconds."
-                            )
-
                         source.isOver -> result = TrimResult.PassThrough(frames)
 
                         else -> {
