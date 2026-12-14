@@ -27,8 +27,10 @@ import org.junit.runner.RunWith
  * the snapshot's richest artist → Home, each from a fresh launch. Every iteration keeps a window
  * dump and screenshot at about 1 s and 5 s after the Home tap
  * (`failure-topbar-after-tab-switch-<n>-<1s|5s>.{xml,png}` in the additional test output), then
- * waits up to [MENU_TIMEOUT_MS] for Menu. The Search root raises the keyboard over the bottom bar,
- * so before the Home tap it closes the keyboard when (only when) it shows. An iteration that throws
+ * waits up to [MENU_TIMEOUT_MS] for Menu. The Search root raises the keyboard over the bottom bar:
+ * the control closes it with Back; an artist iteration presses nothing and waits for the app to hide
+ * it on artist detail. Just before the Home tap it keeps `…-<n>-pretap` and checks the screen is the
+ * one under test (Search root, or artist detail with Back and no Menu). An iteration that throws
  * is recorded with its reason and the next one runs, so one run always gives every sample; a missing
  * Home tab keeps `failure-topbar-after-tab-switch-<n>-no-home-tab` first. Not a perfbench axis;
  * run it alone by class filter, with the corpus and snapshot pushed as for `TelemetrySmokeTest`.
@@ -51,9 +53,9 @@ class TopBarAfterTabSwitchTest {
             lockPortrait(device)
 
             val results = linkedMapOf<String, String>()
-            results[CONTROL] = sample(CONTROL) { /* stay on the Search root */ }
+            results[CONTROL] = sample(CONTROL, artist = null)
             for (n in 1..ARTIST_ITERATIONS) {
-                results["$n"] = sample("$n") { openArtist(artist) }
+                results["$n"] = sample("$n", artist)
             }
             Log.i(LOG_TAG, "$DIAG_PREFIX results=$results")
             assertTrue("Home showed no '$MENU' after leaving Search: $results", results.values.all { it == PASS })
@@ -64,32 +66,51 @@ class TopBarAfterTabSwitchTest {
 
     /**
      * Runs one [iteration] and returns its outcome: [PASS], `menu-missing`, or `error: <message>`
-     * when a step threw. A throw is logged and recorded, not rethrown, so every iteration gives a sample.
+     * when a step threw (including `not on artist detail` / `not on the Search root` when the screen
+     * before the Home tap isn't the one under test). A throw is logged and recorded, not rethrown,
+     * so every iteration gives a sample.
      */
     @Suppress("TooGenericExceptionCaught") // any failure is this iteration's sample, not the run's end
-    private fun sample(name: String, onSearch: () -> Unit): String = try {
-        if (iteration(name, onSearch)) PASS else "menu-missing"
+    private fun sample(name: String, artist: String?): String = try {
+        if (iteration(name, artist)) PASS else "menu-missing"
     } catch (failure: Exception) {
         Log.e(LOG_TAG, "$DIAG_PREFIX iteration=$name error=${failure.message}", failure)
         "error: ${failure.message}"
     }
 
     /**
-     * Fresh launch on Home (Menu checked), Search tab, [onSearch], then a Home tab tap. Keeps the
-     * screen at ~1 s and ~5 s after the tap, then waits for Menu; returns whether it showed.
+     * Fresh launch on Home (Menu checked), Search tab, then either stays on the Search root
+     * ([artist] null, the control) or opens [artist]'s detail; then a Home tab tap. Before the tap it
+     * keeps the screen (`…-<name>-pretap`) and checks it is the screen under test. Keeps the screen
+     * at ~1 s and ~5 s after the tap, then waits for Menu; returns whether it showed.
      */
-    private fun iteration(name: String, onSearch: () -> Unit): Boolean {
+    private fun iteration(name: String, artist: String?): Boolean {
         relaunch()
         check(device.wait(Until.hasObject(By.desc(MENU)), NAV_TIMEOUT_MS)) { "fresh Home showed no '$MENU'" }
         tab(SEARCH)
         checkNotNull(awaitSearchField(device)) { "the Search screen showed no search field" }
-        onSearch()
 
         // The Search root focuses its field and raises the keyboard, which covers the bottom bar.
-        // Close it without touching navigation, then tap Home once its tab is in the bar.
-        val imeDismissed = dismissIme()
+        // On the Search root, Back closes it. On artist detail the app hides it by itself a moment
+        // after the push, so no Back is pressed there: one that lands after the hide pops the detail.
+        val imeDismissed: Boolean
+        val imeHideMs: Long
+        if (artist == null) {
+            imeDismissed = dismissIme()
+            imeHideMs = 0
+        } else {
+            openArtist(artist)
+            imeDismissed = false
+            imeHideMs = awaitImeHiddenOnArtistDetail(name)
+        }
         val home = awaitHomeTab(name)
-        Log.i(LOG_TAG, "$DIAG_PREFIX iteration=$name imeDismissed=$imeDismissed homeTab=${home.visibleBounds}")
+        keepFailureArtifacts(device, "$ARTIFACT_PREFIX-$name-pretap")
+        if (artist == null) checkOnSearchRoot() else checkOnArtistDetail(artist)
+        Log.i(
+            LOG_TAG,
+            "$DIAG_PREFIX iteration=$name screen=${if (artist == null) "search-root" else "artist-detail"} " +
+                "imeDismissed=$imeDismissed imeHideMs=$imeHideMs homeTab=${home.visibleBounds}",
+        )
         home.click()
         val tapped = SystemClock.uptimeMillis()
         // Observation points the brief asks for, not waits for a condition: the screen is kept as
@@ -116,6 +137,41 @@ class TopBarAfterTabSwitchTest {
         }
         val searchBarBottom = awaitSearchField(device)?.visibleBounds?.bottom ?: 0
         check(tapArtistTile(device, artist, searchBarBottom)) { "could not open the artist from the results" }
+    }
+
+    /**
+     * Waits up to [IME_SELF_HIDE_TIMEOUT_MS] for the keyboard to go away by itself on artist detail,
+     * pressing nothing, and returns how long that took. If it stays up, keeps the screen
+     * (`…-<name>-ime-over-artist`) and throws: the keyboard would be covering the bottom bar.
+     */
+    private fun awaitImeHiddenOnArtistDetail(name: String): Long {
+        val start = SystemClock.uptimeMillis()
+        val deadline = start + IME_SELF_HIDE_TIMEOUT_MS
+        while (imeShown()) {
+            if (SystemClock.uptimeMillis() >= deadline) {
+                keepFailureArtifacts(device, "$ARTIFACT_PREFIX-$name-ime-over-artist")
+                error("the keyboard stayed up over artist detail for $IME_SELF_HIDE_TIMEOUT_MS ms")
+            }
+            SystemClock.sleep(SHORT_POLL_MS)
+        }
+        return SystemClock.uptimeMillis() - start
+    }
+
+    /** Artist detail is up: [artist] and its Play All on screen, Back in the top bar, no Menu. */
+    private fun checkOnArtistDetail(artist: String) {
+        val ok = device.hasObject(By.desc(BACK)) &&
+            device.hasObject(By.text(artist)) &&
+            device.hasObject(By.text(UiScrollBenchmark.ARTIST_DETAIL_CTA)) &&
+            !device.hasObject(By.desc(MENU))
+        check(ok) { "not on artist detail" }
+    }
+
+    /** The Search root is up: its field on screen, and neither Back nor Menu in a top bar. */
+    private fun checkOnSearchRoot() {
+        val ok = UiScrollBenchmark.searchField(device) != null &&
+            !device.hasObject(By.desc(BACK)) &&
+            !device.hasObject(By.desc(MENU))
+        check(ok) { "not on the Search root" }
     }
 
     private fun relaunch() {
@@ -159,10 +215,11 @@ class TopBarAfterTabSwitchTest {
     }
 
     /**
-     * Closes the soft keyboard if, and only if, it is showing, and returns whether it did. Back is
-     * pressed only while `dumpsys input_method` reports the keyboard shown, and the keyboard consumes
-     * that press, so it never pops a screen (the artist detail stays). Each press is followed by a
-     * bounded wait for the keyboard to report hidden.
+     * Closes the soft keyboard on the Search root if, and only if, it is showing, and returns
+     * whether it did. Back is pressed only while `dumpsys input_method` reports the keyboard shown,
+     * and each press is followed by a bounded wait for it to report hidden. Used only on the Search
+     * root: the dump can read shown just before the app hides the keyboard itself, and a Back that
+     * then reaches the app pops whatever is pushed. The pretap check catches a Back that switched tab.
      */
     private fun dismissIme(): Boolean {
         var dismissed = false
@@ -202,6 +259,7 @@ class TopBarAfterTabSwitchTest {
         const val SHORT_POLL_MS = 200L
         const val IME_HIDE_TIMEOUT_MS = 3_000L
         const val IME_BACK_ATTEMPTS = 2
+        const val IME_SELF_HIDE_TIMEOUT_MS = 5_000L
         const val FIRST_CAPTURE_MS = 1_000L
         const val SECOND_CAPTURE_MS = 5_000L
         const val MENU_TIMEOUT_MS = 10_000L
@@ -210,6 +268,7 @@ class TopBarAfterTabSwitchTest {
         const val HOME = "Home"
         const val SEARCH = "Search"
         const val MENU = "Menu"
+        const val BACK = "Back"
         const val GAME_OF_THE_DAY = "Game of the day"
 
         /** InputMethodManagerService's dump line while the keyboard is up (API 26 through 36). */
