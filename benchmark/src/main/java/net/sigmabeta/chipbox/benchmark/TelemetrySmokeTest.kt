@@ -101,7 +101,7 @@ class TelemetrySmokeTest {
         setTelemetry(enabled = true)
     }
 
-    /** Home, Library, a game's detail, Search, then Home again on the way to Settings. */
+    /** Home, Library, a game's detail, Search, then (Back) Home again on the way to Settings. */
     private fun navigate() {
         tab(HOME)
         awaitText(GAME_OF_THE_DAY, NAV_TIMEOUT_MS, "Home")
@@ -245,22 +245,48 @@ class TelemetrySmokeTest {
     /**
      * Opens Settings from the top bar's Menu, which only a tab root with a visible top bar shows:
      * the Search root hides the bar, and a deep screen (game or artist detail) shows Back in its
-     * place. So it first goes to the Home tab, which pops whatever stack the run left behind; that
-     * adds a Home screen_view to the phase. If Settings still doesn't open, it restarts the app
-     * once as a last resort (an app_open, a new session and another Home screen_view).
+     * place. So it backs out until Menu shows ([backToMenu]). If Settings still doesn't open, it
+     * restarts the app once as a last resort (an app_open, a new session and a Home screen_view).
      */
     private fun openSettings() {
         for (attempt in 1..OPEN_SETTINGS_ATTEMPTS) {
             if (device.hasObject(By.text(SETTINGS_TITLE))) return
-            if (attempt > 1) restartApp() else tab(HOME)
-            val menu = device.wait(Until.findObject(By.desc(MENU)), NAV_TIMEOUT_MS)
+            var backs = 0
+            val menu = if (attempt > 1) {
+                restartApp()
+                device.wait(Until.findObject(By.desc(MENU)), NAV_TIMEOUT_MS)
+            } else {
+                backToMenu { backs++ }
+            }
             val bounds = menu?.let { runCatching { it.visibleBounds }.getOrNull() }
+            Log.i(
+                LOG_TAG,
+                "$DIAG_PREFIX phase=$phaseName attempt=$attempt backs=$backs menuFound=${menu != null} bounds=$bounds",
+            )
+            // Captured at once, while the screen that lacks Menu is still up; the dump lands in the
+            // additional test output the Gradle task copies back.
+            if (menu == null) keepFailureArtifacts(device, "telemetry-smoke-no-menu-$phaseName-$attempt")
             menu?.click()
-            Log.i(LOG_TAG, "$DIAG_PREFIX phase=$phaseName attempt=$attempt menuFound=${menu != null} bounds=$bounds")
             if (device.wait(Until.hasObject(By.text(SETTINGS_TITLE)), NAV_TIMEOUT_MS)) return
             Log.i(LOG_TAG, "Settings did not open on attempt $attempt")
         }
         error("Settings did not open from the '$MENU' button after $OPEN_SETTINGS_ATTEMPTS attempts")
+    }
+
+    /**
+     * Presses Back until the top bar shows Menu, at most [BACK_ATTEMPTS] times, and returns it.
+     * From artist detail on the Search tab that is two presses: one pops to the Search root, the
+     * next is the shell's Search-root back, which switches to the Home tab. It does not tap the
+     * Home tab instead: on a phone, leaving a deep Search screen that way showed Home without Menu.
+     * Back is only pressed while Menu is absent, so it never backs out of a tab root that has it.
+     */
+    private fun backToMenu(onBack: () -> Unit): UiObject2? {
+        repeat(BACK_ATTEMPTS) {
+            device.wait(Until.findObject(By.desc(MENU)), SHORT_WAIT_MS)?.let { return it }
+            device.pressBack()
+            onBack()
+        }
+        return device.wait(Until.findObject(By.desc(MENU)), NAV_TIMEOUT_MS)
     }
 
     private fun restartApp() {
