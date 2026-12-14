@@ -14,6 +14,7 @@ import androidx.test.uiautomator.Direction
 import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.UiObject2
 import androidx.test.uiautomator.Until
+import java.io.File
 import net.sigmabeta.chipbox.benchmark.UiScrollBenchmark.Companion.SEARCH_SECTION_HEADERS
 import net.sigmabeta.chipbox.benchmark.UiScrollBenchmark.Companion.awaitSearchField
 import net.sigmabeta.chipbox.benchmark.UiScrollBenchmark.Companion.enterSearchQuery
@@ -48,6 +49,9 @@ class TelemetrySmokeTest {
 
     /** Set while the telemetry toggle is off, so a failure still turns it back on. */
     private var optedOut = false
+
+    /** The phase currently running, so diagnostics written from a helper name their phase. */
+    private var phaseName = ""
 
     @Test
     fun telemetrySmoke() {
@@ -250,11 +254,40 @@ class TelemetrySmokeTest {
         for (attempt in 1..OPEN_SETTINGS_ATTEMPTS) {
             if (device.hasObject(By.text(SETTINGS_TITLE))) return
             if (attempt > 1) restartApp()
-            device.wait(Until.findObject(By.desc(MENU)), NAV_TIMEOUT_MS)?.click()
+            val menu = device.wait(Until.findObject(By.desc(MENU)), NAV_TIMEOUT_MS)
+            val bounds = menu?.let { runCatching { it.visibleBounds }.getOrNull() }
+            menu?.click()
+            Log.i(
+                LOG_TAG,
+                "$DIAG_PREFIX openSettings phase=$phaseName attempt=$attempt " +
+                    "menuFound=${menu != null} menuClicked=${menu != null} menuBounds=$bounds",
+            )
             if (device.wait(Until.hasObject(By.text(SETTINGS_TITLE)), NAV_TIMEOUT_MS)) return
             Log.i(LOG_TAG, "Settings did not open on attempt $attempt")
+            saveOpenSettingsDiagnostics(attempt)
         }
         error("Settings did not open from the '$MENU' button after $OPEN_SETTINGS_ATTEMPTS attempts")
+    }
+
+    /**
+     * Saves what the device showed when a Menu tap did not open Settings: a window hierarchy dump
+     * and a screenshot under [DIAG_DIR], named by [phaseName] and [attempt], and logs their
+     * absolute paths under [DIAG_PREFIX]. Best effort, like `keepFailureArtifacts`.
+     */
+    private fun saveOpenSettingsDiagnostics(attempt: Int) {
+        val dir = File(DIAG_DIR)
+        device.executeShellCommand("mkdir -p ${dir.absolutePath}")
+        val stem = "menu-$phaseName-attempt$attempt"
+        val hierarchy = File(dir, "$stem.xml")
+        val screenshot = File(dir, "$stem.png")
+        val hierarchySaved = runCatching { device.dumpWindowHierarchy(hierarchy) }.isSuccess && hierarchy.length() > 0
+        val screenshotSaved = runCatching { device.takeScreenshot(screenshot) }.isSuccess && screenshot.length() > 0
+        Log.i(
+            LOG_TAG,
+            "$DIAG_PREFIX phase=$phaseName attempt=$attempt " +
+                "hierarchy=${hierarchy.absolutePath} saved=$hierarchySaved " +
+                "screenshot=${screenshot.absolutePath} saved=$screenshotSaved",
+        )
     }
 
     private fun restartApp() {
@@ -500,6 +533,7 @@ class TelemetrySmokeTest {
     /** Writes a phase marker, then runs [block]; a failure names the step. */
     @Suppress("TooGenericExceptionCaught") // any failure is reported as this step's
     private fun phase(name: String, block: () -> Unit) {
+        phaseName = name
         marker(name)
         // Long waits (the scan, the flush waits) can outlast the screen timeout; a dark screen would
         // send openSettings to its restart fallback and add Events the phase doesn't plan for.
@@ -534,6 +568,12 @@ class TelemetrySmokeTest {
     private companion object {
         const val TEST_NAME = "telemetrySmoke"
         const val LOG_TAG = "TelemetrySmoke"
+
+        /** Prefix of the openSettings diagnostic lines (menu state and artifact paths). */
+        const val DIAG_PREFIX = "TELEMETRY_SMOKE_DIAG"
+
+        /** Shared external folder for openSettings failure dumps, pullable with adb. */
+        const val DIAG_DIR = "/sdcard/Download/chipbox-smoke"
 
         /** The status code androidx.benchmark also reports progress with: neither a start nor a result. */
         const val STATUS_IN_PROGRESS = 2

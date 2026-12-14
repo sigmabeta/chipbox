@@ -524,7 +524,11 @@ When a Menu tap doesn't open Settings (the app's chrome can lag a fast tab switc
 test force-stops and relaunches the app and tries again; the log says `Settings did not
 open on attempt 1`. Queued Events survive, but each restart adds an `app_open`, a new
 session and a Home `screen_view` to that phase, so expect more of those than the steps
-above imply.
+above imply. Each attempt logs whether the Menu node was found and clicked and its bounds
+(`TELEMETRY_SMOKE_DIAG openSettings …`); a failed attempt dumps the window hierarchy and
+a screenshot to `/sdcard/Download/chipbox-smoke/menu-<phase>-attempt<n>.{xml,png}` and
+logs the paths (`TELEMETRY_SMOKE_DIAG phase=… …`), so the screen it was stuck on can be
+pulled from the device.
 
 At each boundary it writes `TELEMETRY_SMOKE phase=<name> t=<epoch ms>` to logcat
 (tag `TelemetrySmoke`) and as an instrumentation status, after one
