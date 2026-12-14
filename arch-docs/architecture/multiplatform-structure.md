@@ -103,6 +103,12 @@ Chipbox plugins (in `build-logic/convention/src/main/kotlin/`, applied as
   configuring invalidates the configuration cache on every commit, and one in
   generated code makes every commit recompile.
 
+`build-logic` is an included build, so the root `ktlintCheck`/`detekt`/`jvmTest`
+selectors don't reach it. Its lint (ktlint + detekt, the app's rules, a
+`detekt-baseline.xml` per project) runs through the root `buildLogicLint` task and
+its tests through `buildLogicTest`; `scripts/ci/verify.sh` (static-analysis,
+unit-test) and CI run both.
+
 Namespaces are set per-module in `kotlin { androidLibrary { namespace = "…" } }`
 (derived from the Gradle path, e.g. `:cbox:common:player:director:real` →
 `net.sigmabeta.chipbox.common.player.director.real`).

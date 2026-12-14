@@ -82,6 +82,8 @@ VERIFY_GRADLE_FLAGS=(--build-cache --configuration-cache --console=plain)
 # falls back to debug signing, so it builds on any machine. release-jvm builds the desktop emulator
 # natives (chipboxHostNativeLibs); the full jpackage packaging (createDistributable / .deb / .rpm) is
 # CI-only, since jpackage needs a full JDK a dev JBR may lack. Otherwise this matches CI.
+# The included build-logic build is out of reach of the task-name selectors (ktlintCheck, detekt,
+# jvmTest), so static-analysis adds the root buildLogicLint task and unit-test adds buildLogicTest.
 # web, web-image and the device-* axes are opt-in (VERIFY_OPT_IN, and verify_device_tasks for the
 # axes): they SKIP (exit 3) when their toolchain, daemon or device is unavailable, so a bare machine
 # stays green.
@@ -93,7 +95,7 @@ VERIFY_TASKS=(
   # The R8 keepnames gate against small mapping fixtures: no build, no APK.
   "r8-keepnames-test|shell|scripts/tests/check-r8-keepnames-test.sh"
   "benchmark|gradle|:benchmark:compileBenchmarkKotlin -Pchipbox.skipNative"
-  "unit-test|gradle|jvmTest --continue"
+  "unit-test|gradle|jvmTest buildLogicTest --continue"
   "screenshot|gradle|verifyPaparazziDebug --continue"
   "shared-build|gradle|:apps:jvm:classes"
   "web|shell|scripts/ci/web.sh"
@@ -197,8 +199,8 @@ verify_static_analysis() {
   echo "── scripts/ci/check-vendored-changes.sh"
   scripts/ci/check-vendored-changes.sh
   vendor_rc=$?
-  echo "── $VERIFY_GRADLE ktlintCheck detekt androidApiCheck --continue -Pchipbox.skipNative"
-  "$VERIFY_GRADLE" ktlintCheck detekt androidApiCheck --continue -Pchipbox.skipNative "${VERIFY_GRADLE_FLAGS[@]}"
+  echo "── $VERIFY_GRADLE ktlintCheck detekt androidApiCheck buildLogicLint --continue -Pchipbox.skipNative"
+  "$VERIFY_GRADLE" ktlintCheck detekt androidApiCheck buildLogicLint --continue -Pchipbox.skipNative "${VERIFY_GRADLE_FLAGS[@]}"
   rc=$?
   echo "── scripts/ci/verify-no-config-git.sh"
   scripts/ci/verify-no-config-git.sh

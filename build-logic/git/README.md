@@ -98,3 +98,8 @@ fixture, only kotlin-test/JUnit 4, so they stay out of the build path:
 ```sh
 ./gradlew -p build-logic :git:test
 ```
+
+The gates run them from the root build: `./gradlew buildLogicTest` (in `scripts/ci/verify.sh
+unit-test` and CI's unit-test job) runs every build-logic project's tests, and `./gradlew
+buildLogicLint` (in `verify.sh static-analysis` and CI's static-analysis job) runs ktlint and detekt
+over them, with the app's rules and a `detekt-baseline.xml` per project.

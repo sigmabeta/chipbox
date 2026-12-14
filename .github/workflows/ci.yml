@@ -35,7 +35,9 @@ jobs:
     with:
       # No Paparazzi here: the LFS objects are only the goldens, so skip the fetch.
       lfs: 'false'
-      tasks: ktlintCheck detekt androidApiCheck
+      # buildLogicLint: ktlint + detekt over the included build-logic build, which the
+      # task-name selectors before it don't reach.
+      tasks: ktlintCheck detekt androidApiCheck buildLogicLint
       gradle-args: --continue --build-cache --no-daemon --max-workers=2 -Pchipbox.skipNative
       pre-script: |
         scripts/ci/verify-docker-release.sh
@@ -109,8 +111,9 @@ jobs:
           cache-password: ${{ secrets.GRADLE_CACHE_PASSWORD }}
           cache-encryption-key: ${{ secrets.GRADLE_ENCRYPTION_KEY }}
       # jvmTest spins up Compose Desktop windows, so it needs an X display — same xvfb wrapper CI used.
-      - name: jvmTest (commonTest JVM target)
-        run: xvfb-run -a ./gradlew jvmTest --continue --build-cache --no-daemon --max-workers=2
+      # buildLogicTest runs the included build-logic build's tests, which jvmTest doesn't reach.
+      - name: jvmTest (commonTest JVM target) + build-logic tests
+        run: xvfb-run -a ./gradlew jvmTest buildLogicTest --continue --build-cache --no-daemon --max-workers=2
       - uses: actions/upload-artifact@v4
         if: always()
         with:

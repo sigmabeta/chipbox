@@ -38,7 +38,7 @@ assert_contains "--help" "$OUT" "verify.sh — run the same verification tasks C
 # ---- default run: no opt-in tasks, gradle flags kept, summary table
 app_test_run -- unit-test screenshot
 assert_rc "default rc" 0 "$RC"
-assert_contains "gradle flags" "$CALLS" "gradlew jvmTest --continue --build-cache --configuration-cache --console=plain"
+assert_contains "gradle flags" "$CALLS" "gradlew jvmTest buildLogicTest --continue --build-cache --configuration-cache --console=plain"
 assert_contains "table" "$OUT" "OVERALL: PASS"
 assert_file "summary" "$APP/build/verification/summary.txt"
 assert_file "log" "$APP/build/verification/logs/unit-test.log"
@@ -52,7 +52,7 @@ assert_rc "sa rc" 0 "$RC"
 assert_contains "sa strings" "$(cat "$APP/build/verification/logs/static-analysis.log")" \
   "check-user-facing-strings.sh --string-id-type ChipboxStringId"
 assert_contains "sa vendored" "$CALLS" "check-vendored-changes"
-assert_contains "sa gradle" "$CALLS" "gradlew ktlintCheck detekt androidApiCheck --continue -Pchipbox.skipNative --build-cache"
+assert_contains "sa gradle" "$CALLS" "gradlew ktlintCheck detekt androidApiCheck buildLogicLint --continue -Pchipbox.skipNative --build-cache"
 assert_contains "sa nocfg" "$CALLS" "verify-no-config-git"
 app_test_run STUB_VENDOR_RC=1 -- static-analysis
 assert_rc "sa fail rc" 1 "$RC"
