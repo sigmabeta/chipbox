@@ -29,5 +29,5 @@ dependencies {
     testImplementation(libs.kotlin.test.junit)
     testImplementation(libs.kotlinx.coroutines.test)
     testImplementation(projects.cbox.common.player.director.fake)
-    testImplementation("org.robolectric:robolectric:4.18.1")
+    testImplementation(chipbox.robolectric)
 }
