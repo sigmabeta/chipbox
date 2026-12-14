@@ -64,6 +64,7 @@ dependencies {
     // `hostEmulators()`, each behind a counting decorator) and the shared Track/chain-file model —
     // not the raw emulator loop.
     implementation(projects.cbox.common.player.cache.real)
+    implementation(projects.cbox.common.player.common.api)
     implementation(projects.cbox.common.player.emulators.api)
     implementation(projects.cbox.common.models.api)
 
@@ -86,6 +87,8 @@ dependencies {
 
     testImplementation(kotlin("test"))
     testImplementation(libs.junit4)
+    // Scriptable PcmTrackSource for the uncached silence-rule test.
+    testImplementation(projects.cbox.common.player.cache.fake)
     // The round-trip test imports a generated snapshot into the production DatabaseRepository over
     // the in-memory DAO fakes, then compares it to scanning the same corpus directly.
     testImplementation(projects.cbox.common.repository.real)

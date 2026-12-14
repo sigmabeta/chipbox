@@ -72,6 +72,16 @@ Each iteration emits a `GeneratorEvent`:
 - `Error(message)` — terminal (e.g. "cache writer fell behind reader" on heavy
   cores with a cold cache).
 
+**Shared silence rule**: `SilenceTracker` in `:cbox:common:player:common:api`
+defines that `STALL_TIMEOUT_MS` (5 s) of continuous digital silence means the
+track has no more audio. Before any audible frame the track fails with
+`NO_AUDIO_ERROR_MESSAGE` ("Track produced no audio within the first 5 seconds");
+after audio has started a silent run of 5 s ends the track at the start of that
+run (shorter gaps play as silence). The generator, the cache writer and
+perfbench's `--uncached` drain all feed buffers through the same tracker, so the
+cached and uncached paths agree; trailing silence the cache writer already
+trimmed is never seen twice by the generator.
+
 ## Emulators — `cbox/common/player/emulators` + `cbox/native/*`
 
 `Emulator` (abstract) defines `loadNativeLib`, `loadTrackInternal(path)`,

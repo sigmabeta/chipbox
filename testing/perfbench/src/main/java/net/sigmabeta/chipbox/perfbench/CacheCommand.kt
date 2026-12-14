@@ -14,6 +14,10 @@ import net.sigmabeta.chipbox.models.Track
 import net.sigmabeta.chipbox.player.cache.PcmTrackSource
 import net.sigmabeta.chipbox.player.cache.real.RealPcmTrackSourceFactory
 import net.sigmabeta.chipbox.player.cache.real.UncachedPcmTrackSourceFactory
+import net.sigmabeta.chipbox.player.common.NO_AUDIO_ERROR_MESSAGE
+import net.sigmabeta.chipbox.player.common.SilenceDecision
+import net.sigmabeta.chipbox.player.common.SilenceTracker
+import net.sigmabeta.chipbox.player.common.firstAudibleFrame
 import net.sigmabeta.sage.logging.BluntHatchet
 import net.sigmabeta.sage.logging.Hatchet
 import okio.FileSystem
@@ -145,12 +149,18 @@ private fun measureCachedTrack(
             contentSourceRegistry = registry,
             hatchet = hatchet,
         )
-        val (cold, coldPcm) = runBlocking { measurePhase(factory, counting, track, bytes, buffer) }
+        val (cold, coldPcm) = runBlocking {
+            measurePhase(factory, counting, track, bytes, buffer)
+        }
         require(cold.sourceClass == CACHE_MISS_CLASS) {
             "cold open unexpectedly used ${cold.sourceClass} (fresh cache was not fresh)"
         }
         val coldFrames = coldPcm.frames
-        val warm = runBlocking { List(args.repeat) { measurePhase(factory, counting, track, bytes, buffer) } }
+        val warm = runBlocking {
+            List(args.repeat) {
+                measurePhase(factory, counting, track, bytes, buffer, applySilenceRule = false)
+            }
+        }
         warm.forEach { (phase, pcm) ->
             require(phase.sourceClass == CACHE_HIT_CLASS) {
                 "warm open used ${phase.sourceClass} instead of $CACHE_HIT_CLASS"
@@ -207,7 +217,9 @@ private fun measureUncachedTrack(
             hatchet = hatchet,
         )
         val phases = runBlocking {
-            List(args.repeat) { measurePhase(factory, counting, track, bytes, buffer) }
+            List(args.repeat) {
+                measurePhase(factory, counting, track, bytes, buffer, applySilenceRule = true)
+            }
         }
         phases.forEach { (phase, pcm) ->
             require(phase.sourceClass == "EmulatorPcmSource") {
@@ -226,18 +238,20 @@ private fun measureUncachedTrack(
  * `open` on purpose: it is the user-visible latency, including everything the factory does before
  * it can hand back a readable source. Returns the phase and a fingerprint of the PCM it played.
  */
+@Suppress("LongParameterList")
 private suspend fun measurePhase(
     factory: PcmTrackSource.Factory,
     counting: CountingBackends,
     track: Track,
     bytes: ByteArray,
     buffer: ShortArray,
+    applySilenceRule: Boolean = false,
 ): Pair<CachePhase, PcmFingerprint> {
     counting.reset()
     val started = System.nanoTime()
     val source = factory.open(track, bytes)
     val (pcm, firstFrameNanos) = try {
-        readToEnd(source, buffer)
+        readToEnd(source, buffer, applySilenceRule)
     } finally {
         source.close()
     }
@@ -258,15 +272,34 @@ private suspend fun measurePhase(
  * Reads [source] to end-of-track, returning `(pcm, firstFrameNanos)`. A render-ahead writer
  * may not have produced the frames under the cursor yet; the generator contract is to poll rather
  * than treat one empty read as end-of-track. The deadline bounds a genuinely stalled writer.
+ *
+ * When [applySilenceRule] is set (the uncached path, whose source has no cache writer in front
+ * of it), the shared [SilenceTracker] rule is applied to the drained PCM so an all-silent track
+ * is rejected with [NO_AUDIO_ERROR_MESSAGE] and a trailing silent run ends at the start of the
+ * run exactly as playback does. The cached path leaves this off because the cache writer has
+ * already applied the rule; re-applying it over live-read chunk boundaries would double-count.
  */
-private suspend fun readToEnd(source: PcmTrackSource, buffer: ShortArray): Pair<PcmFingerprint, Long> {
+internal suspend fun readToEnd(
+    source: PcmTrackSource,
+    buffer: ShortArray,
+    applySilenceRule: Boolean = false,
+): Pair<PcmFingerprint, Long> = if (applySilenceRule) {
+    readToEndWithSilenceRule(source, buffer)
+} else {
+    readToEndRaw(source, buffer)
+}
+
+private suspend fun readToEndRaw(
+    source: PcmTrackSource,
+    buffer: ShortArray,
+): Pair<PcmFingerprint, Long> {
     var frames = 0L
     var hash = FNV_OFFSET_BASIS
     var firstFrameNanos = -1L
     val deadline = System.currentTimeMillis() + MAX_PHASE_WALL_SECONDS * MILLIS_PER_SECOND
     while (!source.isOver) {
         if (System.currentTimeMillis() > deadline) {
-            throw IllegalStateException("phase exceeded ${MAX_PHASE_WALL_SECONDS}s wall cap")
+            fail("phase exceeded ${MAX_PHASE_WALL_SECONDS}s wall cap")
         }
         val read = source.readFrames(buffer)
         if (read > 0) {
@@ -277,14 +310,96 @@ private suspend fun readToEnd(source: PcmTrackSource, buffer: ShortArray): Pair<
             }
             continue
         }
-        source.getLastError()?.let { throw IllegalStateException(it) }
+        source.getLastError()?.let { fail(it) }
         yield()
     }
     return PcmFingerprint(frames, hash) to firstFrameNanos
 }
 
+private suspend fun readToEndWithSilenceRule(
+    source: PcmTrackSource,
+    buffer: ShortArray,
+): Pair<PcmFingerprint, Long> {
+    val deadline = System.currentTimeMillis() + MAX_PHASE_WALL_SECONDS * MILLIS_PER_SECOND
+    val scan = PcmScan(source.sampleRate)
+    while (!source.isOver && !scan.finished) {
+        if (System.currentTimeMillis() > deadline) {
+            fail("phase exceeded ${MAX_PHASE_WALL_SECONDS}s wall cap")
+        }
+        val read = source.readFrames(buffer)
+        if (read > 0) {
+            scan.onRead(buffer, read)
+            continue
+        }
+        source.getLastError()?.let { fail(it) }
+        yield()
+    }
+    return scan.fingerprint() to scan.firstFrameNanos
+}
+
+private fun fail(message: String): Nothing = throw IllegalStateException(message)
+
+/** Folds PCM read from a source into the FNV-1a fingerprint under the shared silence rule. */
+private class PcmScan(sampleRate: Int) {
+    private val tracker = SilenceTracker(sampleRate)
+    private var frames = 0L
+    private var hash = FNV_OFFSET_BASIS
+
+    var firstFrameNanos: Long = -1L
+        private set
+
+    var finished: Boolean = false
+        private set
+
+    fun fingerprint(): PcmFingerprint = PcmFingerprint(frames, hash)
+
+    fun onRead(buffer: ShortArray, read: Int) {
+        if (firstFrameNanos < 0) firstFrameNanos = System.nanoTime()
+        val wasAudible = tracker.audibleStarted
+        when (val decision = tracker.onBuffer(buffer, read)) {
+            is SilenceDecision.KeepPending -> Unit
+
+            is SilenceDecision.NoAudio -> fail(NO_AUDIO_ERROR_MESSAGE)
+
+            is SilenceDecision.Ended -> finished = true
+
+            is SilenceDecision.Audible -> {
+                if (wasAudible) {
+                    // A mid-track gap shorter than the timeout plays as silence.
+                    frames += decision.pendingSilentFrames
+                    hash = hashZeroFrames(hash, decision.pendingSilentFrames)
+                }
+                val startFrame = if (wasAudible) {
+                    0
+                } else {
+                    firstAudibleFrame(buffer, read).coerceAtLeast(0)
+                }
+                addAudibleFrames(buffer, startFrame, read)
+            }
+        }
+    }
+
+    private fun addAudibleFrames(buffer: ShortArray, startFrame: Int, read: Int) {
+        frames += (read - startFrame).toLong()
+        for (i in startFrame * SHORTS_PER_FRAME until read * SHORTS_PER_FRAME) {
+            hash = (hash xor (buffer[i].toLong() and UNSIGNED_SHORT_MASK)) * FNV_PRIME
+        }
+    }
+}
+
+/** Fold [frames] stereo zero samples into the FNV-1a fingerprint. */
+private fun hashZeroFrames(hash: Long, frames: Long): Long {
+    var h = hash
+    var remainingSamples = frames * SHORTS_PER_FRAME
+    while (remainingSamples > 0) {
+        h *= FNV_PRIME
+        remainingSamples--
+    }
+    return h
+}
+
 /** Frame count plus a 64-bit FNV-1a over every sample read: enough to tell two reads apart. */
-private data class PcmFingerprint(val frames: Long, val hash: Long)
+internal data class PcmFingerprint(val frames: Long, val hash: Long)
 
 /** The counting decorators the factory selects from, reset and summed together per phase. */
 private class CountingBackends(val backends: List<CountingEmulator>) {
