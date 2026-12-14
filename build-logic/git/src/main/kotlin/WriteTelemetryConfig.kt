@@ -73,6 +73,7 @@ abstract class WriteTelemetryConfig : DefaultTask() {
             kotlinPackage: String,
         ): String = when (format) {
             TelemetryConfigFormat.PROPERTIES -> WriteBuildInfo.render(mapOf("url" to url, "token" to token))
+
             TelemetryConfigFormat.KOTLIN -> buildString {
                 appendLine("// $GENERATED_BY Do not edit; the build supplies the values.")
                 appendLine("package $kotlinPackage")
@@ -83,6 +84,7 @@ abstract class WriteTelemetryConfig : DefaultTask() {
                 appendLine("    const val TOKEN: String = \"${kotlinLiteral(token)}\"")
                 appendLine("}")
             }
+
             TelemetryConfigFormat.JAVASCRIPT ->
                 "// $GENERATED_BY Read by the browser app's telemetry wiring.\n" +
                     "globalThis.chipboxTelemetry = Object.freeze(" +

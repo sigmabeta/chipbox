@@ -1,10 +1,30 @@
+import dev.detekt.gradle.Detekt
+import dev.detekt.gradle.DetektCreateBaselineTask
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 plugins {
     `kotlin-dsl`
+    alias(libs.plugins.detekt)
+    alias(libs.plugins.ktlint)
 }
 
 group = "net.sigmabeta.chipbox.buildlogic"
+
+// Lint as the app modules are linted; see ../convention/build.gradle.kts, which has the same block.
+ktlint {
+    version.set(libs.versions.ktlintTool)
+}
+detekt {
+    config.setFrom(
+        "../../sage/sage-build-logic/convention/src/main/resources/net/sigmabeta/sage/detekt/sage-detekt-config.yml",
+        "../../detekt-config.yml",
+    )
+    buildUponDefaultConfig.set(true)
+    baseline.set(layout.projectDirectory.file("detekt-baseline.xml"))
+}
+val lintedKotlin = layout.projectDirectory.dir("src").asFileTree.matching { include("**/*.kt") }
+tasks.withType<Detekt>().configureEach { setSource(lintedKotlin) }
+tasks.withType<DetektCreateBaselineTask>().configureEach { setSource(lintedKotlin) }
 
 // Build identity is a leaf plugin: the modules that stamp their branch/commits are also the ones
 // that would otherwise not touch build-logic at all, so it deliberately declares NO dependencies.

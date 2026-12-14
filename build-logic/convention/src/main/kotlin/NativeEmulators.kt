@@ -18,6 +18,7 @@ object NativeEmulators {
     const val COMMON_SUBDIR = "native-common"
 
     const val NDK_VERSION = "29.0.14206865"
+
     // No pinned CMake version: the native builds use the highest CMake under $SDK/cmake (see
     // resolveSdkCmake / resolveCmake). The .so is determined by NDK_VERSION + explicit flags.
     const val ANDROID_PLATFORM = "android-26"
@@ -48,19 +49,25 @@ fun Project.resolveNativeHostTarget(): NativeHostTarget {
     val raw = (findProperty("chipbox.jvm.nativeTarget") as? String)?.trim()?.lowercase()
     return when (raw) {
         "linux" -> NativeHostTarget.LINUX
+
         "macos", "mac", "osx", "darwin" -> NativeHostTarget.MACOS
+
         "windows-x64", "windows", "win", "mingw" -> NativeHostTarget.WINDOWS_X64
+
         null, "", "host" -> {
             val os = org.gradle.internal.os.OperatingSystem.current()
             when {
                 os.isMacOsX -> NativeHostTarget.MACOS
+
                 os.isLinux -> NativeHostTarget.LINUX
+
                 else -> error(
                     "No native host build for ${os.name}; cross-compile with " +
                         "-Pchipbox.jvm.nativeTarget=windows-x64 (from Linux).",
                 )
             }
         }
+
         else -> error("Unknown -Pchipbox.jvm.nativeTarget='$raw'; use 'host', 'linux', 'macos', or 'windows-x64'.")
     }
 }
