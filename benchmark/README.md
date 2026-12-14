@@ -510,7 +510,7 @@ each of its helpers works around one of them.
 
 The steps, in order (each phase name is its marker): `setup` (`pm clear`, storage
 grant, launch, telemetry toggle on), `navigation` (Home, Library, a game's detail,
-Search, Settings), `play` (Play All on a game for 15 s, then pause), `search` (a
+Search, Home, Settings), `play` (Play All on a game for 15 s, then pause), `search` (a
 query with no results, then the snapshot's richest artist), `favorite` (toggle it
 on that artist's detail), `rescan` (adds `/sdcard/Music/chipbox-test/corpus` through
 the in-app folder picker when no folder is registered, waits for that scan, then
@@ -520,15 +520,16 @@ test error*), `crash` (*Force a crash*, wait for the process to die), `relaunch`
 `opt_out_actions` (a navigation, a search and a favorite toggle),
 `opt_out_flush_wait` (90 s), `cleanup` (toggle back on), then `done`.
 
-When a Menu tap doesn't open Settings (the app's chrome can lag a fast tab switch), the
-test force-stops and relaunches the app and tries again; the log says `Settings did not
-open on attempt 1`. Queued Events survive, but each restart adds an `app_open`, a new
-session and a Home `screen_view` to that phase, so expect more of those than the steps
-above imply. Each attempt logs whether the Menu node was found and clicked and its bounds
-(`TELEMETRY_SMOKE_DIAG openSettings …`); a failed attempt dumps the window hierarchy and
-a screenshot to `/sdcard/Download/chipbox-smoke/menu-<phase>-attempt<n>.{xml,png}` and
-logs the paths (`TELEMETRY_SMOKE_DIAG phase=… …`), so the screen it was stuck on can be
-pulled from the device.
+Settings opens from the top bar's Menu, which only a tab root with a top bar shows: the
+Search root hides the bar, and a game or artist detail shows Back in its place. So a step
+that opens Settings from anywhere else first taps the Home tab; after Search
+(`navigation`) or an artist's detail (`rescan`, `cleanup`) that adds a Home
+`screen_view` to the phase. Each attempt logs
+whether Menu was found and where (`TELEMETRY_SMOKE_DIAG openSettings phase=… attempt=…
+menuFound=… bounds=…`). If Settings still doesn't open, the test force-stops and
+relaunches the app and tries once more; the log then says `Settings did not open on
+attempt 1`, and the restart adds an `app_open`, a new session and another Home
+`screen_view` to that phase.
 
 At each boundary it writes `TELEMETRY_SMOKE phase=<name> t=<epoch ms>` to logcat
 (tag `TelemetrySmoke`) and as an instrumentation status, after one

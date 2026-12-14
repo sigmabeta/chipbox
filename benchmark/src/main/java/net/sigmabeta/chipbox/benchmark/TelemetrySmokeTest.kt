@@ -14,7 +14,6 @@ import androidx.test.uiautomator.Direction
 import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.UiObject2
 import androidx.test.uiautomator.Until
-import java.io.File
 import net.sigmabeta.chipbox.benchmark.UiScrollBenchmark.Companion.SEARCH_SECTION_HEADERS
 import net.sigmabeta.chipbox.benchmark.UiScrollBenchmark.Companion.awaitSearchField
 import net.sigmabeta.chipbox.benchmark.UiScrollBenchmark.Companion.enterSearchQuery
@@ -102,7 +101,7 @@ class TelemetrySmokeTest {
         setTelemetry(enabled = true)
     }
 
-    /** Home, Library, a game's detail, Search and Settings: one screen view each. */
+    /** Home, Library, a game's detail, Search, then Home again on the way to Settings. */
     private fun navigate() {
         tab(HOME)
         awaitText(GAME_OF_THE_DAY, NAV_TIMEOUT_MS, "Home")
@@ -244,50 +243,24 @@ class TelemetrySmokeTest {
     }
 
     /**
-     * Opens Settings from the top bar's Menu. After a deep screen on the Search tab the app's
-     * chrome can lag behind a tab switch (the bar hidden, or a Menu tap landing on another tab's
-     * stack), so if a plain Menu tap doesn't open Settings this restarts the app, which always
-     * opens on a fresh Home. Events are already in the on-disk queue, so the restart loses none,
-     * but it adds an app_open and a Home screen_view to the phase.
+     * Opens Settings from the top bar's Menu, which only a tab root with a visible top bar shows:
+     * the Search root hides the bar, and a deep screen (game or artist detail) shows Back in its
+     * place. So it first goes to the Home tab, which pops whatever stack the run left behind; that
+     * adds a Home screen_view to the phase. If Settings still doesn't open, it restarts the app
+     * once as a last resort (an app_open, a new session and another Home screen_view).
      */
     private fun openSettings() {
         for (attempt in 1..OPEN_SETTINGS_ATTEMPTS) {
             if (device.hasObject(By.text(SETTINGS_TITLE))) return
-            if (attempt > 1) restartApp()
+            if (attempt > 1) restartApp() else tab(HOME)
             val menu = device.wait(Until.findObject(By.desc(MENU)), NAV_TIMEOUT_MS)
             val bounds = menu?.let { runCatching { it.visibleBounds }.getOrNull() }
             menu?.click()
-            Log.i(
-                LOG_TAG,
-                "$DIAG_PREFIX openSettings phase=$phaseName attempt=$attempt " +
-                    "menuFound=${menu != null} menuClicked=${menu != null} menuBounds=$bounds",
-            )
+            Log.i(LOG_TAG, "$DIAG_PREFIX phase=$phaseName attempt=$attempt menuFound=${menu != null} bounds=$bounds")
             if (device.wait(Until.hasObject(By.text(SETTINGS_TITLE)), NAV_TIMEOUT_MS)) return
             Log.i(LOG_TAG, "Settings did not open on attempt $attempt")
-            saveOpenSettingsDiagnostics(attempt)
         }
         error("Settings did not open from the '$MENU' button after $OPEN_SETTINGS_ATTEMPTS attempts")
-    }
-
-    /**
-     * Saves what the device showed when a Menu tap did not open Settings: a window hierarchy dump
-     * and a screenshot under [DIAG_DIR], named by [phaseName] and [attempt], and logs their
-     * absolute paths under [DIAG_PREFIX]. Best effort, like `keepFailureArtifacts`.
-     */
-    private fun saveOpenSettingsDiagnostics(attempt: Int) {
-        val dir = File(DIAG_DIR)
-        device.executeShellCommand("mkdir -p ${dir.absolutePath}")
-        val stem = "menu-$phaseName-attempt$attempt"
-        val hierarchy = File(dir, "$stem.xml")
-        val screenshot = File(dir, "$stem.png")
-        val hierarchySaved = runCatching { device.dumpWindowHierarchy(hierarchy) }.isSuccess && hierarchy.length() > 0
-        val screenshotSaved = runCatching { device.takeScreenshot(screenshot) }.isSuccess && screenshot.length() > 0
-        Log.i(
-            LOG_TAG,
-            "$DIAG_PREFIX phase=$phaseName attempt=$attempt " +
-                "hierarchy=${hierarchy.absolutePath} saved=$hierarchySaved " +
-                "screenshot=${screenshot.absolutePath} saved=$screenshotSaved",
-        )
     }
 
     private fun restartApp() {
@@ -569,11 +542,8 @@ class TelemetrySmokeTest {
         const val TEST_NAME = "telemetrySmoke"
         const val LOG_TAG = "TelemetrySmoke"
 
-        /** Prefix of the openSettings diagnostic lines (menu state and artifact paths). */
-        const val DIAG_PREFIX = "TELEMETRY_SMOKE_DIAG"
-
-        /** Shared external folder for openSettings failure dumps, pullable with adb. */
-        const val DIAG_DIR = "/sdcard/Download/chipbox-smoke"
+        /** Prefix of the per-attempt openSettings line: whether Menu was found, and its bounds. */
+        const val DIAG_PREFIX = "TELEMETRY_SMOKE_DIAG openSettings"
 
         /** The status code androidx.benchmark also reports progress with: neither a start nor a result. */
         const val STATUS_IN_PROGRESS = 2
