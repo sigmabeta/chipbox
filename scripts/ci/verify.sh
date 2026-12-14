@@ -92,6 +92,8 @@ VERIFY_TASKS=(
   "download-page|shell|scripts/tests/gen-download-page-test.sh"
   # The R8 keepnames gate against small mapping fixtures: no build, no APK.
   "r8-keepnames-test|shell|scripts/tests/check-r8-keepnames-test.sh"
+  # The device permission-spec runner against stub adb + gradlew: no phone, no build.
+  "permission-specs-test|shell|scripts/tests/uitest-permission-specs-test.sh"
   "benchmark|gradle|:benchmark:compileBenchmarkKotlin -Pchipbox.skipNative"
   "unit-test|gradle|jvmTest --continue"
   "screenshot|gradle|verifyPaparazziDebug --continue"
