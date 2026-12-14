@@ -27,9 +27,13 @@ both places.
 - All of these come from SAGE's `:testing:uitest-harness` (`runSageUiTest`, `SageUiTest`): the lifecycle/ViewModel-store/logger host, `click*`/`assert*`/`waitForContent*`/`scrollToTag` verbs, the semantics-dump + PNG failure artifacts (desktop `build/uitest-failures`; device AGP `additionalTestOutputDir`), and the observe delay. `ChipboxUiTest` extends `SageUiTest` and adds only chipbox's seeding and domain verbs. The delay is still set with `-Pchipbox.uitest.actionDelayMs` (`sageComposeUiTest { propertyPrefix("chipbox.uitest") }`).
 
 - `harness/DeviceContext.kt` (`androidDeviceTest` only) — chipbox's own binding: contributes the instrumentation's target `Context` to the test graph, which the Android-only bindings on the device classpath (the folder picker's storage-volume provider) need.
+- `harness/DeviceStorageAccess.kt` (`androidDeviceTest` only) — grants the storage access the folder picker checks before each device spec (`MANAGE_EXTERNAL_STORAGE` on API 30+, `READ_EXTERNAL_STORAGE` below) so specs normally see the picker rather than its permission prompt. Exposes helpers to suspend that up-front grant and to grant access mid-spec, for specs that exercise the permission flow itself. It never revokes: the test APK shares the instrumentation's process, and Android kills a package whose storage access is taken away (API 30+ `MANAGE_EXTERNAL_STORAGE` leaving "allow", or a `READ_EXTERNAL_STORAGE` revoke below 30). Granting does not kill.
 
 **Test specs** (`src/jvmTest/*Test.kt`, mirrored to `androidDeviceTest`)
 - The actual UI test cases — do not modify them. They cover browse flows (`BrowseAllTracksTest`, `BrowseByArtistTest`, `BrowseByGameTest`, `BrowseByPlatformTest`, `GamesForPlatformTest`, `GameDetailHarnessTest`), playlists (`PlaylistsTest`, `PlaylistDetailTest`, `AddToPlaylistTest`), playback (`NowPlayingTest`, `NowPlayingTransportTest`, `MiniPlayerTransportTest`, `PlaybackStatusTest`, `DirectorRequestTest`), `SearchTest`, `FavoritesTest`, `SettingsTest`, library/management (`LibraryTest`, `ManageLibraryTest`, `FolderPickerTest`), scan status (`RescanStatusTest`, `ScanStatusModuleTest`), debug screens (`CrashLogTest`, `ErrorLogTest`, `ComponentLibraryTest`), the full shell (`FullShellHarnessTest`, `StartAtScreenTest`, `SmokeTest`), and supporting fixtures (`SectionHeaderTest`, `ClickItemTest`, `SecondScreenDataTest`, `RandomMemoryRepositoryTest`).
+
+**Device-only specs** (`src/androidDeviceTest/*Test.kt`, not mirrored to desktop)
+- `FolderPickerPermissionTest` — drives the folder picker's storage-access prompt: denied and granted paths on API 30+ (system All Files Access screen; the app op is granted through the instrumentation, so the Settings toggle tap itself is not exercised) and API < 30 (legacy runtime permission dialog answered through UiAutomator; compiled, but no phone below API 30 has run it yet). Each spec needs storage access revoked when it starts, which only the host can do, so run them with `scripts/dev/uitest-permission-specs.sh`. Run any other way (for example inside the full `connectedAndroidDeviceTest`) after access was granted, they skip. Desktop `jvmTest` does not compile or run it.
 
 ## Why depend on this module
 
@@ -49,6 +53,10 @@ ViewModel) plus the `:fake` repositories and the real string provider, so the
 
 # On-device (instrumented), with an observe-delay to watch each action
 ./gradlew :cbox:common:uitest:connectedAndroidDeviceTest -Pchipbox.uitest.actionDelayMs=1500
+
+# The storage-permission specs: one instrumentation per spec, storage access revoked from the host
+# first (ANDROID_SERIAL pins the phone)
+scripts/dev/uitest-permission-specs.sh
 ```
 
 A spec, for reference (do not edit existing ones):
@@ -73,7 +81,8 @@ instrumentation arg on-device). On desktop, failure artifacts land in
   `chipbox.plugins.kmp.test`
 - **Targets:** Android device-test (`androidDeviceTest`) + JVM (`jvmTest`); no JS
 - **Source set:** `jvmTest` (canonical specs + harness, mirrored to
-  `androidDeviceTest`), `androidDeviceTest` (`DeviceContext.kt`, device only)
+  `androidDeviceTest`), `androidDeviceTest` (device harness bindings + device-only permission
+  specs; adds `androidx.test.uiautomator`)
 - **SAGE/module dependencies:** `appui.api`; `capabilities.api`; feature `:real`/`:api`
   (`gameDetail`, `artistDetail`, `favorites`, `playlists`, `playlistDetail`);
   the `:api` + `:fake` pairs for repository, history, favorites, playlists,
