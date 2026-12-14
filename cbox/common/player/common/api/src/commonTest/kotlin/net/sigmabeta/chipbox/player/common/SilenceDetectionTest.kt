@@ -83,6 +83,24 @@ class SilenceDetectionTest {
     }
 
     @Test
+    fun `lastAudibleFrame returns the frame index of the last loud sample within frameCount`() {
+        val frames = 4
+        val buffer = ShortArray(frames * SHORTS_PER_FRAME)
+        // Frame 1, left channel; frame 3 is loud but outside the 3 frames asked about.
+        buffer[2] = 200
+        buffer[7] = 200
+        assertEquals(1, lastAudibleFrame(buffer, frameCount = 3))
+        assertEquals(3, lastAudibleFrame(buffer, frameCount = 4))
+    }
+
+    @Test
+    fun `lastAudibleFrame returns -1 for fully silent input`() {
+        assertEquals(-1, lastAudibleFrame(ShortArray(8), frameCount = 4))
+        assertEquals(-1, lastAudibleFrame(ShortArray(8), frameCount = 0))
+        assertEquals(-1, lastAudibleFrame(ShortArray(8), frameCount = -5))
+    }
+
+    @Test
     fun `maxAmplitude returns zero for empty or silent input`() {
         assertEquals(0, maxAmplitude(ShortArray(8), frameCount = 0))
         assertEquals(0, maxAmplitude(ShortArray(8), frameCount = -3))

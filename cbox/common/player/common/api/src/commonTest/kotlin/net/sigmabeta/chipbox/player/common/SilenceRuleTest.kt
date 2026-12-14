@@ -60,10 +60,10 @@ class SilenceRuleTest {
         val silent = ShortArray(1_000 * SHORTS_PER_FRAME)
         repeat(4) { tracker.onBuffer(silent, 1_000) }
         tracker.onBuffer(silent, 900)
-        // 4 900 + 100 = 5 000 exactly.
+        // 4 900 + 100 = 5 000 exactly; the 4 900 whole-buffer frames are the held ones.
         val mixed = audibleBufferFrom(1_000, audibleStart = 100)
 
-        assertEquals(SilenceDecision.NoAudio(5_000), tracker.onBuffer(mixed, 1_000))
+        assertEquals(SilenceDecision.NoAudio(4_900), tracker.onBuffer(mixed, 1_000))
         assertFalse(tracker.audibleStarted)
     }
 
@@ -87,7 +87,7 @@ class SilenceRuleTest {
         tracker.onBuffer(audibleBuffer(1_000), 1_000)
         repeat(4) { tracker.onBuffer(silent, 1_000) }
 
-        assertEquals(SilenceDecision.Ended(5_000), tracker.onBuffer(silent, 1_000))
+        assertEquals(SilenceDecision.Ended(5_000, runStartFrame = 1_000), tracker.onBuffer(silent, 1_000))
     }
 
     @Test
@@ -99,21 +99,21 @@ class SilenceRuleTest {
         tracker.onBuffer(silent, 900)
         val mixed = audibleBufferFrom(1_000, audibleStart = 100)
 
-        assertEquals(SilenceDecision.Ended(5_000), tracker.onBuffer(mixed, 1_000))
+        assertEquals(SilenceDecision.Ended(4_900, runStartFrame = 1_000), tracker.onBuffer(mixed, 1_000))
     }
 
     @Test
-    fun `resetPendingSilence drops the held run without forgetting audio started`() {
+    fun `the silent tail of an audible buffer counts toward the timeout`() {
         val tracker = SilenceTracker(sampleRate = SAMPLE_RATE)
         val silent = ShortArray(1_000 * SHORTS_PER_FRAME)
-        tracker.onBuffer(audibleBuffer(1_000), 1_000)
-        tracker.onBuffer(silent, 1_000)
+        // Audible up to frame 399, silent from 400: a 600-frame tail starts the run.
+        val tailed = audibleBufferUntil(1_000, audibleEnd = 400)
+        assertEquals(SilenceDecision.Audible(0), tracker.onBuffer(tailed, 1_000))
+        repeat(4) { tracker.onBuffer(silent, 1_000) }
+        // 600 + 4 000 + 400 = 5 000 exactly.
+        val mixed = audibleBufferFrom(1_000, audibleStart = 400)
 
-        tracker.resetPendingSilence()
-
-        assertEquals(0L, tracker.pendingSilentFrames)
-        assertTrue(tracker.audibleStarted)
-        assertEquals(SilenceDecision.Audible(0), tracker.onBuffer(audibleBuffer(1_000), 1_000))
+        assertEquals(SilenceDecision.Ended(4_000, runStartFrame = 400), tracker.onBuffer(mixed, 1_000))
     }
 
     @Test
@@ -139,6 +139,15 @@ class SilenceRuleTest {
     private fun audibleBufferFrom(frames: Int, audibleStart: Int): ShortArray {
         val buffer = ShortArray(frames * SHORTS_PER_FRAME)
         for (frame in audibleStart until frames) {
+            buffer[frame * SHORTS_PER_FRAME] = AUDIBLE_SAMPLE
+            buffer[frame * SHORTS_PER_FRAME + 1] = AUDIBLE_SAMPLE
+        }
+        return buffer
+    }
+
+    private fun audibleBufferUntil(frames: Int, audibleEnd: Int): ShortArray {
+        val buffer = ShortArray(frames * SHORTS_PER_FRAME)
+        for (frame in 0 until audibleEnd) {
             buffer[frame * SHORTS_PER_FRAME] = AUDIBLE_SAMPLE
             buffer[frame * SHORTS_PER_FRAME + 1] = AUDIBLE_SAMPLE
         }

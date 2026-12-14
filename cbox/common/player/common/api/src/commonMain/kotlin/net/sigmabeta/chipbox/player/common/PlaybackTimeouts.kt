@@ -10,7 +10,7 @@ package net.sigmabeta.chipbox.player.common
  *  - the shared [SilenceTracker] silence rule: this much continuous digital silence means the
  *    track has no more audio — abort with [NO_AUDIO_ERROR_MESSAGE] if no audible frame has
  *    played yet, or end the track at the start of the silent run once audio has started. The
- *    generator, the cache writer and perfbench's uncached drain all use it.
+ *    cache writer applies all of it, the generator its leading abort.
  *
  * Practically it's the same patience, so they share one number and can't drift apart.
  */
