@@ -7,6 +7,12 @@ plugins {
 
 android {
     namespace = namespaceFromPath()
+
+    testOptions {
+        unitTests {
+            isIncludeAndroidResources = true
+        }
+    }
 }
 
 dependencies {
@@ -19,4 +25,9 @@ dependencies {
     implementation(projects.cbox.common.player.persistence.api)
     implementation(projects.cbox.common.repository.api)
     implementation(projects.cbox.common.strings.api)
+
+    testImplementation(libs.kotlin.test.junit)
+    testImplementation(libs.kotlinx.coroutines.test)
+    testImplementation(projects.cbox.common.player.director.fake)
+    testImplementation(chipbox.robolectric)
 }
