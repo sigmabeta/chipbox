@@ -86,13 +86,22 @@ class DirectorPlayer(
     }
 
     override fun getState(): State {
+        val track = currentTrack
         val builder = State.Builder()
             .setAvailableCommands(AVAILABLE_COMMANDS)
             .setPlayWhenReady(
                 requestedPlayWhenReady,
                 Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST,
             )
-            .setPlaybackState(playbackState.state.toMedia3PlaybackState())
+            // Media3 rejects a non-idle state with an empty playlist; playback can become
+            // non-idle before the track metadata arrives, so stay idle until a track exists.
+            .setPlaybackState(
+                if (track == null) {
+                    Player.STATE_IDLE
+                } else {
+                    playbackState.state.toMedia3PlaybackState()
+                },
+            )
             .setPlaybackParameters(PlaybackParameters(playbackState.playbackSpeed))
             .setContentPositionMs(playbackState.position)
             .setContentBufferedPositionMs { playbackState.generatorProducedMs }
@@ -109,7 +118,6 @@ class DirectorPlayer(
             )
         }
 
-        val track = currentTrack
         if (track != null) {
             // Placeholder slots make seekToNext/Previous reachable — SimpleBasePlayer gates
             // them on the timeline having an adjacent window. They mirror the current track's
