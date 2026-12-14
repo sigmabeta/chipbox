@@ -26,8 +26,9 @@ Grouped by role:
   random-access reads over a complete file, no emulation), `CachingPcmSource`
   (cache **miss**: a writer coroutine races the emulator into `.pcm.tmp` while the
   reader trails on a separate handle, publishing a `watermark` and `awaitingRender`;
-  trims trailing silence, measures loudness, atomically promotes to `.pcm` on
-  completion), and `EmulatorPcmSource` (bare live emulator, all native calls
+  applies the shared `SilenceTracker` rule (leading-silence abort, trailing silent-run
+  trim), measures loudness, atomically promotes to `.pcm` on completion), and
+  `EmulatorPcmSource` (bare live emulator, all native calls
   confined to the emulator dispatcher; `seek` unsupported; `measureLoudness`
   toggles its own BS.1770 pass — off when `CachingPcmSource` is the measurer).
 - **On-disk format** — `PcmCacheFile` (okio-backed read/write `object` with nested
