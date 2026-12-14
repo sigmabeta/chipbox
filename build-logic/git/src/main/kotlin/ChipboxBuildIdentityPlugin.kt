@@ -53,7 +53,11 @@ open class BuildIdentity(
      * nor git can supply it. Stable for a commit, unlike the wall clock.
      */
     fun commitTimeMs(): Provider<String> =
-        source(GitIdentitySource.Kind.COMMIT_TIME_MS, repoRoot, override("chipbox.build.timeMs", "CHIPBOX_BUILD_TIME_MS"))
+        source(
+            GitIdentitySource.Kind.COMMIT_TIME_MS,
+            repoRoot,
+            override("chipbox.build.timeMs", "CHIPBOX_BUILD_TIME_MS"),
+        )
 
     private fun source(kind: GitIdentitySource.Kind, repoDir: File, override: Provider<String>?): Provider<String> =
         providers.of(GitIdentitySource::class.java) {

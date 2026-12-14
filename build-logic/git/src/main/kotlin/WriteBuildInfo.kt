@@ -38,9 +38,10 @@ abstract class WriteBuildInfo : DefaultTask() {
 
     companion object {
         /** Sorted, one `key=value` per line; line breaks in a value become spaces. Byte-stable. */
-        fun render(entries: Map<String, String>): String = entries.toSortedMap().entries.joinToString("") { (key, value) ->
-            require('=' !in key && '\n' !in key) { "Invalid build info key: $key" }
-            "$key=${value.replace('\r', ' ').replace('\n', ' ')}\n"
-        }
+        fun render(entries: Map<String, String>): String =
+            entries.toSortedMap().entries.joinToString("") { (key, value) ->
+                require('=' !in key && '\n' !in key) { "Invalid build info key: $key" }
+                "$key=${value.replace('\r', ' ').replace('\n', ' ')}\n"
+            }
     }
 }
