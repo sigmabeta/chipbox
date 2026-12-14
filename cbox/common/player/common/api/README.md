@@ -21,9 +21,14 @@ common language. It is a pure types/utilities module: there is **no** matching
   `CHANNELS_STEREO`/`BYTES_PER_FRAME`/`SHORTS_PER_FRAME` constants and small
   `ShortArray`/`Long`/`Int` extensions). "Frame" = one stereo time slice;
   "sample" = one channel value.
-- **Silence detection** — `SilenceDetection.kt` (`SILENCE_THRESHOLD_AMPLITUDE`,
-  `isBufferSilent`, `firstAudibleFrame`, `maxAmplitude`) for trimming the run of
-  silence many rips open with.
+- **Silence detection & shared rule** — `SilenceDetection.kt`
+  (`SILENCE_THRESHOLD_AMPLITUDE`, `isBufferSilent`, `firstAudibleFrame`,
+  `maxAmplitude`) for detecting digital silence, and `SilenceRule.kt`
+  (`SilenceTracker`, `SilenceDecision`, `NO_AUDIO_ERROR_MESSAGE`): the one
+  "5 s of continuous digital silence means no more audio" rule shared by the
+  generator, the cache writer and perfbench's uncached drain (aborts tracks with
+  no audible frame yet; ends tracks at the start of a trailing silent run after
+  audio has started).
 - **Loudness measurement** — `EbuR128.kt` (BS.1770-4 / EBU R 128 integrated
   loudness in LUFS and 4× oversampled true peak in dBTP; internal `Biquad` and
   `TruePeak` helpers). One instance per measurement, not thread-safe.
@@ -34,7 +39,7 @@ common language. It is a pure types/utilities module: there is **no** matching
   smoothed gain registry for duck/master/normalization) and `VolumeDebugInfo.kt`
   (its observational snapshot).
 - **Timeouts** — `PlaybackTimeouts.kt` (`STALL_TIMEOUT_MS` — the one patience
-  knob shared by the director's stall guard and the generator's silence abort).
+  knob shared by the director's stall guard and the `SilenceTracker` rule).
 
 ## Why depend on this module
 
