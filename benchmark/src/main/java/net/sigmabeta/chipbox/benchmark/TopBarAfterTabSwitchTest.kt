@@ -6,6 +6,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.By
 import androidx.test.uiautomator.UiDevice
+import androidx.test.uiautomator.UiObject2
 import androidx.test.uiautomator.Until
 import net.sigmabeta.chipbox.benchmark.UiScrollBenchmark.Companion.SEARCH_SECTION_HEADERS
 import net.sigmabeta.chipbox.benchmark.UiScrollBenchmark.Companion.awaitSearchField
@@ -26,9 +27,11 @@ import org.junit.runner.RunWith
  * the snapshot's richest artist → Home, each from a fresh launch. Every iteration keeps a window
  * dump and screenshot at about 1 s and 5 s after the Home tap
  * (`failure-topbar-after-tab-switch-<n>-<1s|5s>.{xml,png}` in the additional test output), then
- * waits up to [MENU_TIMEOUT_MS] for Menu. All iterations run before the assertion, so one run
- * gives every sample. Not a perfbench axis; run it alone by class filter, with the corpus and
- * snapshot pushed as for `TelemetrySmokeTest`.
+ * waits up to [MENU_TIMEOUT_MS] for Menu. The Search root raises the keyboard over the bottom bar,
+ * so before the Home tap it closes the keyboard when (only when) it shows. An iteration that throws
+ * is recorded with its reason and the next one runs, so one run always gives every sample; a missing
+ * Home tab keeps `failure-topbar-after-tab-switch-<n>-no-home-tab` first. Not a perfbench axis;
+ * run it alone by class filter, with the corpus and snapshot pushed as for `TelemetrySmokeTest`.
  */
 @RunWith(AndroidJUnit4::class)
 class TopBarAfterTabSwitchTest {
@@ -47,16 +50,28 @@ class TopBarAfterTabSwitchTest {
             DeviceBenchmark.grantStorageAccess(device)
             lockPortrait(device)
 
-            val results = linkedMapOf<String, Boolean>()
-            results[CONTROL] = iteration(CONTROL) { /* stay on the Search root */ }
+            val results = linkedMapOf<String, String>()
+            results[CONTROL] = sample(CONTROL) { /* stay on the Search root */ }
             for (n in 1..ARTIST_ITERATIONS) {
-                results["$n"] = iteration("$n") { openArtist(artist) }
+                results["$n"] = sample("$n") { openArtist(artist) }
             }
             Log.i(LOG_TAG, "$DIAG_PREFIX results=$results")
-            assertTrue("Home showed no '$MENU' after leaving Search: $results", results.values.all { it })
+            assertTrue("Home showed no '$MENU' after leaving Search: $results", results.values.all { it == PASS })
         } finally {
             DeviceBenchmark.endTest(TEST_NAME)
         }
+    }
+
+    /**
+     * Runs one [iteration] and returns its outcome: [PASS], `menu-missing`, or `error: <message>`
+     * when a step threw. A throw is logged and recorded, not rethrown, so every iteration gives a sample.
+     */
+    @Suppress("TooGenericExceptionCaught") // any failure is this iteration's sample, not the run's end
+    private fun sample(name: String, onSearch: () -> Unit): String = try {
+        if (iteration(name, onSearch)) PASS else "menu-missing"
+    } catch (failure: Exception) {
+        Log.e(LOG_TAG, "$DIAG_PREFIX iteration=$name error=${failure.message}", failure)
+        "error: ${failure.message}"
     }
 
     /**
@@ -70,7 +85,12 @@ class TopBarAfterTabSwitchTest {
         checkNotNull(awaitSearchField(device)) { "the Search screen showed no search field" }
         onSearch()
 
-        tab(HOME)
+        // The Search root focuses its field and raises the keyboard, which covers the bottom bar.
+        // Close it without touching navigation, then tap Home once its tab is in the bar.
+        val imeDismissed = dismissIme()
+        val home = awaitHomeTab(name)
+        Log.i(LOG_TAG, "$DIAG_PREFIX iteration=$name imeDismissed=$imeDismissed homeTab=${home.visibleBounds}")
+        home.click()
         val tapped = SystemClock.uptimeMillis()
         // Observation points the brief asks for, not waits for a condition: the screen is kept as
         // it is at each moment, whether or not Menu is already there.
@@ -108,16 +128,57 @@ class TopBarAfterTabSwitchTest {
         }
     }
 
-    /** Taps the bottom-bar tab labelled [name] (the lowest node with that text, in the bar's band). */
+    /** Taps the bottom-bar tab labelled [name]. */
     private fun tab(name: String) {
-        val tab = device.findObjects(By.text(name))
-            .mapNotNull { node -> runCatching { node to node.visibleBounds }.getOrNull() }
-            .filter { (_, bounds) -> bounds.top > device.displayHeight * BOTTOM_BAR_FRACTION }
-            .maxByOrNull { (_, bounds) -> bounds.bottom }
-            ?.first
-            ?: error("no '$name' tab in the bottom bar")
-        tab.click()
+        (bottomBarTab(name) ?: error("no '$name' tab in the bottom bar")).click()
     }
+
+    /** The lowest node labelled [name] in the bottom bar's band, or null. */
+    private fun bottomBarTab(name: String): UiObject2? = device.findObjects(By.text(name))
+        .mapNotNull { node -> runCatching { node to node.visibleBounds }.getOrNull() }
+        .filter { (_, bounds) -> bounds.top > device.displayHeight * BOTTOM_BAR_FRACTION }
+        .maxByOrNull { (_, bounds) -> bounds.bottom }
+        ?.first
+
+    /**
+     * Waits up to [NAV_TIMEOUT_MS] for the Home tab in the bottom band. If it never shows, keeps the
+     * screen (`failure-topbar-after-tab-switch-<name>-no-home-tab`) before throwing.
+     */
+    private fun awaitHomeTab(name: String): UiObject2 {
+        val deadline = SystemClock.uptimeMillis() + NAV_TIMEOUT_MS
+        var home = bottomBarTab(HOME)
+        while (home == null && SystemClock.uptimeMillis() < deadline) {
+            SystemClock.sleep(SHORT_POLL_MS)
+            home = bottomBarTab(HOME)
+        }
+        if (home == null) {
+            keepFailureArtifacts(device, "$ARTIFACT_PREFIX-$name-no-home-tab")
+            error("no '$HOME' tab in the bottom bar (ime shown=${imeShown()})")
+        }
+        return home
+    }
+
+    /**
+     * Closes the soft keyboard if, and only if, it is showing, and returns whether it did. Back is
+     * pressed only while `dumpsys input_method` reports the keyboard shown, and the keyboard consumes
+     * that press, so it never pops a screen (the artist detail stays). Each press is followed by a
+     * bounded wait for the keyboard to report hidden.
+     */
+    private fun dismissIme(): Boolean {
+        var dismissed = false
+        repeat(IME_BACK_ATTEMPTS) {
+            if (!imeShown()) return dismissed
+            device.pressBack()
+            dismissed = true
+            val deadline = SystemClock.uptimeMillis() + IME_HIDE_TIMEOUT_MS
+            while (imeShown() && SystemClock.uptimeMillis() < deadline) SystemClock.sleep(SHORT_POLL_MS)
+        }
+        check(!imeShown()) { "the keyboard stayed up after $IME_BACK_ATTEMPTS Back presses" }
+        return dismissed
+    }
+
+    private fun imeShown(): Boolean =
+        IME_SHOWN.containsMatchIn(device.executeShellCommand("dumpsys input_method"))
 
     private fun sleepUntil(uptimeMs: Long) {
         val wait = uptimeMs - SystemClock.uptimeMillis()
@@ -130,6 +191,7 @@ class TopBarAfterTabSwitchTest {
         const val DIAG_PREFIX = "TOPBAR_TAB_SWITCH"
         const val ARTIFACT_PREFIX = "topbar-after-tab-switch"
         const val CONTROL = "control"
+        const val PASS = "pass"
         const val ARTIST_ITERATIONS = 3
 
         const val MAIN_ACTIVITY = ".MainActivity"
@@ -137,6 +199,9 @@ class TopBarAfterTabSwitchTest {
         const val NAV_TIMEOUT_MS = 20_000L
         const val SEARCH_TIMEOUT_MS = 30_000L
         const val POLL_MS = 1_000L
+        const val SHORT_POLL_MS = 200L
+        const val IME_HIDE_TIMEOUT_MS = 3_000L
+        const val IME_BACK_ATTEMPTS = 2
         const val FIRST_CAPTURE_MS = 1_000L
         const val SECOND_CAPTURE_MS = 5_000L
         const val MENU_TIMEOUT_MS = 10_000L
@@ -146,5 +211,8 @@ class TopBarAfterTabSwitchTest {
         const val SEARCH = "Search"
         const val MENU = "Menu"
         const val GAME_OF_THE_DAY = "Game of the day"
+
+        /** InputMethodManagerService's dump line while the keyboard is up (API 26 through 36). */
+        val IME_SHOWN = Regex("""\bmInputShown=true\b""")
     }
 }
