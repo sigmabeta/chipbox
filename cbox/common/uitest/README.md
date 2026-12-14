@@ -27,9 +27,13 @@ both places.
 - All of these come from SAGE's `:testing:uitest-harness` (`runSageUiTest`, `SageUiTest`): the lifecycle/ViewModel-store/logger host, `click*`/`assert*`/`waitForContent*`/`scrollToTag` verbs, the semantics-dump + PNG failure artifacts (desktop `build/uitest-failures`; device AGP `additionalTestOutputDir`), and the observe delay. `ChipboxUiTest` extends `SageUiTest` and adds only chipbox's seeding and domain verbs. The delay is still set with `-Pchipbox.uitest.actionDelayMs` (`sageComposeUiTest { propertyPrefix("chipbox.uitest") }`).
 
 - `harness/DeviceContext.kt` (`androidDeviceTest` only) — chipbox's own binding: contributes the instrumentation's target `Context` to the test graph, which the Android-only bindings on the device classpath (the folder picker's storage-volume provider) need.
+- `harness/DeviceStorageAccess.kt` (`androidDeviceTest` only) — grants the storage access the folder picker checks before each device spec (`MANAGE_EXTERNAL_STORAGE` on API 30+, `READ_EXTERNAL_STORAGE` below) so specs normally see the picker rather than its permission prompt. Exposes helpers to suspend that up-front grant, set/revoke the grant directly, and restore it, for specs that exercise the permission flow itself.
 
 **Test specs** (`src/jvmTest/*Test.kt`, mirrored to `androidDeviceTest`)
 - The actual UI test cases — do not modify them. They cover browse flows (`BrowseAllTracksTest`, `BrowseByArtistTest`, `BrowseByGameTest`, `BrowseByPlatformTest`, `GamesForPlatformTest`, `GameDetailHarnessTest`), playlists (`PlaylistsTest`, `PlaylistDetailTest`, `AddToPlaylistTest`), playback (`NowPlayingTest`, `NowPlayingTransportTest`, `MiniPlayerTransportTest`, `PlaybackStatusTest`, `DirectorRequestTest`), `SearchTest`, `FavoritesTest`, `SettingsTest`, library/management (`LibraryTest`, `ManageLibraryTest`, `FolderPickerTest`), scan status (`RescanStatusTest`, `ScanStatusModuleTest`), debug screens (`CrashLogTest`, `ErrorLogTest`, `ComponentLibraryTest`), the full shell (`FullShellHarnessTest`, `StartAtScreenTest`, `SmokeTest`), and supporting fixtures (`SectionHeaderTest`, `ClickItemTest`, `SecondScreenDataTest`, `RandomMemoryRepositoryTest`).
+
+**Device-only specs** (`src/androidDeviceTest/*Test.kt`, not mirrored to desktop)
+- `FolderPickerPermissionTest` — drives the folder picker's storage-access prompt: denied and granted paths on API 30+ (system All Files Access screen, app op flipped via the instrumentation) and API < 30 (legacy runtime permission dialog answered through UiAutomator). Desktop `jvmTest` does not compile or run it.
 
 ## Why depend on this module
 
@@ -49,6 +53,9 @@ ViewModel) plus the `:fake` repositories and the real string provider, so the
 
 # On-device (instrumented), with an observe-delay to watch each action
 ./gradlew :cbox:common:uitest:connectedAndroidDeviceTest -Pchipbox.uitest.actionDelayMs=1500
+
+# One device-only spec class
+./gradlew :cbox:common:uitest:connectedAndroidDeviceTest -Pandroid.testInstrumentationRunnerArguments.class=net.sigmabeta.chipbox.uitest.FolderPickerPermissionTest
 ```
 
 A spec, for reference (do not edit existing ones):
@@ -73,7 +80,8 @@ instrumentation arg on-device). On desktop, failure artifacts land in
   `chipbox.plugins.kmp.test`
 - **Targets:** Android device-test (`androidDeviceTest`) + JVM (`jvmTest`); no JS
 - **Source set:** `jvmTest` (canonical specs + harness, mirrored to
-  `androidDeviceTest`), `androidDeviceTest` (`DeviceContext.kt`, device only)
+  `androidDeviceTest`), `androidDeviceTest` (device harness bindings + device-only permission
+  specs; adds `androidx.test.uiautomator`)
 - **SAGE/module dependencies:** `appui.api`; `capabilities.api`; feature `:real`/`:api`
   (`gameDetail`, `artistDetail`, `favorites`, `playlists`, `playlistDetail`);
   the `:api` + `:fake` pairs for repository, history, favorites, playlists,

@@ -105,7 +105,11 @@ kotlin {
         }
 
         named("androidDeviceTest") {
-            dependencies { harnessDependencies() }
+            dependencies {
+                harnessDependencies()
+                // Drives the system permission UI the folder picker's prompt opens on a device.
+                implementation(libs.androidx.test.uiautomator)
+            }
         }
     }
 }
