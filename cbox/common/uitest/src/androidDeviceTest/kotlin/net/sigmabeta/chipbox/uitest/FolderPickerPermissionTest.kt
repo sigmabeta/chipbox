@@ -11,25 +11,30 @@ import androidx.test.uiautomator.UiObject2
 import java.util.regex.Pattern
 import kotlin.test.Test
 import net.sigmabeta.chipbox.features.folderpicker.FolderPicker
+import net.sigmabeta.chipbox.uitest.harness.grantStorageAccessNow
 import net.sigmabeta.chipbox.uitest.harness.isStorageAccessGranted
-import net.sigmabeta.chipbox.uitest.harness.restoreStorageAccessGrant
-import net.sigmabeta.chipbox.uitest.harness.setStorageAccessGranted
 import net.sigmabeta.chipbox.uitest.harness.withUpFrontStorageGrantSuspended
+import org.junit.Assume.assumeFalse
 
 /**
  * Device-only coverage for the folder picker's storage-access prompt, which desktop never shows:
  *
  *  - API 30+: the prompt's "Grant access" button opens the system All Files Access settings screen.
  *    Denying is backing out without granting (the prompt stays); granting is allowing the app op
- *    while that screen is open and backing out (the picker replaces the prompt). The app op is
- *    flipped through the instrumentation so the spec does not depend on a Settings toggle's layout
- *    or resource id.
+ *    while that screen is open and backing out (the picker replaces the prompt). The app op is set
+ *    through the instrumentation, so the spec does not depend on the Settings toggle's layout; the
+ *    tap on that toggle is the one step it does not exercise.
  *  - API < 30: the button launches the legacy `READ_EXTERNAL_STORAGE` runtime dialog, answered by
  *    UiAutomator's allow/deny button match (resource id, with a text fallback across API levels).
+ *    No farm phone runs below API 30, so this path is compiled but not yet run.
  *
- * Each spec starts with storage access revoked (and the legacy permission's asked flags cleared)
- * and restores the original grant when it ends. It lives in `androidDeviceTest` only, so desktop's
- * `jvmTest` never sees it.
+ * Each spec needs storage access revoked when it starts and cannot revoke it itself: the test APK is
+ * the app under test, and Android kills it (and the instrumentation with it) when that access is
+ * taken away. Run the specs through `scripts/dev/uitest-permission-specs.sh`, which revokes it from
+ * the host before a fresh instrumentation per spec. Run any other way after storage access was
+ * granted (by an earlier spec, or the other spec here), a spec skips rather than fails. Granting does
+ * not kill the process, so the granting spec covers the user's return from Settings in-process. It
+ * lives in `androidDeviceTest` only, so desktop's `jvmTest` never sees it.
  */
 class FolderPickerPermissionTest {
     @Test
@@ -70,7 +75,7 @@ class FolderPickerPermissionTest {
 
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
                 waitForForeground(device, packageName, present = false)
-                setStorageAccessGranted(instrumentation, granted = true)
+                grantStorageAccessNow(instrumentation)
                 device.pressBack()
                 waitForForeground(device, packageName, present = true)
             } else {
@@ -85,22 +90,22 @@ class FolderPickerPermissionTest {
     }
 
     /**
-     * Runs a spec with the picker's storage access revoked and the harness's up-front grant suspended,
-     * then restores the grant the device had before it.
+     * Runs a spec with the harness's up-front grant suspended, so the picker shows its prompt. Skips
+     * unless storage access starts revoked, which only the host can arrange (see the class KDoc). The
+     * spec never revokes or restores the grant: either would kill this process.
      */
     private fun runPermissionSpec(
         block: (Instrumentation, UiDevice, String) -> Unit,
     ) {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val packageName = instrumentation.targetContext.packageName
-        val wasGranted = isStorageAccessGranted(instrumentation.targetContext)
-        try {
-            withUpFrontStorageGrantSuspended {
-                setStorageAccessGranted(instrumentation, granted = false)
-                block(instrumentation, UiDevice.getInstance(instrumentation), packageName)
-            }
-        } finally {
-            restoreStorageAccessGrant(instrumentation, wasGranted)
+        assumeFalse(
+            "$packageName already has storage access; run this spec through " +
+                "scripts/dev/uitest-permission-specs.sh, which revokes it before the spec starts",
+            isStorageAccessGranted(instrumentation.targetContext),
+        )
+        withUpFrontStorageGrantSuspended {
+            block(instrumentation, UiDevice.getInstance(instrumentation), packageName)
         }
     }
 

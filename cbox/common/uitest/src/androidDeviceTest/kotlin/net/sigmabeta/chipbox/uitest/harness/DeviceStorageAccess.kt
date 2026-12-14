@@ -78,38 +78,28 @@ internal fun isStorageAccessGranted(context: Context): Boolean =
     }
 
 /**
- * Grants or revokes the storage access the folder picker checks, through the shell so a spec can
- * exercise both permission paths without tapping the API 30+ All Files Access settings toggle.
- * Revoking the legacy permission also clears its "asked"/"don't ask again" flags so the runtime
- * dialog appears again on API < 30.
+ * Grants the storage access the folder picker checks, through the shell, so specs need not tap the
+ * API 30+ All Files Access settings toggle.
+ *
+ * There is deliberately no revoke. The test APK is the app under test and shares the
+ * instrumentation's process, and Android kills a package when its `MANAGE_EXTERNAL_STORAGE` app op
+ * leaves "allow" (API 30+) or when `READ_EXTERNAL_STORAGE` is revoked (API < 30), which would take
+ * the instrumentation down mid-spec. Granting does not kill on any API level, so it is safe here;
+ * revoking happens from the host before instrumentation starts (`scripts/dev/uitest-permission-specs.sh`).
  */
-internal fun setStorageAccessGranted(instrumentation: Instrumentation, granted: Boolean) {
+internal fun grantStorageAccessNow(instrumentation: Instrumentation) {
     val context = instrumentation.targetContext
     val packageName = context.packageName
-    val output = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-        val mode = if (granted) "allow" else "default"
-        runShellCommand(instrumentation, "appops set $packageName MANAGE_EXTERNAL_STORAGE $mode")
-    } else if (granted) {
-        runShellCommand(instrumentation, "pm grant $packageName ${Manifest.permission.READ_EXTERNAL_STORAGE}")
+    val command = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+        "appops set $packageName MANAGE_EXTERNAL_STORAGE allow"
     } else {
-        runShellCommand(instrumentation, "pm revoke $packageName ${Manifest.permission.READ_EXTERNAL_STORAGE}") +
-            runShellCommand(
-                instrumentation,
-                "pm clear-permission-flags $packageName ${Manifest.permission.READ_EXTERNAL_STORAGE} " +
-                    "user-set user-fixed",
-            )
-    }.trim()
-    val nowGranted = isStorageAccessGranted(context)
-    check(nowGranted == granted) {
-        "Could not set $packageName storage access to $granted (it is $nowGranted); " +
-            "is the permission declared in the test manifest? Shell output: $output"
+        "pm grant $packageName ${Manifest.permission.READ_EXTERNAL_STORAGE}"
     }
-}
-
-/** Puts a spec's original storage grant back and keeps the up-front grant's cache in step. */
-internal fun restoreStorageAccessGrant(instrumentation: Instrumentation, wasGranted: Boolean) {
-    setStorageAccessGranted(instrumentation, wasGranted)
-    storageAccessGranted = wasGranted
+    val output = runShellCommand(instrumentation, command).trim()
+    check(isStorageAccessGranted(context)) {
+        "'$command' did not grant $packageName storage access; is it declared in the test manifest? " +
+            "Shell output: $output"
+    }
 }
 
 private fun runShellCommand(instrumentation: Instrumentation, command: String): String =
@@ -120,6 +110,6 @@ private fun runShellCommand(instrumentation: Instrumentation, command: String): 
 private fun grantStorageAccess() {
     if (upFrontStorageGrantSuspended || storageAccessGranted) return
     val instrumentation = InstrumentationRegistry.getInstrumentation()
-    setStorageAccessGranted(instrumentation, granted = true)
+    grantStorageAccessNow(instrumentation)
     storageAccessGranted = true
 }
