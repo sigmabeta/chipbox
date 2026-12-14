@@ -141,11 +141,14 @@ internal class CachingPcmSource(
                     }
 
                     is SilenceDecision.Ended -> {
-                        // Trailing silence — trim by leaving the pending run unwritten and
-                        // sealing the cache where the music actually ended.
+                        // Trailing silence — trim by leaving the held silent buffers unwritten and
+                        // sealing the cache where the music actually ended. The last written
+                        // buffer keeps its own sub-threshold tail (the run began inside it at
+                        // frame ${decision.runStartFrame}).
                         hatchet.d(
                             "Cache trim for ${track.title}: dropping " +
-                                "${decision.pendingSilentFrames} trailing silent frames."
+                                "${decision.pendingSilentFrames} trailing silent frames " +
+                                "(silent from frame ${decision.runStartFrame})."
                         )
                         break
                     }

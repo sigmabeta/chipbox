@@ -77,10 +77,18 @@ defines that `STALL_TIMEOUT_MS` (5 s) of continuous digital silence means the
 track has no more audio. Before any audible frame the track fails with
 `NO_AUDIO_ERROR_MESSAGE` ("Track produced no audio within the first 5 seconds");
 after audio has started a silent run of 5 s ends the track at the start of that
-run (shorter gaps play as silence). The generator, the cache writer and
-perfbench's `--uncached` drain all feed buffers through the same tracker, so the
-cached and uncached paths agree; trailing silence the cache writer already
-trimmed is never seen twice by the generator.
+run (shorter gaps play as silence). The tracker counts true continuous silence
+(including the silent edges of audible buffers), so its verdicts don't depend on
+buffer size or alignment.
+
+The app always plays through `RealPcmTrackSourceFactory` (`CachedFilePcmSource`
+or `CachingPcmSource`); there is no uncached playback path. So the **cache
+writer owns the rule**: it fails a no-audio track and seals the file at the
+trailing run. The **generator** only owns the leading trim/abort, which it
+re-checks on cached files (a no-op there, since the writer only keeps a leading
+run under 5 s); after audio starts it passes PCM through untouched.
+`UncachedPcmTrackSourceFactory` is perfbench-only; `perfbench cache --uncached`
+drains it exactly as the writer would, so both modes report the same errors.
 
 ## Emulators — `cbox/common/player/emulators` + `cbox/native/*`
 

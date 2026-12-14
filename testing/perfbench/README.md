@@ -75,9 +75,11 @@ and returns the cold render's exact PCM (a 64-bit FNV-1a over every sample).
 
 `--uncached` switches the command to `UncachedPcmTrackSourceFactory`: every open
 stages, loads the native core, and drains a live `EmulatorPcmSource`, with no
-cache file involved. It applies the same shared silence rule as the cache writer
-(leading-silence abort / trailing silent-run trim), so both modes report the same
-error for silent tracks. That is the "cache bypassed" comparison axis (the cache
+cache file involved. Its drain (`readToEndAsCacheWriter`) handles silence exactly
+as `CachingPcmSource`'s writer does — same 4096-frame buffers, same shared
+`SilenceTracker`, leading silence kept, held silent buffers dropped at a 5 s run —
+so `uncached.tsv` reports the same frame counts and errors as a cold `cache.tsv`
+open of the same track. That is the "cache bypassed" comparison axis (the cache
 work must not slow the path that never uses the cache); it
 writes `<out>/uncached.tsv` with per-open median/min/max wall time. The same
 `--filter`/`--seconds`/`--repeat` batch is the comparable unit.
@@ -217,8 +219,8 @@ them on `java.library.path` with no extra setup.
 
 The `test` source set covers the CLI seams: the `audio`/`cache`/`snapshot`/
 `reader-parity` arg parsers (`AudioArgsTest`, `CacheArgsTest`, `SnapshotArgsTest`,
-`ReaderParityArgsTest`), the uncached silence-rule error parity
-(`CacheSilenceRuleTest`), the `--filter` glob semantics (`CorpusFilterTest`), the
+`ReaderParityArgsTest`), the uncached drain's silence handling through the
+call each uncached open makes (`CacheSilenceRuleTest`), the `--filter` glob semantics (`CorpusFilterTest`), the
 corpus-manifest
 construction and equality (`CorpusManifestTest`), the parity harness's TSV
 parsing/counting and directory run (`ReaderParityCommandTest`), and the scanner →
