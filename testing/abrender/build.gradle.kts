@@ -8,6 +8,11 @@ plugins {
     alias(libs.plugins.sage.jvm)
 }
 
+sageJvm {
+    // Host test tool: renders audio on the desktop JVM; no Android module depends on it.
+    androidApiCheck = false
+}
+
 // The A/B render harness drives EVERY native emulator directly (USF, PSF, SSF, GME, ...), so unlike
 // the CLI — which only needs libvgmstream.so for scan-time subsong probing — it needs the whole set
 // of `.so` files on java.library.path. Rather than duplicate apps/jvm's host-CMake machinery, reuse

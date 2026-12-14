@@ -79,7 +79,8 @@ byte reaches the site.
 environment: a called workflow inherits no `env`, so the switch has to be set where the build runs.
 The installers are renamed from jpackage's numeric names to `chipbox-<version>-<arch>.<ext>`
 (`chipbox-nightly-<date>-…` for a nightly); the APKs keep SAGE's own
-`chipbox-<versionName>-<abi>.apk`.
+`chipbox-<versionName>-<abi>.apk`, which SAGE also writes as `chipbox-nightly-<date>-<abi>.apk` for a
+nightly.
 
 ### Why Windows is two jobs
 
@@ -154,7 +155,7 @@ For a release tag `X` the GitHub release carries (raw files, no zip wrapper):
   `apps/android/README.md`).
 
 A nightly carries the same set with its date as the APK version and `chipbox-nightly-<date>` as the
-installer names.
+prefix of every file name, APKs and mapping included.
 
 The macOS `.dmg` is **Apple Silicon (arm64) only** — `macos-latest` is arm64, so Intel Macs aren't
 covered (a universal build via `lipo`, or an `x86_64` runner, is a follow-up). It ships **unsigned**:

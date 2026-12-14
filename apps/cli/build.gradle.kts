@@ -3,6 +3,11 @@ plugins {
     application
 }
 
+sageJvm {
+    // Desktop only: the command-line player, which no Android module depends on.
+    androidApiCheck = false
+}
+
 application {
     mainClass.set("net.sigmabeta.chipbox.cli.MainKt")
     applicationName = "chipbox-cli"

@@ -8,6 +8,11 @@ plugins {
     alias(libs.plugins.sage.jvm)
 }
 
+sageJvm {
+    // Host benchmark tool: runs on the desktop JVM; no Android module depends on it.
+    androidApiCheck = false
+}
+
 // The host audio axis drives the emulator cores directly, so it needs the same host-built `.so`
 // files on java.library.path that `:testing:abrender` uses. Reuse apps/jvm's host-CMake output via its
 // consumable configuration rather than reading its layout (forbidden under Isolated Projects);
