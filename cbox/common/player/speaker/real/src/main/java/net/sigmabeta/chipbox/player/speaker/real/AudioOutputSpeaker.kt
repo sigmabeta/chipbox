@@ -4,6 +4,7 @@ import kotlin.concurrent.Volatile
 import kotlinx.coroutines.CoroutineDispatcher
 import net.sigmabeta.chipbox.player.buffer.AudioBuffer
 import net.sigmabeta.chipbox.player.buffer.ConsumerBufferManager
+import net.sigmabeta.chipbox.player.common.SHORTS_PER_FRAME
 import net.sigmabeta.chipbox.player.resampler.Resampler
 import net.sigmabeta.chipbox.player.resampler.ResamplerDebugInfo
 import net.sigmabeta.chipbox.player.speaker.BaseSpeaker
@@ -296,9 +297,6 @@ open class AudioOutputSpeaker(
     }
 
     companion object {
-        /** Interleaved stereo 16-bit PCM: 2 shorts per frame. */
-        const val SHORTS_PER_FRAME = 2
-
         /** About 46 ms at 44.1 kHz: room to cover the consume loop's turnaround between buffers. */
         const val DEFAULT_RING_CAPACITY_FRAMES = 2_048
 
