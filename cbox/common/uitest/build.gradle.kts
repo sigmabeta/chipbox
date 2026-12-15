@@ -86,14 +86,6 @@ sageComposeUiTest {
     propertyPrefix("chipbox.uitest")
 }
 
-// `-Pchipbox.uitest.viewport=1080x2400@2.625` runs the desktop specs at a phone's layout size (see
-// harness/PhoneViewport.kt). Unset, they use the whole desktop scene.
-providers.gradleProperty("chipbox.uitest.viewport").orNull?.let { viewport ->
-    tasks.withType<Test>().named { it == "jvmTest" }.configureEach {
-        systemProperty("chipbox.uitest.viewport", viewport)
-    }
-}
-
 kotlin {
     android {
         namespace = "net.sigmabeta.chipbox.uitest"
