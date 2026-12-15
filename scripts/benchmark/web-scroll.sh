@@ -44,7 +44,7 @@ Options:
   --strict             Make a failing strict render verdict (vs the same repeat's idle window)
                        cause a non-zero exit; the verdict is always shown in the table.
   --profile            Diagnostic: record a CPU profile of the page's main thread per window
-                       (repeat-N-<kind>.cpuprofile) and print its busy runs over 8.3 ms. The
+                       (repeat-N-<kind>.cpuprofile) and print its heartbeat stalls over 8.3 ms. The
                        sampler perturbs timings, so don't compare a profiled run's verdict.
   --help               Show this help and exit.
 
