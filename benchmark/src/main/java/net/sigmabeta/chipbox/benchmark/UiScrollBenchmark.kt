@@ -228,7 +228,9 @@ class UiScrollBenchmark {
                             ?: error("Could not find 'Browse by Game' on Library screen")
                         ).click()
 
-                        device.wait(Until.hasObject(By.scrollable(true)), NAV_TIMEOUT_MS)
+                        checkNotNull(awaitVerticalScroller(device, NAV_TIMEOUT_MS)) {
+                            "Browse by Game showed no upright scrollable after $NAV_TIMEOUT_MS ms"
+                        }
                         device.waitForIdle()
                     },
                     gesture = { flingVertically() },
@@ -264,7 +266,9 @@ class UiScrollBenchmark {
                             ?: error("Could not find 'Browse All Tracks' on Library screen")
                         ).click()
 
-                        device.wait(Until.hasObject(By.scrollable(true)), NAV_TIMEOUT_MS)
+                        checkNotNull(awaitVerticalScroller(device, NAV_TIMEOUT_MS)) {
+                            "Browse All Tracks showed no upright scrollable after $NAV_TIMEOUT_MS ms"
+                        }
                         device.waitForIdle()
                     },
                     gesture = { flingVertically() },
@@ -392,7 +396,8 @@ class UiScrollBenchmark {
             var lastStale: StaleObjectException? = null
             repeat(GESTURE_ATTEMPTS) {
                 try {
-                    val scroller = verticalScroller(device)
+                    val scroller = awaitVerticalScroller(device, NAV_TIMEOUT_MS)
+                        ?: error("No vertical scrollable container")
                     scroller.setGestureMargin(device.displayWidth / GESTURE_MARGIN_DIVISOR)
                     gesture(scroller)
                     return
@@ -411,12 +416,31 @@ class UiScrollBenchmark {
          * contract). A node that goes stale mid-lookup is skipped rather than failing the run.
          */
         fun verticalScroller(device: UiDevice): UiObject2 =
+            findVerticalScroller(device) ?: error("No vertical scrollable container")
+
+        private fun findVerticalScroller(device: UiDevice): UiObject2? =
             device.findObjects(By.scrollable(true))
                 .mapNotNull { node -> runCatching { node.visibleBounds }.getOrNull()?.let { node to it } }
                 .filter { (_, bounds) -> bounds.height() > bounds.width() }
                 .maxByOrNull { (_, bounds) -> bounds.height() * bounds.width() }
                 ?.first
-                ?: error("No vertical scrollable container")
+
+        /**
+         * Waits up to [timeoutMs] for the screen's upright outer scrollable (see [verticalScroller]),
+         * returning `null` if it never appears. Waiting on `By.scrollable(true)` alone can be
+         * satisfied by the screen being left (Library's own vertical list) or by a horizontal
+         * scroller, then find no upright scroller while the destination is still composing; polling
+         * for the upright node closes that navigation gap.
+         */
+        fun awaitVerticalScroller(device: UiDevice, timeoutMs: Long): UiObject2? {
+            val deadline = SystemClock.uptimeMillis() + timeoutMs
+            var scroller = findVerticalScroller(device)
+            while (scroller == null && SystemClock.uptimeMillis() < deadline) {
+                SystemClock.sleep(SEARCH_SETTLE_POLL_MS)
+                scroller = findVerticalScroller(device)
+            }
+            return scroller
+        }
 
         /**
          * Opens [name] through Search instead of the Browse-by-Artist grid, and reports whether
