@@ -4,6 +4,15 @@
 
 export const INSTRUMENTATION_SOURCE = String.raw`
 (() => {
+  // Start every load from a clean browser state. The web app flushes its playback
+  // session on pagehide/beforeunload, so clearing localStorage only before navigating
+  // would be overwritten by the outgoing page; clearing at document start (before
+  // chipbox.js runs) keeps the idle window free of restored playback and render-ahead.
+  try {
+    window.localStorage.clear();
+  } catch (_) {
+    // about:blank / opaque origins have no localStorage.
+  }
   const state = {
     recording: false,
     windowStart: 0,
