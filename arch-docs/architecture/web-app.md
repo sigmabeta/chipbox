@@ -391,16 +391,21 @@ saved snapshot, and reloading a tab restores that snapshot.
   It sets up JDK 21, Node + Yarn from `docker/`, a cached pinned emsdk
   (`~/emsdk`, installed by `scripts/ci/install-emsdk.sh`), and the Gradle cache;
   one Gradle run builds WASM + the bundle + the server distribution and runs
-  `:apps:server:test` and `jsNodeTest`; then `scripts/ci/verify-web-bundle.sh`,
+  `:apps:server:test`; on pushes to `main` and `workflow_dispatch` it also runs
+  `jsNodeTest`. Pull requests skip `jsNodeTest`: no module has JS-only tests,
+  each `jsNodeTest` re-runs `commonTest` that the unit-test job's `jvmTest`
+  already covers, and linking the 32 JS test executables takes about two
+  thirds of a cold web build; the main-push run right after merge keeps the
+  Kotlin/JS-platform coverage. Then `scripts/ci/verify-web-bundle.sh`,
   an upload of the distribution, the Dockerfile's `smoke` target built from that
   distribution for amd64 **without pushing**, and `scripts/ci/web-image-smoke.sh`
   (`/api/health`, `/`, `/chipbox.js`, all nine `/wasm` loader/WASM pairs, and the
   jar contents). `static-analysis` also runs
   `scripts/ci/verify-docker-release.sh` (platform stages, release wiring, no push,
   native-lib arch, pinned toolchain, digest-pinned base images). Locally,
-  `scripts/ci/verify.sh --web` mirrors the bundle/tests and `--web-image` adds
-  the image build + smoke; both are opt-in and SKIP (not fail) when the
-  toolchain/daemon is missing.
+  `scripts/ci/verify.sh --web` mirrors the main-push job (including
+  `jsNodeTest`) and `--web-image` adds the image build + smoke; both are opt-in
+  and SKIP (not fail) when the toolchain/daemon is missing.
 
 ## Testing
 
@@ -427,12 +432,13 @@ saved snapshot, and reloading a tab restores that snapshot.
   duplicate, disjoint, single) run end-to-end through the real okio source and a
   write-counting repository in `OverlappingRootsTest`.
 - No Playwright or other browser automation. UI and audio are verified manually.
-- `scripts/ci/verify.sh --web` mirrors the CI web job and SKIPs cleanly when
-  emsdk/node/yarn are unavailable; it is opt-in because the Kotlin/JS test
-  compile is slow and only reliable in CI. `--web-image` adds the `smoke`-target
-  image build from that distribution + the smoke. A default `scripts/ci/verify.sh` run does neither — CI's `web` job is
+- `scripts/ci/verify.sh --web` mirrors the main-push CI web job (including
+  `jsNodeTest`) and SKIPs cleanly when emsdk/node/yarn are unavailable; it is
+  opt-in because the Kotlin/JS test compile is slow and only reliable in CI.
+  `--web-image` adds the `smoke`-target image build from that distribution + the
+  smoke. A default `scripts/ci/verify.sh` run does neither — CI's `web` job is
   the gate for web changes.
-- `scripts/ci/verify.sh` and the PR `web` job must pass before a push.
+- `scripts/ci/verify.sh` and the `web` job must pass before a push.
 
 ## v1 acceptance checklist
 

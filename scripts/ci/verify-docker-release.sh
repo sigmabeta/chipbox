@@ -23,8 +23,10 @@
 #       output, gha layer cache, QEMU for the arm64 runtime stage, and the amd64/arm64 checks
 #     - the image is not uploaded as an artifact, and publish.needs includes web-image
 #   .github/workflows/ci.yml
-#     - the PR web job calls SAGE's web workflow: bundle assertion, the Dockerfile's smoke target
+#     - the web job calls SAGE's web workflow: bundle assertion, the Dockerfile's smoke target
 #       from the runner's installDist, smoked through the shared script, emsdk outside the workspace
+#     - its gradle-tasks expression runs the bundle + server tasks on every event and jsNodeTest
+#       only outside pull requests (main pushes and workflow_dispatch)
 #   Dockerfile
 #     - CHIPBOX_BUILD_* args carry deterministic build identity (the context has no .git)
 #
@@ -303,7 +305,7 @@ def check(cond, message)
   raise(message) unless cond
 end
 
-# --- PR web job: SAGE's web workflow, building the smoke target from the runner's dist. ---
+# --- web job: SAGE's web workflow, building the smoke target from the runner's dist. ---
 web = job!(ci, 'web')
 check(web['needs'] == 'static-analysis', 'CI web job must stay behind static-analysis')
 check(web['uses'].to_s.start_with?('sigmabeta/sage/.github/workflows/web.yml@'),
@@ -313,10 +315,25 @@ check((web['permissions'] || {})['contents'] == 'read',
 w = web['with'] || {}
 check(w['verify-bundle'].to_s.include?('scripts/ci/verify-web-bundle.sh'),
       'CI web job must still assert the bundle')
-tasks = w['gradle-tasks'].to_s.split
-%w[:apps:js:verifyWebBundle :apps:server:installDist :apps:server:test jsNodeTest].each do |t|
-  check(tasks.include?(t), "CI web job's one Gradle run must include #{t}")
+expr = w['gradle-tasks'].to_s.strip
+m = expr.match(/\A\$\{\{\s*github\.event_name == 'pull_request'\s*&&\s*'([^']*)'\s*\|\|\s*'([^']*)'\s*\}\}\z/)
+check(!m.nil?, "CI web job's gradle-tasks must be the expression " \
+  "`\${{ github.event_name == 'pull_request' && '<pr tasks>' || '<non-PR tasks>' }}` " \
+  "(got #{expr.inspect})")
+pr_tasks = m[1].split
+non_pr_tasks = m[2].split
+%w[:apps:js:verifyWebBundle :apps:server:installDist :apps:server:test].each do |t|
+  check(pr_tasks.include?(t),
+        "CI web job's pull_request gradle-tasks must include #{t} (got #{pr_tasks.join(' ')})")
+  check(non_pr_tasks.include?(t),
+        "CI web job's non-PR gradle-tasks must include #{t} (got #{non_pr_tasks.join(' ')})")
 end
+check(non_pr_tasks.include?('jsNodeTest'),
+      "CI web job's non-PR gradle-tasks (push to main / workflow_dispatch) must include jsNodeTest " \
+      "(got #{non_pr_tasks.join(' ')})")
+check(!pr_tasks.include?('jsNodeTest'),
+      "CI web job's pull_request gradle-tasks must not include jsNodeTest " \
+      "(got #{pr_tasks.join(' ')})")
 check(w['extra-gradle-args'].to_s.split.include?('-Pchipbox.skipNative'),
       'CI web job must build with -Pchipbox.skipNative')
 check(w['image-dockerfile'] == 'Dockerfile', 'CI web job must build the image')
@@ -403,7 +420,7 @@ publish = job!(release, 'publish')
 check(Array(publish['needs']).include?('web-image'),
       'release publish must need web-image, so a failed image build blocks the release')
 
-puts 'Workflow wiring OK: PR amd64 smoke + release amd64/arm64 OCI build, no registry/public artifact'
+puts 'Workflow wiring OK: web-job amd64 smoke (jsNodeTest outside PRs) + release amd64/arm64 OCI build, no registry/public artifact'
 RUBY
 [ $? -eq 0 ] || failures=$((failures + 1))
 
