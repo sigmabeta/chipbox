@@ -49,7 +49,7 @@ ViewModel) plus the `:fake` repositories and the real string provider, so the
 ./gradlew :cbox:common:uitest:jvmTest
 
 # Desktop at a phone's layout size (Pixel 7 here; take the system bars off the height)
-./gradlew :cbox:common:uitest:jvmTest -Pchipbox.uitest.viewport=1080x2220@2.625
+./gradlew :cbox:common:uitest:jvmTest -Psage.uitest.viewport=1080x2220@2.625
 
 # On-device (instrumented), with an observe-delay to watch each action
 ./gradlew :cbox:common:uitest:connectedAndroidDeviceTest -Pchipbox.uitest.actionDelayMs=1500

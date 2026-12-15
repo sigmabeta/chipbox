@@ -1,6 +1,10 @@
 package net.sigmabeta.chipbox.uitest
 
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.gestures.BringIntoViewSpec
+import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -19,15 +23,12 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onChildren
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onParent
-import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
-import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.dp
 import dev.zacsweers.metrox.viewmodel.MetroViewModelFactory
 import kotlin.reflect.KClass
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -48,7 +49,6 @@ import net.sigmabeta.chipbox.repository.RawTrack
 import net.sigmabeta.chipbox.scanner.fake.CountingScanner
 import net.sigmabeta.chipbox.scanner.state.ScannerEvent
 import net.sigmabeta.chipbox.scanner.state.ScannerState
-import net.sigmabeta.chipbox.uitest.harness.PhoneViewport
 import net.sigmabeta.chipbox.uitest.harness.createTestAppGraph
 import net.sigmabeta.sage.components.ListModel
 import net.sigmabeta.sage.components.NameCaptionCheckboxListModel
@@ -104,9 +104,14 @@ class ChipboxUiTest internal constructor(compose: ComposeUiTest) : SageUiTest(co
     override val viewModelFactory: MetroViewModelFactory get() = graph.metroViewModelFactory
 
     /** The real shell, on the Home tab, over the test graph. */
+    @OptIn(ExperimentalFoundationApi::class)
     @Composable
     override fun Content() {
-        PhoneViewport(PhoneViewport.fromProperty()) {
+        // A mouse click in the test scene focuses the clicked row; as the outgoing screen slides
+        // away, the row's changed bounds make its ContentInViewNode scroll the old screen, which
+        // collapses the shared top bar over the arriving screen. Bring-into-view scrolling is not
+        // part of what these specs exercise, so keep it from moving the content.
+        CompositionLocalProvider(LocalBringIntoViewSpec provides NoScrollBringIntoViewSpec) {
             ProvideChipboxText(stringProvider = graph.stringProvider) {
                 ChipboxAppUi(
                     onOpenUrl = {},
@@ -573,27 +578,21 @@ class ChipboxUiTest internal constructor(compose: ComposeUiTest) : SageUiTest(co
     fun hasTag(tag: String): Boolean = compose.onAllNodes(hasTestTag(tag)).fetchSemanticsNodes().isNotEmpty()
 
     /**
-     * The width the app is laid out at: the `-Pchipbox.uitest.viewport` phone size when the desktop
-     * run was given one, else the live root's width (the whole desktop scene, or a device's window).
-     */
-    fun layoutWidthDp(): Dp = PhoneViewport.fromProperty()?.sizeDp?.width
-        ?: with(compose.density) { compose.onRoot().fetchSemanticsNode().size.width.toDp() }
-
-    /**
      * Whether Now Playing is in its wide two-panel layout (setlist pinned), decided by the layout
      * width rather than by probing for a control. Mirrors `WideLayoutBreakpoint` in `:features:now-playing:real`.
      */
-    fun isWideNowPlayingLayout(): Boolean = layoutWidthDp() > WIDE_NOW_PLAYING_BREAKPOINT
+    fun isWideNowPlayingLayout(): Boolean = layoutWidthDp > WIDE_NOW_PLAYING_BREAKPOINT_DP
 
     /** Skips the spec (JUnit assumption) unless Now Playing is in the wide layout. */
     fun assumeWideNowPlayingLayout() = Assume.assumeTrue(
-        "Needs the wide Now Playing layout (> $WIDE_NOW_PLAYING_BREAKPOINT); this run is ${layoutWidthDp()} wide",
+        "Needs the wide Now Playing layout (> $WIDE_NOW_PLAYING_BREAKPOINT_DP.dp); this run is $layoutWidthDp.dp wide",
         isWideNowPlayingLayout(),
     )
 
     /** Skips the spec (JUnit assumption) unless Now Playing is in the phone layout. */
     fun assumePhoneNowPlayingLayout() = Assume.assumeTrue(
-        "Needs the phone Now Playing layout (<= $WIDE_NOW_PLAYING_BREAKPOINT); this run is ${layoutWidthDp()} wide",
+        "Needs the phone Now Playing layout (<= $WIDE_NOW_PLAYING_BREAKPOINT_DP.dp); " +
+            "this run is $layoutWidthDp.dp wide",
         !isWideNowPlayingLayout(),
     )
 
@@ -690,11 +689,15 @@ class ChipboxUiTest internal constructor(compose: ComposeUiTest) : SageUiTest(co
         }
     }
 
+    private object NoScrollBringIntoViewSpec : BringIntoViewSpec {
+        override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float = 0f
+    }
+
     private companion object {
         const val LOAD_TIMEOUT_MS = 10_000L
 
         // NowPlayingContent's wide-layout breakpoint (its `WideLayoutBreakpoint`, private to that module).
-        val WIDE_NOW_PLAYING_BREAKPOINT = 780.dp
+        const val WIDE_NOW_PLAYING_BREAKPOINT_DP = 780f
 
         /** Kept in sync with DRAG_HANDLE_DESCRIPTION in SAGE's DraggableListItem. */
         const val SETLIST_DRAG_HANDLE_DESCRIPTION = "Drag to reorder"
