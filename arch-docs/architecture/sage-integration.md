@@ -61,6 +61,18 @@ chipbox commit that depends on them must also stage the updated submodule pointe
   `storage/common` (`Storage`), `appinfo` (`AppInfo`), `analytics`, `events`,
   `connectivity`, `perf`.
 
+### SAGE audio modules chipbox does not use
+
+`sage/common/audio/{synth,gain,output-*}` (a synth, a gain processor, pull-based
+outputs over Oboe and `javax.sound`) overlap with chipbox's fake emulator synth,
+`VolumeProcessor` and speakers, but none of them is wired in. They are mono
+float and Android + JVM only, while chipbox's pipeline is interleaved stereo
+16-bit and its synth, volume and speaker APIs also build for JS. `GainProcessor`
+also lacks the asymmetric ramp and the track-start gain reset `VolumeProcessor`
+relies on, and the outputs have no pause that keeps queued audio and no flush for
+a seek. Until SAGE covers those, chipbox keeps its own synth, volume stages and
+sinks (see `playback-system.md`).
+
 `sage/android/*` — Android impls: `AndroidHatchet` (logging), `ui/themes`
 (`SageMaterial`), `ui/strings`, `analytics` (Firebase), `coroutines`,
 `resources`, `ui/icons-real`. `sage/fake/*` — no-op `analytics`/`perf` for the

@@ -47,4 +47,7 @@ FakeEmulator.teardown()
 - **Plugin:** `sage.kmp` + `sage.kmp.js`
 - **Targets:** Android + JVM; JS (Node) when built with `-Psage.js`
 - **Source set:** `commonMain` (+ `commonTest`)
-- **SAGE/module dependencies:** `:cbox:common:player:emulators:api` (`api`), `kotlinx-coroutines-core` (`api`), `:cbox:common:repository:api` (`implementation`)
+- **SAGE/module dependencies:** `:cbox:common:player:emulators:api` (`api`), `kotlinx-coroutines-core` (`api`)
+- **Why not SAGE's `:common:audio:synth`:** this module is on the JS app's classpath
+  (through `:cbox:common:player:generator:fake`) and SAGE's synth has no JS target, so the
+  synth and envelope stay here.
