@@ -16,7 +16,8 @@ import kotlin.test.assertTrue
 class TelemetryHatchetTest {
     private val logged = mutableListOf<LogEntry>()
     private val platform = RoutedHatchet(tag = "Player", thread = "main") { severity, message ->
-        logged += LogEntry(severity, message)
+        // RoutedHatchet prefixes each line with "<thread> || "; compare the message itself.
+        logged += LogEntry(severity, message.substringAfter(" || "))
     }
     private val telemetry = FakeChipboxTelemetry()
     private val forwarder = TelemetryErrorForwarder().apply { attach(telemetry) }
