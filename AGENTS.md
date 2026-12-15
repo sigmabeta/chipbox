@@ -104,6 +104,11 @@ scripts/ci/verify.sh --web                    # opt-in web suite (WASM bundle + 
   compile takes ~an hour and only passes reliably in CI): pass `--web` (or name
   `web`) to include it. `--web-image` adds the Docker `smoke`-target build (from
   the Gradle-built distribution, as CI does) + the container smoke.
+- `scripts/ci/verify.sh unit-test` and CI's `unit-test` job run `jvmTest`,
+  `buildLogicTest`, and explicit module test paths (`:cbox:android:services:api:testDebugUnitTest`,
+  `:testing:host-bench:test`, `:apps:jvm:test`, `:apps:server:test`,
+  `:apps:android:testDebugUnitTest`). Never use a bare `testDebugUnitTest`
+  selector in the gate: it re-records Paparazzi goldens on screenshot modules.
 
 - Run **ktlint and detekt together**; both gate commit/push.
 - Gradle prints thousands of task lines: redirect a long run to a file and grep it
