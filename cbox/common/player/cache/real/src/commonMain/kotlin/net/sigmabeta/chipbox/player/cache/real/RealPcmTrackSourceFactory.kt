@@ -1,7 +1,6 @@
 package net.sigmabeta.chipbox.player.cache.real
 
 import kotlinx.coroutines.CoroutineDispatcher
-import kotlinx.coroutines.withContext
 import net.sigmabeta.chipbox.contentsource.ContentSourceRegistry
 import net.sigmabeta.chipbox.models.Track
 import net.sigmabeta.chipbox.player.cache.PcmCacheKey
@@ -30,6 +29,11 @@ import okio.Path
  * [Emulator.renderVersion]; the output rate is read back from the cache file's header. So the
  * complete-cache check runs before staging or constructing anything, for every backend: a warm
  * hit performs no native track load, emulator reset or teardown.
+ *
+ * A miss's live render comes from [renderLauncher]. The default, [InProcessRenderLauncher], runs
+ * the emulator in this process on [emulatorDispatcher] (Android and desktop); the web app supplies
+ * one that renders in its emulator worker. The launcher readies the backend before staging and owns
+ * the staging directory once the track is staged.
  */
 class RealPcmTrackSourceFactory(
     private val emulators: List<Emulator>,
@@ -39,8 +43,10 @@ class RealPcmTrackSourceFactory(
     private val contentSourceRegistry: ContentSourceRegistry,
     private val hatchet: Hatchet,
     cacheCapBytes: Long = PcmCacheJanitor.DEFAULT_CAP_BYTES,
-    private val emulatorDispatcher: CoroutineDispatcher =
+    emulatorDispatcher: CoroutineDispatcher =
         net.sigmabeta.chipbox.utils.emulatorDispatcher,
+    private val renderLauncher: LiveRenderLauncher =
+        InProcessRenderLauncher(fileSystem, hatchet, emulatorDispatcher),
 ) : PcmTrackSource.Factory {
 
     private val hasher = PcmCacheHasher(contentSourceRegistry)
@@ -72,11 +78,10 @@ class RealPcmTrackSourceFactory(
             return CachedFilePcmSource(reader, track.title, hatchet)
         }
 
-        // JS emulators fetch + instantiate their WASM module here on first use; deferring lets
-        // the page load skip ~4 MB of upfront WASM transfer. No-op on JVM/Android. Selection may
-        // already have done this for a backend whose extension list needs the module
-        // (vgmstream); the call is idempotent. A warm hit above never needs the module.
-        emulator.ensureNativeLibReady()
+        // Readies the backend before staging: the browser fetches and instantiates a WASM module
+        // here on first use (in process, or in its emulator worker), so the page load skips ~4 MB
+        // of upfront WASM transfer. A warm hit above never needs it.
+        renderLauncher.prepare(emulator)
 
         val stagingTrackDir = stagingDir / "track-${track.id}"
         val stagedFile = stageTrack(
@@ -89,30 +94,18 @@ class RealPcmTrackSourceFactory(
             hatchet = hatchet,
         )
 
-        // Construct on the emulator thread: the constructor calls into the native core
-        // (loadTrack), which must not run concurrently with another track's generate/teardown of
-        // the shared singleton.
-        val emulatorSource = withContext(emulatorDispatcher) {
-            EmulatorPcmSource(
-                emulator = emulator,
-                track = track.asStagedPlaybackTrack(),
-                stagedFile = stagedFile,
-                stagingTrackDir = stagingTrackDir,
-                fileSystem = fileSystem,
-                hatchet = hatchet,
-                emulatorDispatcher = emulatorDispatcher,
-                // The cache writer measures every committed buffer (after trailing-silence
-                // trimming) and stores/reports that figure; measuring the same frames again inside
-                // the emulator source would be a second full BS.1770 pass for an unused value.
-                measureLoudness = false,
-            )
-        }
+        val render = renderLauncher.start(
+            emulator = emulator,
+            track = track.asStagedPlaybackTrack(),
+            stagedFile = stagedFile,
+            stagingTrackDir = stagingTrackDir,
+        )
         // Re-check: a concurrent writer may have sealed the entry while we were staging.
         val reader = PcmCacheFile.openForRead(fileSystem, pcmCacheDir, key)
         if (reader != null) {
             hatchet.i("Cache hit for ${track.title} (${key.filename()}); using CachedFilePcmSource.")
             try {
-                emulatorSource.close()
+                render.close()
             } catch (t: Throwable) {
                 hatchet.w("Error tearing down unused emulator source: ${t.message}")
             }
@@ -120,17 +113,23 @@ class RealPcmTrackSourceFactory(
         }
 
         hatchet.i("Cache miss for ${track.title}; starting render-ahead.")
-        val writer = PcmCacheFile.openForWrite(
-            fileSystem = fileSystem,
-            cacheDir = pcmCacheDir,
-            key = key,
-            sampleRate = emulatorSource.sampleRate,
-            trackId = track.id,
-            trackLengthMs = track.trackLengthMs,
-        )
+        val writer = try {
+            PcmCacheFile.openForWrite(
+                fileSystem = fileSystem,
+                cacheDir = pcmCacheDir,
+                key = key,
+                sampleRate = render.sampleRate,
+                trackId = track.id,
+                trackLengthMs = track.trackLengthMs,
+            )
+        } catch (t: Throwable) {
+            // Nothing owns the render yet; a leaked worker render would hold its core.
+            render.close()
+            throw t
+        }
         janitor.markInUse(writer.finalPath)
         return CachingPcmSource(
-            emulatorSource = emulatorSource,
+            render = render,
             writer = writer,
             fileSystem = fileSystem,
             track = track,

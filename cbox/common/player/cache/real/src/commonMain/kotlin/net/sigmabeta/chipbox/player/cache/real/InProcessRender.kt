@@ -1,0 +1,150 @@
+package net.sigmabeta.chipbox.player.cache.real
+
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.yield
+import net.sigmabeta.chipbox.models.Track
+import net.sigmabeta.chipbox.player.cache.PcmTrackSource
+import net.sigmabeta.chipbox.player.common.NO_AUDIO_ERROR_MESSAGE
+import net.sigmabeta.chipbox.player.common.RenderCommit
+import net.sigmabeta.chipbox.player.common.RenderCommitGate
+import net.sigmabeta.chipbox.player.emulators.Emulator
+import net.sigmabeta.sage.logging.Hatchet
+import okio.FileSystem
+import okio.Path
+
+/**
+ * The default [LiveRenderLauncher]: the emulator runs in this process, on [emulatorDispatcher]
+ * (the one thread the process-wide-singleton cores may be driven from), through an
+ * [EmulatorPcmSource], and [InProcessCommittedRender] gates its buffers where the cache writer
+ * runs. This is what Android and desktop execute.
+ */
+class InProcessRenderLauncher(
+    private val fileSystem: FileSystem,
+    private val hatchet: Hatchet,
+    private val emulatorDispatcher: CoroutineDispatcher,
+) : LiveRenderLauncher {
+
+    // JS emulators fetch + instantiate their WASM module here on first use; deferring lets the
+    // page load skip ~4 MB of upfront WASM transfer. No-op on JVM/Android. Selection may already
+    // have done this for a backend whose extension list needs the module (vgmstream); the call is
+    // idempotent.
+    override suspend fun prepare(emulator: Emulator) = emulator.ensureNativeLibReady()
+
+    override suspend fun start(
+        emulator: Emulator,
+        track: Track,
+        stagedFile: Path,
+        stagingTrackDir: Path,
+    ): CommittedRender {
+        // Construct on the emulator thread: the constructor calls into the native core
+        // (loadTrack), which must not run concurrently with another track's generate/teardown of
+        // the shared singleton.
+        var constructed = false
+        try {
+            val source = withContext(emulatorDispatcher) {
+                EmulatorPcmSource(
+                    emulator = emulator,
+                    track = track,
+                    stagedFile = stagedFile,
+                    stagingTrackDir = stagingTrackDir,
+                    fileSystem = fileSystem,
+                    hatchet = hatchet,
+                    emulatorDispatcher = emulatorDispatcher,
+                    // The cache writer measures every committed buffer (after trailing-silence
+                    // trimming) and stores/reports that figure; measuring the same frames again
+                    // inside the emulator source would be a second full BS.1770 pass for an
+                    // unused value.
+                    measureLoudness = false,
+                )
+            }
+            constructed = true
+            return InProcessCommittedRender(source)
+        } finally {
+            // The source deletes the directory when it closes; if it was never built, nothing will.
+            if (!constructed) fileSystem.deleteRecursively(stagingTrackDir, mustExist = false)
+        }
+    }
+}
+
+/**
+ * Gates an in-process live [PcmTrackSource] (an [EmulatorPcmSource] in production, a scripted fake
+ * in tests) through [RenderCommitGate], one [WRITER_BUFFER_FRAMES]-frame buffer at a time.
+ */
+internal class InProcessCommittedRender(
+    private val source: PcmTrackSource,
+) : CommittedRender {
+
+    override val sampleRate: Int = source.sampleRate
+
+    override val totalFrames: Long? = source.totalFrames
+
+    private val gate = RenderCommitGate(source.sampleRate)
+
+    private val scratch = ShortArray(WRITER_BUFFER_FRAMES * 2)
+
+    override suspend fun next(): RenderStep {
+        var step: RenderStep? = null
+        while (step == null) {
+            // source.readFrames is effectively synchronous, so without an explicit cooperation
+            // point the writer never observes cancelAndJoin from close() — the user's skip-track
+            // request would stall until the whole track finished rendering. yield() also lets the
+            // consumer coroutine run between buffers.
+            yield()
+            val framesGenerated = source.readFrames(scratch)
+            step = if (framesGenerated <= 0) {
+                endOfRender()
+            } else {
+                gated(gate.onBuffer(scratch, framesGenerated))
+            }
+        }
+        return step
+    }
+
+    /** The emulator produced nothing: the track is over, or it failed. */
+    private fun endOfRender(): RenderStep {
+        val error = source.getLastError()
+        return if (source.isOver || error == null) finished(null) else RenderStep.Failed(error)
+    }
+
+    /** The step for one gated buffer, or null to read on (a held silent buffer). */
+    private fun gated(commit: RenderCommit): RenderStep? = when (commit) {
+        // Hold this silent buffer — only commit it if audible audio follows.
+        RenderCommit.Hold -> null
+
+        // No audible buffer appeared before the shared timeout, so don't seal an empty,
+        // "complete" cache entry that every future play would serve back instantly as a
+        // silent track.
+        RenderCommit.NoAudio -> RenderStep.Failed(NO_AUDIO_ERROR_MESSAGE)
+
+        is RenderCommit.Ended -> finished(commit)
+
+        is RenderCommit.Commit -> RenderStep.Chunk(
+            zeroFramesBefore = commit.zeroFramesBefore,
+            pcm = scratch,
+            frames = commit.frames,
+            loudnessLufs = gate.loudnessLufs,
+            truePeakDbtp = gate.truePeakDbtp,
+        )
+    }
+
+    private fun finished(trimmed: RenderCommit.Ended?) =
+        RenderStep.Finished(gate.loudnessLufs, gate.truePeakDbtp, trimmed)
+
+    override fun getDiagnostics(): String? = source.getDiagnostics()
+
+    override suspend fun close() {
+        // As the cache writer always closed its live source: a failed teardown is not the
+        // caller's problem.
+        try {
+            source.close()
+        } catch (_: Throwable) {
+        }
+    }
+
+    companion object {
+        /** ~93 ms @ 44.1 kHz; same shape as the existing buffer manager so writer throughput
+         *  isn't bottlenecked by tiny native calls. */
+        const val WRITER_BUFFER_FRAMES = 4096
+    }
+}

@@ -5,17 +5,12 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancelAndJoin
-import kotlinx.coroutines.yield
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import net.sigmabeta.chipbox.models.Track
 import net.sigmabeta.chipbox.player.cache.PcmCacheFormat
 import net.sigmabeta.chipbox.player.cache.PcmCacheKey
 import net.sigmabeta.chipbox.player.cache.PcmTrackSource
-import net.sigmabeta.chipbox.player.common.EbuR128
-import net.sigmabeta.chipbox.player.common.NO_AUDIO_ERROR_MESSAGE
-import net.sigmabeta.chipbox.player.common.SilenceDecision
-import net.sigmabeta.chipbox.player.common.SilenceTracker
 import net.sigmabeta.chipbox.utils.formatDecimal
 import net.sigmabeta.chipbox.utils.ioDispatcher
 import net.sigmabeta.sage.logging.Hatchet
@@ -27,7 +22,9 @@ import okio.FileSystem
 
 /**
  * Render-ahead [PcmTrackSource]. Owns:
- * - an [EmulatorPcmSource] running on a writer coroutine that races as fast as the CPU allows
+ * - a [CommittedRender] (the live emulator, already put through the cache writer's
+ *   [net.sigmabeta.chipbox.player.common.RenderCommitGate]) read by a writer coroutine that races
+ *   as fast as the render allows — in process on Android/desktop, in the emulator worker on web
  * - a [PcmCacheFile.Writer] receiving the writer's frames into `<key>.pcm.tmp`
  * - a separate [RandomAccessFile] read handle on the same temp file for the consumer
  * - a [watermark] [MutableStateFlow] that publishes "frames available to read so far"
@@ -44,7 +41,7 @@ import okio.FileSystem
  * of going through this class.
  */
 internal class CachingPcmSource(
-    private val emulatorSource: PcmTrackSource,
+    private val render: CommittedRender,
     private val writer: PcmCacheFile.Writer,
     fileSystem: FileSystem,
     private val track: Track,
@@ -55,9 +52,32 @@ internal class CachingPcmSource(
     dispatcher: CoroutineDispatcher = ioDispatcher,
 ) : PcmTrackSource {
 
-    override val sampleRate: Int = emulatorSource.sampleRate
+    /** Render-ahead over an in-process live [emulatorSource], gated where the writer runs. */
+    constructor(
+        emulatorSource: PcmTrackSource,
+        writer: PcmCacheFile.Writer,
+        fileSystem: FileSystem,
+        track: Track,
+        key: PcmCacheKey,
+        hatchet: Hatchet,
+        onWriteComplete: () -> Unit = {},
+        onWriteAbort: () -> Unit = {},
+        dispatcher: CoroutineDispatcher = ioDispatcher,
+    ) : this(
+        render = InProcessCommittedRender(emulatorSource),
+        writer = writer,
+        fileSystem = fileSystem,
+        track = track,
+        key = key,
+        hatchet = hatchet,
+        onWriteComplete = onWriteComplete,
+        onWriteAbort = onWriteAbort,
+        dispatcher = dispatcher,
+    )
 
-    override val totalFrames: Long? = emulatorSource.totalFrames
+    override val sampleRate: Int = render.sampleRate
+
+    override val totalFrames: Long? = render.totalFrames
 
     override val isOver: Boolean
         get() = writerComplete && cursor >= writer.framesWritten
@@ -68,11 +88,10 @@ internal class CachingPcmSource(
     override val cachedFrames: Long
         get() = watermark.value.coerceAtLeast(0L)
 
-    // BS.1770 measurer fed every committed (non-trimmed-silence) buffer. The writer races well
-    // past the play head, so [loudnessLufs]/[truePeakDbtp] settle within the first 400 ms of
-    // playback; until then they're NaN / -Infinity and the speaker leaves audio un-normalized.
-    private val measurer = EbuR128(emulatorSource.sampleRate)
-
+    // BS.1770 figures of every committed (non-trimmed-silence) buffer, as the render reports them.
+    // The writer races well past the play head, so [loudnessLufs]/[truePeakDbtp] settle within
+    // the first 400 ms of playback; until then they're NaN / -Infinity and the speaker leaves
+    // audio un-normalized.
     @Volatile
     private var measuredLufs: Double = Double.NaN
 
@@ -103,68 +122,42 @@ internal class CachingPcmSource(
 
     private val writerJob: Job = writerScope.launch {
         val writeStart = TimeSource.Monotonic.markNow()
-        val scratch = ShortArray(WRITER_BUFFER_FRAMES * 2)
-        val zeroBuf = ShortArray(WRITER_BUFFER_FRAMES * 2)
-        val silenceTracker = SilenceTracker(emulatorSource.sampleRate)
+        val zeroBuf = ShortArray(ZERO_BUFFER_FRAMES * 2)
         try {
             while (true) {
-                // emulatorSource.readFrames and writer.appendFrames are synchronous, so without
-                // an explicit cooperation point the loop never observes cancelAndJoin from
-                // close() — the user's skip-track request would stall until the whole track
-                // finished rendering. `yield()` also gives the consumer coroutine + the UI
-                // event loop a chance to run between buffers, which matters on Kotlin/JS where
-                // all coroutines share the main event loop (without it, render-ahead hogs the
-                // thread until the whole track is rendered before playback can even start).
-                yield()
-                val framesGenerated = emulatorSource.readFrames(scratch)
-                if (framesGenerated <= 0) {
-                    if (emulatorSource.isOver) break
-                    val emuError = emulatorSource.getLastError()
-                    if (emuError != null) {
-                        writerError = emuError
-                        break
-                    }
-                    break
-                }
-
-                when (val decision = silenceTracker.onBuffer(scratch, framesGenerated)) {
-                    is SilenceDecision.KeepPending -> {
-                        // Hold this silent buffer — only commit it if audible audio follows.
-                    }
-
-                    is SilenceDecision.NoAudio -> {
-                        // No audible buffer appeared before the shared timeout, so don't seal
-                        // an empty, "complete" cache entry that every future play would serve
-                        // back instantly as a silent track.
-                        writerError = NO_AUDIO_ERROR_MESSAGE
-                        break
-                    }
-
-                    is SilenceDecision.Ended -> {
-                        // Trailing silence — trim by leaving the held silent buffers unwritten and
-                        // sealing the cache where the music actually ended. The last written
-                        // buffer keeps its own sub-threshold tail (the run began inside it at
-                        // frame ${decision.runStartFrame}).
-                        hatchet.d(
-                            "Cache trim for ${track.title}: dropping " +
-                                "${decision.pendingSilentFrames} trailing silent frames " +
-                                "(silent from frame ${decision.runStartFrame})."
-                        )
-                        break
-                    }
-
-                    is SilenceDecision.Audible -> {
-                        if (decision.pendingSilentFrames > 0) {
+                when (val step = render.next()) {
+                    is RenderStep.Chunk -> {
+                        if (step.zeroFramesBefore > 0) {
                             // Mid-track silent gap shorter than the timeout; persist it as
                             // zero frames so it plays back in the right spot.
-                            writeZeroFrames(writer, zeroBuf, decision.pendingSilentFrames)
+                            writeZeroFrames(writer, zeroBuf, step.zeroFramesBefore)
                             watermark.value = writer.framesWritten
                         }
-                        measurer.process(scratch, framesGenerated)
-                        measuredLufs = measurer.integratedLoudness()
-                        measuredTruePeakDbtp = measurer.truePeakDbtp()
-                        writer.appendFrames(scratch, framesGenerated)
+                        measuredLufs = step.loudnessLufs
+                        measuredTruePeakDbtp = step.truePeakDbtp
+                        writer.appendFrames(step.pcm, step.frames)
                         watermark.value = writer.framesWritten
+                    }
+
+                    is RenderStep.Finished -> {
+                        step.trimmed?.let { trim ->
+                            // Trailing silence — the held silent buffers were never committed,
+                            // so the cache is sealed where the music actually ended. The last
+                            // written buffer keeps its own sub-threshold tail.
+                            hatchet.d(
+                                "Cache trim for ${track.title}: dropping " +
+                                    "${trim.droppedFrames} trailing silent frames " +
+                                    "(silent from frame ${trim.silentFromFrame})."
+                            )
+                        }
+                        measuredLufs = step.loudnessLufs
+                        measuredTruePeakDbtp = step.truePeakDbtp
+                        break
+                    }
+
+                    is RenderStep.Failed -> {
+                        writerError = step.message
+                        break
                     }
                 }
             }
@@ -263,7 +256,7 @@ internal class CachingPcmSource(
 
     override fun getLastError(): String? = lastError ?: writerError
 
-    override fun getDiagnostics(): String? = emulatorSource.getDiagnostics()
+    override fun getDiagnostics(): String? = render.getDiagnostics()
 
     override suspend fun close() {
         try {
@@ -286,10 +279,7 @@ internal class CachingPcmSource(
                     hatchet.w("Cache promote failed for ${track.title}: ${it.message}")
                 }
             }
-            try {
-                emulatorSource.close()
-            } catch (_: Throwable) {
-            }
+            render.close()
             writerScope.coroutineContext[Job]?.cancel()
         }
     }
@@ -309,8 +299,7 @@ internal class CachingPcmSource(
     }
 
     companion object {
-        /** ~93 ms @ 44.1 kHz; same shape as the existing buffer manager so writer throughput
-         *  isn't bottlenecked by tiny native calls. */
-        private const val WRITER_BUFFER_FRAMES = 4096
+        /** Zero frames per write when persisting a held mid-track gap. */
+        private const val ZERO_BUFFER_FRAMES = InProcessCommittedRender.WRITER_BUFFER_FRAMES
     }
 }
