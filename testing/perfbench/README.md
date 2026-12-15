@@ -82,7 +82,12 @@ so `uncached.tsv` reports the same frame counts and errors as a cold `cache.tsv`
 open of the same track. That is the "cache bypassed" comparison axis (the cache
 work must not slow the path that never uses the cache); it
 writes `<out>/uncached.tsv` with per-open median/min/max wall time. The same
-`--filter`/`--seconds`/`--repeat` batch is the comparable unit.
+`--filter`/`--seconds`/`--repeat` batch is the comparable unit. Note that the
+TTFF columns measure different moments in the two modes: a cached open sees a
+first frame only once the writer commits an audible buffer (held leading-silence
+buffers are not visible to the reader yet), while `--uncached` takes
+time-to-first-frame at the first live emulator read, including held silent
+buffers.
 
 | option | meaning | default |
 |---|---|---|

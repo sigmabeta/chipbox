@@ -38,13 +38,19 @@ assert_contains "--help" "$OUT" "verify.sh — run the same verification tasks C
 # ---- default run: no opt-in tasks, gradle flags kept, summary table
 app_test_run -- unit-test screenshot
 assert_rc "default rc" 0 "$RC"
-assert_contains "gradle flags" "$CALLS" "gradlew jvmTest buildLogicTest --continue --build-cache --configuration-cache --console=plain"
+assert_contains "gradle flags" "$CALLS" "gradlew jvmTest buildLogicTest :cbox:android:services:api:testDebugUnitTest :testing:perfbench:test --continue -Pchipbox.skipNative --build-cache --configuration-cache --console=plain"
 assert_contains "table" "$OUT" "OVERALL: PASS"
 assert_file "summary" "$APP/build/verification/summary.txt"
 assert_file "log" "$APP/build/verification/logs/unit-test.log"
 
 app_test_run -- --rerun unit-test
 assert_contains "--rerun" "$CALLS" "--rerun-tasks"
+
+# ---- release-jvm builds the host natives, then runs the host-native abrender test
+app_test_run -- release-jvm
+assert_rc "release-jvm rc" 0 "$RC"
+assert_contains "release-jvm natives + abrender test" "$CALLS" \
+  "gradlew :apps:jvm:chipboxHostNativeLibs :testing:abrender:test --build-cache --configuration-cache --console=plain"
 
 # ---- static-analysis: three script steps + gradle, first failure wins
 app_test_run -- static-analysis
