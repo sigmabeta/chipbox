@@ -30,6 +30,10 @@ common language. It is a pure types/utilities module: there is **no** matching
   don't depend on buffer size. The cache writer applies all of it (no-audio abort
   and trailing cut), the generator the leading abort, perfbench's uncached drain
   mirrors the writer.
+- **Playback errors** — `PlaybackError.kt` (`PlaybackErrorReason`, `PlaybackError`):
+  a failure's user-facing reason plus its diagnostic `detail` for logs. The player
+  never carries user-facing wording; the UI resolves the reason through the
+  director API's `playbackErrorStringId`.
 - **Loudness measurement** — `EbuR128.kt` (BS.1770-4 / EBU R 128 integrated
   loudness in LUFS and 4× oversampled true peak in dBTP; internal `Biquad` and
   `TruePeak` helpers). One instance per measurement, not thread-safe.
