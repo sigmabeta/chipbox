@@ -510,7 +510,7 @@ each of its helpers works around one of them.
 
 The steps, in order (each phase name is its marker): `setup` (`pm clear`, storage
 grant, launch, telemetry toggle on), `navigation` (Home, Library, a game's detail,
-Search, Back to Home, Settings), `play` (Play All on a game for 15 s, then pause), `search` (a
+Search, Home, Settings), `play` (Play All on a game for 15 s, then pause), `search` (a
 query with no results, then the snapshot's richest artist), `favorite` (toggle it
 on that artist's detail), `rescan` (adds `/sdcard/Music/chipbox-test/corpus` through
 the in-app folder picker when no folder is registered, waits for that scan, then
@@ -522,13 +522,12 @@ test error*), `crash` (*Force a crash*, wait for the process to die), `relaunch`
 
 Settings opens from the top bar's Menu, which only a tab root with a top bar shows: the
 Search root hides the bar, and a game or artist detail shows Back in its place. So a step
-that opens Settings from anywhere else presses Back until Menu shows (at most five times,
-never on a screen that has it). After Search (`navigation`) that is one press, the shell's
-Search-root back to Home. After an artist's detail (`rescan`, `cleanup`) it is two: the Search
-root, then Home. Each adds those screens' `screen_view`s to the phase. It doesn't tap the Home
-tab instead: on a Pixel 7, leaving a deep Search screen that way showed Home without Menu.
-Each attempt logs how many times it pressed Back and whether Menu was found
-(`TELEMETRY_SMOKE_DIAG openSettings phase=… attempt=… backs=… menuFound=… bounds=…`). A miss
+that opens Settings from anywhere else first taps the Home tab, which clears the stack the
+run left behind and adds a Home `screen_view` to the phase. (The Search root raises the
+keyboard over the bottom bar; the tab tap presses Back until the bar shows.) Leaving an
+artist's detail on the Search tab this way (`rescan`, `cleanup`) once left Home with no top
+bar, so this path also guards that. Each attempt logs whether Menu was found
+(`TELEMETRY_SMOKE_DIAG openSettings phase=… attempt=… menuFound=… bounds=…`). A miss
 keeps a screenshot and window dump at once (`failure-telemetry-smoke-no-menu-<phase>-<attempt>`).
 If Settings still doesn't open, the test force-stops and relaunches the app and tries once
 more; the log then says `Settings did not open on attempt 1`, and the restart adds an
