@@ -7,7 +7,7 @@ Android app's `build-info.properties` asset and the benchmark APK's
 
 It lives in its own included build rather than in `:convention` so that applying
 it does not drag paparazzi/metro/AGP onto the build script classpath of
-`:apps:android` and `:benchmark` — both of which need nothing else from
+`:apps:android` and `:device-bench` — both of which need nothing else from
 chipbox's convention layer. It therefore declares **no dependencies**.
 
 ## Use

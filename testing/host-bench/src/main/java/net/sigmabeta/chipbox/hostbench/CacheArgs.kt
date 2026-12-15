@@ -6,7 +6,7 @@ internal const val DEFAULT_CACHE_OUT = "build/perfbench/cache"
 internal const val DEFAULT_CACHE_SECONDS = 30
 
 /**
- * Parsed `perfbench cache` invocation. The command drives the **production** PCM cache factories,
+ * Parsed `host-bench cache` invocation. The command drives the **production** PCM cache factories,
  * not the raw emulator loop the `audio` axis uses: by default the cold render-through and warm
  * cache hit of `RealPcmTrackSourceFactory`, or with [uncached] the live `EmulatorPcmSource` path of
  * `UncachedPcmTrackSourceFactory` (the "cache bypassed" comparison axis).

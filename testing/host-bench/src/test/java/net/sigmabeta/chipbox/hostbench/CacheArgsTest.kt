@@ -8,7 +8,7 @@ import kotlin.test.assertFailsWith
 import kotlin.test.assertNull
 
 class CacheArgsTest {
-    private val corpus: File = Files.createTempDirectory("perfbench-cache-corpus").toFile()
+    private val corpus: File = Files.createTempDirectory("host-bench-cache-corpus").toFile()
 
     @Test
     fun `applies defaults`() {
@@ -38,14 +38,14 @@ class CacheArgsTest {
                 "filter" to "Pokemon Heart Gold & Soul Silver/**",
                 "repeat" to "5",
                 "seconds" to "10",
-                "out" to "/tmp/perfbench-cache",
+                "out" to "/tmp/host-bench-cache",
             ),
         )
 
         assertEquals("Pokemon Heart Gold & Soul Silver/**", args.filter)
         assertEquals(5, args.repeat)
         assertEquals(10, args.sampleSeconds)
-        assertEquals(File("/tmp/perfbench-cache"), args.outDir)
+        assertEquals(File("/tmp/host-bench-cache"), args.outDir)
     }
 
     @Test

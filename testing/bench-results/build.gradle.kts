@@ -2,9 +2,9 @@ import com.android.build.api.dsl.KotlinMultiplatformAndroidLibraryExtension
 import org.gradle.api.plugins.ExtensionAware
 
 /*
- * Chipbox's side of the perfbench contract, on top of SAGE's `perfbench-core` (the result schema): the canonical scenario IDs, the app-defined audio and cache axes, the corpus
+ * Chipbox's side of the SAGE perfbench contract, on top of SAGE's `perfbench-core` (the result schema): the canonical scenario IDs, the app-defined audio and cache axes, the corpus
  * manifest + fixture hash, and the provenance chipbox records. Both homes of the harness depend on
- * it: the JVM CLI in `:testing:perfbench` (host axes) and the Android `:benchmark` module (device
+ * it: the JVM CLI in `:testing:host-bench` (host axes) and the Android `:device-bench` module (device
  * axes).
  *
  * No renderer, and no I/O beyond hashing corpus files. SAGE's schema is `api` because every result

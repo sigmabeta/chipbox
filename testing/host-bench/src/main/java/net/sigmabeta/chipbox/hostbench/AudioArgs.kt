@@ -6,7 +6,7 @@ internal const val DEFAULT_OUT = "build/perfbench"
 internal const val DEFAULT_REPEAT = 3
 internal const val DEFAULT_SAMPLE_SECONDS = 30
 
-/** Parsed `perfbench audio` invocation. */
+/** Parsed `host-bench audio` invocation. */
 data class AudioArgs(
     val corpusDir: File,
     val filter: String?,

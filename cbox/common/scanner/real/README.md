@@ -75,7 +75,7 @@ does not depend on `:cbox:common:player:emulators:api` at all. The server
 additionally passes an optional `RsnExtractor`; every other target omits it and
 keeps archive staging. A graph that has Telemetry passes it as `telemetry` so a
 scan reports `rescan_started` / `rescan_finished` as a pair; the CLI, the server
-and perfbench pass nothing, and a build with no endpoint gets an inert telemetry —
+and host-bench pass nothing, and a build with no endpoint gets an inert telemetry —
 either way the scan runs the same. The scanner passes a folder+filename
 `source` to `extract()`; a `DuplicateRsnContentException` becomes a per-file
 failure (the archive's tracks are dropped, the scan still completes).

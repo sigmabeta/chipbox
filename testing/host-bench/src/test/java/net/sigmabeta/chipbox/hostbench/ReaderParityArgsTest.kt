@@ -15,7 +15,7 @@ class ReaderParityArgsTest {
 
     @Test
     fun `rejects a directory that is not a directory`() {
-        val file = Files.createTempFile("perfbench-parity", ".tsv").toFile()
+        val file = Files.createTempFile("host-bench-parity", ".tsv").toFile()
 
         assertFailsWith<IllegalArgumentException> {
             parseReaderParityOptions(mapOf("dir" to file.absolutePath))
@@ -31,7 +31,7 @@ class ReaderParityArgsTest {
 
     @Test
     fun `accepts a reference on its own`() {
-        val reference = Files.createTempFile("perfbench-parity", ".tsv").toFile()
+        val reference = Files.createTempFile("host-bench-parity", ".tsv").toFile()
 
         val args = parseReaderParityOptions(mapOf("reference" to reference.absolutePath))
 
@@ -43,7 +43,7 @@ class ReaderParityArgsTest {
 
     @Test
     fun `defaults padding to the scanner zero-fade padding`() {
-        val corpus = Files.createTempDirectory("perfbench-parity").toFile()
+        val corpus = Files.createTempDirectory("host-bench-parity").toFile()
 
         val args = parseReaderParityOptions(mapOf("dir" to corpus.absolutePath))
 
@@ -52,7 +52,7 @@ class ReaderParityArgsTest {
 
     @Test
     fun `disables padding when asked`() {
-        val corpus = Files.createTempDirectory("perfbench-parity").toFile()
+        val corpus = Files.createTempDirectory("host-bench-parity").toFile()
 
         val args = parseReaderParityOptions(
             mapOf("dir" to corpus.absolutePath, "no-padding" to "true"),
@@ -63,7 +63,7 @@ class ReaderParityArgsTest {
 
     @Test
     fun `normalizes the reader extension and trims the dot`() {
-        val corpus = Files.createTempDirectory("perfbench-parity").toFile()
+        val corpus = Files.createTempDirectory("host-bench-parity").toFile()
 
         val args = parseReaderParityOptions(mapOf("dir" to corpus.absolutePath, "reader" to ".XA"))
 

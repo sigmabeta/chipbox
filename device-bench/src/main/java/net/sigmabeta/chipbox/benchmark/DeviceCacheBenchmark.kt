@@ -37,7 +37,7 @@ import org.junit.runner.RunWith
 /**
  * The production PCM-cache path on a real device.
  *
- * `abrender`/`perfbench audio` time the raw emulator core; they never open a cache file, run the
+ * `abrender`/`host-bench audio` time the raw emulator core; they never open a cache file, run the
  * BS.1770 measurer, trim trailing silence, or skip a track mid-render. This test drives the same
  * [RealPcmTrackSourceFactory] the app uses — real staging (source + `_lib` siblings), real hashing,
  * real cache-file I/O, the render-ahead writer thread — over the pushed corpus, and records what
@@ -66,7 +66,7 @@ import org.junit.runner.RunWith
  * `scripts/benchmark/device-cache.sh` stages; run it standalone with:
  *
  *   ./gradlew -Pandroid.testInstrumentationRunnerArguments.class=\
- *     net.sigmabeta.chipbox.benchmark.DeviceCacheBenchmark :benchmark:connectedBenchmarkAndroidTest
+ *     net.sigmabeta.chipbox.benchmark.DeviceCacheBenchmark :device-bench:connectedBenchmarkAndroidTest
  */
 @RunWith(AndroidJUnit4::class)
 class DeviceCacheBenchmark {

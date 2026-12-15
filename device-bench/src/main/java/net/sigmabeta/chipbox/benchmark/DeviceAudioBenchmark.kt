@@ -35,7 +35,7 @@ import org.junit.runner.RunWith
  * truth for the host audio measurements. The pushed corpus + snapshot described in the module README
  * must be in place first. Run via:
  *
- *   ./gradlew :benchmark:connectedBenchmarkAndroidTest
+ *   ./gradlew :device-bench:connectedBenchmarkAndroidTest
  */
 @RunWith(AndroidJUnit4::class)
 class DeviceAudioBenchmark {

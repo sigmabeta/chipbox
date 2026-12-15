@@ -120,7 +120,7 @@ internal object DeviceBenchmark {
 
     /**
      * The chipbox and sage commits this APK was built from, read from the build-info asset the build
-     * writes into it (see `benchmark/build.gradle.kts`); each is `unknown` when the asset lacks it.
+     * writes into it (see `device-bench/build.gradle.kts`); each is `unknown` when the asset lacks it.
      */
     fun commits(): BuildCommits = BuildCommits.parse(
         runCatching {

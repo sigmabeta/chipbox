@@ -28,7 +28,7 @@ common language. It is a pure types/utilities module: there is **no** matching
   the one "5 s of continuous digital silence means no more audio" rule. It counts
   true continuous silence (the silent edges of audible buffers too), so verdicts
   don't depend on buffer size. The cache writer applies all of it (no-audio abort
-  and trailing cut), the generator the leading abort, perfbench's uncached drain
+  and trailing cut), the generator the leading abort, host-bench's uncached drain
   mirrors the writer.
 - **Loudness measurement** — `EbuR128.kt` (BS.1770-4 / EBU R 128 integrated
   loudness in LUFS and 4× oversampled true peak in dBTP; internal `Biquad` and

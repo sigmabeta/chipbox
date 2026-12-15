@@ -56,9 +56,9 @@ release. Most of the ~38% warm jank on the text list is debug overhead, not
 inherent layout cost.
 
 **How.** Build the `:apps:android` `benchmark` variant (release-based,
-profileable) and run the existing `:benchmark` macrobenchmark
+profileable) and run the existing `:device-bench` macrobenchmark
 (`UiScrollBenchmark`) against it; or install a release build and rerun
-the `dumpsys gfxinfo` harness. `:benchmark` currently targets `net.sigmabeta.chipbox`;
+the `dumpsys gfxinfo` harness. `:device-bench` currently targets `net.sigmabeta.chipbox`;
 point the harness at whichever package/install carries the library data.
 
 **Verification.** Debug-vs-release delta on the same surface/device, same
@@ -157,9 +157,9 @@ pixels identical). On-device before/after on the harness (below) not yet run.
   `toImmutableList()`, if profiling shows the off-thread derivation is itself
   the cost.
 
-### 5. Fix the `:benchmark` trace-section names — OPEN
+### 5. Fix the `:device-bench` trace-section names — OPEN
 
-**Why.** `benchmark/src/main/.../UiScrollBenchmark.kt` records
+**Why.** `device-bench/src/main/.../UiScrollBenchmark.kt` records
 `TraceSectionMetric("GridImage")` and `("CrossfadeImage")`, but no such
 `trace { }` sections exist in the code (`rg` finds none), so those metrics
 measure 0. The benchmark's real signal is currently only `FrameTimingMetric`.
@@ -168,7 +168,7 @@ measure 0. The benchmark's real signal is currently only `FrameTimingMetric`.
 (via `:cbox:common:perf:api`) at the relevant composition sites, or change the
 benchmark to metric sections that actually exist. Keep the README in sync.
 
-**Verification.** `./gradlew :benchmark:connectedBenchmarkAndroidTest` on a
+**Verification.** `./gradlew :device-bench:connectedBenchmarkAndroidTest` on a
 device; assert the section metrics are non-zero.
 
 ### Side-finding — `paparazzi-diff.sh` AE parsing — DONE (`a12283f4`)

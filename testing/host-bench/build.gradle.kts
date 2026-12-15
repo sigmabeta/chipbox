@@ -30,12 +30,12 @@ class NativeLibraryPathArgument(
     override fun asArguments() = listOf("-Djava.library.path=${nativeDir.singleFile.absolutePath}")
 }
 
-// perfbench is a measurement harness, not a shipped app: an explicit JavaExec rather than the
+// host-bench is a measurement harness, not a shipped app: an explicit JavaExec rather than the
 // `application` plugin (no distribution, no start scripts). The host axes drive the emulator cores
 // directly, so they need the same host-built `.so`s on java.library.path.
 tasks.register<JavaExec>("run") {
     group = "application"
-    description = "Run the perfbench CLI (audio/cache/snapshot/reader-parity)."
+    description = "Run the host-bench CLI (audio/cache/snapshot/reader-parity)."
     mainClass.set("net.sigmabeta.chipbox.hostbench.MainKt")
     classpath = sourceSets["main"].runtimeClasspath
     standardInput = System.`in`

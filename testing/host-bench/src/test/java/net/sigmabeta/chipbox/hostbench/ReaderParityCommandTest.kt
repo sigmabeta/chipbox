@@ -75,9 +75,9 @@ class ReaderParityCommandTest {
 
     @Test
     fun `runs a reference over synthetic files and reports unparsed without a registered reader`() {
-        val corpus = Files.createTempDirectory("perfbench-parity").toFile()
+        val corpus = Files.createTempDirectory("host-bench-parity").toFile()
         val file = File(corpus, "01 Takeoff.noreader").apply { writeBytes(ByteArray(64)) }
-        val reference = File(Files.createTempDirectory("perfbench-parity-ref").toFile(), "reference.tsv")
+        val reference = File(Files.createTempDirectory("host-bench-parity-ref").toFile(), "reference.tsv")
         reference.writeText("7\t${file.absolutePath}\t1\t5000\tnoreader\tTakeoff\n")
 
         val args = ReaderParityArgs(
@@ -96,10 +96,10 @@ class ReaderParityCommandTest {
 
     @Test
     fun `a reference row outside the directory is not run`() {
-        val corpus = Files.createTempDirectory("perfbench-parity").toFile()
+        val corpus = Files.createTempDirectory("host-bench-parity").toFile()
         val inside = File(corpus, "inside.adx").apply { writeBytes(ByteArray(8)) }
-        val outside = Files.createTempFile("perfbench-parity-outside", ".adx").toFile()
-        val reference = File(Files.createTempDirectory("perfbench-parity-ref").toFile(), "reference.tsv")
+        val outside = Files.createTempFile("host-bench-parity-outside", ".adx").toFile()
+        val reference = File(Files.createTempDirectory("host-bench-parity-ref").toFile(), "reference.tsv")
         reference.writeText(
             "1\t${inside.absolutePath}\t1\t5000\tadx\tInside\n" +
                 "2\t${outside.absolutePath}\t1\t5000\tadx\tOutside\n",
@@ -115,10 +115,10 @@ class ReaderParityCommandTest {
 
     @Test
     fun `the reader filter limits the reference rows`() {
-        val corpus = Files.createTempDirectory("perfbench-parity").toFile()
+        val corpus = Files.createTempDirectory("host-bench-parity").toFile()
         val adx = File(corpus, "a.adx").apply { writeBytes(ByteArray(8)) }
         val xa = File(corpus, "b.xa").apply { writeBytes(ByteArray(8)) }
-        val reference = File(Files.createTempDirectory("perfbench-parity-ref").toFile(), "reference.tsv")
+        val reference = File(Files.createTempDirectory("host-bench-parity-ref").toFile(), "reference.tsv")
         reference.writeText(
             "1\t${adx.absolutePath}\t1\t5000\tadx\tA\n" +
                 "2\t${xa.absolutePath}\t1\t5000\txa\tB\n",
@@ -134,7 +134,7 @@ class ReaderParityCommandTest {
 
     @Test
     fun `a directory-only run with an explicit reader includes that extension`() {
-        val corpus = Files.createTempDirectory("perfbench-parity").toFile()
+        val corpus = Files.createTempDirectory("host-bench-parity").toFile()
         File(corpus, "a.adx").writeBytes(ByteArray(8))
         File(corpus, "nested").mkdirs()
         File(File(corpus, "nested"), "b.xa").writeBytes(ByteArray(8))
@@ -151,7 +151,7 @@ class ReaderParityCommandTest {
 
     @Test
     fun `a directory-only run without a filter considers only registered readers`() {
-        val corpus = Files.createTempDirectory("perfbench-parity").toFile()
+        val corpus = Files.createTempDirectory("host-bench-parity").toFile()
         File(corpus, "a.vgm").writeBytes(ByteArray(8))
         File(corpus, "b.noreader").writeBytes(ByteArray(8))
         File(corpus, "notes.txt").writeText("not audio")

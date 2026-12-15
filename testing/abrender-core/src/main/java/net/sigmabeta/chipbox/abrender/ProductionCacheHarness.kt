@@ -14,7 +14,7 @@ private const val TRACK_NUMBER = 0
 /**
  * Thin counting decorator around a real production backend. It forwards every call to [delegate]
  * and only records native track-load / teardown calls, so the production-cache harnesses
- * (`perfbench cache` on the host, `DeviceCacheBenchmark` on a device, and the cache factory unit
+ * (`host-bench cache` on the host, `DeviceCacheBenchmark` on a device, and the cache factory unit
  * test) measure the real path rather than a fake emulator.
  *
  * One home on purpose: the counting surface is identical everywhere, and a divergent copy is how

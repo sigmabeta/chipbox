@@ -84,7 +84,7 @@ class CorpusManifestTest {
         assertNotEquals(manifest, manifest.reversed())
     }
 
-    private fun tempDir(): File = Files.createTempDirectory("perfbench-corpus").toFile()
+    private fun tempDir(): File = Files.createTempDirectory("host-bench-corpus").toFile()
 
     private fun write(root: File, relativePath: String, content: String): File {
         val file = File(root, relativePath)

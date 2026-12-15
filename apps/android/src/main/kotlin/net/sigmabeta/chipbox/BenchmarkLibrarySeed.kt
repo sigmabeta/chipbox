@@ -20,7 +20,7 @@ import net.sigmabeta.sage.logging.Hatchet
  * other build type is a no-op.
  *
  * This is the app-side half of the snapshot-ingest capability: the host generates the snapshot
- * with `perfbench snapshot`, the developer pushes it (and the corpus audio) under shared external
+ * with `host-bench snapshot`, the developer pushes it (and the corpus audio) under shared external
  * storage (e.g. `/sdcard/Music/chipbox-test/`, beside where a real library would live), and the app
  * ingests it here before the UI composes — so a device benchmark starts from a warm, deterministic
  * library instead of a scan. Reading the shared location needs All Files Access

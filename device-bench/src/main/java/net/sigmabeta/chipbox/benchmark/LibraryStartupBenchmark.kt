@@ -25,7 +25,7 @@ import org.junit.runner.RunWith
  *
  * The benchmark build must be seeded from a pushed snapshot first — see the module README. Run via:
  *
- *   ./gradlew :benchmark:connectedBenchmarkAndroidTest
+ *   ./gradlew :device-bench:connectedBenchmarkAndroidTest
  */
 @RunWith(AndroidJUnit4::class)
 class LibraryStartupBenchmark {

@@ -14,7 +14,7 @@ class SnapshotArgsTest {
 
     @Test
     fun `rejects a corpus path that is not a directory`() {
-        val file = Files.createTempFile("perfbench-corpus", ".txt").toFile()
+        val file = Files.createTempFile("host-bench-corpus", ".txt").toFile()
 
         assertFailsWith<IllegalArgumentException> {
             parseSnapshotOptions(mapOf("dir" to file.absolutePath))
@@ -23,7 +23,7 @@ class SnapshotArgsTest {
 
     @Test
     fun `defaults the output to the standard snapshot path`() {
-        val corpus = Files.createTempDirectory("perfbench-corpus").toFile()
+        val corpus = Files.createTempDirectory("host-bench-corpus").toFile()
 
         val args = parseSnapshotOptions(mapOf("dir" to corpus.absolutePath))
 
@@ -33,7 +33,7 @@ class SnapshotArgsTest {
 
     @Test
     fun `honours an explicit output path`() {
-        val corpus = Files.createTempDirectory("perfbench-corpus").toFile()
+        val corpus = Files.createTempDirectory("host-bench-corpus").toFile()
 
         val args = parseSnapshotOptions(mapOf("dir" to corpus.absolutePath, "out" to "some/snapshot.json"))
 

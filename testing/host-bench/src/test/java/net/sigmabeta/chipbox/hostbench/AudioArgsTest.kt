@@ -8,7 +8,7 @@ import kotlin.test.assertFailsWith
 import kotlin.test.assertNull
 
 class AudioArgsTest {
-    private val corpus: File = Files.createTempDirectory("perfbench-corpus").toFile()
+    private val corpus: File = Files.createTempDirectory("host-bench-corpus").toFile()
 
     @Test
     fun `applies defaults`() {
@@ -28,14 +28,14 @@ class AudioArgsTest {
                 "filter" to "Chrono Trigger/**",
                 "repeat" to "5",
                 "seconds" to "10",
-                "out" to "/tmp/perfbench-out",
+                "out" to "/tmp/host-bench-out",
             ),
         )
 
         assertEquals("Chrono Trigger/**", args.filter)
         assertEquals(5, args.repeat)
         assertEquals(10, args.sampleSeconds)
-        assertEquals(File("/tmp/perfbench-out"), args.outDir)
+        assertEquals(File("/tmp/host-bench-out"), args.outDir)
     }
 
     @Test
@@ -54,7 +54,7 @@ class AudioArgsTest {
 
     @Test
     fun `rejects a non-directory corpus with the same message as snapshot`() {
-        val file = Files.createTempFile("perfbench-corpus", ".txt").toFile()
+        val file = Files.createTempFile("host-bench-corpus", ".txt").toFile()
 
         val audio = assertFailsWith<IllegalArgumentException> {
             parseAudioOptions(mapOf("dir" to file.absolutePath))

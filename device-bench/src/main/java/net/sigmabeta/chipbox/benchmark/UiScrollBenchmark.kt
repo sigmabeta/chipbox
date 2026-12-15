@@ -41,10 +41,10 @@ import org.junit.runner.RunWith
  *
  * The benchmark build must be seeded from a pushed snapshot first — see the module README. Run via:
  *
- *   ./gradlew :benchmark:connectedBenchmarkAndroidTest
+ *   ./gradlew :device-bench:connectedBenchmarkAndroidTest
  *
  * The captured Perfetto trace per iteration lands under
- *   benchmark/build/outputs/connected_android_test_additional_output/.../
+ *   device-bench/build/outputs/connected_android_test_additional_output/.../
  * and can be opened directly in https://ui.perfetto.dev.
  */
 @RunWith(AndroidJUnit4::class)

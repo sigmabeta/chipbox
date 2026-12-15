@@ -36,7 +36,7 @@ class SnapshotRoundTripTest {
     @Test
     fun `scan then import produces the same library as scanning directly`() {
         val corpus = sampleCorpus()
-        val outFile = File(Files.createTempDirectory("perfbench-out").toFile(), "library-snapshot.json")
+        val outFile = File(Files.createTempDirectory("host-bench-out").toFile(), "library-snapshot.json")
 
         val direct = scanDirectly(corpus)
         runSnapshot(SnapshotArgs(corpus, outFile))
@@ -53,7 +53,7 @@ class SnapshotRoundTripTest {
     @Test
     fun `importing the generated snapshot twice is idempotent`() {
         val corpus = sampleCorpus()
-        val outFile = File(Files.createTempDirectory("perfbench-out").toFile(), "library-snapshot.json")
+        val outFile = File(Files.createTempDirectory("host-bench-out").toFile(), "library-snapshot.json")
         runSnapshot(SnapshotArgs(corpus, outFile))
         val snapshot = LibrarySnapshotJson.decodeFromString<LibrarySnapshot>(outFile.readText())
 
@@ -68,7 +68,7 @@ class SnapshotRoundTripTest {
     // ---- helpers ----
 
     private fun sampleCorpus(): File {
-        val corpus = Files.createTempDirectory("perfbench-corpus").toFile()
+        val corpus = Files.createTempDirectory("host-bench-corpus").toFile()
         val gameDir = File(corpus, "PilotWings").apply { mkdirs() }
         File(gameDir, "lib.psflib").writeBytes(psfFile(tagText = ""))
         File(gameDir, "01 Takeoff.psf").writeBytes(
@@ -79,7 +79,7 @@ class SnapshotRoundTripTest {
 
     private fun scanDirectly(corpus: File): DatabaseRepository {
         val repo = newRepo()
-        val locationsFile = File.createTempFile("perfbench-locations", ".txt")
+        val locationsFile = File.createTempFile("host-bench-locations", ".txt")
         val source = LocalFileContentSource(FileSystem.SYSTEM, locationsFile.toOkioPath())
         source.addLocation(corpus.toOkioPath())
         val scanner = RealScanner(repo, source, Readers(BluntHatchet()), BluntHatchet())

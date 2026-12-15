@@ -4,7 +4,7 @@ import java.io.File
 
 internal const val DEFAULT_SNAPSHOT_OUT = "build/perfbench/library-snapshot.json"
 
-/** Parsed `perfbench snapshot` invocation. */
+/** Parsed `host-bench snapshot` invocation. */
 data class SnapshotArgs(
     val corpusDir: File,
     val outFile: File,

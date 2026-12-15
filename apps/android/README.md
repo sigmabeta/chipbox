@@ -25,9 +25,9 @@ produces the installable app.
 - The **`benchmark` variant** also seeds its library from a snapshot pushed to
   shared external storage (`/sdcard/Music/chipbox-test/`) at startup — see
   [`BenchmarkLibrarySeed`](src/main/kotlin/net/sigmabeta/chipbox/BenchmarkLibrarySeed.kt)
-  and the `:benchmark` module. `buildConfigField("boolean", "BENCHMARK", …)` gates
+  and the `:device-bench` module. `buildConfigField("boolean", "BENCHMARK", …)` gates
   it to that variant. That variant also reports itself fully drawn the first time a
-  grid cell composes (via `LocalFirstContentReporter`), so the `:benchmark` startup
+  grid cell composes (via `LocalFirstContentReporter`), so the `:device-bench` startup
   scenario can measure time-to-first-content.
 - **R8:** `release` (and `benchmark`, which inherits it) is minified with resource
   shrinking: `isMinifyEnabled`/`isShrinkResources`, `proguard-android-optimize.txt` +
@@ -116,5 +116,5 @@ The endpoint and write token come from the generated `telemetry.properties` asse
   crash, strings, services, artwork provider, debug), plus `sage.common.*` /
   `sage.android.*` (di, list, appcomm, analytics, logging, coroutines, ui themes,
   appinfo) and AndroidX Compose / Activity / Lifecycle / splash and `metrox.viewmodel`.
-  Also `:testing:perfbench-core`, for the fixed device-benchmark layout the benchmark-only
+  Also `:testing:bench-results`, for the fixed device-benchmark layout the benchmark-only
   seed rebases onto.

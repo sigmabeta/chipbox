@@ -16,7 +16,7 @@ package net.sigmabeta.chipbox.readers
  * `libvgmstream_get_common_extensions()`, as returned by the JNI
  * `VgmstreamEmulator.getSupportedExtensionsInternal`) at integration tip `049f27902` on
  * 2026-10-27, by printing `VgmstreamEmulator.supportedFileExtensions` from a throwaway
- * `perfbench` command. The raw list has 703 entries; `slb` appears twice upstream, so this set
+ * `host-bench` command. The raw list has 703 entries; `slb` appears twice upstream, so this set
  * holds 702 distinct extensions. Regenerate the same way after a `cbox/native/vgmstream` update
  * and keep it sorted — the vendored source is the single source of truth, so do not hand-edit
  * entries.

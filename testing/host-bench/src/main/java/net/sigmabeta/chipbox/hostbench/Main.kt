@@ -1,8 +1,8 @@
 package net.sigmabeta.chipbox.hostbench
 
 /**
- * `perfbench` — the host-side performance benchmarking CLI. One entry point, one subcommand per
- * axis; the device axes live in the Android `:benchmark` module instead. It ships `audio`,
+ * `host-bench` — the host-side performance benchmarking CLI. One entry point, one subcommand per
+ * axis; the device axes live in the Android `:device-bench` module instead. It ships `audio`,
  * `cache`, `snapshot` and `reader-parity`.
  */
 fun main(rawArgs: Array<String>) {
@@ -53,13 +53,13 @@ private fun parseOptions(tokens: List<String>): Map<String, String> {
 }
 
 private val USAGE = """
-        perfbench — performance benchmarking harness for Chipbox.
+        host-bench — performance benchmarking harness for Chipbox.
 
         Usage:
-          perfbench audio --dir <corpus> [options]
-          perfbench cache --dir <corpus> [options]
-          perfbench snapshot --dir <corpus> [--out <snapshot>]
-          perfbench reader-parity --dir <corpus> [--reference <tsv>] [--reader <ext>] [--no-padding]
+          host-bench audio --dir <corpus> [options]
+          host-bench cache --dir <corpus> [options]
+          host-bench snapshot --dir <corpus> [--out <snapshot>]
+          host-bench reader-parity --dir <corpus> [--reference <tsv>] [--reader <ext>] [--no-padding]
 
         audio — measure real-time factor (RTF) over a corpus. Renders every supported corpus file
         through the raw emulator core, one result per file keyed by its corpus-relative path, and

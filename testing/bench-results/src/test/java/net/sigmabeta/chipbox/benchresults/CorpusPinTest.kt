@@ -61,7 +61,7 @@ class CorpusPinTest {
     }
 
     private fun tempDir(): File =
-        Files.createTempDirectory("perfbench-pin").toFile().apply { deleteOnExit() }
+        Files.createTempDirectory("bench-results-pin").toFile().apply { deleteOnExit() }
 
     private fun writeFile(dir: File, name: String, content: String): File {
         dir.mkdirs()

@@ -1,7 +1,7 @@
 package net.sigmabeta.chipbox.benchresults
 
 /**
- * The chipbox and sage commits a device-benchmark APK was built from, as `benchmark/build.gradle.kts`
+ * The chipbox and sage commits a device-benchmark APK was built from, as `device-bench/build.gradle.kts`
  * writes them into its `benchmark-build-info.properties` asset (`key=value` lines). The values are
  * written when the build runs, not while it configures, so a new commit does not invalidate the
  * configuration cache.

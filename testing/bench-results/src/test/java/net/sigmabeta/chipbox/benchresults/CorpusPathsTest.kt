@@ -11,7 +11,7 @@ import kotlin.test.assertTrue
 class CorpusPathsTest {
     @Test
     fun `makes a corpus-relative path with slash separators`() {
-        val root = Files.createTempDirectory("perfbench-paths").toFile()
+        val root = Files.createTempDirectory("bench-results-paths").toFile()
         val nested = File(File(root, "Game"), "track.usf")
 
         assertEquals("Game/track.usf", corpusRelativePath(root, nested))

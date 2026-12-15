@@ -1,12 +1,12 @@
-# perfbench-core — chipbox's side of the perfbench contract
+# bench-results — chipbox's side of the SAGE perfbench contract
 
 Chipbox's results are SAGE perfbench documents: the schema is SAGE's
 [`perfbench-core`](../../sage/testing/perfbench-core/README.md), re-exported
 from here (`api`). This module holds what is chipbox's: the scenario ids, the two
 **app-defined axes** (`audio`, `cache`), the corpus manifest and pin, the
 **fixture hash** that pins a run to its corpus, and the **provenance** chipbox records.
-The JVM CLI [`testing/perfbench`](../perfbench/README.md) writes host results with
-it; the Android `:benchmark` module writes device results.
+The JVM CLI [`testing/host-bench`](../host-bench/README.md) writes host results with
+it; the Android `:device-bench` module writes device results.
 
 KMP (`androidTarget` + `jvm`) so both homes resolve a variant. `commonMain` stays
 `java.*`-free; code needing it lives in `src/main/java` (the `jvmSharedMain`
@@ -121,4 +121,4 @@ parser, the SHA-256 file hash (against a known-good literal), the corpus path /
 scratch-name helpers, the corpus pin and its refusal of a missing corpus root or
 snapshot, and the audio report math. The CLI arg parsers and the scanner →
 snapshot → import round trip are covered by
-[`:testing:perfbench`](../perfbench/README.md)'s own tests.
+[`:testing:host-bench`](../host-bench/README.md)'s own tests.

@@ -1,15 +1,15 @@
-# perfbench — host performance benchmarking harness
+# host-bench — host performance benchmarking harness
 
 The host-side home of the Chipbox performance harness: a test-system module
-(`:testing:perfbench`, run via an explicit `run` task — nothing here is shipped)
+(`:testing:host-bench`, run via an explicit `run` task — nothing here is shipped)
 that measures **how fast the emulator cores render audio** (real-time factor, RTF)
 over a corpus you supply, measures the **production PCM cache** cold/warm path,
 and generates a portable **library snapshot** from that corpus. It is a
 **measurement, not a gate** — nothing in CI runs it.
 
-Device axes (UI scroll jank, startup) live in the Android `:benchmark` module;
+Device axes (UI scroll jank, startup) live in the Android `:device-bench` module;
 both homes write SAGE's result schema, with chipbox's axes and provenance from
-[`:testing:perfbench-core`](../perfbench-core/README.md).
+[`:testing:bench-results`](../bench-results/README.md).
 
 ## Commands
 
@@ -31,10 +31,10 @@ dropped, so a run never silently shrinks. Writes `<out>/results.json`.
 
 ```sh
 # whole corpus, 30s per repeat, median of 3, into the default build/perfbench/
-./gradlew :testing:perfbench:run --args="audio --dir /path/to/corpus"
+./gradlew :testing:host-bench:run --args="audio --dir /path/to/corpus"
 
 # quick smoke over one folder, 5s per repeat, median of 2
-./gradlew :testing:perfbench:run --args="audio --dir /path/to/corpus --filter 'Chrono Trigger/**' --seconds 5 --repeat 2"
+./gradlew :testing:host-bench:run --args="audio --dir /path/to/corpus --filter 'Chrono Trigger/**' --seconds 5 --repeat 2"
 ```
 
 The corpus is laid out as `.../<Game>/<track>.<ext>` — the same convention the
@@ -47,7 +47,7 @@ directories and `*` does not. `build/perfbench/` is git-ignored; WAV scratch
 output lands in `build/perfbench/wav/`.
 
 Output paths are relative to the module's working directory, so the default
-`build/perfbench/` resolves to `testing/perfbench/build/perfbench/`, not the repo
+`build/perfbench/` resolves to `testing/host-bench/build/perfbench/`, not the repo
 root.
 
 ### `cache --dir <corpus> [options]`
@@ -100,8 +100,8 @@ buffers.
 | `--out <dir>` | results root; `cache.tsv` / `uncached.tsv` is written here | `build/perfbench/cache` |
 
 ```sh
-./gradlew :testing:perfbench:run --args="cache --dir /path/to/corpus --seconds 30 --repeat 3"
-./gradlew :testing:perfbench:run --args="cache --dir /path/to/corpus --seconds 30 --repeat 3 --uncached"
+./gradlew :testing:host-bench:run --args="cache --dir /path/to/corpus --seconds 30 --repeat 3"
+./gradlew :testing:host-bench:run --args="cache --dir /path/to/corpus --seconds 30 --repeat 3 --uncached"
 ```
 
 ### `snapshot --dir <corpus> [--out <snapshot>]`
@@ -119,7 +119,7 @@ every run.
 | `--out <snapshot>` | snapshot file to write | `build/perfbench/library-snapshot.json` |
 
 ```sh
-./gradlew :testing:perfbench:run --args="snapshot --dir /path/to/corpus --out build/perfbench/library-snapshot.json"
+./gradlew :testing:host-bench:run --args="snapshot --dir /path/to/corpus --out build/perfbench/library-snapshot.json"
 ```
 
 The scan uses the same readers, PSF chain resolution, and m3u overlays as the
@@ -170,7 +170,7 @@ Run it (all six Tier-0 readers are registered, so every reference row should be
 exact):
 
 ```sh
-./gradlew :testing:perfbench:run --args="reader-parity --reference /tmp/all618.tsv"
+./gradlew :testing:host-bench:run --args="reader-parity --reference /tmp/all618.tsv"
 # reader-parity: reference=/tmp/all618.tsv, padding=2000ms
 # rows=618 exact=618 mismatch=0 unparsed=0
 #   adx: exact=4 mismatch=0 unparsed=0
@@ -201,7 +201,7 @@ Chrono Trigger/track.spc: <game> — <title>  RTF 23.83  (0.42s median for 10s a
 ```
 
 `results.json` is a SAGE perfbench document (see
-[`:testing:perfbench-core`](../perfbench-core/README.md)): the run config, SAGE's
+[`:testing:bench-results`](../bench-results/README.md)): the run config, SAGE's
 fingerprint with the host facts mapped onto it (`manufacturer` `host`, `model` the
 CPU, `android_build` the OS and kernel, `app_version` the Chipbox commit), the
 `audio` axis (a SAGE app-defined axis), the `fixture_hash`, and the `provenance`:
@@ -231,7 +231,7 @@ construction and equality (`CorpusManifestTest`), the parity harness's TSV
 parsing/counting and directory run (`ReaderParityCommandTest`), and the scanner →
 snapshot → import round trip (`SnapshotCommandTest`, `SnapshotRoundTripTest`).
 Chipbox's axes, fixture hash and provenance are tested in
-[`:testing:perfbench-core`](../perfbench-core/README.md); SAGE's schema in SAGE.
+[`:testing:bench-results`](../bench-results/README.md); SAGE's schema in SAGE.
 
 `benchmarkScriptTest` (part of `check`) runs `scripts/tests/benchmark-scripts-test.sh`:
 the `scripts/benchmark/device-<axis>.sh` wrappers against SAGE's stub `adb` and

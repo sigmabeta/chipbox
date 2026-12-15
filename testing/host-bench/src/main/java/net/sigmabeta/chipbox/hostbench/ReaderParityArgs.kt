@@ -6,7 +6,7 @@ import java.io.File
 internal const val DEFAULT_PARITY_PADDING_MS = 2_000L
 
 /**
- * Parsed `perfbench reader-parity` invocation.
+ * Parsed `host-bench reader-parity` invocation.
  *
  * At least one of [corpusDir] / [referenceFile] is required. With a reference, its rows define the
  * work (optionally narrowed by [corpusDir] containment and [readerExtension]); without one, the

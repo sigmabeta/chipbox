@@ -17,13 +17,13 @@ import net.sigmabeta.chipbox.repository.LibrarySnapshotJson
 class SnapshotCommandTest {
     @Test
     fun `scans the corpus and writes a snapshot with corpus-relative paths`() {
-        val corpus = Files.createTempDirectory("perfbench-corpus").toFile()
+        val corpus = Files.createTempDirectory("host-bench-corpus").toFile()
         val gameDir = File(corpus, "PilotWings").apply { mkdirs() }
         File(gameDir, "lib.psflib").writeBytes(psfFile(tagText = ""))
         File(gameDir, "01 Takeoff.psf").writeBytes(
             psfFile(tagText = "_lib=lib.psflib\ntitle=Takeoff\ngame=PilotWings\n"),
         )
-        val outFile = File(Files.createTempDirectory("perfbench-out").toFile(), "library-snapshot.json")
+        val outFile = File(Files.createTempDirectory("host-bench-out").toFile(), "library-snapshot.json")
 
         val written = runSnapshot(SnapshotArgs(corpus, outFile))
 
@@ -45,10 +45,10 @@ class SnapshotCommandTest {
 
     @Test
     fun `records the scanner version in the snapshot metadata`() {
-        val corpus = Files.createTempDirectory("perfbench-corpus").toFile()
+        val corpus = Files.createTempDirectory("host-bench-corpus").toFile()
         File(corpus, "Game").apply { mkdirs() }
         File(File(corpus, "Game"), "track.psf").writeBytes(psfFile(tagText = "title=Track\n"))
-        val outFile = File(Files.createTempDirectory("perfbench-out").toFile(), "library-snapshot.json")
+        val outFile = File(Files.createTempDirectory("host-bench-out").toFile(), "library-snapshot.json")
 
         val snapshot = runSnapshot(SnapshotArgs(corpus, outFile))
 

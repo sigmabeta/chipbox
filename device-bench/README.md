@@ -1,4 +1,4 @@
-# `:benchmark`
+# `:device-bench`
 
 > Macrobenchmark module — measures `apps/android`'s core-screen scroll performance
 > and app startup, and the raw-core audio real-time factor, all on a real device,
@@ -14,7 +14,7 @@ renders **every supported file in the pushed corpus** through the raw emulator
 core and reports real-time factor (`audio` axis); a fourth probes the production
 PCM cache (`cache` axis). Each assembles a SAGE perfbench result (device
 fingerprint + axis + chipbox's fixture hash and provenance) with
-[`:testing:perfbench-core`](../testing/perfbench-core/README.md) and writes it with
+[`:testing:bench-results`](../testing/bench-results/README.md) and writes it with
 SAGE's [`perfbench-device`](../sage/testing/perfbench-device/README.md) helpers;
 the audio axis reuses
 the render engine from
@@ -30,10 +30,10 @@ startup, before the UI composes:
 
 1. Generate the snapshot on the host from your corpus:
    ```sh
-   ./gradlew :testing:perfbench:run --args="snapshot --dir /path/to/corpus --out build/perfbench/library-snapshot.json"
+   ./gradlew :testing:host-bench:run --args="snapshot --dir /path/to/corpus --out build/perfbench/library-snapshot.json"
    ```
 2. Push the snapshot and the corpus audio onto the device (the paths
-   `:testing:perfbench-core`'s `DeviceBenchmarkLayout` defines). These live under
+   `:testing:bench-results`'s `DeviceBenchmarkLayout` defines). These live under
    **shared** external storage — `/sdcard/Music/chipbox-test/` — beside where a
    real library folder sits, **not** under the app's `Android/data/` (which the
    macrobenchmark's compilation-mode reset deletes when it uninstalls + reinstalls
@@ -97,7 +97,7 @@ adb shell settings put system user_rotation 0
   dex, code layout and baseline-profile matching). The `audio` and
   `cache` axes run in this module's own, unminified process, so they're unaffected.
   Trace-section names are string literals and survive obfuscation.
-- **Run:** `./gradlew :benchmark:connectedBenchmarkAndroidTest` on a **physical
+- **Run:** `./gradlew :device-bench:connectedBenchmarkAndroidTest` on a **physical
   device** — numbers aren't representative on an emulator
   (`androidx.benchmark.suppressErrors = EMULATOR` lets it run there anyway, but
   flip that off for real measurements).
@@ -106,10 +106,10 @@ adb shell settings put system user_rotation 0
   `results-ui.json`, `results-startup.json`, `results-audio.json` and
   `results-cache.json` — so no axis overwrites another (SAGE's `writeResult`).
   They're pulled to
-  `benchmark/build/outputs/connected_android_test_additional_output/.../`
+  `device-bench/build/outputs/connected_android_test_additional_output/.../`
   alongside the per-iteration Perfetto traces (which open directly in
   <https://ui.perfetto.dev>). Each file is a SAGE perfbench document (see
-  [`:testing:perfbench-core`](../testing/perfbench-core/README.md)): the axis the
+  [`:testing:bench-results`](../testing/bench-results/README.md)): the axis the
   test measured, SAGE's device fingerprint (manufacturer/model, Android build,
   ABI, thermal status at start, the app's version name), the `fixture_hash` (the
   snapshot hash), and chipbox's `provenance`: the Chipbox + sage commits stamped
@@ -136,7 +136,7 @@ adb shell settings put system user_rotation 0
   ```sh
   ./gradlew -Pandroid.testInstrumentationRunnerArguments.class=\
     net.sigmabeta.chipbox.benchmark.DeviceCacheBenchmark \
-    :benchmark:connectedBenchmarkAndroidTest
+    :device-bench:connectedBenchmarkAndroidTest
   ```
   It needs the same pushed corpus and snapshot as the other axes (the wrapper
   stages both; the snapshot pins its result like every axis's). sagefarm does not
@@ -289,13 +289,13 @@ the task's `--serial` option instead: on AGP 9.2.1 it throws `UnsupportedOperati
 — `getFilteredDevices` removes matched serials from the immutable list the option yields.)
 
 ```sh
-ANDROID_SERIAL='<adb serial>' ./gradlew --no-daemon :benchmark:connectedBenchmarkAndroidTest
+ANDROID_SERIAL='<adb serial>' ./gradlew --no-daemon :device-bench:connectedBenchmarkAndroidTest
 ```
 
 Run a single test class with the instrumentation class filter:
 
 ```sh
-ANDROID_SERIAL='<adb serial>' ./gradlew --no-daemon :benchmark:connectedBenchmarkAndroidTest \
+ANDROID_SERIAL='<adb serial>' ./gradlew --no-daemon :device-bench:connectedBenchmarkAndroidTest \
   -Pandroid.testInstrumentationRunnerArguments.class=net.sigmabeta.chipbox.benchmark.UiScrollBenchmark
 ```
 
@@ -304,7 +304,7 @@ the whole suite (the `scenario` argument takes a `UiScenario` id, e.g.
 `ui.artist_detail_scroll`):
 
 ```sh
-ANDROID_SERIAL='<adb serial>' ./gradlew --no-daemon :benchmark:connectedBenchmarkAndroidTest \
+ANDROID_SERIAL='<adb serial>' ./gradlew --no-daemon :device-bench:connectedBenchmarkAndroidTest \
   -Pandroid.testInstrumentationRunnerArguments.class=net.sigmabeta.chipbox.benchmark.UiScrollBenchmark \
   -Pandroid.testInstrumentationRunnerArguments.scenario=ui.artist_detail_scroll
 ```
@@ -314,7 +314,7 @@ compilation reset), so it is the fast way to exercise the corpus pin and the ren
 cores without running the whole suite:
 
 ```sh
-ANDROID_SERIAL='<adb serial>' ./gradlew --no-daemon :benchmark:connectedBenchmarkAndroidTest \
+ANDROID_SERIAL='<adb serial>' ./gradlew --no-daemon :device-bench:connectedBenchmarkAndroidTest \
   -Pandroid.testInstrumentationRunnerArguments.class=net.sigmabeta.chipbox.benchmark.DeviceAudioBenchmark
 ```
 
@@ -337,7 +337,7 @@ the app never answered, or an exception in the app's `Application.onCreate` (e.g
 the seed failing to read the shared corpus). Each test's result, its
 `additionaltestoutput.benchmark.message.*.txt`, and the per-iteration Perfetto
 traces land under
-`benchmark/build/outputs/connected_android_test_additional_output/<device>/`.
+`device-bench/build/outputs/connected_android_test_additional_output/<device>/`.
 
 ## UI scenarios
 
@@ -468,7 +468,7 @@ supported file in the pushed corpus**, one result per file keyed by its
 corpus-relative path. For each file it warms up once, then times N renders
 through the reused raw emulator core (`EmulatorBank.render` from
 `:testing:abrender-core`) and reduces them with the same
-[`:testing:perfbench-core`](../testing/perfbench-core/README.md) math the host audio axis
+[`:testing:bench-results`](../testing/bench-results/README.md) math the host audio axis
 uses. A file that fails to render is recorded as an errored result rather than
 dropped, so a run never silently shrinks. The only difference from the host axis
 is the backend: this APK carries the **arm64** emulator `.so`s, so the numbers are
@@ -490,8 +490,8 @@ each of its helpers works around one of them.
 1. Stage the corpus as `scripts/benchmark/device-setup.sh` does
    (`chipbox_stage_corpus`; that file is sourced by the axis wrappers, not run):
    ```sh
-   # A relative --out resolves against testing/perfbench/, so pass an absolute one.
-   ./gradlew :testing:perfbench:run --args="snapshot --dir /path/to/corpus --out $PWD/build/perfbench/library-snapshot.json"
+   # A relative --out resolves against testing/host-bench/, so pass an absolute one.
+   ./gradlew :testing:host-bench:run --args="snapshot --dir /path/to/corpus --out $PWD/build/perfbench/library-snapshot.json"
    adb shell rm -rf /sdcard/Music/chipbox-test/corpus
    adb shell mkdir -p /sdcard/Music/chipbox-test/corpus
    adb push build/perfbench/library-snapshot.json /sdcard/Music/chipbox-test/
@@ -504,7 +504,7 @@ each of its helpers works around one of them.
    passes). `--no-daemon` makes sure the variables reach the build:
    ```sh
    CHIPBOX_TELEMETRY_URL=… CHIPBOX_TELEMETRY_TOKEN=… \
-   ANDROID_SERIAL='<adb serial>' ./gradlew --no-daemon :benchmark:connectedBenchmarkAndroidTest \
+   ANDROID_SERIAL='<adb serial>' ./gradlew --no-daemon :device-bench:connectedBenchmarkAndroidTest \
      -Pandroid.testInstrumentationRunnerArguments.class=net.sigmabeta.chipbox.benchmark.TelemetrySmokeTest
    ```
 
@@ -583,7 +583,7 @@ records none, and its metrics list omits them rather than reporting a zero.
 - **Packaging:** the audio axis's arm64/x86_64 emulator `.so`s are packaged into
   the test APK (extracted at install). Stray core-less ABIs are excluded so the
   install resolves an ABI that actually has the cores.
-- **SAGE/module dependencies:** [`testing:perfbench-core`](../testing/perfbench-core/README.md)
+- **SAGE/module dependencies:** [`testing:bench-results`](../testing/bench-results/README.md)
   (chipbox's axes, corpus pin and provenance over SAGE's result schema / math),
   SAGE's `testing:perfbench-device` (device probe, portrait lock, run options,
   result writer), [`testing:abrender-core`](../testing/abrender-core/README.md)

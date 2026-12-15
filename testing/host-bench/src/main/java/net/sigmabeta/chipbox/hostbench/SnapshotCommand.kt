@@ -32,7 +32,7 @@ fun runSnapshot(args: SnapshotArgs): LibrarySnapshot {
     val repository = SnapshotRepository()
     // The scanner reads its locations from a persisted file; a throwaway one keeps the run
     // self-contained and lets us point it at exactly the corpus under test.
-    val locationsFile = File.createTempFile("perfbench-snapshot-locations", ".txt")
+    val locationsFile = File.createTempFile("host-bench-snapshot-locations", ".txt")
     val source = LocalFileContentSource(FileSystem.SYSTEM, locationsFile.toOkioPath())
     source.addLocation(args.corpusDir.toOkioPath())
     val readers = Readers(BluntHatchet())
