@@ -33,8 +33,8 @@ A logical module splits into variants by suffix:
 - `:api` — interfaces, types, route keys, and a screen's `State`/`Action`
   value types. Always KMP (`sage.kmp`).
 - `:real` — production impl. Usually KMP; uses `androidMain`/`jvmMain` only for
-  genuine platform seams (e.g. `speaker/real` = AudioTrack on Android,
-  SourceDataLine on JVM).
+  genuine platform seams (e.g. `speaker/real` binds SAGE's Oboe output on
+  Android and its SourceDataLine output on JVM).
 - `:di` — Metro binding container. (Historically Hilt-only/`sage.android`; with
   Metro these are plain binding containers — see `sage-integration.md`.)
 - `:fake` — test doubles, KMP, consumed from `commonTest`.

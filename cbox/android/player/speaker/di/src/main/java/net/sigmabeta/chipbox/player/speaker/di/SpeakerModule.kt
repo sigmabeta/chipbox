@@ -55,7 +55,7 @@ object SpeakerModule {
         settingsManager: ChipboxSettingsManager,
         resamplers: Map<ResamplerMode, Resampler>,
     ): RealSpeaker {
-        // The device's preferred output rate: for the in-app resampler modes we open AudioTrack here
+        // The device's preferred output rate: for the in-app resampler modes we open the output here
         // so the framework mixer never has to resample a non-standard emulator rate (the cause of the
         // odd-rate underruns). The chosen mode (incl. OS passthrough) comes from settings.
         val audioManager = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
@@ -67,7 +67,7 @@ object SpeakerModule {
 
     /**
      * The single-technique resampler the speaker should use, resolved once from the saved setting:
-     * OS mode → null (the AudioTrack opens at the native rate and AudioFlinger resamples), otherwise
+     * OS mode → null (the output opens at the native rate and the platform resamples), otherwise
      * the kernel for the mode. A one-time blocking read of the persisted value — there is no live
      * switching, so a setting change applies on the next launch.
      */
