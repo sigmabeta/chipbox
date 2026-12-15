@@ -13,6 +13,8 @@ set -uo pipefail
 AXIS="startup"
 TEST_CLASS="net.sigmabeta.chipbox.benchmark.LibraryStartupBenchmark"
 PRE_RUN_HOOK="chipbox_stage_corpus"
+BENCHMARK_TASK=":device-bench:connectedBenchmarkAndroidTest"
+ADDITIONAL_OUT="device-bench/build/outputs/connected_android_test_additional_output"
 source "${BASH_SOURCE[0]%/*}/../../sage/testing/perfbench/scripts/device-common.sh"
 source "${BASH_SOURCE[0]%/*}/device-setup.sh"
 chipbox_device_main "$@"

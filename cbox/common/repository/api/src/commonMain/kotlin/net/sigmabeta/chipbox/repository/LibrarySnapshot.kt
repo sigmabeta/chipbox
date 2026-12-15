@@ -6,7 +6,7 @@ import kotlinx.serialization.json.Json
 
 /**
  * A **library snapshot** — the serialized result of scanning a corpus once, written by
- * `perfbench snapshot` and ingested by the app without rescanning. It carries the scanner's raw
+ * `host-bench snapshot` and ingested by the app without rescanning. It carries the scanner's raw
  * game/track output ([RawGame]/[RawTrack]) rather than the read-side display models, so an import
  * preserves the scan metadata (folder signature, chain files, scanner/reader versions) that a
  * display model drops.
@@ -51,7 +51,7 @@ val LibrarySnapshotJson: Json = Json {
  * The result is canonical: games are ordered by their stored [RawGame.folderKey] and reader versions
  * by extension. The scanner upserts from several folders concurrently, so its capture order differs
  * between runs of the same corpus; without a total order the same content would serialize to
- * different bytes, and a snapshot's hash would not identify the corpus it came from. Perfbench pins
+ * different bytes, and a snapshot's hash would not identify the corpus it came from. The benchmarks pin
  * every measurement to that hash, so it must depend on the content alone.
  */
 fun librarySnapshot(

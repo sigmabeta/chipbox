@@ -15,7 +15,7 @@ data class LibraryImportResult(
 
 /**
  * Upsert-merge a [LibrarySnapshot] into this library — the in-app side of the snapshot round-trip
- * (`perfbench snapshot` writes one, this ingests it).
+ * (`host-bench snapshot` writes one, this ingests it).
  *
  * Each game is rebased from the snapshot's corpus-relative paths onto [root] and written through
  * the existing [upsertGame][Repository.upsertGame] path, so games reconcile by `folderKey` and a

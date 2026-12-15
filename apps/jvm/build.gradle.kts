@@ -38,7 +38,7 @@ val nativeLibsDirFile: File = layout.buildDirectory.dir("jvm-native/libs").get()
 val nativeLibsTask = tasks.named("chipboxHostNativeLibs")
 
 // Expose the host-built native directory to sibling JVM consumers (the testing harnesses under
-// :testing: — abrender and perfbench) as a consumable configuration. They used to read
+// :testing: — abrender and host-bench) as a consumable configuration. They used to read
 // `project(":apps:jvm").layout` directly, which Isolated Projects forbids (a project accessing
 // another project's layout). The configuration carries the directory as an outgoing artifact with
 // `builtBy` its producing task; consumers select it by name via

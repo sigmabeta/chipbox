@@ -58,9 +58,9 @@ GRADLEW="${REPO_ROOT}/gradlew"
 
 PKG="net.sigmabeta.chipbox.abrender.test"
 RUNNER="androidx.test.runner.AndroidJUnitRunner"
-# Shared storage, like :benchmark's corpus root. Android 11+ will not let the app read a corpus
+# Shared storage, like :device-bench's corpus root. Android 11+ will not let the app read a corpus
 # staged under its own Android/data by the adb shell, so the harness reads shared storage instead
-# and grants itself All Files Access (same appops pattern as :benchmark).
+# and grants itself All Files Access (same appops pattern as :device-bench).
 REMOTE_BASE="/sdcard/Music/chipbox-test/abrender"
 REMOTE_IN="${REMOTE_BASE}/in"
 REMOTE_OUT="${REMOTE_BASE}/out"

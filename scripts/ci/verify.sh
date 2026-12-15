@@ -87,7 +87,7 @@ VERIFY_GRADLE_FLAGS=(--build-cache --configuration-cache --console=plain)
 # The included build-logic build is out of reach of the task-name selectors (ktlintCheck, detekt,
 # jvmTest), so static-analysis adds the root buildLogicLint task and unit-test adds buildLogicTest,
 # :cbox:android:services:api:testDebugUnitTest (the Android library's Robolectric test) and
-# :testing:perfbench:test (the sage.jvm harness's tests) — explicit task paths, because a bare
+# :testing:host-bench:test (the host benchmark CLI's sage.jvm tests) — explicit task paths, because a bare
 # testDebugUnitTest selector would re-record Paparazzi goldens on screenshot modules.
 # web, web-image and the device-* axes are opt-in (VERIFY_OPT_IN, and verify_device_tasks for the
 # axes): they SKIP (exit 3) when their toolchain, daemon or device is unavailable, so a bare machine
@@ -101,8 +101,8 @@ VERIFY_TASKS=(
   "r8-keepnames-test|shell|scripts/tests/check-r8-keepnames-test.sh"
   # The device permission-spec runner against stub adb + gradlew: no phone, no build.
   "permission-specs-test|shell|scripts/tests/uitest-permission-specs-test.sh"
-  "benchmark|gradle|:benchmark:compileBenchmarkKotlin -Pchipbox.skipNative"
-  "unit-test|gradle|jvmTest buildLogicTest :cbox:android:services:api:testDebugUnitTest :testing:perfbench:test --continue -Pchipbox.skipNative"
+  "benchmark|gradle|:device-bench:compileBenchmarkKotlin -Pchipbox.skipNative"
+  "unit-test|gradle|jvmTest buildLogicTest :cbox:android:services:api:testDebugUnitTest :testing:host-bench:test --continue -Pchipbox.skipNative"
   "screenshot|gradle|verifyPaparazziDebug --continue"
   "shared-build|gradle|:apps:jvm:classes"
   "web|shell|scripts/ci/web.sh"

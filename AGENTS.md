@@ -118,7 +118,7 @@ scripts/ci/verify.sh --web                    # opt-in web suite (WASM bundle + 
 - **Never create or boot an emulator/AVD.** A **physical device already on `adb`**
   is fair game — run the device checks on it. The device recipes (corpus + snapshot
   push, `ANDROID_SERIAL` pinning, the duplicate-device trap, the arm64-only benchmark
-  APK, per-scenario tuning) are in `benchmark/README.md`; background in
+  APK, per-scenario tuning) are in `device-bench/README.md`; background in
   `arch-docs/scroll-performance-plan.md`. Hand off only what has no attached
   hardware. Don't `git commit`/`push` unless explicitly asked.
 - Always run `scripts/ci/verify.sh` (the full CI-mirroring suite — lint, unit tests,
@@ -150,7 +150,11 @@ scripts/ci/verify.sh --web                    # opt-in web suite (WASM bundle + 
   The wrappers run on SAGE's perfbench harness (`sage/testing/perfbench`: its
   `device-common.sh` and the result schema); chipbox adds only the
   corpus staging (`scripts/benchmark/device-setup.sh`) and its `audio`/`cache` axes.
-  See `benchmark/README.md`.
+  The modules are named by role: `:device-bench` (the device test APK the wrappers
+  run), `:testing:host-bench` (the host CLI: host axes, `snapshot`, `reader-parity`)
+  and `:testing:bench-results` (chipbox's side of the result contract, used by both).
+  They were `:benchmark`, `:testing:perfbench` and `:testing:perfbench-core`; result
+  folders keep their `build/perfbench-*` names. See `device-bench/README.md`.
 
 ## Worktrees
 

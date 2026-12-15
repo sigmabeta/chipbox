@@ -49,6 +49,26 @@ A fixed-duration run of playback and scrolling used to measure memory and
 thermal behaviour over time.
 _Avoid_: soak test, stress test.
 
+**Device bench**:
+The Android test module (`:device-bench`) that measures the installed app on a
+real phone: the UI scroll, startup, audio and cache axes. The
+`scripts/benchmark/device-<axis>.sh` wrappers run it.
+_Avoid_: benchmark module, `:benchmark` (its name before the rename).
+
+**Host bench**:
+The JVM command-line tool (`:testing:host-bench`) that measures on the
+development machine: the host audio and cache axes, plus the `snapshot` command
+that writes a **Library snapshot** and the `reader-parity` check.
+_Avoid_: perfbench, `:testing:perfbench` (its name before the rename).
+
+**Bench results**:
+Chipbox's half of SAGE's perfbench result contract (`:testing:bench-results`):
+the scenario ids, the app-defined audio and cache axes, the corpus pin and the
+provenance. Both the **Device bench** and the **Host bench** build their results
+with it.
+_Avoid_: perfbench-core, `:testing:perfbench-core` (its name before the rename;
+SAGE's own result schema keeps the `perfbench-core` name).
+
 ### Telemetry
 
 **Analytics**:

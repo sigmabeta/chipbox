@@ -91,7 +91,7 @@ last audible buffer, dropping the held trailing silent buffers. The **generator*
 only owns the leading trim/abort, which it re-checks on cached files (a no-op
 there, since the writer only keeps a leading run under 5 s); after audio starts
 it passes PCM through untouched.
-`UncachedPcmTrackSourceFactory` is perfbench-only; `perfbench cache --uncached`
+`UncachedPcmTrackSourceFactory` is host-bench-only; `host-bench cache --uncached`
 drains it exactly as the writer would, so both modes report the same errors.
 
 ## Emulators — `cbox/common/player/emulators` + `cbox/native/*`

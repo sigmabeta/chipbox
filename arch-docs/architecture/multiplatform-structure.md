@@ -16,6 +16,9 @@ cbox/
   android/   Android-only system glue + the :native CMake companions
   native/    C/C++ emulator source trees (built by both Android NDK and host CMake)
 features/    user-facing screens, all KMP (api/real/screenshot)
+testing/     test systems, not shipped: abrender + abrender-core (A/B render), host-bench
+             (host benchmark CLI) and bench-results (chipbox's side of the result contract)
+device-bench/ the on-device benchmark test APK (`:device-bench`)
 build-logic/ chipbox-specific convention plugins (id "chipbox.*"); `git/` is the
              dependency-free build-identity leaf (see its README)
 sage/        vendored SAGE submodule: convention plugins + version catalog + libs

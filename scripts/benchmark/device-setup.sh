@@ -4,11 +4,12 @@
 # (sage/testing/perfbench/scripts/device-common.sh). Sourced by the per-axis wrappers
 # (device-audio.sh, -ui.sh, -startup.sh, -cache.sh), never run directly.
 #
-# A wrapper sets AXIS, TEST_CLASS and PRE_RUN_HOOK="chipbox_stage_corpus", sources
-# `sage/testing/perfbench/scripts/device-common.sh` from its own directory (that file fills in ROOT,
-# BENCHMARK_TASK and ADDITIONAL_OUT) and then this file, and calls `chipbox_device_main "$@"`. Keep
-# that shape: sagefarm reads the wrapper's `source` line to tell SAGE's harness from chipbox's earlier
-# one.
+# A wrapper sets AXIS, TEST_CLASS and PRE_RUN_HOOK="chipbox_stage_corpus", plus BENCHMARK_TASK and
+# ADDITIONAL_OUT (SAGE's defaults name a `:benchmark` module; chipbox's is `:device-bench`), sources
+# `sage/testing/perfbench/scripts/device-common.sh` from its own directory (that file fills in ROOT)
+# and then this file, and calls `chipbox_device_main "$@"`. Keep that shape: sagefarm reads the
+# wrapper's `source` line to tell SAGE's harness from chipbox's earlier one, and reads ADDITIONAL_OUT
+# from the wrapper as a plain assignment to find each device's result documents.
 # SAGE's engine does everything that is not chipbox's: it runs the axis's test class on every
 # attached device (AGP fans out), wakes and portrait-locks each phone, skips a phone attached over two
 # transports, measures once, keeps each device's result, and names a phone that produced no document. See
@@ -19,7 +20,7 @@
 #     needs it: the app seeds its library from a snapshot of it, the audio and cache axes read its
 #     files, and every result is pinned to its manifest (the fixture hash).
 #   - the per-device setup, as SAGE's pre-run hook: scan the corpus into a library snapshot once per
-#     run (`perfbench snapshot`), then push the corpus and the snapshot to the device under
+#     run (`host-bench snapshot`), then push the corpus and the snapshot to the device under
 #     /sdcard/Music/chipbox-test/ (DeviceBenchmarkLayout) and grant the benchmark All Files Access.
 #     A device whose push fails is named and left out of the run; the others are measured, and the
 #     run exits 1. A failed scan stages no device, so nothing is measured and the run exits 1.
@@ -47,7 +48,7 @@ chipbox_stage_corpus() {
   if [ "$state" != "ok $$" ]; then
     echo "==> Scanning corpus → $snapshot"
     rm -f "$snapshot"
-    if ./gradlew --console=plain :testing:perfbench:run --args="snapshot --dir $CHIPBOX_CORPUS --out $snapshot" &&
+    if ./gradlew --console=plain :testing:host-bench:run --args="snapshot --dir $CHIPBOX_CORPUS --out $snapshot" &&
       [ -f "$snapshot" ]; then
       echo "ok $$" >"$stamp"
     else

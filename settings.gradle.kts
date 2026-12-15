@@ -59,13 +59,13 @@ include(
     ":apps:jvm",
     ":apps:cli",
     ":apps:server",
-    ":benchmark",
+    ":device-bench",
 
     // Test systems — measurement/golden harnesses run on the host JVM and on a device, not shipped.
     ":testing:abrender",
     ":testing:abrender-core",
-    ":testing:perfbench",
-    ":testing:perfbench-core",
+    ":testing:host-bench",
+    ":testing:bench-results",
 
     ":cbox:common:appui:api",
     ":cbox:android:artworkprovider:api",

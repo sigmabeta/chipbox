@@ -54,7 +54,7 @@ If you cloned without `--recurse-submodules`, run `git submodule update --init -
 | [Architecture overview](arch-docs/architecture/overview.md) | Modules, dependency injection, navigation and tooling |
 | [Architecture deep dives](arch-docs/architecture/) | Multiplatform structure, playback, feature screens, the web app and more |
 | [Testing](arch-docs/testing.md) | The cross-platform UI test framework |
-| [Benchmarks](benchmark/README.md) | Device audio, scroll and startup benchmarks |
+| [Benchmarks](device-bench/README.md) | Device audio, scroll and startup benchmarks |
 | [Release process](arch-docs/release-process.md) | Cutting a release |
 | [Roadmap](arch-docs/roadmap.md) | Planned features |
 | [Decisions](docs/adr/) | Architecture decision records |

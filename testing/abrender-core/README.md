@@ -6,7 +6,7 @@ instrumented test here proves the **arm64** ones. Output is byte-for-byte the sa
 run and a host run are compared by the same code — the comparison always runs host-side.
 
 It is also the raw-core render engine the perfbench **device audio axis** times (see
-[`:benchmark`](../../benchmark/README.md)): that module depends on this one as a KMP consumer, so the
+[`:device-bench`](../../device-bench/README.md)): that module depends on this one as a KMP consumer, so the
 same arm64 `:native` cores land in its test APK and its RTF results are the phone's ground truth.
 
 ## Layout
@@ -18,10 +18,10 @@ same arm64 `:native` cores land in its test APK and its RTF results are the phon
   and verify.sh act on). Pure `java.*` — no Android imports — so it compiles unchanged for both
   targets. `:testing:abrender` adds only the CLI shell (`Main`, `DiffCommand`). It also holds the
   shared production-cache harness helpers (`ProductionCacheHarness.kt`): the one `CountingEmulator`
-  decorator the host `perfbench cache` command, the device `DeviceCacheBenchmark`, and the cache
+  decorator the host `host-bench cache` command, the device `DeviceCacheBenchmark`, and the cache
   factory unit test all wrap their backend in, plus `productionTrack` (the production `Track` +
   `_lib` chain resolution both harnesses build). `hostEmulators()` (in `Renderer.kt`) is the one
-  list of JVM backends, in playback's selection order, that `EmulatorBank` and `perfbench cache`
+  list of JVM backends, in playback's selection order, that `EmulatorBank` and `host-bench cache`
   both use.
 - `src/androidDeviceTest/kotlin/` — `DeviceRenderTest`, an `androidx.test` instrumentation that runs
   `runRender` on-device against a corpus staged in **shared storage**
@@ -29,7 +29,7 @@ same arm64 `:native` cores land in its test APK and its RTF results are the phon
   runner) and writes the run back there for `adb pull`. Shared storage, not the app's external
   files dir: on Android 11+ the `adb` shell cannot create dirs under another app's `Android/data`,
   and the app cannot read a shell-created tree there — `record.sh` stages under
-  `Music/chipbox-test` for the same reason `:benchmark` does. There is no on-device comparison
+  `Music/chipbox-test` for the same reason `:device-bench` does. There is no on-device comparison
   test: the host diffs the pulled run.
 - Harness scripts live in **`scripts/abrender/`**: `record.sh` (render a corpus on host or device) and
   `verify.sh` (render again + `diff --check` against a recorded run). See
