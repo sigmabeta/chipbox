@@ -16,11 +16,32 @@ import org.khronos.webgl.ArrayBuffer
  * | `ping` | — | `pong` (`bundle`, `protocolVersion`) |
  * | `load-core` | `core` | `core-loaded` (`core`, `elapsedMs`) or `failed` |
  * | `render-probe` | `core`, `extension`, `track`, `bytes` (ArrayBuffer), `frames`, optional `siblings` | `rendered` (`core`, `sampleRate`, `frames`, `pcm`) or `failed` |
+ * | `open-render` | `render`, `core`, `mainFile`, `files`, `trackNumber`, `trackLengthMs`, `fadeLengthMs`, `title`, `chunkFrames`, `window` | `render-opened` (`render`, `sampleRate`) or `failed`; then `render-chunk`s and one `render-end` |
+ * | `render-ack` | `render`, `chunks` | — |
+ * | `close-render` | `render` | `render-closed` (`render`) |
  *
  * `failed` carries `request` (the request's `type`), `message` and, for a module that failed to
  * load, `failureKind` (a `WasmLoadFailureKind` name). `pcm` is interleaved stereo signed 16-bit
- * PCM, transferred, not copied; so are a request's `bytes`. `siblings` is an array of
- * `{ name, bytes }`: files staged next to the track, such as a PSF-family `_lib` (also transferred).
+ * PCM, transferred, not copied; so are a request's `bytes`. `siblings` and `files` are arrays of
+ * `{ name, bytes }` (also transferred): for a probe, files staged next to the track, such as a
+ * PSF-family `_lib`; for a render, every staged file, the track itself named `mainFile`.
+ *
+ * ### Worker renders
+ * A worker render is one track rendered ahead by the worker for the page's PCM cache. The page
+ * numbers its renders (`render`); every later message about one carries that number, so a message
+ * about a render the page has already closed is recognised and dropped. After `render-opened` the
+ * worker renders at full speed and posts the committed PCM (already through the shared
+ * `RenderCommitGate`, so silence is trimmed and loudness measured in the worker) as `render-chunk`s
+ * of up to `chunkFrames` frames: `seq`, `zeroFramesBefore` (a held silent gap to write as zeros
+ * before the chunk's PCM), `frames`, `pcm`, the loudness so far (`loudnessLufs`, `truePeakDbtp`)
+ * and the emulator's latest `diagnostics`. At most `window` chunks are unacknowledged at a time:
+ * the worker stops rendering until the page returns credit with `render-ack`. `render-end` closes
+ * the stream: `error` (null when the track ended), `crashed` (the render threw, rather than the
+ * emulator reporting an error), the final loudness and, when trailing silence was trimmed,
+ * `droppedFrames` and `silentFromFrame`. `close-render` stops a render at any point, even before it
+ * opened; `render-closed` follows once the worker has torn the emulator down and deleted the
+ * render's files. Each core renders one track at a time, so a render waits for the previous render
+ * on its core to be torn down before it loads.
  */
 sealed interface EmulatorWorkerRequest {
     val id: Int
@@ -44,9 +65,37 @@ sealed interface EmulatorWorkerRequest {
         val frames: Int,
         val siblings: List<StagedFile> = emptyList(),
     ) : EmulatorWorkerRequest
+
+    /**
+     * Starts worker render [render]: stages [files] (the track itself is [mainFile]) and renders
+     * sub-track [trackNumber] with [core]'s emulator for [trackLengthMs] plus [fadeLengthMs], in
+     * chunks of up to [chunkFrames] frames, with at most [window] unacknowledged.
+     */
+    class OpenRender(
+        override val id: Int,
+        val render: Int,
+        val core: String,
+        val mainFile: String,
+        val files: List<StagedFile>,
+        val trackNumber: Int,
+        val trackLengthMs: Long,
+        val fadeLengthMs: Long,
+        val title: String,
+        val chunkFrames: Int,
+        val window: Int,
+    ) : EmulatorWorkerRequest
+
+    /** Returns credit for [chunks] chunks of worker render [render]: the page has written them. */
+    data class RenderAck(override val id: Int, val render: Int, val chunks: Int) : EmulatorWorkerRequest
+
+    /** Stops worker render [render] and releases its core and files. */
+    data class CloseRender(override val id: Int, val render: Int) : EmulatorWorkerRequest
 }
 
-/** A file staged next to a probed track, under its own [name] (a PSF-family `_lib`, a `.gsflib`). */
+/**
+ * A file the worker stages under its own [name]: a probed track's sibling (a PSF-family `_lib`, a
+ * `.gsflib`), or any file of a worker render's staged track directory.
+ */
 class StagedFile(val name: String, val bytes: ArrayBuffer)
 
 sealed interface EmulatorWorkerResponse {
@@ -66,6 +115,45 @@ sealed interface EmulatorWorkerResponse {
         val frames: Int,
         val pcm: ArrayBuffer,
     ) : EmulatorWorkerResponse
+
+    /** Worker render [render] loaded its track; its PCM is at [sampleRate] Hz. */
+    data class RenderOpened(override val id: Int, val render: Int, val sampleRate: Int) : EmulatorWorkerResponse
+
+    /**
+     * Committed audio of worker render [render], number [seq] from 0: [zeroFramesBefore] zero
+     * frames, then [frames] frames of interleaved 16-bit stereo in [pcm]. [loudnessLufs] and
+     * [truePeakDbtp] measure everything committed so far; [diagnostics] is the emulator's latest.
+     */
+    class RenderChunk(
+        override val id: Int,
+        val render: Int,
+        val seq: Int,
+        val zeroFramesBefore: Long,
+        val frames: Int,
+        val pcm: ArrayBuffer,
+        val loudnessLufs: Double,
+        val truePeakDbtp: Double,
+        val diagnostics: String?,
+    ) : EmulatorWorkerResponse
+
+    /**
+     * Worker render [render] is over: the track ended ([error] null) or failed with [error]
+     * ([crashed] when the render threw). [droppedFrames] and [silentFromFrame] are set when
+     * trailing silence was trimmed. The loudness figures are final.
+     */
+    data class RenderEnd(
+        override val id: Int,
+        val render: Int,
+        val error: String?,
+        val crashed: Boolean,
+        val loudnessLufs: Double,
+        val truePeakDbtp: Double,
+        val droppedFrames: Long? = null,
+        val silentFromFrame: Long? = null,
+    ) : EmulatorWorkerResponse
+
+    /** Worker render [render] is closed: its emulator is torn down and its files are deleted. */
+    data class RenderClosed(override val id: Int, val render: Int) : EmulatorWorkerResponse
 
     /**
      * The request of `type` [request] failed. [failureKind] names the `WasmLoadFailureKind` when a
@@ -87,7 +175,7 @@ class MalformedWorkerMessage(message: String) : IllegalArgumentException(message
 
 object EmulatorWorkerProtocol {
     /** Bumped whenever a message's shape changes. */
-    const val VERSION = 1
+    const val VERSION = 2
 
     /** The worker bundle's file name, which is also its identity in [EmulatorWorkerResponse.Pong]. */
     const val BUNDLE = "chipbox-worker.js"
@@ -99,6 +187,13 @@ object EmulatorWorkerProtocol {
     const val RENDER_PROBE = "render-probe"
     const val RENDERED = "rendered"
     const val FAILED = "failed"
+    const val OPEN_RENDER = "open-render"
+    const val RENDER_OPENED = "render-opened"
+    const val RENDER_CHUNK = "render-chunk"
+    const val RENDER_END = "render-end"
+    const val RENDER_ACK = "render-ack"
+    const val CLOSE_RENDER = "close-render"
+    const val RENDER_CLOSED = "render-closed"
 
     fun encode(request: EmulatorWorkerRequest): EncodedWorkerMessage {
         val message = message(request.id)
@@ -121,13 +216,36 @@ object EmulatorWorkerProtocol {
                 message.track = request.track
                 message.bytes = request.bytes
                 message.frames = request.frames
-                message.siblings = request.siblings.map { sibling ->
-                    val file: dynamic = js("({})")
-                    file.name = sibling.name
-                    file.bytes = sibling.bytes
-                    file
-                }.toTypedArray()
+                message.siblings = encodeFiles(request.siblings)
                 EncodedWorkerMessage(message, arrayOf<Any>(request.bytes) + request.siblings.map { it.bytes })
+            }
+
+            is EmulatorWorkerRequest.OpenRender -> {
+                message.type = OPEN_RENDER
+                message.render = request.render
+                message.core = request.core
+                message.mainFile = request.mainFile
+                message.files = encodeFiles(request.files)
+                message.trackNumber = request.trackNumber
+                message.trackLengthMs = request.trackLengthMs.toDouble()
+                message.fadeLengthMs = request.fadeLengthMs.toDouble()
+                message.title = request.title
+                message.chunkFrames = request.chunkFrames
+                message.window = request.window
+                EncodedWorkerMessage(message, request.files.map<StagedFile, Any> { it.bytes }.toTypedArray())
+            }
+
+            is EmulatorWorkerRequest.RenderAck -> {
+                message.type = RENDER_ACK
+                message.render = request.render
+                message.chunks = request.chunks
+                EncodedWorkerMessage(message, emptyArray())
+            }
+
+            is EmulatorWorkerRequest.CloseRender -> {
+                message.type = CLOSE_RENDER
+                message.render = request.render
+                EncodedWorkerMessage(message, emptyArray())
             }
         }
     }
@@ -158,6 +276,44 @@ object EmulatorWorkerProtocol {
                 EncodedWorkerMessage(message, arrayOf(response.pcm))
             }
 
+            is EmulatorWorkerResponse.RenderOpened -> {
+                message.type = RENDER_OPENED
+                message.render = response.render
+                message.sampleRate = response.sampleRate
+                EncodedWorkerMessage(message, emptyArray())
+            }
+
+            is EmulatorWorkerResponse.RenderChunk -> {
+                message.type = RENDER_CHUNK
+                message.render = response.render
+                message.seq = response.seq
+                message.zeroFramesBefore = response.zeroFramesBefore.toDouble()
+                message.frames = response.frames
+                message.pcm = response.pcm
+                message.loudnessLufs = response.loudnessLufs
+                message.truePeakDbtp = response.truePeakDbtp
+                message.diagnostics = response.diagnostics
+                EncodedWorkerMessage(message, arrayOf(response.pcm))
+            }
+
+            is EmulatorWorkerResponse.RenderEnd -> {
+                message.type = RENDER_END
+                message.render = response.render
+                message.error = response.error
+                message.crashed = response.crashed
+                message.loudnessLufs = response.loudnessLufs
+                message.truePeakDbtp = response.truePeakDbtp
+                message.droppedFrames = response.droppedFrames?.toDouble()
+                message.silentFromFrame = response.silentFromFrame?.toDouble()
+                EncodedWorkerMessage(message, emptyArray())
+            }
+
+            is EmulatorWorkerResponse.RenderClosed -> {
+                message.type = RENDER_CLOSED
+                message.render = response.render
+                EncodedWorkerMessage(message, emptyArray())
+            }
+
             is EmulatorWorkerResponse.Failed -> {
                 message.type = FAILED
                 message.request = response.request
@@ -183,8 +339,26 @@ object EmulatorWorkerProtocol {
                 track = data.int("track"),
                 bytes = data.arrayBuffer("bytes"),
                 frames = data.int("frames"),
-                siblings = data.siblings(),
+                siblings = data.files("siblings"),
             )
+
+            OPEN_RENDER -> EmulatorWorkerRequest.OpenRender(
+                id = id,
+                render = data.int("render"),
+                core = data.string("core"),
+                mainFile = data.string("mainFile"),
+                files = data.files("files"),
+                trackNumber = data.int("trackNumber"),
+                trackLengthMs = data.long("trackLengthMs"),
+                fadeLengthMs = data.long("fadeLengthMs"),
+                title = data.string("title"),
+                chunkFrames = data.int("chunkFrames"),
+                window = data.int("window"),
+            )
+
+            RENDER_ACK -> EmulatorWorkerRequest.RenderAck(id, data.int("render"), data.int("chunks"))
+
+            CLOSE_RENDER -> EmulatorWorkerRequest.CloseRender(id, data.int("render"))
 
             else -> throw MalformedWorkerMessage("unknown request type '$type'")
         }
@@ -206,11 +380,38 @@ object EmulatorWorkerProtocol {
                 pcm = data.arrayBuffer("pcm"),
             )
 
+            RENDER_OPENED -> EmulatorWorkerResponse.RenderOpened(id, data.int("render"), data.int("sampleRate"))
+
+            RENDER_CHUNK -> EmulatorWorkerResponse.RenderChunk(
+                id = id,
+                render = data.int("render"),
+                seq = data.int("seq"),
+                zeroFramesBefore = data.long("zeroFramesBefore"),
+                frames = data.int("frames"),
+                pcm = data.arrayBuffer("pcm"),
+                loudnessLufs = data.number("loudnessLufs"),
+                truePeakDbtp = data.number("truePeakDbtp"),
+                diagnostics = data.optionalString("diagnostics"),
+            )
+
+            RENDER_END -> EmulatorWorkerResponse.RenderEnd(
+                id = id,
+                render = data.int("render"),
+                error = data.optionalString("error"),
+                crashed = data.boolean("crashed"),
+                loudnessLufs = data.number("loudnessLufs"),
+                truePeakDbtp = data.number("truePeakDbtp"),
+                droppedFrames = data.optionalLong("droppedFrames"),
+                silentFromFrame = data.optionalLong("silentFromFrame"),
+            )
+
+            RENDER_CLOSED -> EmulatorWorkerResponse.RenderClosed(id, data.int("render"))
+
             FAILED -> EmulatorWorkerResponse.Failed(
                 id = id,
                 request = data.string("request"),
                 message = data.string("message"),
-                failureKind = data.field("failureKind") as? String,
+                failureKind = data.optionalString("failureKind"),
             )
 
             else -> throw MalformedWorkerMessage("unknown response type '$type'")
@@ -247,11 +448,37 @@ object EmulatorWorkerProtocol {
         return value.toInt()
     }
 
-    private fun Any?.siblings(): List<StagedFile> {
-        val value = field("siblings") ?: return emptyList()
-        if (!js("Array").isArray(value).unsafeCast<Boolean>()) throw MalformedWorkerMessage("'siblings' is not an array")
+    private fun Any?.long(key: String): Long {
+        val value = number(key)
+        if (value != value.toLong().toDouble()) throw MalformedWorkerMessage("'$key' is not a whole number")
+        return value.toLong()
+    }
+
+    private fun Any?.boolean(key: String): Boolean =
+        field(key) as? Boolean ?: throw MalformedWorkerMessage("'$key' is not a boolean")
+
+    /** A string field that may be absent, null or undefined. */
+    private fun Any?.optionalString(key: String): String? = when (val value = field(key)) {
+        null -> null
+        is String -> value
+        else -> throw MalformedWorkerMessage("'$key' is not a string")
+    }
+
+    /** A whole-number field that may be absent, null or undefined. */
+    private fun Any?.optionalLong(key: String): Long? = if (field(key) == null) null else long(key)
+
+    private fun Any?.files(key: String): List<StagedFile> {
+        val value = field(key) ?: return emptyList()
+        if (!js("Array").isArray(value).unsafeCast<Boolean>()) throw MalformedWorkerMessage("'$key' is not an array")
         return value.unsafeCast<Array<Any?>>().map { StagedFile(it.string("name"), it.arrayBuffer("bytes")) }
     }
+
+    private fun encodeFiles(files: List<StagedFile>): Array<dynamic> = files.map { staged ->
+        val file: dynamic = js("({})")
+        file.name = staged.name
+        file.bytes = staged.bytes
+        file
+    }.toTypedArray()
 
     private fun Any?.arrayBuffer(key: String): ArrayBuffer {
         val value = field(key)

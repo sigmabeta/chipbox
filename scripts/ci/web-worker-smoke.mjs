@@ -3,9 +3,13 @@
 // web-worker-smoke.mjs — prove the emulator worker bundle runs in a real browser.
 //
 // Starts a built chipbox-server distribution on a loopback port over a temporary one-file library,
-// opens the app in headless Chrome, checks the page loads with no console errors, then from the
-// page creates `new Worker("/chipbox-worker.js")` and asserts (a console error or uncaught
-// exception at any point, during load or while the probes run, fails the run):
+// opens the app's track list in headless Chrome and checks the page loads with no console errors.
+// It then plays the track through the app, by clicking its row, and asserts from the app's console
+// that the emulator worker rendered it: the worker started, the cache missed, a worker render
+// delivered chunks, the cache write completed, and the page never loaded a core module on its main
+// thread. Then, from the page, it creates its own `new Worker("/chipbox-worker.js")` and asserts (a
+// console error or uncaught exception at any point, during load, playback or the probes, fails the
+// run):
 //
 //   ping          -> pong from chipbox-worker.js
 //   load-core gme -> core-loaded
@@ -19,7 +23,8 @@
 // Usage:
 //   CHROME_BIN=/path/to/chrome node scripts/ci/web-worker-smoke.mjs \
 //     --dist apps/server/build/install/chipbox-server --file <track.spc|.nsf|...> \
-//     [--sibling <lib file>]... [--core gme] [--track 0] [--frames 88200] [--timeout-ms 90000]
+//     [--sibling <lib file>]... [--core gme] [--track 0] [--frames 88200] [--timeout-ms 90000] \
+//     [--play-timeout-ms 120000]
 //
 // Zero npm dependencies: Node's own fetch and WebSocket drive the Chrome DevTools Protocol. The
 // server and Chrome run in their own process groups and are killed on every exit path; the
@@ -37,16 +42,23 @@ const CORE_BY_EXTENSION = {
   spc: 'gme', nsf: 'gme', nsfe: 'gme', gbs: 'gme', vgm: 'vgm', vgz: 'vgm', gsf: 'gba', minigsf: 'gba',
 };
 const MIN_PEAK = 64; // A 16-bit render whose loudest sample is below this is treated as silence.
+// The app's track list at the fixed 1280x800 viewport: the first row's centre (see
+// scripts/benchmark/web-scroll/main.mjs for the same geometry).
+const VIEWPORT = { width: 1280, height: 800 };
+const FIRST_ROW = { x: 640, y: 132 + 56 / 2 };
+// The page-side factory globals the app's main-thread module loader would define.
+const CORE_FACTORY_GLOBALS = ['chipboxGme', 'chipboxVgm', 'chipboxSsf', 'chipboxUsf', 'chipboxPsf', 'chipboxNcsf',
+  'chipboxTwosf', 'chipboxVgmstream', 'chipboxGba'];
 
 function usage(message) {
   if (message) console.error(`error: ${message}`);
   console.error('usage: CHROME_BIN=<chrome> web-worker-smoke.mjs --dist <server install dir> --file <track> ' +
-    '[--sibling <file>]... [--core <name>] [--track N] [--frames N] [--timeout-ms N]');
+    '[--sibling <file>]... [--core <name>] [--track N] [--frames N] [--timeout-ms N] [--play-timeout-ms N]');
   process.exit(2);
 }
 
 function parseArgs(argv) {
-  const options = { track: 0, frames: 88200, timeoutMs: 90000, siblings: [] };
+  const options = { track: 0, frames: 88200, timeoutMs: 90000, playTimeoutMs: 120000, siblings: [] };
   for (let i = 0; i < argv.length; i += 1) {
     const flag = argv[i];
     const value = argv[i + 1];
@@ -60,6 +72,7 @@ function parseArgs(argv) {
       case '--track': options.track = Number(value); break;
       case '--frames': options.frames = Number(value); break;
       case '--timeout-ms': options.timeoutMs = Number(value); break;
+      case '--play-timeout-ms': options.playTimeoutMs = Number(value); break;
       default: usage(`unknown flag ${flag}`);
     }
   }
@@ -337,8 +350,12 @@ async function main() {
   const { sessionId } = await cdp.send('Target.attachToTarget', { targetId, flatten: true });
 
   const pageErrors = [];
+  const consoleLines = [];
   cdp.on((message) => {
     if (message.sessionId !== sessionId) return;
+    if (message.method === 'Runtime.consoleAPICalled') {
+      consoleLines.push(message.params.args.map((arg) => arg.value ?? arg.description).join(' '));
+    }
     if (message.method === 'Runtime.exceptionThrown') {
       const details = message.params.exceptionDetails;
       pageErrors.push(`exception: ${details.exception?.description ?? details.text}`);
@@ -351,6 +368,8 @@ async function main() {
   await cdp.send('Runtime.enable', {}, sessionId);
   await cdp.send('Log.enable', {}, sessionId);
   await cdp.send('Page.enable', {}, sessionId);
+  await cdp.send('Emulation.setDeviceMetricsOverride',
+    { ...VIEWPORT, deviceScaleFactor: 1, mobile: false }, sessionId);
 
   const evaluate = async (expression, awaitPromise = false) => {
     const { result, exceptionDetails } = await cdp.send(
@@ -360,7 +379,7 @@ async function main() {
   };
 
   const navigated = performance.now();
-  await cdp.send('Page.navigate', { url: `${origin}/` }, sessionId);
+  await cdp.send('Page.navigate', { url: `${origin}/library/tracks` }, sessionId);
   const deadline = Date.now() + options.timeoutMs;
   let mounted = false;
   while (Date.now() < deadline) {
@@ -373,6 +392,32 @@ async function main() {
   // Let the first frames and the startup requests settle before reading the console.
   await sleep(3000);
   const pageErrorsAtLoad = [...pageErrors];
+
+  // Play the track through the app: click its row, then follow the app's own log lines.
+  const play = { clicked: false };
+  if (mounted) {
+    const playStarted = Date.now();
+    for (const type of ['mousePressed', 'mouseReleased']) {
+      await cdp.send('Input.dispatchMouseEvent',
+        { type, x: FIRST_ROW.x, y: FIRST_ROW.y, button: 'left', clickCount: 1 }, sessionId);
+    }
+    play.clicked = true;
+    const find = (pattern) => consoleLines.find((line) => pattern.test(line));
+    while (Date.now() - playStarted < options.playTimeoutMs) {
+      if (find(/Cache write complete for /) && find(/Worker render \d+ \(/)) break;
+      if (find(/Worker render \d+ .*failed|emulator worker (failed|stopped|did not)/i)) break;
+      if (pageErrors.length > pageErrorsAtLoad.length) break;
+      await sleep(250);
+    }
+    play.ms = Date.now() - playStarted;
+    play.workerStarted = find(/Emulator worker started/);
+    play.cacheMiss = find(/Cache miss for /);
+    play.workerRender = find(/Worker render \d+ \(/);
+    play.writeComplete = find(/Cache write complete for /);
+    play.chunks = Number(play.workerRender?.match(/: (\d+) chunk\(s\)/)?.[1] ?? 0);
+    play.pageCoreGlobals = await evaluate(
+      `${JSON.stringify(CORE_FACTORY_GLOBALS)}.filter((name) => typeof self[name] !== 'undefined')`);
+  }
 
   const report = await evaluate(`(${pageProbe.toString()})(${JSON.stringify({
     fileBase64: readFileSync(options.file).toString('base64'),
@@ -389,6 +434,17 @@ async function main() {
 
   const failures = [];
   if (!mounted) failures.push('the app never removed its splash (did not mount)');
+  if (mounted) {
+    if (!play.workerStarted) failures.push('playing the track never started the emulator worker');
+    if (!play.cacheMiss) failures.push('playing the track never reached a cache miss (did the click start playback?)');
+    if (!play.workerRender || play.chunks <= 0) {
+      failures.push(`no worker render delivered chunks: ${play.workerRender ?? 'no "Worker render" line'}`);
+    }
+    if (!play.writeComplete) failures.push(`the cache write did not complete within ${options.playTimeoutMs} ms`);
+    if (play.pageCoreGlobals?.length) {
+      failures.push(`the page loaded core modules on its main thread: ${play.pageCoreGlobals.join(', ')}`);
+    }
+  }
   if (pageErrorsAtLoad.length) failures.push(`page console errors at load:\n    ${pageErrorsAtLoad.join('\n    ')}`);
   if (report.pong?.type !== 'pong' || report.pong.bundle !== 'chipbox-worker.js') {
     failures.push(`ping: expected pong from chipbox-worker.js, got ${JSON.stringify(report.pong)}`);
@@ -407,6 +463,10 @@ async function main() {
   if (!report.bytesTransferred) failures.push('the request bytes were copied, not transferred');
 
   console.log('');
+  console.log(`app playback: worker ${play.workerStarted ? 'started' : 'NOT started'}; ` +
+    `${play.cacheMiss ?? 'no cache miss'}; ${play.workerRender ?? 'no worker render'}; ` +
+    `${play.writeComplete ?? 'no completed cache write'}; main-thread core modules: ` +
+    `${play.pageCoreGlobals?.length ? play.pageCoreGlobals.join(', ') : 'none'} (${play.ms} ms)`);
   console.log(`pong: ${report.pong?.type === 'pong' ? 'ok' : 'FAILED'} (${report.msToPong.toFixed(1)} ms after new Worker)`);
   console.log(`load-core ${options.core}: ${report.loadCore?.type === 'core-loaded' ? 'ok' : 'FAILED'} ` +
     `(${report.msToLoadCore.toFixed(1)} ms after new Worker)`);
@@ -429,7 +489,8 @@ async function main() {
     console.error(`\nFAILED:\n  ${failures.join('\n  ')}`);
     return 1;
   }
-  console.log('\nOK: the page loads cleanly and the emulator worker answers ping, load-core and render-probe.');
+  console.log('\nOK: the page loads cleanly, the app renders the track in the emulator worker, and the worker ' +
+    'answers ping, load-core and render-probe.');
   return 0;
 }
 

@@ -57,6 +57,8 @@ import net.sigmabeta.chipbox.notif.real.RealScanFailureNotifRecorder
 import net.sigmabeta.chipbox.notif.real.chipboxNotifManager
 import net.sigmabeta.chipbox.js.repository.RemoteRepository
 import net.sigmabeta.chipbox.js.speaker.WebAudioSpeaker
+import net.sigmabeta.chipbox.js.worker.EmulatorWorkerClient
+import net.sigmabeta.chipbox.js.worker.WorkerRenderLauncher
 import net.sigmabeta.chipbox.player.buffer.BufferDebugSource
 import net.sigmabeta.chipbox.player.buffer.ConsumerBufferManager
 import net.sigmabeta.chipbox.player.buffer.ProducerBufferManager
@@ -104,8 +106,9 @@ import okio.fakefilesystem.FakeFileSystem
  * - **Generator / Speaker / Director** — *real*. `RealGenerator` drives the nine WASM emulators
  *   ([WasmGmeEmulator], [WasmPsfEmulator], [WasmSsfEmulator], [WasmUsfEmulator], [WasmNcsfEmulator],
  *   [WasmTwosfEmulator], [WasmVgmEmulator], [WasmGbaEmulator], [WasmVgmstreamEmulator]) through the
- *   standard `RealPcmTrackSourceFactory` chain. Bytes round-trip through `FakeFileSystem` for
- *   staging — the emulator subclass reads the staged path back out into the WASM heap.
+ *   standard `RealPcmTrackSourceFactory` chain. A cache miss renders in the emulator worker
+ *   ([WorkerRenderLauncher]): the track is staged in `FakeFileSystem`, its files go to the worker,
+ *   and the page appends the committed PCM the worker sends back.
  *   `WebAudioSpeaker` pumps PCM to an AudioWorkletNode. `RealDirector` orchestrates the lot.
  * - **Scanner** — [NoopScanner] (inert; scans run on the server, not in the browser).
  * - **Settings / DebugSettings / DebugInfo** — real localStorage-backed managers + the real
@@ -248,6 +251,13 @@ object WebGeneratorModule {
     // into) and idempotent re-plays. Both `stagingDir` and `pcmCacheDir` are paths into the
     // `FakeFileSystem` from `WebFileSystemModule` — in-memory, doesn't persist across reloads,
     // which is fine: every browser session restages and re-renders.
+    //
+    // A cache miss renders in the emulator worker (`chipbox-worker.js`), not on the page's main
+    // thread: [WorkerRenderLauncher] loads the core there, hands it the staged files and appends
+    // the committed PCM it sends back. Cache hits never reach the worker.
+    @Provides @SingleIn(AppScope::class)
+    fun provideEmulatorWorkerClient(hatchet: Hatchet): EmulatorWorkerClient = EmulatorWorkerClient(hatchet)
+
     @Provides @SingleIn(AppScope::class)
     fun provideRealGenerator(
         repository: Repository,
@@ -256,6 +266,7 @@ object WebGeneratorModule {
         emulators: List<Emulator>,
         fileSystem: FileSystem,
         hatchet: Hatchet,
+        workerClient: EmulatorWorkerClient,
     ): RealGenerator {
         // Paths are arbitrary keys into the FakeFS map but must be valid POSIX paths and the
         // parents must exist (FakeFS doesn't auto-mkdir at write time).
@@ -272,6 +283,7 @@ object WebGeneratorModule {
             pcmCacheDir = pcmCacheDir,
             fileSystem = fileSystem,
             hatchet = hatchet,
+            renderLauncher = WorkerRenderLauncher(workerClient, fileSystem, hatchet),
         )
     }
 

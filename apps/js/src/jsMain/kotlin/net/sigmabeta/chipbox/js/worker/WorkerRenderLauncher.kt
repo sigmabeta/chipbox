@@ -1,0 +1,294 @@
+package net.sigmabeta.chipbox.js.worker
+
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+import net.sigmabeta.chipbox.js.emulators.WasmCores
+import net.sigmabeta.chipbox.models.Track
+import net.sigmabeta.chipbox.player.cache.real.CommittedRender
+import net.sigmabeta.chipbox.player.cache.real.LiveRenderLauncher
+import net.sigmabeta.chipbox.player.cache.real.RenderStep
+import net.sigmabeta.chipbox.player.common.RenderCommit
+import net.sigmabeta.chipbox.player.emulators.Emulator
+import net.sigmabeta.sage.logging.Hatchet
+import okio.FileSystem
+import okio.Path
+import org.khronos.webgl.Int16Array
+import org.khronos.webgl.Int8Array
+
+/**
+ * The web app's [LiveRenderLauncher]: a cache miss renders in the emulator worker, not on the
+ * page's main thread.
+ *
+ * [prepare] starts the worker if needed and loads the emulator's core there (the page never
+ * fetches the core's module itself); a missing or broken module fails here with the shared
+ * classified `WasmLoadFailure` message, as it would in process. [start] reads the track's staged
+ * files out of the page's [fileSystem], deletes them, transfers them to the worker and opens a
+ * worker render; the page then only appends committed chunks to the cache file.
+ *
+ * Flow control: chunks of up to [chunkFrames] frames, at most [window] unacknowledged. The worker
+ * renders at full speed until the window is full; the page returns one credit per chunk as the
+ * cache writer takes it.
+ *
+ * There is no main-thread fallback: every browser that can run the app's AudioWorklet sink has
+ * dedicated workers, and a worker that cannot start means a broken deployment (a missing
+ * `chipbox-worker.js`), which surfaces as a playback error rather than silently bringing the
+ * main-thread jank back.
+ */
+class WorkerRenderLauncher(
+    private val client: EmulatorWorkerClient,
+    private val fileSystem: FileSystem,
+    private val hatchet: Hatchet,
+    private val chunkFrames: Int = CHUNK_FRAMES,
+    private val window: Int = WINDOW_CHUNKS,
+    private val clock: () -> Double = ::performanceNow,
+) : LiveRenderLauncher {
+
+    override suspend fun prepare(emulator: Emulator) {
+        val core = coreOf(emulator)
+        when (val reply = client.request(EmulatorWorkerRequest.LoadCore(client.nextRequestId(), core), LOAD_TIMEOUT_MS)) {
+            is EmulatorWorkerResponse.CoreLoaded -> Unit
+            is EmulatorWorkerResponse.Failed -> throw EmulatorWorkerException(reply.message)
+            else -> throw EmulatorWorkerException("The emulator worker answered load-core with $reply")
+        }
+    }
+
+    override suspend fun start(
+        emulator: Emulator,
+        track: Track,
+        stagedFile: Path,
+        stagingTrackDir: Path,
+    ): CommittedRender {
+        val (core, files) = try {
+            coreOf(emulator) to fileSystem.list(stagingTrackDir).map { path ->
+                StagedFile(path.name, transferable(fileSystem.read(path) { readByteArray() }))
+            }
+        } finally {
+            // The worker stages its own copy; nothing reads the page's copy after this.
+            fileSystem.deleteRecursively(stagingTrackDir, mustExist = false)
+        }
+        val render = WorkerCommittedRender(client, client.nextRenderNumber(), track, hatchet, clock)
+        render.open(
+            EmulatorWorkerRequest.OpenRender(
+                id = client.nextRequestId(),
+                render = render.number,
+                core = core,
+                mainFile = stagedFile.name,
+                files = files,
+                trackNumber = track.trackNumber,
+                trackLengthMs = track.trackLengthMs,
+                fadeLengthMs = track.fadeLengthMs,
+                title = track.title,
+                chunkFrames = chunkFrames,
+                window = window,
+            ),
+        )
+        return render
+    }
+
+    private fun coreOf(emulator: Emulator): String = WasmCores.nameOf(emulator)
+        ?: throw EmulatorWorkerException("${emulator::class.simpleName} has no core in the emulator worker")
+
+    /** The bytes as an ArrayBuffer that holds exactly them, so it can be transferred. */
+    private fun transferable(bytes: ByteArray): org.khronos.webgl.ArrayBuffer {
+        val view = bytes.unsafeCast<Int8Array>()
+        return if (view.byteOffset == 0 && view.byteLength == view.buffer.byteLength) {
+            view.buffer
+        } else {
+            Int8Array(view.buffer.slice(view.byteOffset, view.byteOffset + view.byteLength)).buffer
+        }
+    }
+
+    companion object {
+        /**
+         * Frames per chunk: 4 of the cache writer's 4096-frame buffers, ~370 ms at 44.1 kHz, 64 KB.
+         * Each chunk costs the page one message, one cache append and one credit message, so
+         * fewer, larger chunks cost less in total; 16384 keeps one append well under a millisecond.
+         */
+        const val CHUNK_FRAMES = 16_384
+
+        /** Unacknowledged chunks: enough to keep the worker busy while the page appends, ~1.5 s at 44.1 kHz. */
+        const val WINDOW_CHUNKS = 4
+
+        /** The worker's loader gives up after 10 s; this only bounds a worker that stops answering. */
+        const val LOAD_TIMEOUT_MS = 30_000L
+
+        /** Opening stages and loads one track; this only bounds a worker that stops answering. */
+        const val OPEN_TIMEOUT_MS = 30_000L
+
+        /** Teardown is one core call; this only bounds a worker that stops answering. */
+        const val CLOSE_TIMEOUT_MS = 5_000L
+    }
+}
+
+/**
+ * A worker render seen from the page: a [CommittedRender] whose steps arrive as worker messages.
+ * Chunks queue in an unbounded channel, bounded in practice by the worker's credit window; [next]
+ * returns one credit per chunk it hands to the cache writer.
+ */
+internal class WorkerCommittedRender(
+    private val client: EmulatorWorkerClient,
+    val number: Int,
+    private val track: Track,
+    private val hatchet: Hatchet,
+    private val clock: () -> Double,
+) : CommittedRender,
+    EmulatorWorkerClient.RenderListener {
+
+    override var sampleRate: Int = 0
+        private set
+
+    override val totalFrames: Long?
+        get() = if (track.trackLengthMs > 0) {
+            (track.trackLengthMs.toDouble() * sampleRate / MILLIS_PER_SECOND).toLong()
+        } else {
+            null
+        }
+
+    private sealed interface Event {
+        class Message(val response: EmulatorWorkerResponse) : Event
+
+        class Lost(val message: String) : Event
+    }
+
+    private val events = Channel<Event>(Channel.UNLIMITED)
+
+    private val closedByWorker = CompletableDeferred<Unit>()
+
+    private var closed = false
+
+    private var workerLost = false
+
+    private var diagnostics: String? = null
+
+    // Main-thread cost of each chunk: from handing it to the cache writer until the writer asks
+    // for the next one (its zero fill, append and watermark update run in between, synchronously).
+    private var chunks = 0
+    private var handedOutAt = Double.NaN
+    private var handlingTotalMs = 0.0
+    private var handlingMaxMs = 0.0
+
+    /** Opens the render in the worker; throws with the worker's message when it cannot. */
+    suspend fun open(request: EmulatorWorkerRequest.OpenRender) {
+        client.register(number, this)
+        val reply = try {
+            client.request(request, WorkerRenderLauncher.OPEN_TIMEOUT_MS)
+        } catch (@Suppress("TooGenericExceptionCaught") t: Throwable) {
+            // Cancelled, timed out or lost: make sure the worker lets the core go.
+            client.post(EmulatorWorkerRequest.CloseRender(client.nextRequestId(), number))
+            client.unregister(number)
+            throw t
+        }
+        when (reply) {
+            is EmulatorWorkerResponse.RenderOpened -> sampleRate = reply.sampleRate
+
+            is EmulatorWorkerResponse.Failed -> {
+                client.unregister(number)
+                throw EmulatorWorkerException(reply.message)
+            }
+
+            else -> {
+                client.post(EmulatorWorkerRequest.CloseRender(client.nextRequestId(), number))
+                client.unregister(number)
+                throw EmulatorWorkerException("The emulator worker answered open-render with $reply")
+            }
+        }
+    }
+
+    override fun onMessage(response: EmulatorWorkerResponse) {
+        if (response is EmulatorWorkerResponse.RenderClosed) {
+            closedByWorker.complete(Unit)
+        } else {
+            events.trySend(Event.Message(response))
+        }
+    }
+
+    override fun onWorkerLost(message: String) {
+        workerLost = true
+        closedByWorker.complete(Unit)
+        events.trySend(Event.Lost(message))
+    }
+
+    override suspend fun next(): RenderStep {
+        if (!handedOutAt.isNaN()) {
+            val handling = clock() - handedOutAt
+            handlingTotalMs += handling
+            if (handling > handlingMaxMs) handlingMaxMs = handling
+            handedOutAt = Double.NaN
+        }
+        while (true) {
+            when (val event = events.receive()) {
+                // The cache writer reports a throw as a writer crash, as it does for an in-process
+                // render that throws.
+                is Event.Lost -> throw EmulatorWorkerException(event.message)
+
+                is Event.Message -> when (val response = event.response) {
+                    is EmulatorWorkerResponse.RenderChunk -> return chunk(response)
+                    is EmulatorWorkerResponse.RenderEnd -> return end(response)
+                    else -> hatchet.w("Worker render $number: unexpected $response")
+                }
+            }
+        }
+    }
+
+    private fun chunk(chunk: EmulatorWorkerResponse.RenderChunk): RenderStep {
+        client.post(EmulatorWorkerRequest.RenderAck(client.nextRequestId(), number, 1))
+        diagnostics = chunk.diagnostics
+        chunks++
+        handedOutAt = clock()
+        // A transferred Int16Array buffer is exactly the chunk's PCM; a Kotlin/JS ShortArray is an
+        // Int16Array, so this is a view, not a copy.
+        return RenderStep.Chunk(
+            zeroFramesBefore = chunk.zeroFramesBefore,
+            pcm = Int16Array(chunk.pcm).unsafeCast<ShortArray>(),
+            frames = chunk.frames,
+            loudnessLufs = chunk.loudnessLufs,
+            truePeakDbtp = chunk.truePeakDbtp,
+        )
+    }
+
+    private fun end(end: EmulatorWorkerResponse.RenderEnd): RenderStep {
+        hatchet.i(
+            "Worker render $number (${track.title}): $chunks chunk(s); main-thread handling per chunk " +
+                "max ${formatMs(handlingMaxMs)} ms, total ${formatMs(handlingTotalMs)} ms.",
+        )
+        val error = end.error
+        return when {
+            error == null -> RenderStep.Finished(
+                loudnessLufs = end.loudnessLufs,
+                truePeakDbtp = end.truePeakDbtp,
+                trimmed = end.droppedFrames?.let { RenderCommit.Ended(it, end.silentFromFrame ?: 0L) },
+            )
+
+            end.crashed -> throw EmulatorWorkerException(error)
+
+            else -> RenderStep.Failed(error)
+        }
+    }
+
+    override fun getDiagnostics(): String? = diagnostics
+
+    override suspend fun close() {
+        if (closed) return
+        closed = true
+        withContext(NonCancellable) {
+            if (!workerLost && client.isRunning) {
+                client.post(EmulatorWorkerRequest.CloseRender(client.nextRequestId(), number))
+                withTimeoutOrNull(WorkerRenderLauncher.CLOSE_TIMEOUT_MS) { closedByWorker.await() }
+                    ?: hatchet.w("Worker render $number did not confirm its close in time.")
+            }
+        }
+        client.unregister(number)
+        events.close()
+    }
+
+    private fun formatMs(ms: Double): String = (kotlin.math.round(ms * 100) / 100).toString()
+
+    private companion object {
+        const val MILLIS_PER_SECOND = 1_000.0
+    }
+}
+
+private fun performanceNow(): Double = js("performance.now()").unsafeCast<Double>()

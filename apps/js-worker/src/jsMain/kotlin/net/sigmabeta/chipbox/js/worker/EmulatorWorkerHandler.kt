@@ -10,42 +10,31 @@ import org.khronos.webgl.Int16Array
 import org.khronos.webgl.Int8Array
 
 /**
- * Answers one decoded protocol message at a time. The caller serializes the calls that reach a
- * core (see `main`); this class holds no lock itself.
+ * Answers the one-shot requests: `ping`, `load-core` and `render-probe`. Worker renders are
+ * [WorkerRenders]'. A `load-core` and a `render-probe` hold their core's lock ([WorkerCores]) for
+ * their whole run, so they never overlap a worker render on the same core.
  *
  * A `render-probe` stages its bytes in [fileSystem] the way the app's track stager lays out a
- * track (`<dir>/main.<ext>` and its siblings), drives the core's own `Wasm*Emulator` through load and render, and
- * removes the staged file again.
+ * track (`<dir>/main.<ext>` and its siblings), drives the core's own `Wasm*Emulator` through load
+ * and render, and removes the staged file again.
  */
 class EmulatorWorkerHandler(
     private val fileSystem: FileSystem,
+    private val cores: WorkerCores,
     private val clock: () -> Double,
 ) {
     private var nextProbe = 0
 
-    suspend fun handle(data: Any?): EmulatorWorkerResponse {
-        val request = try {
-            EmulatorWorkerProtocol.decodeRequest(data)
-        } catch (malformed: MalformedWorkerMessage) {
-            return EmulatorWorkerResponse.Failed(
-                id = EmulatorWorkerProtocol.idOf(data),
-                request = EmulatorWorkerProtocol.typeOf(data),
-                message = "Malformed message: ${malformed.message}",
-            )
-        }
-        return when (request) {
-            is EmulatorWorkerRequest.Ping ->
-                EmulatorWorkerResponse.Pong(request.id, EmulatorWorkerProtocol.BUNDLE, EmulatorWorkerProtocol.VERSION)
+    fun ping(request: EmulatorWorkerRequest.Ping): EmulatorWorkerResponse =
+        EmulatorWorkerResponse.Pong(request.id, EmulatorWorkerProtocol.BUNDLE, EmulatorWorkerProtocol.VERSION)
 
-            is EmulatorWorkerRequest.LoadCore -> loadCore(request)
-
-            is EmulatorWorkerRequest.RenderProbe -> renderProbe(request)
-        }
+    suspend fun loadCore(request: EmulatorWorkerRequest.LoadCore): EmulatorWorkerResponse {
+        if (!cores.isKnown(request.core)) return unknownCore(request.id, EmulatorWorkerProtocol.LOAD_CORE, request.core)
+        return cores.withCore(request.core) { loadCoreLocked(request) }
     }
 
-    private suspend fun loadCore(request: EmulatorWorkerRequest.LoadCore): EmulatorWorkerResponse {
-        val emulator = WasmCores.emulatorFor(request.core, fileSystem)
-            ?: return unknownCore(request.id, EmulatorWorkerProtocol.LOAD_CORE, request.core)
+    private suspend fun loadCoreLocked(request: EmulatorWorkerRequest.LoadCore): EmulatorWorkerResponse {
+        val emulator = cores.emulator(request.core)
         val start = clock()
         return try {
             emulator.ensureNativeLibReady()
@@ -57,10 +46,16 @@ class EmulatorWorkerHandler(
         }
     }
 
-    private suspend fun renderProbe(request: EmulatorWorkerRequest.RenderProbe): EmulatorWorkerResponse {
+    suspend fun renderProbe(request: EmulatorWorkerRequest.RenderProbe): EmulatorWorkerResponse {
+        if (!cores.isKnown(request.core)) {
+            return unknownCore(request.id, EmulatorWorkerProtocol.RENDER_PROBE, request.core)
+        }
+        return cores.withCore(request.core) { renderProbeLocked(request) }
+    }
+
+    private suspend fun renderProbeLocked(request: EmulatorWorkerRequest.RenderProbe): EmulatorWorkerResponse {
         val type = EmulatorWorkerProtocol.RENDER_PROBE
-        val emulator = WasmCores.emulatorFor(request.core, fileSystem)
-            ?: return unknownCore(request.id, type, request.core)
+        val emulator = cores.emulator(request.core)
         if (request.frames <= 0) {
             return EmulatorWorkerResponse.Failed(request.id, type, "frames must be positive, not ${request.frames}")
         }
@@ -71,8 +66,10 @@ class EmulatorWorkerHandler(
         } catch (t: Throwable) {
             return failure(request.id, type, t)
         }
-        emulator.loadNativeLib()
-        emulator.nativeLibLoaded = true
+        if (!emulator.nativeLibLoaded) {
+            emulator.loadNativeLib()
+            emulator.nativeLibLoaded = true
+        }
 
         val directory = "$PROBE_ROOT/track-${nextProbe++}".toPath()
         val path = directory / "main.${request.extension}"

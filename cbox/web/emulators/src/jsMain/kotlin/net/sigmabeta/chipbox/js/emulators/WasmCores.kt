@@ -31,4 +31,21 @@ object WasmCores {
         "gba" -> WasmGbaEmulator(fileSystem)
         else -> null
     }
+
+    /**
+     * The core name of [emulator] (one of [names]), or null when it is not a browser WASM emulator.
+     * The page uses it to ask the emulator worker for the core its own graph selected.
+     */
+    fun nameOf(emulator: Emulator): String? = when (emulator) {
+        is WasmGmeEmulator -> "gme"
+        is WasmVgmEmulator -> "vgm"
+        is WasmSsfEmulator -> "ssf"
+        is WasmUsfEmulator -> "usf"
+        is WasmPsfEmulator -> "psf"
+        is WasmNcsfEmulator -> "ncsf"
+        is WasmTwosfEmulator -> "2sf"
+        is WasmVgmstreamEmulator -> "vgmstream"
+        is WasmGbaEmulator -> "gba"
+        else -> null
+    }
 }
