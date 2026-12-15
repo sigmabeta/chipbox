@@ -43,7 +43,7 @@ class RealChipboxTelemetry(
             ATTRIBUTE_STACK to TelemetryValue.Text(crash.stack),
             ATTRIBUTE_RECENT_ERRORS to TelemetryValue.Text(crash.recentErrors.joinToString("\n")),
         )
-        sink.record(TelemetryEvent(EVENT_CRASH, attributes = attributes))
+        sink.record(TelemetryEvent(EVENT_CRASH, attributes = attributes, timestamp = crash.timestamp))
     }
 
     override fun recordError(operation: String) {

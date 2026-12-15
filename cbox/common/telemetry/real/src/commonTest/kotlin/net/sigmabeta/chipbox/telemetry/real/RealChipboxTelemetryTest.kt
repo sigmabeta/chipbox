@@ -12,6 +12,7 @@ import net.sigmabeta.sage.analytics.http.TelemetryValue
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
+import kotlin.time.Instant
 
 class RealChipboxTelemetryTest {
     private val sink = RecordingSink()
@@ -78,6 +79,7 @@ class RealChipboxTelemetryTest {
                 thread = "main",
                 stack = "at Game.kt:12",
                 recentErrors = listOf("Scanner", "Player"),
+                timestamp = Instant.fromEpochMilliseconds(123_456_789L),
             )
         )
 
@@ -91,6 +93,7 @@ class RealChipboxTelemetryTest {
             ),
             sink.events.single().attributes,
         )
+        assertEquals(Instant.fromEpochMilliseconds(123_456_789L), sink.events.single().timestamp)
     }
 
     @Test
