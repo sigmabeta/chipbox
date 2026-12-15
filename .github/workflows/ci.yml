@@ -62,10 +62,15 @@ jobs:
     # modules need a pinned Emscripten SDK, and the deployable artifact is the Docker image. Nothing
     # in the other jobs builds any of it, so a WASM/bundle/image break would otherwise only surface
     # in a release. SAGE's web workflow builds the bundle, the WASM and the server distribution once
-    # on the runner (one Gradle run, which also runs the server and JS-side tests), then builds the
-    # Dockerfile's `smoke` target from that distribution (no Gradle inside Docker) for linux/amd64
-    # and smokes it. Not pushed (no registry in v1). The release workflow builds the default
-    # `runtime` target from source.
+    # on the runner (one Gradle run, which also runs the server tests), then builds the Dockerfile's
+    # `smoke` target from that distribution (no Gradle inside Docker) for linux/amd64 and smokes it.
+    # Not pushed (no registry in v1). The release workflow builds the default `runtime` target from
+    # source.
+    #
+    # jsNodeTest runs only on pushes to main and workflow_dispatch, not on pull requests: no module
+    # has JS-only tests, so each jsNodeTest re-runs commonTest that the unit-test job's jvmTest
+    # already covers, and linking the 32 JS test executables takes about two thirds of a cold web
+    # build. The main-push run right after merge keeps the Kotlin/JS-platform coverage.
     needs: static-analysis
     permissions:
       contents: read
@@ -81,7 +86,7 @@ jobs:
       tool-cache-path: ~/emsdk
       tool-cache-key-files: docker/emsdk-version
       pre-build: scripts/ci/install-emsdk.sh
-      gradle-tasks: ':apps:js:verifyWebBundle :apps:server:installDist :apps:server:test jsNodeTest'
+      gradle-tasks: "${{ github.event_name == 'pull_request' && ':apps:js:verifyWebBundle :apps:server:installDist :apps:server:test' || ':apps:js:verifyWebBundle :apps:server:installDist :apps:server:test jsNodeTest' }}"
       # --no-parallel avoids the cross-project npm configuration lock.
       extra-gradle-args: -Pchipbox.skipNative --no-parallel
       verify-bundle: scripts/ci/verify-web-bundle.sh
