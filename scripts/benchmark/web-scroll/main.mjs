@@ -7,6 +7,7 @@
 // console logs ("Cache miss ...", "Cache write complete ...").
 import crypto from 'node:crypto';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import {
   CdpConnection,
@@ -50,7 +51,10 @@ function parseArgs(argv) {
     out: '',
     corpus: '',
     trackExt: 'miniusf',
+    trackId: null,
+    cpuThrottle: 1,
     seconds: 5,
+    strict: false,
     repeat: 1,
     label: 'default',
     chromeBin: process.env.CHROME_BIN || '',
@@ -81,6 +85,20 @@ function parseArgs(argv) {
         break;
       case '--track-ext':
         opts.trackExt = next();
+        break;
+      case '--track-id': {
+        const value = next();
+        if (!/^\d+$/.test(value) || Number.parseInt(value, 10) < 1) {
+          throw new Error(`--track-id must be a positive integer (got "${value}")`);
+        }
+        opts.trackId = Number.parseInt(value, 10);
+        break;
+      }
+      case '--cpu-throttle':
+        opts.cpuThrottle = Number(next());
+        break;
+      case '--strict':
+        opts.strict = true;
         break;
       case '--seconds':
         opts.seconds = Number(next());
@@ -126,6 +144,9 @@ function parseArgs(argv) {
   if (!opts.out) throw new Error('--out is required');
   if (!opts.url) throw new Error('--url is required');
   if (!opts.tmpDir) throw new Error('--tmp-dir is required');
+  if (!Number.isFinite(opts.cpuThrottle) || opts.cpuThrottle < 1) {
+    throw new Error('--cpu-throttle must be a number >= 1');
+  }
   if (!Number.isFinite(opts.seconds) || opts.seconds <= 0) throw new Error('--seconds must be positive');
   if (!Number.isInteger(opts.repeat) || opts.repeat < 1) throw new Error('--repeat must be a positive integer');
   if (!Number.isFinite(opts.renderTimeoutSec) || opts.renderTimeoutSec <= 0) {
@@ -138,6 +159,44 @@ function parseArgs(argv) {
 
 function clamp(value, min, max) {
   return Math.max(min, Math.min(max, value));
+}
+
+function computeStrictVerdict(idleMetrics, renderMetrics, seconds) {
+  const tolerancePer5s = 1;
+  const toleranceGaps = (seconds / 5) * tolerancePer5s;
+  const renderRafOver333 = renderMetrics.overMs['33.3']?.count ?? 0;
+  const renderLongTasks = renderMetrics.longTasks.count ?? 0;
+  const idleGapsOver83 = idleMetrics.mainThreadGapMs.over['8.3']?.count ?? 0;
+  const renderGapsOver83 = renderMetrics.mainThreadGapMs.over['8.3']?.count ?? 0;
+  const allowedRenderGaps = idleGapsOver83 + toleranceGaps;
+  const checks = [
+    {
+      name: 'rAF intervals over 33.3 ms',
+      pass: renderRafOver333 === 0,
+      actual: renderRafOver333,
+      expected: 0,
+    },
+    {
+      name: 'long tasks',
+      pass: renderLongTasks === 0,
+      actual: renderLongTasks,
+      expected: 0,
+    },
+    {
+      name: 'main-thread gaps over 8.3 ms',
+      pass: renderGapsOver83 <= allowedRenderGaps + 1e-9,
+      actual: renderGapsOver83,
+      idle: idleGapsOver83,
+      toleranceGaps,
+      allowed: allowedRenderGaps,
+    },
+  ];
+  return {
+    verdict: checks.every((check) => check.pass) ? 'PASS' : 'FAIL',
+    toleranceGapsPer5s: tolerancePer5s,
+    toleranceGaps,
+    checks,
+  };
 }
 
 function formatConsoleArgs(args) {
@@ -157,6 +216,14 @@ function registerForExt(track, wanted) {
   const ext = String(track.extension || '').toLowerCase();
   const target = wanted.toLowerCase().replace(/^\./, '');
   return ext === target || ext.endsWith(target);
+}
+
+function pickTargetTrackById(tracks, trackId) {
+  const index = tracks.findIndex((track) => Number(track.id) === trackId);
+  if (index < 0) {
+    throw new Error(`no track with id ${trackId} in the catalog`);
+  }
+  return { track: tracks[index], index };
 }
 
 function pickTargetTrack(tracks, wantedExt) {
@@ -371,7 +438,10 @@ async function main() {
     corpus: opts.corpus || null,
     track: null,
     options: {
-      trackExt: opts.trackExt,
+      trackExt: opts.trackId != null ? null : opts.trackExt,
+      trackId: opts.trackId,
+      cpuThrottle: opts.cpuThrottle,
+      strict: opts.strict,
       seconds: opts.seconds,
       repeat: opts.repeat,
       url: baseUrl,
@@ -467,7 +537,8 @@ async function main() {
     if (!Array.isArray(tracks) || tracks.length === 0) {
       throw new Error('catalog has no tracks; check --corpus');
     }
-    const picked = pickTargetTrack(tracks, opts.trackExt);
+    const picked =
+      opts.trackId != null ? pickTargetTrackById(tracks, opts.trackId) : pickTargetTrack(tracks, opts.trackExt);
     const target = picked.track;
     results.track = {
       id: target.id,
@@ -521,6 +592,7 @@ async function main() {
       viewportWidth: opts.viewportWidth,
       viewportHeight: opts.viewportHeight,
     });
+    await session.send('Emulation.setCPUThrottlingRate', { rate: opts.cpuThrottle });
     const pageSessionId = session.sessionId;
     cdp.onEvent((message) => {
       if (message.sessionId && message.sessionId !== pageSessionId) return;
@@ -692,6 +764,8 @@ async function main() {
         session,
         path.join(opts.out, `repeat-${repeatNo}-${kind}-before.png`),
       );
+      const cores = typeof os.availableParallelism === 'function' ? os.availableParallelism() : os.cpus().length;
+      const loadStart = os.loadavg();
       const wallStart = Date.now();
       await session.send('Runtime.evaluate', {
         expression: 'window.__webScrollMetrics.begin()',
@@ -736,16 +810,31 @@ async function main() {
       const wallEnd = Date.now();
       const remaining = endPerf - performance.now();
       if (remaining > 0) await sleep(remaining);
+      const loadEnd = os.loadavg();
       const raw = await evaluateJson(session, 'JSON.stringify(window.__webScrollMetrics.end())');
       const afterShot = await screenshot(
         session,
         path.join(opts.out, `repeat-${repeatNo}-${kind}-after.png`),
       );
       const metrics = computeWindowMetrics(raw);
+      const noiseThreshold = cores / 2;
       return {
         wallStart,
         wallEnd,
         metrics,
+        load: {
+          oneMinuteStart: loadStart[0],
+          oneMinuteEnd: loadEnd[0],
+          fiveMinuteStart: loadStart[1],
+          fiveMinuteEnd: loadEnd[1],
+          fifteenMinuteStart: loadStart[2],
+          fifteenMinuteEnd: loadEnd[2],
+          cores,
+          halfCoreCount: noiseThreshold,
+          start: loadStart,
+          end: loadEnd,
+          noisy: loadStart[0] > noiseThreshold || loadEnd[0] > noiseThreshold,
+        },
         scroll: {
           seconds,
           wheelEvents,
@@ -753,6 +842,8 @@ async function main() {
           directionReversals: reversals,
           startOffset,
           endOffset: offset,
+          actualListMovement: null,
+          scrollProgressAvailable: false,
           beforeScreenshot: beforeShot,
           afterScreenshot: afterShot,
           scrolled: beforeShot.sha256 !== afterShot.sha256,
@@ -790,10 +881,11 @@ async function main() {
             valid: idleValid,
             validation: idleValid ? [] : ['list did not visibly scroll or no animation frames recorded'],
             metrics: idleMetrics,
+            load: idleRun.load,
             scroll: idleRun.scroll,
           };
           console.log(
-            `repeat ${repeatNo} idle: frames=${idleMetrics.frameCount} p50=${idleMetrics.frameIntervalsMs.p50}ms p95=${idleMetrics.frameIntervalsMs.p95}ms scrolled=${idleRun.scroll.scrolled}`,
+            `repeat ${repeatNo} idle: frames=${idleMetrics.frameCount} p50=${idleMetrics.frameIntervalsMs.p50}ms p95=${idleMetrics.frameIntervalsMs.p95}ms input-p95=${idleMetrics.inputDelayMs.p95}ms load1=${idleRun.load.oneMinuteStart.toFixed(2)}/${idleRun.load.oneMinuteEnd.toFixed(2)} scrolled=${idleRun.scroll.scrolled}`,
           );
 
           // --- render window: click the chosen row, wait for Cache miss, then scroll ---
@@ -845,6 +937,7 @@ async function main() {
             repeatNo,
           });
           const renderMetrics = renderRun.metrics;
+          const strictVerdict = computeStrictVerdict(idleMetrics, renderMetrics, opts.seconds);
 
           // Keep listening for the completion line after the window ends (bounded by cap).
           let complete = findConsole(
@@ -917,6 +1010,7 @@ async function main() {
             valid: renderValid,
             validation: validationFailures,
             metrics: renderMetrics,
+            load: renderRun.load,
             scroll: renderRun.scroll,
             render: {
               clickPosition: clickedPosition,
@@ -936,10 +1030,11 @@ async function main() {
               audioSec: renderCompleteInfo?.audioSec ?? null,
               frames: renderCompleteInfo?.frames ?? null,
               wallFromConsoleMs: renderCompleteInfo?.wallFromConsoleMs ?? null,
+              strict: strictVerdict,
             },
           };
           console.log(
-            `repeat ${repeatNo} render: frames=${renderMetrics.frameCount} p50=${renderMetrics.frameIntervalsMs.p50}ms p95=${renderMetrics.frameIntervalsMs.p95}ms overlap=${(overlapFraction * 100).toFixed(1)}% ` +
+            `repeat ${repeatNo} render: frames=${renderMetrics.frameCount} p50=${renderMetrics.frameIntervalsMs.p50}ms p95=${renderMetrics.frameIntervalsMs.p95}ms input-p95=${renderMetrics.inputDelayMs.p95}ms load1=${renderRun.load.oneMinuteStart.toFixed(2)}/${renderRun.load.oneMinuteEnd.toFixed(2)} overlap=${(overlapFraction * 100).toFixed(1)}% ` +
               (renderCompleteInfo
                 ? `render=${renderCompleteInfo.wallSec}s (${renderCompleteInfo.realtimeFactor}x RT)`
                 : `render=timed out after ${opts.renderTimeoutSec}s`),
@@ -976,15 +1071,29 @@ async function main() {
     const allWindowsValid = results.windows.every((window) => window.valid === true);
     const allRepeatsDone = results.repeats.length === opts.repeat;
     results.allValid = allWindowsValid && allRepeatsDone;
+    const renderWindows = results.windows.filter((window) => window.kind === 'render');
+    const strictAllPass =
+      renderWindows.length > 0 && renderWindows.every((window) => window.render?.strict?.verdict === 'PASS');
+    results.strict = {
+      enabled: opts.strict,
+      toleranceGapsPer5s: 1,
+      toleranceGaps: opts.seconds / 5,
+      allPass: strictAllPass,
+    };
     writeResults({ allValid: results.allValid });
     console.log('');
     console.log(formatReport(results));
-    if (!results.allValid) {
+    if (!results.allValid || (opts.strict && !strictAllPass)) {
       process.exitCode = 1;
     }
   } catch (err) {
     console.error(`web-scroll failed: ${err.message}`);
+    const consoleErrors = consoleEvents
+      .filter((event) => event.kind === 'exception' || event.kind === 'browser-error' || event.kind === 'error')
+      .slice(-20)
+      .map((event) => ({ time: new Date(event.time).toISOString(), kind: event.kind, text: event.text }));
     try {
+      if (consoleErrors.length > 0) results.consoleErrors = consoleErrors;
       writeResults({ error: err.message, allValid: false });
     } catch {
       // ignore

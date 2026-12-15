@@ -34,10 +34,15 @@ Options:
   --track-ext <ext>    Extension / emulator family for the rendered track (default: miniusf).
                        Picks the longest matching track in the catalog; family aliases such as
                        gsf (minigsf) and usf (miniusf) also match.
+  --track-id <id>      Exact track id to render (overrides --track-ext).
+  --cpu-throttle <n>   CDP CPU throttling rate for the page, >= 1 (default: 1 = none).
+                       Applied for the whole run, including idle and render windows.
   --seconds <n>        Scroll window length in seconds (default: 5).
   --repeat <n>         Repeats, reloading between each to clear the in-memory PCM cache
                        (default: 1).
   --render-timeout <s> Cap on waiting for the render to finish after a window (default: 120).
+  --strict             Make a failing strict render verdict (vs the same repeat's idle window)
+                       cause a non-zero exit; the verdict is always shown in the table.
   --help               Show this help and exit.
 
 Environment:
@@ -58,9 +63,12 @@ CORPUS_EXPLICIT=0
 LABEL="default"
 OUT_OPT=""
 TRACK_EXT="miniusf"
+TRACK_ID=""
+CPU_THROTTLE="1"
 WINDOW_SECONDS="5"
 REPEAT="1"
 RENDER_TIMEOUT="120"
+STRICT=0
 
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -99,6 +107,16 @@ while [ $# -gt 0 ]; do
       TRACK_EXT="$2"
       shift 2
       ;;
+    --track-id)
+      [ $# -ge 2 ] || { echo "web-scroll: --track-id needs a value" >&2; exit 2; }
+      TRACK_ID="$2"
+      shift 2
+      ;;
+    --cpu-throttle)
+      [ $# -ge 2 ] || { echo "web-scroll: --cpu-throttle needs a value" >&2; exit 2; }
+      CPU_THROTTLE="$2"
+      shift 2
+      ;;
     --seconds)
       [ $# -ge 2 ] || { echo "web-scroll: --seconds needs a value" >&2; exit 2; }
       WINDOW_SECONDS="$2"
@@ -113,6 +131,10 @@ while [ $# -gt 0 ]; do
       [ $# -ge 2 ] || { echo "web-scroll: --render-timeout needs a value" >&2; exit 2; }
       RENDER_TIMEOUT="$2"
       shift 2
+      ;;
+    --strict)
+      STRICT=1
+      shift
       ;;
     *)
       echo "web-scroll: unknown option: $1 (try --help)" >&2
@@ -257,6 +279,7 @@ NODE_ARGS=(
   --out "$OUT"
   --corpus "$CORPUS_ARG"
   --track-ext "$TRACK_EXT"
+  --cpu-throttle "$CPU_THROTTLE"
   --seconds "$WINDOW_SECONDS"
   --repeat "$REPEAT"
   --render-timeout "$RENDER_TIMEOUT"
@@ -266,6 +289,12 @@ NODE_ARGS=(
   --git-commit "$GIT_COMMIT"
   --git-branch "$GIT_BRANCH"
 )
+if [ -n "$TRACK_ID" ]; then
+  NODE_ARGS+=(--track-id "$TRACK_ID")
+fi
+if [ "$STRICT" -eq 1 ]; then
+  NODE_ARGS+=(--strict)
+fi
 if [ -n "$WAIT_FLAG" ]; then
   NODE_ARGS+=("$WAIT_FLAG" --server-pid "$SERVER_PID")
 fi

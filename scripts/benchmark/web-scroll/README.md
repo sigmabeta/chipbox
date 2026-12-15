@@ -25,9 +25,30 @@ changes) records per window:
 - **`requestAnimationFrame` intervals**: frame count, mean, p50, p95, p99, max, and the
   share of inter-frame intervals over 16.7, 33.3, 50 and 100 ms.
 - **Long tasks** (`PerformanceObserver` `longtask`): count, total ms, max ms.
+- **Wheel input delay**: a passive capture-phase `wheel` listener on `window` records
+  `performance.now() - event.timeStamp` for each scroll event (count, p50, p95, p99, max).
+- **Main-thread gaps**: a `MessageChannel` ping-pong heartbeat reposts itself as fast as the
+  event loop allows (no timer clamping) and records the gap between consecutive callbacks.
+  Per window: gaps over 8.3 / 16.7 / 33.3 / 50 ms, total blocked time over 8.3 ms
+  (`sum(gap - 8.3)`), p50/p95/p99/max gap, and a **derived** 120 Hz missed-slot count/share
+  (`floor(gap / 8.333 ms)` summed over gaps; this is derived from the heartbeat, not
+  observed frames).
 - From the console: time from the play input to `Cache miss`, plus the render's wall time,
   frame count and `x realtime` when `Cache write complete …` arrives. The listener keeps
   running after the window ends, up to `--render-timeout`.
+- **Load average**: `os.loadavg()` at the start and end of each window. A window is marked
+  `NOISY` in the table when its 1-minute load average is above half the core count; the
+  script does not wait for or interfere with other builds.
+- **Strict verdict** (always shown per render window; `--strict` makes it affect the exit
+  code): `PASS` only when the render window has no rAF interval over 33.3 ms, no long task,
+  and no more main-thread gaps over 8.3 ms than the same repeat's idle window had, allowing
+  1 extra gap per 5 s of window.
+
+Actual list displacement (how far the list moved versus the dispatched wheel deltas) is not
+reliably observable without app changes: the list is a Compose canvas, not a scrolling DOM
+element, and comparing screenshots at known offsets is too coarse. The script records the
+dispatched delta (`scroll.deltaSent`) and screenshot hashes proving the list changed, and
+marks `scroll.scrollProgressAvailable` / `actualListMovement` as unavailable.
 
 Every window must show that the list visibly scrolled (before/after screenshots differ).
 A render window is **`INVALID`** unless the render was in progress for the whole window: if
@@ -71,6 +92,10 @@ scripts/benchmark/web-scroll.sh --url http://127.0.0.1:8080 --label against-dev 
 # Heavy core vs light core, 3 repeats:
 scripts/benchmark/web-scroll.sh --label baseline-main --repeat 3 --track-ext miniusf
 scripts/benchmark/web-scroll.sh --label baseline-main-light --repeat 3 --track-ext spc --seconds 1
+
+# Exact track, 4x CPU throttle, strict exit code:
+scripts/benchmark/web-scroll.sh --dist apps/server/build/install/chipbox-server \
+  --label survey-miniusf-t4 --track-id 359 --cpu-throttle 4 --seconds 5 --strict
 ```
 
 Options:
@@ -83,9 +108,12 @@ Options:
 | `--label <name>` | `default` | Run name, also the default output folder name. |
 | `--out <dir>` | `ab-runs/web-scroll/<label>` | Output directory. |
 | `--track-ext <ext>` | `miniusf` | Emulator family for the rendered track. Picks the longest matching track in the catalog; families such as `gsf` (`minigsf`) and `usf` (`miniusf`) also match by suffix. |
+| `--track-id <id>` | — | Exact track id to render; overrides `--track-ext`. |
+| `--cpu-throttle <n>` | `1` | CDP `Emulation.setCPUThrottlingRate` rate (`>= 1`) for the page, applied for the whole run including idle and render windows. |
 | `--seconds <n>` | `5` | Scroll window length in seconds. |
 | `--repeat <n>` | `1` | Repeats (reload + fresh in-memory cache between each). |
 | `--render-timeout <s>` | `120` | Cap on waiting for `Cache write complete` after the window ends. |
+| `--strict` | off | Make a failing strict render verdict cause a non-zero exit. The verdict is always shown in the table; without `--strict` it is informational only. |
 | `--help` | — | Usage. |
 
 The script always stops the server and Chrome it started on exit (shell trap plus a Chrome
@@ -121,9 +149,19 @@ r1-render  274     18.5  16.7  33.3  33.4  33.4  34.7%  8.4%   ...   0     0.0  
   nominal 60 fps cadence (16.67 ms), `>16.7` includes sub-millisecond timestamp jitter;
   dropped frames show up at `>33.3` and above.
 - `LT n` / `LT ms` / `LT max` are long-task count, total duration and longest duration.
+- `ID n` / `ID p50` / `ID p95` / `ID p99` / `ID max` are wheel input-delay count and
+  percentiles in ms.
+- `g>8.3` … `g>50` are counts of main-thread heartbeat gaps over that many ms;
+  `blk ms` is total blocked time over 8.3 ms; `gap p50` … `gap max` are gap percentiles in
+  ms. `120Hz n` / `120Hz %` are the **derived** missed 120 Hz vsync slots (count and share).
+- `load1 s/e` is the 1-minute load average at window start/end; `NOISY` is appended to the
+  status (with a note line) when either exceeds half the core count.
+- `strict` is the informational per-render-window verdict described above; the detail line
+  prints the tolerance and each failed check.
 - `wall s` / `xRT` are the render's console-reported wall time and realtime factor;
   `overlap` is the fraction of the window during which the render was in progress. The
-  process exits 0 only when every window is valid.
+  process exits 0 when every window is valid and, if `--strict` is passed, every strict
+  verdict passes.
 
 ## Baseline
 
@@ -154,7 +192,18 @@ commits — absolute numbers include the host's CPU and software WebGL renderer.
   a WebGL context and the canvas never mounts.
 - With the flags in `cdp.mjs`, headless rAF is not throttled: idle windows run at a steady
   60 fps (mean interval ≈ 16.7 ms). Verify the idle row still shows that cadence before
-  trusting a run.
+  trusting a run. The MessageChannel heartbeat does not change the idle cadence: before it
+  was added (heavy baseline) idle was 300 frames, mean 16.7 ms, p50 16.7, p95 16.8, p99
+  16.8, max 16.8 ms, 0 intervals over 33.3 ms; with it on, idle is 302 frames, mean 16.7,
+  p50 16.7, p95 16.7, p99 16.8, max 16.8 ms, 0 over 33.3 ms.
+- `Emulation.setCPUThrottlingRate` throttles the page **main thread** (a fixed 200M-iteration
+  loop took ~102 ms at rate 1 and ~390 ms at rate 4). Dedicated `Worker` and `AudioWorklet`
+  threads were not throttled in the same test (fixed work took the same wall time at rates
+  1 and 4). A future slice that moves emulation into a dedicated Worker therefore needs to
+  keep that in mind: page-throttled runs would slow canvas/main-thread work but not the
+  worker's emulation.
+- The forced 60 Hz compositor rAF can hide main-thread work between 8.3 and 16.7 ms that a
+  120 Hz display would miss; the heartbeat and derived 120 Hz columns expose that work.
 - Skia renders through software WebGL in the headless shell, so frame times are those of
   this headless renderer, not a hardware-accelerated retail browser. Compare runs recorded
   the same way, on the same machine.
