@@ -527,7 +527,7 @@ abstract class BaseGenerator(
 
                         else -> {
                             yield()
-                            frames = source.readFrames(buffer)
+                            frames = readWaitingForRender(source, buffer)
                         }
                     }
                 }
