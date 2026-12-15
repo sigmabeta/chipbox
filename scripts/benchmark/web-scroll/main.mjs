@@ -370,12 +370,46 @@ async function main() {
     return null;
   }
 
-  async function waitForConsole(predicate, fromIndex, timeoutMs, label) {
+  function recentConsoleErrors(fromIndex = 0, limit = 20) {
+    return consoleEvents
+      .slice(fromIndex)
+      .filter(
+        (event) =>
+          event.kind === 'exception' ||
+          event.kind === 'browser-error' ||
+          event.kind === 'error' ||
+          /\b(error|exception|unsupported|failed to)\b/i.test(event.text),
+      )
+      .filter((event) => !/WebGL: INVALID_ENUM|GL Driver Message|Telemetry is not configured/.test(event.text))
+      .slice(-limit)
+      .map((event) => ({ time: new Date(event.time).toISOString(), kind: event.kind, text: event.text }));
+  }
+
+  async function waitForConsole(predicate, fromIndex, timeoutMs, label, { failOnError = false } = {}) {
     const deadline = Date.now() + timeoutMs;
     while (true) {
       const found = findConsole(predicate, fromIndex);
       if (found) return found;
-      if (Date.now() >= deadline) throw new Error(`timed out waiting for console: ${label}`);
+      if (failOnError) {
+        const errorEvent = findConsole(
+          (event) => event.kind === 'exception' || event.kind === 'browser-error' || event.kind === 'error',
+          fromIndex,
+        );
+        if (errorEvent) {
+          const errors = recentConsoleErrors(fromIndex, 5);
+          throw new Error(
+            `console error waiting for ${label}: ${errors.map((entry) => `${entry.kind}: ${entry.text}`).join(' | ').slice(0, 1000)}`,
+          );
+        }
+      }
+      if (Date.now() >= deadline) {
+        const errors = recentConsoleErrors(fromIndex, 5);
+        const suffix =
+          errors.length > 0
+            ? `; recent console errors: ${errors.map((entry) => `${entry.kind}: ${entry.text}`).join(' | ').slice(0, 1000)}`
+            : '';
+        throw new Error(`timed out waiting for console: ${label}${suffix}`);
+      }
       await sleep(25);
     }
   }
@@ -901,6 +935,7 @@ async function main() {
             clickSearchIndex,
             10000,
             'BrowseAllTracks TrackClicked action',
+            { failOnError: true },
           );
           const clickMatch = clicked.event.text.match(TRACK_CLICKED_RE);
           const clickedPosition = Number.parseInt(clickMatch[1], 10);
@@ -911,12 +946,28 @@ async function main() {
             );
           }
 
-          const miss = await waitForConsole(
-            (event) => CACHE_MISS_RE.test(event.text),
-            clickSearchIndex,
-            45000,
-            `Cache miss for "${target.title}"`,
-          );
+          let miss;
+          try {
+            miss = await waitForConsole(
+              (event) => CACHE_MISS_RE.test(event.text),
+              clickSearchIndex,
+              45000,
+              `Cache miss for "${target.title}"`,
+              { failOnError: true },
+            );
+          } catch (err) {
+            const errors = recentConsoleErrors(clickSearchIndex);
+            const context = consoleEvents
+              .slice(clickSearchIndex)
+              .slice(-8)
+              .map((event) => `${event.kind}: ${event.text}`)
+              .join(' | ');
+            throw new Error(
+              `playback failed to start for "${target.title}": ${err.message}` +
+                (errors.length > 0 ? ` [${errors.map((entry) => entry.text).join(' | ').slice(0, 800)}]` : '') +
+                (context ? ` [console: ${context.slice(0, 800)}]` : ''),
+            );
+          }
           const missMatch = miss.event.text.match(CACHE_MISS_RE);
           const missTitle = missMatch[1];
           if (missTitle !== target.title) {
@@ -1088,10 +1139,7 @@ async function main() {
     }
   } catch (err) {
     console.error(`web-scroll failed: ${err.message}`);
-    const consoleErrors = consoleEvents
-      .filter((event) => event.kind === 'exception' || event.kind === 'browser-error' || event.kind === 'error')
-      .slice(-20)
-      .map((event) => ({ time: new Date(event.time).toISOString(), kind: event.kind, text: event.text }));
+    const consoleErrors = recentConsoleErrors(0, 20);
     try {
       if (consoleErrors.length > 0) results.consoleErrors = consoleErrors;
       writeResults({ error: err.message, allValid: false });
