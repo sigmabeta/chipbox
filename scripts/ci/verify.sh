@@ -101,6 +101,8 @@ VERIFY_TASKS=(
   "r8-keepnames-test|shell|scripts/tests/check-r8-keepnames-test.sh"
   # The device permission-spec runner against stub adb + gradlew: no phone, no build.
   "permission-specs-test|shell|scripts/tests/uitest-permission-specs-test.sh"
+  # abrender's device renderer against stub adb + gradlew: --serial reaches Gradle, no phone, no build.
+  "abrender-serial-test|shell|scripts/tests/abrender-serial-test.sh"
   "benchmark|gradle|:device-bench:compileBenchmarkKotlin -Pchipbox.skipNative"
   "unit-test|gradle|jvmTest buildLogicTest :cbox:android:services:api:testDebugUnitTest :testing:host-bench:test --continue -Pchipbox.skipNative"
   "screenshot|gradle|verifyPaparazziDebug --continue"
