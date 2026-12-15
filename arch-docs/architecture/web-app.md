@@ -439,7 +439,9 @@ saved snapshot, and reloading a tab restores that snapshot.
   the loopback-bind predicate. Overlapping-library-root scenarios (nested,
   duplicate, disjoint, single) run end-to-end through the real okio source and a
   write-counting repository in `OverlappingRootsTest`.
-- No Playwright or other browser automation. UI and audio are verified manually.
+- No Playwright or other browser automation suite. UI and audio acceptance are still verified
+  manually; `scripts/benchmark/web-scroll.sh` is a headless-Chrome scroll measurement (idle vs
+  emulator render) — a measurement tool, not a gate.
 - `scripts/ci/verify.sh --web` mirrors the main-push CI web job (including
   `jsNodeTest`) and SKIPs cleanly when emsdk/node/yarn are unavailable; it is
   opt-in because the Kotlin/JS test compile is slow and only reliable in CI.
@@ -518,4 +520,5 @@ and Safari. A failure blocks "usable".
 - File watcher or periodic rescans.
 - PWA, service worker, offline playback.
 - Mobile browser gating.
-- Playwright or other browser automation.
+- Playwright or other browser automation for UI/audio acceptance (the headless-Chrome scroll
+  measurement script is not a gate).
