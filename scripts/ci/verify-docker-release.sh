@@ -336,6 +336,12 @@ check(!pr_tasks.include?('jsNodeTest'),
       "(got #{pr_tasks.join(' ')})")
 check(w['extra-gradle-args'].to_s.split.include?('-Pchipbox.skipNative'),
       'CI web job must build with -Pchipbox.skipNative')
+check(w['extra-gradle-args'].to_s.split.include?('-Pkotlin.daemon.jvmargs=-Xmx6g'),
+      "CI web job must give the Kotlin daemon 6 GB (-Pkotlin.daemon.jvmargs=-Xmx6g) so the JS " \
+      'test-executable links do not OOM')
+check(w['extra-gradle-args'].to_s.split.include?('-Pkotlin.incremental.js.ir=false'),
+      "CI web job must disable Kotlin/JS IR incremental linking (-Pkotlin.incremental.js.ir=false), " \
+      'whose per-executable caches a fresh runner never reuses')
 check(w['image-dockerfile'] == 'Dockerfile', 'CI web job must build the image')
 check(w['image-target'].nil? || w['image-target'] == 'smoke',
       "CI web job must build the Dockerfile's smoke target")
