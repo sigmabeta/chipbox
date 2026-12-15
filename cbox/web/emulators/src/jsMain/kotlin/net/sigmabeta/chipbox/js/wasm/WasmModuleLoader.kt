@@ -18,10 +18,21 @@ import org.w3c.dom.events.Event
 
 /**
  * Shared loader for every Emscripten-built emulator module. Each emulator's `Cmake_Web.cpp` is
- * linked with `MODULARIZE=1 + EXPORT_NAME=<factoryName>`, so the corresponding `.js` exposes a
- * single factory function on `window` once the script tag loads. This helper handles the
- * `<script>` injection, the post-`load` factory invocation, and the per-name module cache so
+ * linked with `MODULARIZE=1 + EXPORT_NAME=<factoryName> + ENVIRONMENT=web,worker`, so the
+ * corresponding `.js` exposes a single factory function on the global object once it has run.
+ * This helper loads that script, invokes the factory, and keeps the per-name module cache so
  * concurrent callers don't double-load.
+ *
+ * It runs in two kinds of global scope:
+ *
+ * - **A window** (the app's main thread): the loader is injected as a `<script>` and the factory
+ *   is read after its `load` event.
+ * - **A dedicated worker** (the emulator worker bundle): there is no `document`, so the loader
+ *   runs through the synchronous `importScripts(url)`. A throw from it is a [WasmLoadFailure] of
+ *   kind `SCRIPT_ERROR` (network failure, 404, a non-JavaScript MIME type such as an HTML page)
+ *   or, for a script that parsed as something other than JavaScript, `FACTORY_MISSING`.
+ *   `importScripts` itself cannot be timed out; the browser's network timeout bounds it, and the
+ *   module settle after it is bounded like the window path.
  *
  * Failure handling matters as much as loading here: the server used to answer a missing
  * `/wasm/…js` with the SPA's `index.html` and HTTP 200, so the injected script SyntaxError'd, the
@@ -62,7 +73,7 @@ suspend fun <T : Any> loadWasmModule(
         // A failed attempt must not be cached: that was the "retry needs a page reload" bug.
         pendingLoads.remove(name)
         removeScript(name)
-        throw RuntimeException(failureFor(name, loaderUrl, t).message, t)
+        throw WasmModuleLoadError(failureFor(name, loaderUrl, t), t)
     }
 
     moduleCache[name] = module
@@ -98,13 +109,60 @@ private fun <T : Any> injectAndInstantiate(
     loaderUrl: String,
     factoryName: String,
     factory: () -> Promise<T>,
+): Promise<T> = if (hasDocument()) {
+    injectScriptAndInstantiate(name, loaderUrl, factoryName, factory)
+} else {
+    importAndInstantiate(name, loaderUrl, factoryName, factory)
+}
+
+/**
+ * The worker path: `importScripts` runs the loader synchronously, so the factory global is either
+ * there when it returns or the call threw.
+ */
+private fun <T : Any> importAndInstantiate(
+    name: String,
+    loaderUrl: String,
+    factoryName: String,
+    factory: () -> Promise<T>,
+): Promise<T> {
+    val importError = importScriptsOrError(loaderUrl)
+    if (importError != null) {
+        val kind = if (importError.startsWith(SYNTAX_ERROR)) {
+            WasmLoadFailureKind.FACTORY_MISSING
+        } else {
+            WasmLoadFailureKind.SCRIPT_ERROR
+        }
+        return rejected(WasmLoadFailure(name, loaderUrl, kind, "importScripts threw $importError"))
+    }
+    return callFactory(name, loaderUrl, factoryName, factory, onFailure = {})
+}
+
+/**
+ * Runs `importScripts(url)` and returns null, or the thrown value as `<name>: <message>`. In
+ * `js()` because a worker's throw is a `DOMException` (`NetworkError`) or a `SyntaxError`, which
+ * this classifies by name rather than by Kotlin type.
+ */
+private fun importScriptsOrError(url: String): String? {
+    val run: (String) -> String? = js(
+        "(function (u) { try { importScripts(u); return null; } catch (e) { " +
+            "return String((e && e.name) || 'Error') + ': ' + String((e && e.message) || e); } })",
+    )
+    return run(url)
+}
+
+/** The window path: inject a `<script>` and call the factory after its `load` event. */
+private fun <T : Any> injectScriptAndInstantiate(
+    name: String,
+    loaderUrl: String,
+    factoryName: String,
+    factory: () -> Promise<T>,
 ): Promise<T> {
     val selector = scriptSelector(name)
     val existing = document.querySelector(selector) as? HTMLScriptElement
     return if (existing != null) {
         // Script tag already in the DOM (HMR after a hot reload, etc.); the factory global is
         // available immediately, no need to wait for another load event.
-        callFactory(name, loaderUrl, factoryName, factory, script = existing)
+        callFactory(name, loaderUrl, factoryName, factory, onFailure = { existing.remove() })
     } else {
         Promise { resolve, reject ->
             val script = document.createElement("script") as HTMLScriptElement
@@ -114,7 +172,7 @@ private fun <T : Any> injectAndInstantiate(
             script.addEventListener(
                 "load",
                 {
-                    val globalFactory = js("window[factoryName]")
+                    val globalFactory = globalFactory(factoryName)
                     val failureKind = WasmLoadFailure.failureKind(
                         factoryIsFunction = jsTypeOf(globalFactory) == "function",
                     )
@@ -197,49 +255,52 @@ private fun <T : Any> callFactory(
     loaderUrl: String,
     factoryName: String,
     factory: () -> Promise<T>,
-    script: HTMLScriptElement,
+    onFailure: () -> Unit,
 ): Promise<T> {
-    val globalFactory = js("window[factoryName]")
+    val globalFactory = globalFactory(factoryName)
     val failureKind = WasmLoadFailure.failureKind(
         factoryIsFunction = jsTypeOf(globalFactory) == "function",
     )
     if (failureKind != null) {
-        script.remove()
-        return Promise { _, reject ->
-            reject(
-                WasmModuleLoadException(
-                    WasmLoadFailure(
-                        moduleName = name,
-                        loaderUrl = loaderUrl,
-                        kind = failureKind,
-                        detail = "the global '$factoryName' is ${jsTypeOf(globalFactory)}",
-                    )
-                )
-            )
-        }
+        onFailure()
+        return rejected(
+            WasmLoadFailure(
+                moduleName = name,
+                loaderUrl = loaderUrl,
+                kind = failureKind,
+                detail = "the global '$factoryName' is ${jsTypeOf(globalFactory)}",
+            ),
+        )
     }
     return try {
         factory()
     } catch (t: Throwable) {
-        script.remove()
-        Promise { _, reject ->
-            reject(
-                WasmModuleLoadException(
-                    WasmLoadFailure(
-                        moduleName = name,
-                        loaderUrl = loaderUrl,
-                        kind = WasmLoadFailureKind.FACTORY_REJECTED,
-                        detail = t.message ?: t.toString(),
-                    )
-                )
-            )
-        }
+        onFailure()
+        rejected(
+            WasmLoadFailure(
+                moduleName = name,
+                loaderUrl = loaderUrl,
+                kind = WasmLoadFailureKind.FACTORY_REJECTED,
+                detail = t.message ?: t.toString(),
+            ),
+        )
     }
 }
+
+private fun <T> rejected(failure: WasmLoadFailure): Promise<T> =
+    Promise { _, reject -> reject(WasmModuleLoadException(failure)) }
+
+/** The factory global the loader defined: `window` and a worker's `self` are both `globalThis`. */
+@Suppress("UnusedParameter") // Read by the js() expression.
+private fun globalFactory(factoryName: String): Any? = js("globalThis[factoryName]")
+
+/** False in a worker, where the loader goes through `importScripts` instead of a `<script>`. */
+private fun hasDocument(): Boolean = js("typeof document !== 'undefined'").unsafeCast<Boolean>()
 
 private fun scriptSelector(name: String): String = "script[data-chipbox-wasm=\"$name\"]"
 
 private fun removeScript(name: String) {
+    if (!hasDocument()) return
     (document.querySelector(scriptSelector(name)) as? HTMLScriptElement)?.remove()
 }
 
@@ -267,10 +328,19 @@ private suspend fun <T> Promise<T>.awaitModule(name: String, loaderUrl: String):
         )
     }
 
+/**
+ * A failed module load as [loadWasmModule] throws it: a `RuntimeException` whose message is
+ * [failure]'s, with the classification kept for callers that report it (the emulator worker).
+ */
+class WasmModuleLoadError(val failure: WasmLoadFailure, cause: Throwable) : RuntimeException(failure.message, cause)
+
 /** Carries the classified failure through the Promise machinery so the message is preserved. */
 private class WasmModuleLoadException(val failure: WasmLoadFailure) : RuntimeException(failure.message)
 
 private const val MILLIS_PER_SECOND = 1_000L
+
+/** The name a worker's `importScripts` gives a loader that did not parse as JavaScript. */
+private const val SYNTAX_ERROR = "SyntaxError"
 
 /** Upper bound for the script fetch *and* the Emscripten module (`.wasm`) initialization. */
 private const val LOAD_TIMEOUT_MS = 10_000L

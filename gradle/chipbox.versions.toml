@@ -13,10 +13,15 @@ kmp-test = { id = "chipbox.kmp.test" }
 # decodes RAR 4.x archives (RSN sound-chip sets are solid RAR archives of SPC files); it has no
 # Kotlin/Native or JS port, so it's wired into `jvmSharedMain` behind an expect/actual unrar().
 # robolectric is a test-only Android framework runner for JVM unit tests.
+# kotlinx-browser holds the Kotlin/JS DOM and typed-array externals (org.w3c.dom, org.khronos.webgl;
+# no runtime code). apps/js gets it through Compose; the browser modules without Compose
+# (cbox/web/emulators, apps/js-worker) declare it, at the version Compose brings.
 [versions]
 junrar = "7.5.5"
+kotlinxBrowser = "0.5.0"
 robolectric = "4.18.1"
 
 [libraries]
 junrar = { module = "com.github.junrar:junrar", version.ref = "junrar" }
+kotlinx-browser = { module = "org.jetbrains.kotlinx:kotlinx-browser", version.ref = "kotlinxBrowser" }
 robolectric = { module = "org.robolectric:robolectric", version.ref = "robolectric" }

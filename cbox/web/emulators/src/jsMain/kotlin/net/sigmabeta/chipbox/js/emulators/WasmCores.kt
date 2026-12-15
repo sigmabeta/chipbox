@@ -1,0 +1,34 @@
+package net.sigmabeta.chipbox.js.emulators
+
+import net.sigmabeta.chipbox.player.emulators.Emulator
+import okio.FileSystem
+
+/**
+ * The browser's emulator cores, named as `apps/js/wasm-emulators.txt` names their native
+ * directories (`gme`, `vgm`, `ssf`, `usf`, `psf`, `ncsf`, `2sf`, `vgmstream`, `gba`).
+ *
+ * The emulator worker looks a core up by that name. The app's own graph (`WebModules`) still
+ * constructs each emulator directly, so this list and the graph's are separate on purpose: the
+ * worker needs a name-keyed lookup, the graph an ordered set of bindings.
+ */
+object WasmCores {
+    /** Every core name [emulatorFor] knows, in manifest order. */
+    val names: List<String> = listOf("gme", "vgm", "ssf", "usf", "psf", "ncsf", "2sf", "vgmstream", "gba")
+
+    /**
+     * A new [Emulator] for [core], reading staged tracks from [fileSystem], or null for an unknown
+     * name. Every instance of one core shares that core's single WASM module.
+     */
+    fun emulatorFor(core: String, fileSystem: FileSystem): Emulator? = when (core) {
+        "gme" -> WasmGmeEmulator(fileSystem)
+        "vgm" -> WasmVgmEmulator(fileSystem)
+        "ssf" -> WasmSsfEmulator(fileSystem)
+        "usf" -> WasmUsfEmulator(fileSystem)
+        "psf" -> WasmPsfEmulator(fileSystem)
+        "ncsf" -> WasmNcsfEmulator(fileSystem)
+        "2sf" -> WasmTwosfEmulator(fileSystem)
+        "vgmstream" -> WasmVgmstreamEmulator(fileSystem)
+        "gba" -> WasmGbaEmulator(fileSystem)
+        else -> null
+    }
+}
