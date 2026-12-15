@@ -62,8 +62,9 @@ jobs:
     # modules need a pinned Emscripten SDK, and the deployable artifact is the Docker image. Nothing
     # in the other jobs builds any of it, so a WASM/bundle/image break would otherwise only surface
     # in a release. SAGE's web workflow builds the bundle, the WASM and the server distribution once
-    # on the runner (one Gradle run, which also runs the server tests), then builds the Dockerfile's
-    # `smoke` target from that distribution (no Gradle inside Docker) for linux/amd64 and smokes it.
+    # on the runner (one Gradle run), then builds the Dockerfile's `smoke` target from that
+    # distribution (no Gradle inside Docker) for linux/amd64 and smokes it. The server tests are
+    # plain JVM and run in the unit-test job, not here.
     # Not pushed (no registry in v1). The release workflow builds the default `runtime` target from
     # source.
     #
@@ -86,7 +87,7 @@ jobs:
       tool-cache-path: ~/emsdk
       tool-cache-key-files: docker/emsdk-version
       pre-build: scripts/ci/install-emsdk.sh
-      gradle-tasks: "${{ github.event_name == 'pull_request' && ':apps:js:verifyWebBundle :apps:server:installDist :apps:server:test' || ':apps:js:verifyWebBundle :apps:server:installDist :apps:server:test jsNodeTest' }}"
+      gradle-tasks: "${{ github.event_name == 'pull_request' && ':apps:js:verifyWebBundle :apps:server:installDist' || ':apps:js:verifyWebBundle :apps:server:installDist jsNodeTest' }}"
       # --no-parallel avoids the cross-project npm configuration lock.
       # Linking the JS test executables needs ~3-3.5 GB of live heap with four links at once, so the
       # Kotlin daemon (4 GB in gradle.properties) needs 6 GB here; the 16 GB runner fits Gradle's 3 GB
@@ -122,15 +123,18 @@ jobs:
           cache-encryption-key: ${{ secrets.GRADLE_ENCRYPTION_KEY }}
       # jvmTest spins up Compose Desktop windows, so it needs an X display — same xvfb wrapper CI used.
       # buildLogicTest runs the included build-logic build's tests, which jvmTest doesn't reach; the
-      # two explicit module tasks cover tests jvmTest doesn't reach either: the Android library's
-      # Robolectric test (:cbox:android:services:api:testDebugUnitTest) and the host benchmark CLI's
-      # plain-JVM tests (:testing:host-bench:test). Explicit paths only: a bare testDebugUnitTest
-      # selector would re-record Paparazzi goldens on screenshot modules. skipNative matches the
-      # setup's android-native: 'false' — none of these needs the emulator .so libs.
-      - name: jvmTest + build-logic + Android service + host-bench tests
+      # explicit module tasks cover tests jvmTest doesn't reach either: the Android library's
+      # Robolectric test (:cbox:android:services:api:testDebugUnitTest), the host benchmark CLI's
+      # plain-JVM tests (:testing:host-bench:test), the desktop app's tests (:apps:jvm:test), the
+      # Ktor server's plain-JVM tests (:apps:server:test) and the Android app's Robolectric tests
+      # (:apps:android:testDebugUnitTest). Explicit paths only: a bare testDebugUnitTest selector
+      # would re-record Paparazzi goldens on screenshot modules. skipNative matches the setup's
+      # android-native: 'false' — none of these needs the emulator .so libs.
+      - name: jvmTest + build-logic + module tests
         run: >-
           xvfb-run -a ./gradlew jvmTest buildLogicTest
           :cbox:android:services:api:testDebugUnitTest :testing:host-bench:test
+          :apps:jvm:test :apps:server:test :apps:android:testDebugUnitTest
           --continue --build-cache --no-daemon --max-workers=2 -Pchipbox.skipNative
       - uses: actions/upload-artifact@v4
         if: always()

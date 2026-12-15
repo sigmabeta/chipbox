@@ -390,9 +390,10 @@ saved snapshot, and reloading a tab restores that snapshot.
 - CI: the `web` job (after `static-analysis`) calls SAGE's reusable `web.yml`.
   It sets up JDK 21, Node + Yarn from `docker/`, a cached pinned emsdk
   (`~/emsdk`, installed by `scripts/ci/install-emsdk.sh`), and the Gradle cache;
-  one Gradle run builds WASM + the bundle + the server distribution and runs
-  `:apps:server:test`; on pushes to `main` and `workflow_dispatch` it also runs
-  `jsNodeTest`. Pull requests skip `jsNodeTest`: no module has JS-only tests,
+  one Gradle run builds WASM + the bundle + the server distribution; on pushes to
+  `main` and `workflow_dispatch` it also runs `jsNodeTest`. The server tests are
+  plain JVM and run in the `unit-test` job and `scripts/ci/verify.sh`'s
+  `unit-test` task. Pull requests skip `jsNodeTest`: no module has JS-only tests,
   each `jsNodeTest` re-runs `commonTest` that the unit-test job's `jvmTest`
   already covers, and linking the 32 JS test executables takes about two
   thirds of a cold web build; the main-push run right after merge keeps the

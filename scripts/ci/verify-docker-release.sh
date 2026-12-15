@@ -322,12 +322,25 @@ check(!m.nil?, "CI web job's gradle-tasks must be the expression " \
   "(got #{expr.inspect})")
 pr_tasks = m[1].split
 non_pr_tasks = m[2].split
-%w[:apps:js:verifyWebBundle :apps:server:installDist :apps:server:test].each do |t|
+%w[:apps:js:verifyWebBundle :apps:server:installDist].each do |t|
   check(pr_tasks.include?(t),
         "CI web job's pull_request gradle-tasks must include #{t} (got #{pr_tasks.join(' ')})")
   check(non_pr_tasks.include?(t),
         "CI web job's non-PR gradle-tasks must include #{t} (got #{non_pr_tasks.join(' ')})")
 end
+check(!pr_tasks.include?(':apps:server:test') && !non_pr_tasks.include?(':apps:server:test'),
+      'CI web job must not duplicate the plain-JVM :apps:server:test that the unit-test job runs')
+# The unit-test job owns the default JVM/host test gate: every explicit task path, never a bare
+# testDebugUnitTest selector (which would re-record Paparazzi goldens on screenshot modules).
+unit_step = steps(job!(ci, 'unit-test')).find { |s| s['name'].to_s.include?('jvmTest') }
+check(!unit_step.nil?, 'CI unit-test job must have a jvmTest step')
+unit_run = unit_step['run'].to_s.split
+%w[jvmTest buildLogicTest :cbox:android:services:api:testDebugUnitTest :testing:host-bench:test
+   :apps:jvm:test :apps:server:test :apps:android:testDebugUnitTest].each do |t|
+  check(unit_run.include?(t), "CI unit-test job must include #{t} (got #{unit_run.join(' ')})")
+end
+check(!unit_run.include?('testDebugUnitTest'),
+      'CI unit-test job must not use the bare testDebugUnitTest selector')
 check(non_pr_tasks.include?('jsNodeTest'),
       "CI web job's non-PR gradle-tasks (push to main / workflow_dispatch) must include jsNodeTest " \
       "(got #{non_pr_tasks.join(' ')})")
