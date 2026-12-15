@@ -31,8 +31,10 @@ sealed interface SilenceDecision {
     data class NoAudio(override val pendingSilentFrames: Long) : SilenceDecision
 
     /**
-     * The timeout passed after audio had started: the track ends at [runStartFrame], the
-     * absolute frame (counted over everything fed) where the silent run began.
+     * The timeout passed after audio had started. [runStartFrame] is the absolute frame (counted
+     * over everything fed) where the silent run began, just past the last audible frame. The
+     * track ends after the last audible buffer: a caller that drops whole held silent buffers
+     * keeps the last audible buffer whole, so up to one buffer of the run remains.
      */
     data class Ended(
         override val pendingSilentFrames: Long,
@@ -50,14 +52,17 @@ sealed interface SilenceDecision {
  * count. Verdicts therefore don't depend on buffer size or alignment, as long as no single buffer
  * holds a whole timeout's worth of interior silence. When the run reaches the timeout:
  * - before any audible frame -> [SilenceDecision.NoAudio] (the leading-silence abort), or
- * - after audio has started -> [SilenceDecision.Ended] (the track ends at the start of the run).
+ * - after audio has started -> [SilenceDecision.Ended] (the track ends after the last audible
+ *   buffer, not at [SilenceDecision.Ended.runStartFrame]: a caller dropping whole held silent
+ *   buffers keeps the last audible buffer's own tail, up to one buffer of the silent run).
  *
  * Shorter gaps are mid-track silence: [SilenceDecision.Audible] reports how many held frames to
  * play back before the audible buffer.
  *
- * The cache writer applies the whole rule as it renders (so every played track has its trailing
- * cut already); the generator applies the leading half and re-checks it on cached files, which
- * is idempotent because the writer only keeps a leading run shorter than the timeout.
+ * The cache writer applies the whole rule as it renders (so every played track has its held
+ * trailing silent buffers cut already); the generator applies the leading half and re-checks it
+ * on cached files, which is idempotent because the writer only keeps a leading run shorter than
+ * the timeout.
  */
 class SilenceTracker(
     sampleRate: Int,
