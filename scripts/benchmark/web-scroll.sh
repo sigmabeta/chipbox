@@ -43,6 +43,9 @@ Options:
   --render-timeout <s> Cap on waiting for the render to finish after a window (default: 120).
   --strict             Make a failing strict render verdict (vs the same repeat's idle window)
                        cause a non-zero exit; the verdict is always shown in the table.
+  --profile            Diagnostic: record a CPU profile of the page's main thread per window
+                       (repeat-N-<kind>.cpuprofile) and print its busy runs over 8.3 ms. The
+                       sampler perturbs timings, so don't compare a profiled run's verdict.
   --help               Show this help and exit.
 
 Environment:
@@ -69,6 +72,7 @@ WINDOW_SECONDS="5"
 REPEAT="1"
 RENDER_TIMEOUT="120"
 STRICT=0
+PROFILE=0
 
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -134,6 +138,10 @@ while [ $# -gt 0 ]; do
       ;;
     --strict)
       STRICT=1
+      shift
+      ;;
+    --profile)
+      PROFILE=1
       shift
       ;;
     *)
@@ -294,6 +302,9 @@ if [ -n "$TRACK_ID" ]; then
 fi
 if [ "$STRICT" -eq 1 ]; then
   NODE_ARGS+=(--strict)
+fi
+if [ "$PROFILE" -eq 1 ]; then
+  NODE_ARGS+=(--profile)
 fi
 if [ -n "$WAIT_FLAG" ]; then
   NODE_ARGS+=("$WAIT_FLAG" --server-pid "$SERVER_PID")

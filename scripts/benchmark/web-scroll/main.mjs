@@ -22,6 +22,7 @@ import {
   computeWindowMetrics,
 } from './instrumentation.mjs';
 import { formatReport } from './report.mjs';
+import { formatProfileSummary, summarizeProfile } from './profile.mjs';
 
 // Layout constants derived from the fixed viewport (1280x800, deviceScaleFactor 1) and
 // the Material list geometry: row pitch 56 CSS px, first track row top at y=132
@@ -34,6 +35,8 @@ const CLICK_X = 640;
 const WHEEL_X = 640;
 const WHEEL_Y = 400;
 const SCROLL_TICK_MS = 40;
+// `--profile`: CPU sampling interval for the page's main thread, in microseconds.
+const PROFILE_SAMPLING_US = 200;
 const SCROLL_STEP_PX = 100;
 const MIN_LIST_TOP_PX = 132;
 const LIST_BOTTOM_PADDING_PX = 16;
@@ -55,6 +58,7 @@ function parseArgs(argv) {
     cpuThrottle: 1,
     seconds: 5,
     strict: false,
+    profile: false,
     repeat: 1,
     label: 'default',
     chromeBin: process.env.CHROME_BIN || '',
@@ -99,6 +103,9 @@ function parseArgs(argv) {
         break;
       case '--strict':
         opts.strict = true;
+        break;
+      case '--profile':
+        opts.profile = true;
         break;
       case '--seconds':
         opts.seconds = Number(next());
@@ -801,6 +808,11 @@ async function main() {
       const cores = typeof os.availableParallelism === 'function' ? os.availableParallelism() : os.cpus().length;
       const loadStart = os.loadavg();
       const wallStart = Date.now();
+      if (opts.profile) {
+        await session.send('Profiler.enable');
+        await session.send('Profiler.setSamplingInterval', { interval: PROFILE_SAMPLING_US });
+        await session.send('Profiler.start');
+      }
       await session.send('Runtime.evaluate', {
         expression: 'window.__webScrollMetrics.begin()',
         returnByValue: true,
@@ -846,6 +858,16 @@ async function main() {
       if (remaining > 0) await sleep(remaining);
       const loadEnd = os.loadavg();
       const raw = await evaluateJson(session, 'JSON.stringify(window.__webScrollMetrics.end())');
+      let profileSummary = null;
+      if (opts.profile) {
+        const { profile } = await session.send('Profiler.stop');
+        fs.writeFileSync(
+          path.join(opts.out, `repeat-${repeatNo}-${kind}.cpuprofile`),
+          JSON.stringify(profile),
+        );
+        profileSummary = summarizeProfile(profile);
+        for (const line of formatProfileSummary(`r${repeatNo}-${kind}`, profileSummary)) console.log(line);
+      }
       const afterShot = await screenshot(
         session,
         path.join(opts.out, `repeat-${repeatNo}-${kind}-after.png`),
@@ -856,6 +878,7 @@ async function main() {
         wallStart,
         wallEnd,
         metrics,
+        profile: profileSummary,
         load: {
           oneMinuteStart: loadStart[0],
           oneMinuteEnd: loadEnd[0],
