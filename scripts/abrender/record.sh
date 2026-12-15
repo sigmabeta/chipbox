@@ -221,7 +221,12 @@ render_device() {
   fi
   if (( SKIP_BUILD == 0 )); then
     echo "==> Building + installing the device-test APK"
-    ( cd "${REPO_ROOT}" && "${GRADLEW}" :testing:abrender-core:installAndroidDeviceTest )
+    # Gradle's install task targets every attached device unless ANDROID_SERIAL names one.
+    if [[ -n "${SERIAL}" ]]; then
+      ( cd "${REPO_ROOT}" && ANDROID_SERIAL="${SERIAL}" "${GRADLEW}" :testing:abrender-core:installAndroidDeviceTest )
+    else
+      ( cd "${REPO_ROOT}" && "${GRADLEW}" :testing:abrender-core:installAndroidDeviceTest )
+    fi
   fi
 
   echo "==> Pushing corpus → ${REMOTE_IN}"
