@@ -294,6 +294,13 @@ private fun TabNavigatorContent(root: Screen, shellTab: ShellTab) {
 /**
  * Builds a tab's event sink: [ChipboxEvent.NavigateTo] and [SageEvent.NavigateBack] push and pop
  * this tab's [navigator]; everything else bubbles to [outerSink].
+ *
+ * A top bar request only passes while this tab is the active one ([activeTabNavigator]). A tab
+ * switch clears the tab being left while it is still on screen for the exit animation, so a root
+ * that was under a deep screen composes again there; the Search root then asks to hide the top bar.
+ * That request travels through the app's effects and lands after the arriving tab has reset the
+ * chrome, so it would leave Home with no top bar. The arriving tab registers its navigator before
+ * any screen's effect runs, so by the time the old root asks, its tab is no longer the active one.
  */
 @Suppress("LongParameterList")
 internal fun buildTabSink(
@@ -336,6 +343,11 @@ internal fun buildTabSink(
                         appActionSink.sendAction(SageAction.AppBack)
                     }
                 }
+            }
+
+            // Chrome belongs to the screen on show: drop a request from a tab that is leaving.
+            is ChipboxEvent.RequestTopBarVisibility -> {
+                if (activeTabNavigator.navigator === navigator) outerSink(event)
             }
 
             else -> outerSink(event)
