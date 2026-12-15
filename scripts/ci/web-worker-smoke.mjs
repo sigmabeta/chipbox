@@ -4,7 +4,8 @@
 //
 // Starts a built chipbox-server distribution on a loopback port over a temporary one-file library,
 // opens the app in headless Chrome, checks the page loads with no console errors, then from the
-// page creates `new Worker("/chipbox-worker.js")` and asserts:
+// page creates `new Worker("/chipbox-worker.js")` and asserts (a console error or uncaught
+// exception at any point, during load or while the probes run, fails the run):
 //
 //   ping          -> pong from chipbox-worker.js
 //   load-core gme -> core-loaded
@@ -417,8 +418,12 @@ async function main() {
     `(${JSON.stringify(report.workerGba)})`);
   console.log(`gba on main thread: ${report.mainThreadGba.ok ? 'loads' : 'does not load'} ` +
     `(${JSON.stringify(report.mainThreadGba)})`);
-  console.log(`page console errors after load (not asserted): ${pageErrors.length - pageErrorsAtLoad.length}`);
-  for (const error of pageErrors.slice(pageErrorsAtLoad.length)) console.log(`    ${error}`);
+  const pageErrorsAfterLoad = pageErrors.slice(pageErrorsAtLoad.length);
+  console.log(`page console errors after load: ${pageErrorsAfterLoad.length}`);
+  for (const error of pageErrorsAfterLoad) console.log(`    ${error}`);
+  if (pageErrorsAfterLoad.length) {
+    failures.push(`page console errors after load:\n    ${pageErrorsAfterLoad.join('\n    ')}`);
+  }
 
   if (failures.length) {
     console.error(`\nFAILED:\n  ${failures.join('\n  ')}`);
