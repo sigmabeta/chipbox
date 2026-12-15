@@ -66,9 +66,10 @@ GRADLE_FLAGS=(
   # Same cap as CI's web job: on a many-core machine the default links a dozen-plus JS test
   # executables at once and exhausts the Kotlin daemon's heap.
   --max-workers=4
-  # Same as CI's web job. A link needs ~3-3.5 GB live heap with four links at once, above the 4 GB
-  # gradle.properties cap. kotlin.incremental.js.ir=false skips per-executable incremental caches a
-  # fresh CI runner never reuses (13-26% less link time, same peak memory).
+  # Same as CI's web job. Four concurrent JS test-executable links hold ~3-3.5 GB of live heap, too
+  # close to the 4 GB gradle.properties cap (GC thrashing, then OOM). kotlin.incremental.js.ir=false
+  # skips per-executable incremental caches a fresh CI runner never reuses (13-26% less link time,
+  # same peak memory).
   -Pkotlin.daemon.jvmargs=-Xmx6g
   -Pkotlin.incremental.js.ir=false
   --build-cache
