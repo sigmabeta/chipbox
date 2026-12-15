@@ -159,7 +159,11 @@ calls it from `request` for play-starting requests before launching coroutine
 work; browser sinks create/resume their `AudioContext` there, device sinks
 no-op.
 
-Sinks (platform seam):
+The fade + gain stage is `VolumeProcessor`, which applies its smoothed gain
+through SAGE's `:common:audio:gain` `GainProcessor` (see `sage-integration.md`).
+
+Sinks (platform seam), all chipbox's own — SAGE's pull-based audio outputs are
+not used (`sage-integration.md` says why):
 - `RealSpeaker` (androidMain) — `AudioTrack`; re-inits on sample-rate change;
   position from `playbackHeadPosition`.
 - a JVM `SourceDataLine` impl (jvmMain).

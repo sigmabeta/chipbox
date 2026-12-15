@@ -2,6 +2,7 @@ package net.sigmabeta.chipbox.player.common
 
 import net.sigmabeta.sage.logging.BluntHatchet
 import kotlin.math.abs
+import kotlin.math.roundToInt
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
@@ -175,13 +176,15 @@ class VolumeProcessorTest {
         val sampleRate = 48_000
         // Buffer starts at 500 ms; fade was scheduled to start at 100 ms with a 200 ms ramp, so
         // the entire buffer sits after fade-end → every sample should land at zero.
+        val buffer = sineBuffer(frames = sampleRate / 10, amplitude = 0.5)
         processor.process(
-            audioInput = sineBuffer(frames = sampleRate / 10, amplitude = 0.5),
+            audioInput = buffer,
             sampleRate = sampleRate,
             inputStartMillis = 500.0,
             fadeStartMillis = 100.0,
             fadeLengthMillis = 200.0,
         )
+        assertTrue(buffer.all { it.toInt() == 0 }, "every sample past the fade window must be silent")
     }
 
     @Test
@@ -202,6 +205,38 @@ class VolumeProcessorTest {
         // First frame near full-scale, last frame near zero.
         assertTrue(abs(buffer[0].toInt()) > Short.MAX_VALUE / 2, "fade start should be near full-scale")
         assertTrue(abs(buffer[buffer.size - 1].toInt()) < Short.MAX_VALUE / 10, "fade end should be near zero")
+    }
+
+    @Test
+    fun `a buffer starting midway through the fade continues from the track position`() {
+        // The fade is positional: a buffer that starts 50 ms into a 100 ms fade begins at half
+        // gain and steps down by one fade-frame per frame, not from full scale. Warm the smoothed
+        // gain up to unity first so only the fade shapes the output.
+        val processor = newProcessor()
+        processor.resetGainForTest(fadeIn = false)
+        val sampleRate = 48_000
+        val fadeFrames = sampleRate / 10 // 100 ms
+        val frames = 16
+        val buffer = ShortArray(frames * 2) { 10_000 }
+        processor.process(
+            audioInput = buffer,
+            sampleRate = sampleRate,
+            inputStartMillis = 50.0,
+            fadeStartMillis = 0.0,
+            fadeLengthMillis = 100.0,
+        )
+        val startFrame = fadeFrames / 2
+        for (frame in 0 until frames) {
+            val fadeGain = (fadeFrames - (startFrame + frame)).toDouble() / fadeFrames
+            val expected = (10_000 * fadeGain).roundToInt().toShort()
+            assertEquals(expected, buffer[frame * 2], "left sample of frame $frame")
+            assertEquals(expected, buffer[frame * 2 + 1], "right sample of frame $frame")
+        }
+    }
+
+    private fun VolumeProcessor.resetGainForTest(fadeIn: Boolean) {
+        setFadeInEnabled(fadeIn)
+        resetGain()
     }
 
     @Test

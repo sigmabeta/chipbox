@@ -61,17 +61,44 @@ chipbox commit that depends on them must also stage the updated submodule pointe
   `storage/common` (`Storage`), `appinfo` (`AppInfo`), `analytics`, `events`,
   `connectivity`, `perf`.
 
-### SAGE audio modules chipbox does not use
+### SAGE audio modules
 
-`sage/common/audio/{synth,gain,output-*}` (a synth, a gain processor, pull-based
-outputs over Oboe and `javax.sound`) overlap with chipbox's fake emulator synth,
-`VolumeProcessor` and speakers, but none of them is wired in. They are mono
-float and Android + JVM only, while chipbox's pipeline is interleaved stereo
-16-bit and its synth, volume and speaker APIs also build for JS. `GainProcessor`
-also lacks the asymmetric ramp and the track-start gain reset `VolumeProcessor`
-relies on, and the outputs have no pause that keeps queued audio and no flush for
-a seek. Until SAGE covers those, chipbox keeps its own synth, volume stages and
-sinks (see `playback-system.md`).
+Chipbox uses two of `sage/common/audio/*`, both on every target including JS:
+
+- `gain` — `VolumeProcessor` (`:cbox:common:player:common:api`) applies its gain
+  through a `GainProcessor`: the asymmetric anti-click ramp, the per-frame
+  application to interleaved stereo 16-bit PCM (`processPcm16`) and the clamp. The
+  end-of-track fade-out goes in as a `FrameEnvelope`. Chipbox keeps what is its own:
+  the fade window, the start-of-track fade-in toggle (`resetGain` to 0.5 or unity),
+  normalization derived from BS.1770 loudness, the duck/master/normalization keys
+  and the debug snapshot. Chipbox's writers update a compare-and-set registry and
+  the speaker coroutine copies it into the `GainProcessor`'s stages, because SAGE's
+  `setStage` publishes without compare-and-set and two writers on different threads
+  (audio focus, the director, the speaker) could otherwise lose an update.
+- `synth` — the fake emulator (`:cbox:common:player:emulators:fake`) renders each
+  generated note with `Synth.render` (sine, time-based ADSR `Envelope`) and copies it
+  out as 16-bit PCM.
+
+The outputs (`output-api`/`output-real`/`output-fake`) are deliberately not used;
+the speakers keep their own sinks (see `playback-system.md`):
+
+- **Push, not pull.** `BaseSpeaker` pushes each processed buffer into a blocking sink
+  write from its consume loop, which also times `TrackChange`, `Playing` and the
+  play-head position off that write. SAGE's outputs pull from a renderer on their own
+  thread, so adopting them means a push-to-pull bridge (a ring between the consume loop
+  and the renderer) and re-deriving the track-change timing and position from
+  `framesPlayed`.
+- **Rate per track.** A SAGE output's sample rate is fixed when it is built. Chipbox
+  reopens its sink whenever a track's native rate changes (in OS-resampling mode every
+  track can differ), so each rate change would mean rebuilding the output.
+- **Android playback path.** `AndroidAudioOutput` is Oboe (low-latency, exclusive by
+  default) where `RealSpeaker` is a shared `AudioTrack` at `getMinBufferSize`. Switching
+  changes latency, exclusivity and the clock (`getFramesRead` runs ahead of the speaker
+  by the output latency, `playbackHeadPosition` does not), which is a playback change
+  that needs on-device validation.
+- **Format.** Chipbox's pipeline is 16-bit end to end; the outputs take floats, so
+  desktop would round-trip 16-bit → float → 16-bit.
+- **JS.** The outputs have no JS target; `WebAudioSpeaker` stays either way.
 
 `sage/android/*` — Android impls: `AndroidHatchet` (logging), `ui/themes`
 (`SageMaterial`), `ui/strings`, `analytics` (Firebase), `coroutines`,
