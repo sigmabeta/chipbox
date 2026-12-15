@@ -67,7 +67,9 @@ produces the installable app.
   theme setting via `ChipboxAppUiViewModel.themeMode`), provides `LocalMetroViewModelFactory` / `LocalChipboxStringProvider`
   / `LocalLogger`, mounts `ChipboxAppUi`, binds the `MediaController` to
   `ChipboxPlaybackService` in `onStart`, and routes hardware back keys
-  (Escape/Backspace) into the shell.
+  (Escape/Backspace) into the shell. Its manifest declares
+  `android:configChanges="allKnown"` so configuration changes are handled in
+  place without recreating the Activity.
 
 ## The graph it assembles
 
