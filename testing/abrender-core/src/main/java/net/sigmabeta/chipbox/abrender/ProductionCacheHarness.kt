@@ -79,10 +79,13 @@ fun productionTrack(
 ): Pair<Track, ByteArray> {
     val file = File(selected.path)
     val bytes = file.readBytes()
+    val folder = requireNotNull(file.absoluteFile.parentFile) {
+        "Track file '${file.path}' has no parent directory."
+    }
     val reader = PsfReader(hatchet)
     val chainFiles = mutableListOf<ChainFile>()
     resolveChainFiles(
-        folder = file.parentFile,
+        folder = folder,
         tagInfo = reader.readTagInfo(bytes),
         reader = reader,
         visited = mutableSetOf(file.name.lowercase()),
