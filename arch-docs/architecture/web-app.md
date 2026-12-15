@@ -396,7 +396,12 @@ saved snapshot, and reloading a tab restores that snapshot.
   each `jsNodeTest` re-runs `commonTest` that the unit-test job's `jvmTest`
   already covers, and linking the 32 JS test executables takes about two
   thirds of a cold web build; the main-push run right after merge keeps the
-  Kotlin/JS-platform coverage. Then `scripts/ci/verify-web-bundle.sh`,
+  Kotlin/JS-platform coverage. The job's extra Gradle args raise the Kotlin
+  daemon heap to 6 GB (`-Pkotlin.daemon.jvmargs=-Xmx6g`; four concurrent links
+  need ~3-3.5 GB live, above the 4 GB `gradle.properties` cap) and turn off
+  Kotlin/JS IR incremental linking (`-Pkotlin.incremental.js.ir=false`; a fresh
+  runner never reuses per-executable caches). Locally `gradle.properties` stays
+  at 4 GB with incremental linking on. Then `scripts/ci/verify-web-bundle.sh`,
   an upload of the distribution, the Dockerfile's `smoke` target built from that
   distribution for amd64 **without pushing**, and `scripts/ci/web-image-smoke.sh`
   (`/api/health`, `/`, `/chipbox.js`, all nine `/wasm` loader/WASM pairs, and the

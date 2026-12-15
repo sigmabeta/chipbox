@@ -88,7 +88,12 @@ jobs:
       pre-build: scripts/ci/install-emsdk.sh
       gradle-tasks: "${{ github.event_name == 'pull_request' && ':apps:js:verifyWebBundle :apps:server:installDist :apps:server:test' || ':apps:js:verifyWebBundle :apps:server:installDist :apps:server:test jsNodeTest' }}"
       # --no-parallel avoids the cross-project npm configuration lock.
-      extra-gradle-args: -Pchipbox.skipNative --no-parallel
+      # Linking the JS test executables needs ~3-3.5 GB of live heap with four links at once, so the
+      # Kotlin daemon (4 GB in gradle.properties) needs 6 GB here; the 16 GB runner fits Gradle's 3 GB
+      # plus it. kotlin.incremental.js.ir=false skips per-executable incremental caches that a fresh
+      # runner never reuses (13-26% less link time, same peak memory). Both stay out of
+      # gradle.properties: locally the incremental caches pay off and the heap cap is shared.
+      extra-gradle-args: -Pchipbox.skipNative --no-parallel -Pkotlin.daemon.jvmargs=-Xmx6g -Pkotlin.incremental.js.ir=false
       verify-bundle: scripts/ci/verify-web-bundle.sh
       distribution-path: apps/server/build/install/chipbox-server
       image-dockerfile: Dockerfile
