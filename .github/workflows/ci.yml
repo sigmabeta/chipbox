@@ -136,7 +136,7 @@ jobs:
           :cbox:android:services:api:testDebugUnitTest :testing:host-bench:test
           :apps:jvm:test :apps:server:test :apps:android:testDebugUnitTest
           --continue --build-cache --no-daemon --max-workers=2 -Pchipbox.skipNative
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: unit-test-results
@@ -156,7 +156,7 @@ jobs:
           cache-encryption-key: ${{ secrets.GRADLE_ENCRYPTION_KEY }}
       - name: Verify Paparazzi snapshots
         run: ./gradlew verifyPaparazziDebug --continue --build-cache --no-daemon --max-workers=2
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: paparazzi-diffs
@@ -181,7 +181,7 @@ jobs:
           cache-encryption-key: ${{ secrets.GRADLE_ENCRYPTION_KEY }}
       - name: Android lint (release) + device-benchmark compile
         run: ./gradlew :apps:android:lintRelease :device-bench:compileBenchmarkKotlin --build-cache --no-daemon --max-workers=4 -Pchipbox.skipNative
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: android-lint-report
@@ -234,12 +234,12 @@ jobs:
           cache-encryption-key: ${{ secrets.GRADLE_ENCRYPTION_KEY }}
       - name: Assemble and name release APKs (split, by version + ABI)
         run: ./gradlew :apps:android:collectReleaseApks -PdisablePreDex --build-cache --no-daemon --max-workers=4
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: release-apks
           path: apps/android/build/outputs/release-apks/chipbox-*.apk
       # R8 mapping: needed to retrace obfuscated crash reports from this build.
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: release-mapping
           path: apps/android/build/outputs/release-apks/chipbox-*-mapping.txt.gz
