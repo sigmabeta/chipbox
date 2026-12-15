@@ -26,8 +26,9 @@ browser (apps/js)                         chipbox-server (apps/server)
 
 The browser and the server share the Compose screens, the repository/model
 types, the playback chain, and the emulator wrappers. Platform differences live
-in `apps/js` (browser services, WASM bindings, localStorage) and `apps/server`
-(headless scan, HTTP routes, static bundle).
+in `apps/js` (browser services, localStorage), `cbox/web/emulators` (the WASM
+emulators, their bindings and loader) and `apps/server` (headless scan, HTTP
+routes, static bundle).
 
 ## Library lifecycle
 
@@ -238,6 +239,15 @@ saved snapshot, and reloading a tab restores that snapshot.
   `runCatching`: an unsupported action (Safari `NotSupportedError`) must not
   abort app startup or kill the playback collector.
 - Emulation runs on the Kotlin/JS event loop; there is no Worker offload.
+  An emulator worker bundle exists but is **built, not yet used**:
+  `chipbox-worker.js` (`apps/js-worker`) runs the same `Wasm*Emulator` classes in
+  a dedicated Web Worker and answers a small protocol (`ping`, `load-core`,
+  `render-probe`; see `cbox/web/emulators`). The app's own bundle cannot start in
+  a worker (Skiko writes to `window` as it loads), so the worker has a bundle with
+  no Compose, Skiko, Coil, Ktor or Metro. The shared loader runs in both scopes:
+  a `<script>` on the page, `importScripts` plus a `locateFile` pointing at
+  `/wasm/` in the worker. `scripts/ci/web-worker-smoke.mjs` proves it in headless
+  Chrome.
 
 ## Navigation and UI surface
 
@@ -317,6 +327,12 @@ saved snapshot, and reloading a tab restores that snapshot.
   The recorded index/per-platform digests and the bump procedure live in
   `docs/build.md` ("Pinned base images"); `scripts/ci/verify-docker-release.sh`
   rejects a tag-only `FROM`.
+- The distributions carry the emulator worker bundle, `chipbox-worker.js`, next to
+  `chipbox.js`: `apps/js` resolves it as a variant of `apps/js-worker` (production
+  or development to match) and adds it at the distribution `Sync` and to the dev
+  server, because `sage.server.web` serves one browser app's distribution.
+  `verifyWebBundle`, `scripts/ci/verify-web-bundle.sh` and
+  `scripts/ci/web-image-smoke.sh` require it.
 - The bundle build includes all nine WASM emulator outputs; they are not
   committed. `jsProcessResources` depends on `copyEmulatorWasm`, so every bundle
   path (production bundle, dev server, `installDist`) ships them. `checkEmsdk`

@@ -64,7 +64,8 @@ acceptance checklist.
     without emsdk.
   - Verify the artifact: `./gradlew :apps:js:verifyWebBundle -Psage.js=true ...`
     (builds the production distribution, then asserts `index.html`, `chipbox.js`,
-    and all nine `.js` + `.wasm` pairs), or run the standalone script CI/Docker
+    `build-info.js`, `telemetry-config.js`, `chipbox-worker.js`, and all nine
+    `.js` + `.wasm` pairs), or run the standalone script CI/Docker
     use: `scripts/ci/verify-web-bundle.sh [bundle-dir]`.
   - Emulators covered: gme, vgm, ssf, usf, psf, ncsf, 2sf, vgmstream, gba. WASM
     outputs are gitignored and never committed.
@@ -166,10 +167,12 @@ removes the `index.html` splash, and mounts `ChipboxAppUi` in a
   `pagehide` / `visibilitychange=hidden` / `beforeunload` as a **non-teardown**
   save. `pageshow` calls `resumeAfterTeardown()` so a page restored from the
   back-forward cache still clears on a real Stop.
-- **WASM emulators:** `emulators/Wasm*Emulator.kt` (one `Emulator` subclass per
-  format) over `wasm/*Wasm.kt` + `*WasmCore.kt` module loaders, plus
-  `wasm/WasmModuleLoader.kt` and `wasm/MemfsMirror.kt`. Modules load on first use.
-  The loader checks the injected factory global is a function, wraps the call,
+- **WASM emulators:** the `Wasm*Emulator` classes, their `*Wasm.kt` / `*WasmCore.kt`
+  bindings, `WasmModuleLoader.kt` and `MemfsMirror.kt` live in
+  [`:cbox:web:emulators`](../../cbox/web/emulators/README.md) (same packages), shared
+  with the emulator worker; `WebModules` binds them. Emulation runs on the page's
+  main thread: modules load on first use through an injected `<script>`. The loader
+  checks the injected factory global is a function, wraps the call,
   bounds the script + module settle with a 10 s timeout, removes the `<script>`,
   evicts failed `pendingLoads` entries (so a retry works without a reload), and
   throws the shared `WasmLoadFailure` message (URL + "bundle may lack WASM").
@@ -177,6 +180,15 @@ removes the `index.html` splash, and mounts `ChipboxAppUi` in a
   `WasmVgmstreamEmulator` is the exception whose extension list only exists after
   its module loads: it overrides `Emulator.supportsExtension` to load first, and
   is registered last so shared extensions never pay that load.
+- **Emulator worker bundle (built, not yet used):** `chipbox-worker.js`, built by
+  [`:apps:js-worker`](../js-worker/README.md), joins `jsBrowserDistribution`
+  (production bundle), `jsBrowserDevelopmentExecutableDistribution` (development
+  bundle) and the dev server, so `apps/server` serves it at `/chipbox-worker.js`.
+  It is resolved as a variant of `:apps:js-worker` (the resolvable
+  `productionEmulatorWorkerBundle` / `developmentEmulatorWorkerBundle`
+  configurations), not by task or path, and added at the distribution `Sync`, so
+  the compile and webpack tasks stay cacheable. Nothing in the app creates the
+  worker yet; `scripts/ci/web-worker-smoke.mjs` proves it in headless Chrome.
 - **Resources:** `resources/index.html` (splash + mount point, `<base href="/">`
   so deep links resolve assets at the site root),
   `resources/wasm/chipbox-audio-worklet.js`; `wasm-emulators.txt` (the nine WASM
@@ -206,7 +218,8 @@ removes the `index.html` splash, and mounts `ChipboxAppUi` in a
   `player` chain (director/generator/buffer/cache/resampler/speaker — `.real` +
   `.fake` mix), `scanner` (API only; bound to the inert `NoopScanner`),
   `settings`/`debug`/`debugInfo`, `models`,
-  `ui.*`; every `features/*` `:real` with a non-assisted VM; `sage.common.*`
+  `ui.*`; `cbox/web/emulators` (the WASM emulators and loader); every
+  `features/*` `:real` with a non-assisted VM; `sage.common.*`
   (di, logging, appinfo, freeform, list, storage, ui); Ktor JS client, Coil
   (ktor3), kotlinx serialization/coroutines, okio (+ FakeFileSystem),
   `metrox.viewmodel`, JetBrains Compose runtime/foundation/material3/ui.

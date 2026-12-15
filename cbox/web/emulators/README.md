@@ -1,0 +1,66 @@
+# `:cbox:web:emulators`
+
+> The browser's WASM emulators, their Emscripten module loader, and the emulator worker's message
+> protocol. Kotlin/JS only, gated behind `-Psage.js`.
+
+The browser side of every emulator the web app plays: one `Emulator` subclass per format over an
+Emscripten-built core, plus the loader that fetches and instantiates the cores. It is shared by the
+two browser executables: the app (`:apps:js`), which still plays on the main thread, and the
+emulator worker (`:apps:js-worker`), which runs the same classes in a dedicated Web Worker. Neither
+Compose, Skiko, Coil, Ktor nor Metro is on its graph, which is what lets the worker bundle start in
+a `DedicatedWorkerGlobalScope`.
+
+The packages keep the names they had in `apps/js` (`net.sigmabeta.chipbox.js.*`), so moving the
+files here changed no import in the app.
+
+## Why you'd depend on it
+
+- To construct a `Wasm*Emulator` (the app's graph does, in `WebModules`), or look one up by core
+  name (`WasmCores`, which the worker does).
+- To talk to the emulator worker: `EmulatorWorkerProtocol` encodes and decodes every message on
+  both ends.
+
+## Contents (grouped by role)
+
+- **Emulators** (`emulators/`): `WasmGmeEmulator`, `WasmVgmEmulator`, `WasmSsfEmulator`,
+  `WasmUsfEmulator`, `WasmPsfEmulator`, `WasmNcsfEmulator`, `WasmTwosfEmulator`,
+  `WasmVgmstreamEmulator`, `WasmGbaEmulator`. Each reads its staged track from an okio
+  `FileSystem` (a `FakeFileSystem` in the browser), loads its core lazily in
+  `ensureNativeLibReady()` (single-flight, a failed load is not cached) and renders through its
+  `*WasmCore`. `WasmVgmstreamEmulator` loads its module before answering `supportsExtension`.
+  `WasmCores` maps the manifest's core names (`gme`, `vgm`, `ssf`, `usf`, `psf`, `ncsf`, `2sf`,
+  `vgmstream`, `gba`) to new instances.
+- **Core bindings** (`wasm/`): per core, `*Wasm.kt` (the `external interface` of the module's
+  exports and its `loadChipbox<Name>()`) and `*WasmCore.kt` (heap marshalling: copy the track in,
+  render PCM out). `MemfsMirror.kt` copies a staged track directory into a core's MEMFS for the
+  cores whose C side opens sibling files (the PSF family, GBA).
+- **Loader** (`wasm/WasmModuleLoader.kt`): `loadWasmModule` loads a core's `.js` loader and calls
+  its factory global, in either kind of global scope:
+  - in a **window**, through an injected `<script>`; the factory is called with no arguments;
+  - in a **worker**, through `importScripts`, and with a `locateFile` that points Emscripten at the
+    loader's directory (`/wasm/`); otherwise it would look for the `.wasm` next to the worker
+    script.
+
+  Both paths settle every way: a bounded wait (10 s) for the module, no cached failed load, and a
+  `WasmModuleLoadError` (a `RuntimeException` carrying the shared `WasmLoadFailure`) whose message
+  names the URL and the likely packaging cause. In a worker, a loader that cannot be fetched (404,
+  network, a non-JavaScript MIME type) is `SCRIPT_ERROR`; one that did not parse as JavaScript is
+  `FACTORY_MISSING`.
+- **Worker protocol** (`worker/EmulatorWorkerProtocol.kt`): `EmulatorWorkerRequest` (`ping`,
+  `load-core`, `render-probe`) and `EmulatorWorkerResponse` (`pong`, `core-loaded`, `rendered`,
+  `failed`), their plain-object wire format and the transfer list of each message. Its KDoc holds
+  the message table.
+
+## Module facts
+
+- **Plugins:** the raw Kotlin Multiplatform plugin with one `js { browser() }` library target,
+  ktlint and detekt (root `detekt-config.yml`, over `src/jsMain/kotlin`), warnings as errors under
+  `warningsAsErrors`, and the system Node. Not `sage.kmp` + `sage.kmp.js`: those add JVM and
+  Android targets this browser-only code has no use for.
+- **Targets:** JS (browser), only when built with `-Psage.js=true`; `settings.gradle.kts` includes
+  the module only then.
+- **Source set:** `src/jsMain/kotlin`.
+- **Dependencies:** `:cbox:common:player:emulators:api` (api), okio (api), `kotlinx-browser` (api;
+  DOM and typed-array externals, from the `chipbox` catalog), kotlinx-coroutines.
+- **Lint:** `./gradlew :cbox:web:emulators:ktlintCheck :cbox:web:emulators:detekt -Psage.js=true
+  -Dorg.gradle.isolated-projects=false -Dorg.gradle.configureondemand=false --no-parallel`.
