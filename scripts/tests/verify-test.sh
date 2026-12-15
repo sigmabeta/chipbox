@@ -38,7 +38,7 @@ assert_contains "--help" "$OUT" "verify.sh — run the same verification tasks C
 # ---- default run: no opt-in tasks, gradle flags kept, summary table
 app_test_run -- unit-test screenshot
 assert_rc "default rc" 0 "$RC"
-assert_contains "gradle flags" "$CALLS" "gradlew jvmTest buildLogicTest :cbox:android:services:api:testDebugUnitTest :testing:perfbench:test --continue -Pchipbox.skipNative --build-cache --configuration-cache --console=plain"
+assert_contains "gradle flags" "$CALLS" "gradlew jvmTest buildLogicTest :cbox:android:services:api:testDebugUnitTest :testing:host-bench:test --continue -Pchipbox.skipNative --build-cache --configuration-cache --console=plain"
 assert_contains "table" "$OUT" "OVERALL: PASS"
 assert_file "summary" "$APP/build/verification/summary.txt"
 assert_file "log" "$APP/build/verification/logs/unit-test.log"

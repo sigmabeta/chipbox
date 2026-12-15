@@ -6,8 +6,8 @@ import androidx.core.content.edit
 import java.io.File
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.decodeFromString
-import net.sigmabeta.chipbox.perfbench.DeviceBenchmarkLayout
-import net.sigmabeta.chipbox.perfbench.sha256Hex
+import net.sigmabeta.chipbox.benchresults.DeviceBenchmarkLayout
+import net.sigmabeta.chipbox.benchresults.sha256Hex
 import net.sigmabeta.chipbox.repository.LibrarySnapshot
 import net.sigmabeta.chipbox.repository.LibrarySnapshotJson
 import net.sigmabeta.chipbox.repository.Repository

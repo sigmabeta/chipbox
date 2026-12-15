@@ -45,7 +45,7 @@ jobs:
       # The build identity reads `.git` files instead of launching a git process at configuration
       # time (build-logic/git, ticket 21). That fix only had a manual proof; this step is the gate:
       # a fake `git` first on PATH records any invocation while Gradle configures :apps:android and
-      # :benchmark, cold then configuration-cache-reused. Two config-only `help` runs — no SDK/NDK
+      # :device-bench, cold then configuration-cache-reused. Two config-only `help` runs — no SDK/NDK
       # (-Pchipbox.skipNative, like the lint step above), no device, no browser.
       post-script: scripts/ci/verify-no-config-git.sh
       report-name: static-analysis-reports
@@ -123,14 +123,14 @@ jobs:
       # jvmTest spins up Compose Desktop windows, so it needs an X display — same xvfb wrapper CI used.
       # buildLogicTest runs the included build-logic build's tests, which jvmTest doesn't reach; the
       # two explicit module tasks cover tests jvmTest doesn't reach either: the Android library's
-      # Robolectric test (:cbox:android:services:api:testDebugUnitTest) and the perfbench harness's
-      # plain-JVM tests (:testing:perfbench:test). Explicit paths only: a bare testDebugUnitTest
+      # Robolectric test (:cbox:android:services:api:testDebugUnitTest) and the host benchmark CLI's
+      # plain-JVM tests (:testing:host-bench:test). Explicit paths only: a bare testDebugUnitTest
       # selector would re-record Paparazzi goldens on screenshot modules. skipNative matches the
       # setup's android-native: 'false' — none of these needs the emulator .so libs.
-      - name: jvmTest + build-logic + Android service + perfbench tests
+      - name: jvmTest + build-logic + Android service + host-bench tests
         run: >-
           xvfb-run -a ./gradlew jvmTest buildLogicTest
-          :cbox:android:services:api:testDebugUnitTest :testing:perfbench:test
+          :cbox:android:services:api:testDebugUnitTest :testing:host-bench:test
           --continue --build-cache --no-daemon --max-workers=2 -Pchipbox.skipNative
       - uses: actions/upload-artifact@v4
         if: always()
@@ -161,7 +161,7 @@ jobs:
   android-lint:
     # Runs alongside android-apk and desktop-linux straight off static-analysis: each job's Kotlin
     # compiles are remote-cache hits from the previous push's entries, so the old chain that warmed
-    # the cache job by job only cost wall-clock. Also the one place the `:benchmark` device-test
+    # the cache job by job only cost wall-clock. Also the one place the `:device-bench` device-test
     # module is compiled — ktlint/detekt lint it, but nothing else builds it, so a compile break
     # would otherwise only surface on a device run.
     needs: static-analysis
@@ -176,7 +176,7 @@ jobs:
           cache-password: ${{ secrets.GRADLE_CACHE_PASSWORD }}
           cache-encryption-key: ${{ secrets.GRADLE_ENCRYPTION_KEY }}
       - name: Android lint (release) + device-benchmark compile
-        run: ./gradlew :apps:android:lintRelease :benchmark:compileBenchmarkKotlin --build-cache --no-daemon --max-workers=4 -Pchipbox.skipNative
+        run: ./gradlew :apps:android:lintRelease :device-bench:compileBenchmarkKotlin --build-cache --no-daemon --max-workers=4 -Pchipbox.skipNative
       - uses: actions/upload-artifact@v4
         if: always()
         with:
