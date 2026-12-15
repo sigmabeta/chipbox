@@ -124,7 +124,11 @@ sageJsEmscripten {
     sharedSources.from(isolated.rootProject.projectDirectory.dir("cbox/native/native-common"))
     // The pinned emsdk version: a compiler bump invalidates every cache entry.
     sdkVersionFile.set(isolated.rootProject.projectDirectory.file("docker/emsdk-version"))
-    bundleTaskNameParts.add("verifyWebBundle")
+    // Requested task names that build a bundle, so jsProcessResources waits for copyEmulatorWasm. The
+    // whole list, not add(): adding to the property replaces SAGE's Webpack/Distribution convention
+    // rather than extending it, and the development webpack, distribution and dev server (`Run`) then
+    // failed Gradle's implicit-dependency check unless verifyWebBundle was requested too.
+    bundleTaskNameParts.addAll("Webpack", "Distribution", "Run", "verifyWebBundle")
     modulesFrom(layout.projectDirectory.file("wasm-emulators.txt"))
 }
 
