@@ -36,7 +36,10 @@ constructs its own sink directly.
 - **Native code.** Android pulls in SAGE's `:common:audio:output-native`
   (`libsage_audio_output.so`, Oboe and `libc++_shared.so`), built with the NDK and
   CMake whenever the APK is assembled. Chipbox's emulator libraries link the static
-  STL, so there is no duplicate `libc++_shared.so` to pick.
+  STL, so there is no duplicate `libc++_shared.so` to pick. CI's APK jobs get the
+  NDK and CMake from the SAGE setup action's `android-native: auto` (chipbox has
+  CMake sources of its own); the jobs that set `android-native: 'false'` (lint,
+  static analysis, unit and screenshot tests) never build the native module.
 
 ## Why depend on this module
 
@@ -77,6 +80,6 @@ val speaker = AudioOutputSpeaker(
 
 - **Plugin:** `sage.kmp` (no `sage.kmp.js` — the web sink is `WebAudioSpeaker` in `apps/js`)
 - **Targets:** Android + JVM
-- **Source sets:** `src/main/java` (`jvmSharedMain`: `AudioOutputSpeaker`, `PcmRing`), `src/androidMain` (`RealSpeaker`), `src/jvmMain` (`SourceDataLineSpeaker`), `src/test/java` (`jvmSharedTest`)
+- **Source sets:** `src/main/java` (`jvmSharedMain`: `AudioOutputSpeaker`, `PcmRing`), `src/androidMain` (`RealSpeaker`), `src/jvmMain` (`SourceDataLineSpeaker`), `src/test/java` (`jvmSharedTest`), `src/jvmTest` (the desktop smoke test)
 - **SAGE/module dependencies:** `:cbox:common:player:speaker:api`, `:cbox:common:player:buffer:api`, SAGE `:common:audio:output-api` (`api`); SAGE `:common:audio:output-real` (which brings `:common:audio:output-native` at run time on Android), `:cbox:common:player:resampler:api`, `:cbox:common:settings:api`, `kotlinx.coroutines.core`, `sage.common.logging` (`implementation`); SAGE `:common:audio:output-fake` (tests)
-- **Tests:** `AudioOutputSpeakerTest` (stereo layout, output rate per resampler mode and its rebuild, the queue streaming a buffer bigger than itself in order, the stall drop, seek flush, pause/resume, position in both modes, start failure, disconnect reopen, other failures, teardown) and `PcmRingTest` (wrap-around, short reads, clear, the exact 16-bit round trip through the desktop conversion)
+- **Tests:** `AudioOutputSpeakerTest` (stereo layout, output rate per resampler mode and its rebuild, the queue streaming a buffer bigger than itself in order, the stall drop, seek flush, pause/resume, position in both modes, start failure, disconnect reopen, other failures, teardown) `PcmRingTest` (wrap-around, short reads, clear, the exact 16-bit round trip through the desktop conversion), and `SourceDataLineSpeakerSmokeTest` (the desktop binding on a real line: plays silence, the position advances, a rate change reopens the line; passes with a SKIP line where no audio line exists). The Android binding has no device test here; SAGE's `AndroidAudioOutputDeviceTest` covers the output itself.

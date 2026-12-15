@@ -28,9 +28,7 @@ class SourceDataLineSpeaker(
     resampler: Resampler?,
     outputSampleRateHz: Int,
     dispatcher: CoroutineDispatcher = Dispatchers.Default,
-    outputFactory: AudioOutputFactory = AudioOutputFactory { rate, options, renderer ->
-        DesktopAudioOutput(rate, renderer, options = options)
-    },
+    outputFactory: AudioOutputFactory = OUTPUT_FACTORY,
 ) : AudioOutputSpeaker(
     bufferManager = bufferManager,
     hatchet = hatchet,
@@ -43,5 +41,10 @@ class SourceDataLineSpeaker(
     companion object {
         /** Stereo with the output's default line (four 512-frame bursts). */
         val OUTPUT_OPTIONS = AudioStreamOptions(channelCount = AudioStreamOptions.STEREO)
+
+        /** SAGE's desktop output, with its default 512-frame burst. */
+        val OUTPUT_FACTORY = AudioOutputFactory { rate, options, renderer ->
+            DesktopAudioOutput(rate, renderer, options = options)
+        }
     }
 }
