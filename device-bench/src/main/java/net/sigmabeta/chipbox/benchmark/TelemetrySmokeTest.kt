@@ -16,6 +16,7 @@ import androidx.test.uiautomator.UiObject2
 import androidx.test.uiautomator.Until
 import net.sigmabeta.chipbox.benchmark.UiScrollBenchmark.Companion.SEARCH_SECTION_HEADERS
 import net.sigmabeta.chipbox.benchmark.UiScrollBenchmark.Companion.awaitSearchField
+import net.sigmabeta.chipbox.benchmark.UiScrollBenchmark.Companion.awaitVerticalScroller
 import net.sigmabeta.chipbox.benchmark.UiScrollBenchmark.Companion.enterSearchQuery
 import net.sigmabeta.chipbox.benchmark.UiScrollBenchmark.Companion.tapArtistTile
 import net.sigmabeta.chipbox.benchmark.UiScrollBenchmark.Companion.verticalScroller
@@ -235,9 +236,17 @@ class TelemetrySmokeTest {
     private fun openFirstGame() {
         tab(LIBRARY)
         click(BROWSE_BY_GAME, "Library")
-        check(device.wait(Until.hasObject(By.scrollable(true)), NAV_TIMEOUT_MS)) { "Browse by Game showed no grid" }
         device.waitForIdle()
-        val tile = verticalScroller(device).findObjects(By.clickable(true)).firstOrNull()
+        // Library's own list is a scrollable too, so waiting on By.scrollable alone can pass while
+        // the Library screen is still up; then the navigation transition exposes no upright
+        // scrollable for a moment. Wait for Browse by Game's upright scroller and keep what was on
+        // screen if it never lands.
+        val scroller = awaitVerticalScroller(device, NAV_TIMEOUT_MS)
+        if (scroller == null) {
+            keepFailureArtifacts(device, "telemetry-smoke-no-scroller")
+            error("Browse by Game showed no upright scrollable after $NAV_TIMEOUT_MS ms")
+        }
+        val tile = scroller.findObjects(By.clickable(true)).firstOrNull()
             ?: error("Browse by Game showed no game tile")
         tile.click()
         awaitText(PLAY_ALL, NAV_TIMEOUT_MS, "game detail")
