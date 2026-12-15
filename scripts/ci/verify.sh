@@ -67,10 +67,11 @@ VERIFY_GRADLE_FLAGS=(--build-cache --configuration-cache --console=plain)
 
 # name|kind|command. Order = cheapest feedback first, then the heavy builds. Mirrors the CI jobs;
 # `setup`'s `:dependencies` step is dependency resolution, not verification, so it's omitted.
-# static-analysis and android-lint pass -Pchipbox.skipNative — neither needs the emulator .so libs
-# (AGP's externalNativeBuild isn't cacheable, so building native in lint is pure duplicated cost).
-# static-analysis also runs the non-Gradle checks CI's static-analysis job adds around Gradle (see
-# verify_static_analysis), reported under the one task name; any failure fails it.
+# static-analysis, android-lint and unit-test pass -Pchipbox.skipNative — none needs the emulator
+# .so libs (AGP's externalNativeBuild isn't cacheable, so building native in lint is pure duplicated
+# cost, and the Android service unit test is pure Robolectric). static-analysis also runs the
+# non-Gradle checks CI's static-analysis job adds around Gradle (see verify_static_analysis),
+# reported under the one task name; any failure fails it.
 # The apk/release-jvm tasks build native on purpose. apk runs SAGE's collectReleaseApks (which
 # assembles the RELEASE variant and names the APKs and R8 mapping by version and ABI under
 # build/outputs/release-apks), as CI's apk job and release.yml do, so release-only config (R8,
@@ -80,8 +81,14 @@ VERIFY_GRADLE_FLAGS=(--build-cache --configuration-cache --console=plain)
 # the version is the synthetic 0.0.0-dev, as in every check build; only release.yml sets SAGE_RELEASE,
 # which is what swaps in the git-tag versionCode and name. Without the CHIPBOX_KEY_* signing env it
 # falls back to debug signing, so it builds on any machine. release-jvm builds the desktop emulator
-# natives (chipboxHostNativeLibs); the full jpackage packaging (createDistributable / .deb / .rpm) is
-# CI-only, since jpackage needs a full JDK a dev JBR may lack. Otherwise this matches CI.
+# natives (chipboxHostNativeLibs) and runs :testing:abrender:test, whose SSF interrupt-level test
+# loads the host SSF core from those libs; the full jpackage packaging (createDistributable / .deb /
+# .rpm) is CI-only, since jpackage needs a full JDK a dev JBR may lack. Otherwise this matches CI.
+# The included build-logic build is out of reach of the task-name selectors (ktlintCheck, detekt,
+# jvmTest), so static-analysis adds the root buildLogicLint task and unit-test adds buildLogicTest,
+# :cbox:android:services:api:testDebugUnitTest (the Android library's Robolectric test) and
+# :testing:perfbench:test (the sage.jvm harness's tests) — explicit task paths, because a bare
+# testDebugUnitTest selector would re-record Paparazzi goldens on screenshot modules.
 # web, web-image and the device-* axes are opt-in (VERIFY_OPT_IN, and verify_device_tasks for the
 # axes): they SKIP (exit 3) when their toolchain, daemon or device is unavailable, so a bare machine
 # stays green.
@@ -92,14 +99,16 @@ VERIFY_TASKS=(
   "download-page|shell|scripts/tests/gen-download-page-test.sh"
   # The R8 keepnames gate against small mapping fixtures: no build, no APK.
   "r8-keepnames-test|shell|scripts/tests/check-r8-keepnames-test.sh"
+  # The device permission-spec runner against stub adb + gradlew: no phone, no build.
+  "permission-specs-test|shell|scripts/tests/uitest-permission-specs-test.sh"
   "benchmark|gradle|:benchmark:compileBenchmarkKotlin -Pchipbox.skipNative"
-  "unit-test|gradle|jvmTest --continue"
+  "unit-test|gradle|jvmTest buildLogicTest :cbox:android:services:api:testDebugUnitTest :testing:perfbench:test --continue -Pchipbox.skipNative"
   "screenshot|gradle|verifyPaparazziDebug --continue"
   "shared-build|gradle|:apps:jvm:classes"
   "web|shell|scripts/ci/web.sh"
   "web-image|shell|scripts/ci/web.sh image"
   "android-lint|gradle|:apps:android:lintRelease -Pchipbox.skipNative"
-  "release-jvm|gradle|:apps:jvm:chipboxHostNativeLibs"
+  "release-jvm|gradle|:apps:jvm:chipboxHostNativeLibs :testing:abrender:test"
   "apk|fn|verify_apk"
 )
 VERIFY_OPT_IN="web web-image"
@@ -197,8 +206,8 @@ verify_static_analysis() {
   echo "── scripts/ci/check-vendored-changes.sh"
   scripts/ci/check-vendored-changes.sh
   vendor_rc=$?
-  echo "── $VERIFY_GRADLE ktlintCheck detekt androidApiCheck --continue -Pchipbox.skipNative"
-  "$VERIFY_GRADLE" ktlintCheck detekt androidApiCheck --continue -Pchipbox.skipNative "${VERIFY_GRADLE_FLAGS[@]}"
+  echo "── $VERIFY_GRADLE ktlintCheck detekt androidApiCheck buildLogicLint --continue -Pchipbox.skipNative"
+  "$VERIFY_GRADLE" ktlintCheck detekt androidApiCheck buildLogicLint --continue -Pchipbox.skipNative "${VERIFY_GRADLE_FLAGS[@]}"
   rc=$?
   echo "── scripts/ci/verify-no-config-git.sh"
   scripts/ci/verify-no-config-git.sh

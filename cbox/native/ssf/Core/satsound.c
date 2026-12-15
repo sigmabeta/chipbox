@@ -729,13 +729,16 @@ sint32 EMU_CALL satsound_execute(
         );
       }
 #elif defined(USE_M68K)
-      unsigned line = ((*yamintptr) ? *yamintptr : SATSOUNDSTATE->yam_prev_int) & 7;
-      unsigned line_state = *yamintptr ? ASSERT_LINE : RESET_LINE;
-      m68k_set_irq(
-        SCPUSTATE,
-        line,
-        line_state
-      );
+      // The SCSP drives a single 3-bit interrupt level, but Musashi keeps one virtual line per
+      // level and takes the highest asserted. Release the old level before asserting the new
+      // one, or a drop from one nonzero level to a lower one leaves the old line held and the
+      // CPU re-enters the old level's handler forever.
+      if(SATSOUNDSTATE->yam_prev_int) {
+        m68k_set_irq(SCPUSTATE, (SATSOUNDSTATE->yam_prev_int) & 7, RESET_LINE);
+      }
+      if(*yamintptr) {
+        m68k_set_irq(SCPUSTATE, (*yamintptr) & 7, ASSERT_LINE);
+      }
       SATSOUNDSTATE->yam_prev_int = (*yamintptr);
 #else
       SATSOUNDSTATE->yam_prev_int = (*yamintptr);

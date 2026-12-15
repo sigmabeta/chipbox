@@ -89,10 +89,16 @@ class NowPlayingViewModel(
      *  change, so a drag never refetches. */
     private val trackCache = mutableMapOf<Long, Track>()
 
-    /** Latest queue, as the director's slot entries — resolves a tapped/removed slot id to the
+    /** Latest queue, as row-id-stable entries — resolves a tapped/removed row id to the
      *  position [SessionRequest.PlayPosition] / [SessionRequest.RemoveTrack] expect, and is robust
      *  to any row that failed to resolve (it mirrors the full queue, not just the displayed rows). */
     private var setlistEntries: List<SetlistEntry> = emptyList()
+
+    /** Stable UI row id for each director slot id from the latest queue emission. */
+    private var directorSlotToRowId: Map<Long, Long> = emptyMap()
+
+    /** Monotonic source of stable setlist row ids, so a reused row never collides with a new one. */
+    private var nextSetlistRowId = 0L
 
     init {
         viewModelScope.launch {
@@ -133,8 +139,9 @@ class NowPlayingViewModel(
         }
         viewModelScope.launch {
             director.setlistState().collect { entries ->
-                setlistEntries = entries
-                val resolved = entries.mapNotNull { entry ->
+                val stableEntries = stabilizeSetlistIds(entries)
+                setlistEntries = stableEntries
+                val resolved = stableEntries.mapNotNull { entry ->
                     val track = trackCache[entry.trackId]
                         ?: repository.getTrack(entry.trackId, withGame = true)?.also { trackCache[entry.trackId] = it }
                     track?.let { SetlistRowData(slotId = entry.slotId, active = entry.active, track = it) }
@@ -269,6 +276,33 @@ class NowPlayingViewModel(
 
             SageAction.Pause -> contextMenuTimerJob?.cancel()
         }
+    }
+
+    /**
+     * Map the director's queue slots onto stable UI row ids. Slot ids are kept across reorders,
+     * removals and active-slot changes; when a shuffle re-mints every slot id, each new slot
+     * inherits the row id of the same track from the previous queue. Keeping the keys stable stops
+     * the reorderable list from tearing down and re-adding every row (whose item animation fades
+     * the old rows out underneath the new ones).
+     */
+    private fun stabilizeSetlistIds(entries: List<SetlistEntry>): List<SetlistEntry> {
+        val assigned = arrayOfNulls<Long>(entries.size)
+        val used = mutableSetOf<Long>()
+        entries.forEachIndexed { index, entry ->
+            val retained = directorSlotToRowId[entry.slotId]
+            if (retained != null && used.add(retained)) assigned[index] = retained
+        }
+        val unmatchedByTrack = setlistEntries
+            .filter { it.slotId !in used }
+            .groupBy { it.trackId }
+            .mapValues { (_, rows) -> ArrayDeque(rows.map { it.slotId }) }
+        entries.forEachIndexed { index, entry ->
+            if (assigned[index] == null) {
+                assigned[index] = unmatchedByTrack[entry.trackId]?.removeFirstOrNull() ?: nextSetlistRowId++
+            }
+        }
+        directorSlotToRowId = entries.indices.associate { entries[it].slotId to assigned[it]!! }
+        return entries.mapIndexed { index, entry -> entry.copy(slotId = assigned[index]!!) }
     }
 
     /** Switch the context menu to [mode] and (re)start the inactivity auto-dismiss window. Closes

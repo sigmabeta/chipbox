@@ -35,7 +35,9 @@ jobs:
     with:
       # No Paparazzi here: the LFS objects are only the goldens, so skip the fetch.
       lfs: 'false'
-      tasks: ktlintCheck detekt androidApiCheck
+      # buildLogicLint: ktlint + detekt over the included build-logic build, which the
+      # task-name selectors before it don't reach.
+      tasks: ktlintCheck detekt androidApiCheck buildLogicLint
       gradle-args: --continue --build-cache --no-daemon --max-workers=2 -Pchipbox.skipNative
       pre-script: |
         scripts/ci/verify-docker-release.sh
@@ -109,8 +111,17 @@ jobs:
           cache-password: ${{ secrets.GRADLE_CACHE_PASSWORD }}
           cache-encryption-key: ${{ secrets.GRADLE_ENCRYPTION_KEY }}
       # jvmTest spins up Compose Desktop windows, so it needs an X display — same xvfb wrapper CI used.
-      - name: jvmTest (commonTest JVM target)
-        run: xvfb-run -a ./gradlew jvmTest --continue --build-cache --no-daemon --max-workers=2
+      # buildLogicTest runs the included build-logic build's tests, which jvmTest doesn't reach; the
+      # two explicit module tasks cover tests jvmTest doesn't reach either: the Android library's
+      # Robolectric test (:cbox:android:services:api:testDebugUnitTest) and the perfbench harness's
+      # plain-JVM tests (:testing:perfbench:test). Explicit paths only: a bare testDebugUnitTest
+      # selector would re-record Paparazzi goldens on screenshot modules. skipNative matches the
+      # setup's android-native: 'false' — none of these needs the emulator .so libs.
+      - name: jvmTest + build-logic + Android service + perfbench tests
+        run: >-
+          xvfb-run -a ./gradlew jvmTest buildLogicTest
+          :cbox:android:services:api:testDebugUnitTest :testing:perfbench:test
+          --continue --build-cache --no-daemon --max-workers=2 -Pchipbox.skipNative
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -183,6 +194,10 @@ jobs:
       # OS-specific installers (.deb/.rpm) are release-only; this just proves the app assembles.
       - name: Build desktop app image (Linux)
         run: ./gradlew :apps:jvm:createDistributable --build-cache --no-daemon --max-workers=4
+      # The SSF interrupt-level regression test loads the host SSF core from the host natives the
+      # image just built (the test task's java.library.path is wired to the same libs).
+      - name: Run host-native tests (abrender)
+        run: ./gradlew :testing:abrender:test --build-cache --no-daemon --max-workers=4
 
   android-apk:
     # Straight off static-analysis, in parallel with android-lint and desktop-linux: assembleRelease's

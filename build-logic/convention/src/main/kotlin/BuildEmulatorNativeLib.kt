@@ -45,7 +45,9 @@ abstract class BuildEmulatorNativeLib : DefaultTask() {
     @get:Internal abstract val variantConfigureArgs: MapProperty<String, List<String>>
 
     @get:Internal abstract val cmakeExecutable: RegularFileProperty
+
     @get:Internal abstract val sourceDir: DirectoryProperty
+
     @get:Internal abstract val workDir: DirectoryProperty
 
     /** Cap on parallel compile jobs for `cmake --build`. Unset → `-j` (the native tool's default; for
@@ -74,8 +76,10 @@ abstract class BuildEmulatorNativeLib : DefaultTask() {
                 commandLine(
                     buildList {
                         add(cmake)
-                        add("-S"); add(src)
-                        add("-B"); add(cxx.absolutePath)
+                        add("-S")
+                        add(src)
+                        add("-B")
+                        add(cxx.absolutePath)
                         add("-DCMAKE_LIBRARY_OUTPUT_DIRECTORY=${variantOut.absolutePath}")
                         // A Windows `.dll` is a RUNTIME artifact (only the `.dll.a` import lib is a
                         // LIBRARY one), so the cross-build needs this set too or the `.dll` lands in the
@@ -87,7 +91,14 @@ abstract class BuildEmulatorNativeLib : DefaultTask() {
             }
             val parallelArg = maxParallelJobs.orNull?.let { listOf("--parallel", it.toString()) } ?: listOf("-j")
             exec.exec {
-                commandLine(buildList { add(cmake); add("--build"); add(cxx.absolutePath); addAll(parallelArg) })
+                commandLine(
+                    buildList {
+                        add(cmake)
+                        add("--build")
+                        add(cxx.absolutePath)
+                        addAll(parallelArg)
+                    },
+                )
             }
         }
     }

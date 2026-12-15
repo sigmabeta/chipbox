@@ -49,6 +49,9 @@ class TelemetrySmokeTest {
     /** Set while the telemetry toggle is off, so a failure still turns it back on. */
     private var optedOut = false
 
+    /** The phase currently running, so diagnostics written from a helper name their phase. */
+    private var phaseName = ""
+
     @Test
     fun telemetrySmoke() {
         DeviceBenchmark.beginTest(TEST_NAME)
@@ -98,7 +101,7 @@ class TelemetrySmokeTest {
         setTelemetry(enabled = true)
     }
 
-    /** Home, Library, a game's detail, Search and Settings: one screen view each. */
+    /** Home, Library, a game's detail, Search, then Home again on the way to Settings. */
     private fun navigate() {
         tab(HOME)
         awaitText(GAME_OF_THE_DAY, NAV_TIMEOUT_MS, "Home")
@@ -207,7 +210,8 @@ class TelemetrySmokeTest {
 
     /**
      * Taps the bottom-bar tab labelled [name]. A Settings or detail screen may share the label (the
-     * Settings "Library" section) or hide the bar, so it backs out until the tab is at the bottom.
+     * Settings "Library" section) or hide the bar, and the Search root raises the keyboard over the
+     * bar, so it backs out until the tab is at the bottom.
      */
     private fun tab(name: String) {
         repeat(BACK_ATTEMPTS) {
@@ -240,17 +244,25 @@ class TelemetrySmokeTest {
     }
 
     /**
-     * Opens Settings from the top bar's Menu. After a deep screen on the Search tab the app's
-     * chrome can lag behind a tab switch (the bar hidden, or a Menu tap landing on another tab's
-     * stack), so if a plain Menu tap doesn't open Settings this restarts the app, which always
-     * opens on a fresh Home. Events are already in the on-disk queue, so the restart loses none,
-     * but it adds an app_open and a Home screen_view to the phase.
+     * Opens Settings from the top bar's Menu, which only a tab root with a visible top bar shows:
+     * the Search root hides the bar, and a deep screen (game or artist detail) shows Back in its
+     * place. So it first taps the Home tab, which pops whatever stack the run left behind; that
+     * adds a Home screen_view to the phase. Leaving artist detail on the Search tab that way once
+     * left Home without its top bar, so a missing Menu here is a real failure worth its screen. If
+     * Settings still doesn't open, it restarts the app once as a last resort (an app_open, a new
+     * session and another Home screen_view).
      */
     private fun openSettings() {
         for (attempt in 1..OPEN_SETTINGS_ATTEMPTS) {
             if (device.hasObject(By.text(SETTINGS_TITLE))) return
-            if (attempt > 1) restartApp()
-            device.wait(Until.findObject(By.desc(MENU)), NAV_TIMEOUT_MS)?.click()
+            if (attempt > 1) restartApp() else tab(HOME)
+            val menu = device.wait(Until.findObject(By.desc(MENU)), NAV_TIMEOUT_MS)
+            val bounds = menu?.let { runCatching { it.visibleBounds }.getOrNull() }
+            Log.i(LOG_TAG, "$DIAG_PREFIX phase=$phaseName attempt=$attempt menuFound=${menu != null} bounds=$bounds")
+            // Captured at once, while the screen that lacks Menu is still up; the dump lands in the
+            // additional test output the Gradle task copies back.
+            if (menu == null) keepFailureArtifacts(device, "telemetry-smoke-no-menu-$phaseName-$attempt")
+            menu?.click()
             if (device.wait(Until.hasObject(By.text(SETTINGS_TITLE)), NAV_TIMEOUT_MS)) return
             Log.i(LOG_TAG, "Settings did not open on attempt $attempt")
         }
@@ -500,6 +512,7 @@ class TelemetrySmokeTest {
     /** Writes a phase marker, then runs [block]; a failure names the step. */
     @Suppress("TooGenericExceptionCaught") // any failure is reported as this step's
     private fun phase(name: String, block: () -> Unit) {
+        phaseName = name
         marker(name)
         // Long waits (the scan, the flush waits) can outlast the screen timeout; a dark screen would
         // send openSettings to its restart fallback and add Events the phase doesn't plan for.
@@ -534,6 +547,9 @@ class TelemetrySmokeTest {
     private companion object {
         const val TEST_NAME = "telemetrySmoke"
         const val LOG_TAG = "TelemetrySmoke"
+
+        /** Prefix of the per-attempt openSettings line: whether Menu was found, and its bounds. */
+        const val DIAG_PREFIX = "TELEMETRY_SMOKE_DIAG openSettings"
 
         /** The status code androidx.benchmark also reports progress with: neither a start nor a result. */
         const val STATUS_IN_PROGRESS = 2

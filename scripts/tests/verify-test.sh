@@ -29,7 +29,7 @@ app_test_stub scripts/benchmark/device-startup.sh STUB_DEVICE_RC
 # ---- --list keeps every task name, device axes included
 app_test_run -- --list
 assert_rc "--list rc" 0 "$RC"
-assert_eq "--list names" "static-analysis docker-release download-page r8-keepnames-test benchmark unit-test screenshot shared-build web web-image android-lint release-jvm apk device-audio device-ui device-startup" "$(echo $OUT)"
+assert_eq "--list names" "static-analysis docker-release download-page r8-keepnames-test permission-specs-test benchmark unit-test screenshot shared-build web web-image android-lint release-jvm apk device-audio device-ui device-startup" "$(echo $OUT)"
 
 # ---- --help prints the header
 app_test_run -- --help
@@ -38,7 +38,7 @@ assert_contains "--help" "$OUT" "verify.sh — run the same verification tasks C
 # ---- default run: no opt-in tasks, gradle flags kept, summary table
 app_test_run -- unit-test screenshot
 assert_rc "default rc" 0 "$RC"
-assert_contains "gradle flags" "$CALLS" "gradlew jvmTest --continue --build-cache --configuration-cache --console=plain"
+assert_contains "gradle flags" "$CALLS" "gradlew jvmTest buildLogicTest :cbox:android:services:api:testDebugUnitTest :testing:perfbench:test --continue -Pchipbox.skipNative --build-cache --configuration-cache --console=plain"
 assert_contains "table" "$OUT" "OVERALL: PASS"
 assert_file "summary" "$APP/build/verification/summary.txt"
 assert_file "log" "$APP/build/verification/logs/unit-test.log"
@@ -46,13 +46,19 @@ assert_file "log" "$APP/build/verification/logs/unit-test.log"
 app_test_run -- --rerun unit-test
 assert_contains "--rerun" "$CALLS" "--rerun-tasks"
 
+# ---- release-jvm builds the host natives, then runs the host-native abrender test
+app_test_run -- release-jvm
+assert_rc "release-jvm rc" 0 "$RC"
+assert_contains "release-jvm natives + abrender test" "$CALLS" \
+  "gradlew :apps:jvm:chipboxHostNativeLibs :testing:abrender:test --build-cache --configuration-cache --console=plain"
+
 # ---- static-analysis: three script steps + gradle, first failure wins
 app_test_run -- static-analysis
 assert_rc "sa rc" 0 "$RC"
 assert_contains "sa strings" "$(cat "$APP/build/verification/logs/static-analysis.log")" \
   "check-user-facing-strings.sh --string-id-type ChipboxStringId"
 assert_contains "sa vendored" "$CALLS" "check-vendored-changes"
-assert_contains "sa gradle" "$CALLS" "gradlew ktlintCheck detekt androidApiCheck --continue -Pchipbox.skipNative --build-cache"
+assert_contains "sa gradle" "$CALLS" "gradlew ktlintCheck detekt androidApiCheck buildLogicLint --continue -Pchipbox.skipNative --build-cache"
 assert_contains "sa nocfg" "$CALLS" "verify-no-config-git"
 app_test_run STUB_VENDOR_RC=1 -- static-analysis
 assert_rc "sa fail rc" 1 "$RC"

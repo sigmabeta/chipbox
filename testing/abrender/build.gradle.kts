@@ -50,6 +50,12 @@ tasks.register<JavaExec>("run") {
     jvmArgumentProviders.add(NativeLibraryPathArgument(jvmNativeLibs))
 }
 
+// SsfInterruptLevelTest renders a synthetic program through the real host SSF core, so the tests
+// need the host emulator libs on java.library.path too.
+tasks.named<Test>("test") {
+    jvmArgumentProviders.add(NativeLibraryPathArgument(jvmNativeLibs))
+}
+
 // Stages a runnable classpath + the host `.so`s under build/abrender-runtime/ for record.sh's
 // --parallel host mode. That mode launches several JVMs concurrently — it cannot go through Gradle
 // (the daemon serializes builds), so it needs a plain classpath + native dir instead of `run`. This
@@ -94,4 +100,6 @@ dependencies {
 
     // GoldenReportToleranceTest — the diff --check tolerance semantics (GoldenCheck.kt in the core).
     testImplementation(libs.junit4)
+    // SsfInterruptLevelTest — drives the SSF JNI wrapper directly (the core only exposes it at runtime).
+    testImplementation(projects.cbox.common.player.emulators.ssf.real)
 }

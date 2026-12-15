@@ -14,6 +14,9 @@ import net.sigmabeta.chipbox.models.Track
 import net.sigmabeta.chipbox.player.cache.PcmTrackSource
 import net.sigmabeta.chipbox.player.cache.real.RealPcmTrackSourceFactory
 import net.sigmabeta.chipbox.player.cache.real.UncachedPcmTrackSourceFactory
+import net.sigmabeta.chipbox.player.common.NO_AUDIO_ERROR_MESSAGE
+import net.sigmabeta.chipbox.player.common.SilenceDecision
+import net.sigmabeta.chipbox.player.common.SilenceTracker
 import net.sigmabeta.sage.logging.BluntHatchet
 import net.sigmabeta.sage.logging.Hatchet
 import okio.FileSystem
@@ -22,6 +25,8 @@ import okio.Path.Companion.toOkioPath
 private const val NANOS_PER_SECOND = 1_000_000_000.0
 private const val MILLIS_PER_SECOND = 1_000L
 private const val MAX_PHASE_WALL_SECONDS = 180L
+
+/** Matches `CachingPcmSource`'s writer buffer, so the uncached drain sees the writer's buffers. */
 private const val READ_BUFFER_FRAMES = 4096
 private const val SHORTS_PER_FRAME = 2
 private const val CACHE_HIT_CLASS = "CachedFilePcmSource"
@@ -207,7 +212,7 @@ private fun measureUncachedTrack(
             hatchet = hatchet,
         )
         val phases = runBlocking {
-            List(args.repeat) { measurePhase(factory, counting, track, bytes, buffer) }
+            List(args.repeat) { measureUncachedOpen(factory, counting, track, bytes, buffer) }
         }
         phases.forEach { (phase, pcm) ->
             require(phase.sourceClass == "EmulatorPcmSource") {
@@ -222,22 +227,38 @@ private fun measureUncachedTrack(
 }
 
 /**
- * Opens one source, reads it to end-of-track, and closes it. Time-to-first-frame starts before
- * `open` on purpose: it is the user-visible latency, including everything the factory does before
- * it can hand back a readable source. Returns the phase and a fingerprint of the PCM it played.
+ * One uncached open, exactly as [measureUncachedTrack] runs it: the live source is drained under
+ * the cache writer's silence handling ([readToEndAsCacheWriter]), so the frames and errors match
+ * what a cold cached open of the same track reports.
  */
+internal suspend fun measureUncachedOpen(
+    factory: PcmTrackSource.Factory,
+    counting: CountingBackends,
+    track: Track,
+    bytes: ByteArray,
+    buffer: ShortArray,
+): Pair<CachePhase, PcmFingerprint> =
+    measurePhase(factory, counting, track, bytes, buffer, drain = ::readToEndAsCacheWriter)
+
+/**
+ * Opens one source, reads it to end-of-track with [drain], and closes it. Time-to-first-frame starts
+ * before `open` on purpose: it is the user-visible latency, including everything the factory does
+ * before it can hand back a readable source. Returns the phase and a fingerprint of the PCM it played.
+ */
+@Suppress("LongParameterList")
 private suspend fun measurePhase(
     factory: PcmTrackSource.Factory,
     counting: CountingBackends,
     track: Track,
     bytes: ByteArray,
     buffer: ShortArray,
+    drain: suspend (PcmTrackSource, ShortArray) -> Pair<PcmFingerprint, Long> = ::readToEnd,
 ): Pair<CachePhase, PcmFingerprint> {
     counting.reset()
     val started = System.nanoTime()
     val source = factory.open(track, bytes)
     val (pcm, firstFrameNanos) = try {
-        readToEnd(source, buffer)
+        drain(source, buffer)
     } finally {
         source.close()
     }
@@ -272,9 +293,7 @@ private suspend fun readToEnd(source: PcmTrackSource, buffer: ShortArray): Pair<
         if (read > 0) {
             if (firstFrameNanos < 0) firstFrameNanos = System.nanoTime()
             frames += read.toLong()
-            for (i in 0 until read * SHORTS_PER_FRAME) {
-                hash = (hash xor (buffer[i].toLong() and UNSIGNED_SHORT_MASK)) * FNV_PRIME
-            }
+            hash = hashFrames(hash, buffer, read)
             continue
         }
         source.getLastError()?.let { throw IllegalStateException(it) }
@@ -283,11 +302,76 @@ private suspend fun readToEnd(source: PcmTrackSource, buffer: ShortArray): Pair<
     return PcmFingerprint(frames, hash) to firstFrameNanos
 }
 
+/**
+ * Drains a live (uncached) [source] the way `CachingPcmSource`'s writer turns the same emulator
+ * output into a cache file, so the uncached fingerprint is the one a cold cached open reports. Both
+ * read 4096-frame buffers and feed them to the shared [SilenceTracker]:
+ * - an audible buffer is kept whole, after the silent buffers held before it (leading silence
+ *   included, played back as zeros);
+ * - [SilenceDecision.NoAudio] fails with [NO_AUDIO_ERROR_MESSAGE];
+ * - [SilenceDecision.Ended] stops, dropping the held silent buffers (the trailing cut), as does
+ *   end-of-track with silent buffers still held.
+ */
+internal suspend fun readToEndAsCacheWriter(
+    source: PcmTrackSource,
+    buffer: ShortArray,
+): Pair<PcmFingerprint, Long> {
+    val tracker = SilenceTracker(source.sampleRate)
+    var frames = 0L
+    var hash = FNV_OFFSET_BASIS
+    var firstFrameNanos = -1L
+    val deadline = System.currentTimeMillis() + MAX_PHASE_WALL_SECONDS * MILLIS_PER_SECOND
+    var ended = false
+    while (!source.isOver && !ended) {
+        if (System.currentTimeMillis() > deadline) {
+            error("phase exceeded ${MAX_PHASE_WALL_SECONDS}s wall cap")
+        }
+        yield()
+        val read = source.readFrames(buffer)
+        if (read <= 0) {
+            // Like the writer: an empty read is the end of the track, or its error.
+            source.getLastError()?.let { error(it) }
+            break
+        }
+        if (firstFrameNanos < 0) firstFrameNanos = System.nanoTime()
+        when (val decision = tracker.onBuffer(buffer, read)) {
+            is SilenceDecision.KeepPending -> Unit
+
+            is SilenceDecision.NoAudio -> error(NO_AUDIO_ERROR_MESSAGE)
+
+            is SilenceDecision.Ended -> ended = true
+
+            is SilenceDecision.Audible -> {
+                frames += decision.pendingSilentFrames + read
+                hash = hashZeroFrames(hash, decision.pendingSilentFrames)
+                hash = hashFrames(hash, buffer, read)
+            }
+        }
+    }
+    return PcmFingerprint(frames, hash) to firstFrameNanos
+}
+
+/** Fold the first [frames] frames of [buffer] into the FNV-1a fingerprint. */
+private fun hashFrames(hash: Long, buffer: ShortArray, frames: Int): Long {
+    var h = hash
+    for (i in 0 until frames * SHORTS_PER_FRAME) {
+        h = (h xor (buffer[i].toLong() and UNSIGNED_SHORT_MASK)) * FNV_PRIME
+    }
+    return h
+}
+
+/** Fold [frames] stereo zero samples into the FNV-1a fingerprint. */
+private fun hashZeroFrames(hash: Long, frames: Long): Long {
+    var h = hash
+    repeat((frames * SHORTS_PER_FRAME).toInt()) { h *= FNV_PRIME }
+    return h
+}
+
 /** Frame count plus a 64-bit FNV-1a over every sample read: enough to tell two reads apart. */
-private data class PcmFingerprint(val frames: Long, val hash: Long)
+internal data class PcmFingerprint(val frames: Long, val hash: Long)
 
 /** The counting decorators the factory selects from, reset and summed together per phase. */
-private class CountingBackends(val backends: List<CountingEmulator>) {
+internal class CountingBackends(val backends: List<CountingEmulator>) {
     val loads: Int get() = backends.sumOf { it.loads }
 
     val teardowns: Int get() = backends.sumOf { it.teardowns }

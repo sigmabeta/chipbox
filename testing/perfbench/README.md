@@ -75,10 +75,19 @@ and returns the cold render's exact PCM (a 64-bit FNV-1a over every sample).
 
 `--uncached` switches the command to `UncachedPcmTrackSourceFactory`: every open
 stages, loads the native core, and drains a live `EmulatorPcmSource`, with no
-cache file involved. That is the "cache bypassed" comparison axis (the cache
+cache file involved. Its drain (`readToEndAsCacheWriter`) handles silence exactly
+as `CachingPcmSource`'s writer does — same 4096-frame buffers, same shared
+`SilenceTracker`, leading silence kept, held silent buffers dropped at a 5 s run —
+so `uncached.tsv` reports the same frame counts and errors as a cold `cache.tsv`
+open of the same track. That is the "cache bypassed" comparison axis (the cache
 work must not slow the path that never uses the cache); it
 writes `<out>/uncached.tsv` with per-open median/min/max wall time. The same
-`--filter`/`--seconds`/`--repeat` batch is the comparable unit.
+`--filter`/`--seconds`/`--repeat` batch is the comparable unit. Note that the
+TTFF columns measure different moments in the two modes: a cached open sees a
+first frame only once the writer commits an audible buffer (held leading-silence
+buffers are not visible to the reader yet), while `--uncached` takes
+time-to-first-frame at the first live emulator read, including held silent
+buffers.
 
 | option | meaning | default |
 |---|---|---|
@@ -215,7 +224,8 @@ them on `java.library.path` with no extra setup.
 
 The `test` source set covers the CLI seams: the `audio`/`cache`/`snapshot`/
 `reader-parity` arg parsers (`AudioArgsTest`, `CacheArgsTest`, `SnapshotArgsTest`,
-`ReaderParityArgsTest`), the `--filter` glob semantics (`CorpusFilterTest`), the
+`ReaderParityArgsTest`), the uncached drain's silence handling through the
+call each uncached open makes (`CacheSilenceRuleTest`), the `--filter` glob semantics (`CorpusFilterTest`), the
 corpus-manifest
 construction and equality (`CorpusManifestTest`), the parity harness's TSV
 parsing/counting and directory run (`ReaderParityCommandTest`), and the scanner →

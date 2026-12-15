@@ -17,9 +17,10 @@ import net.sigmabeta.sage.time.formatClock
 import net.sigmabeta.sage.ui.StringProvider
 import kotlin.time.Duration.Companion.milliseconds
 
-/** A resolved setlist slot: the director's stable [slotId] and [active] flag paired with the
- *  hydrated [track]. The slot id — not the track id — is the row's identity, so a duplicated track
- *  yields two distinct rows. */
+/** A resolved setlist slot: its stable UI row [slotId] and [active] flag paired with the hydrated
+ *  [track]. The row id — not the track id — is the row's identity, so a duplicated track yields two
+ *  distinct rows; it also survives shuffle re-mints of the director's slot ids, keeping the list's
+ *  lazy keys stable. */
 data class SetlistRowData(
     val slotId: Long,
     val active: Boolean,

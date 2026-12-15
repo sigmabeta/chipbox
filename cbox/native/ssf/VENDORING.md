@@ -75,6 +75,13 @@ regression, so it is deliberately skipped.
   `maxpc`, and never retains a callback-mapped region. Cross-region branches,
   exception entry, block entry, non-branch PC writes (`LDR`/`LDM`/`MUL`/data-proc)
   and `hw_sync` still invalidate exactly as before.
+- **SCSP interrupt level handed to Musashi as one line in `satsound.c`** — Musashi's
+  `m68k_set_irq` keeps one virtual line per level and takes the highest asserted, but the
+  SCSP drives a single level. The `USE_M68K` path now releases the previous level before
+  asserting the new one. Before, a drop from one nonzero level to a lower one (Timer A at
+  level 3 acknowledged while Timer B waits at level 2) left level 3 held, the CPU re-entered
+  the level-3 handler forever, and drivers like Lunar: Silver Star Story's rendered silence.
+  Pinned by `SsfInterruptLevelTest` in `:testing:abrender`.
 - **Portability adaptations** (needed to build for Android/JVM, non-x86):
   - `yam.c`, `c68k/core.h`: x86 `regparm(3)` / `__fastcall` FASTCALL paths
     disabled.

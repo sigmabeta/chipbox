@@ -1,11 +1,14 @@
 package net.sigmabeta.chipbox.uitest.harness
 
 import android.Manifest
+import android.app.Instrumentation
+import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Environment
 import android.os.ParcelFileDescriptor
 import androidx.test.platform.app.InstrumentationRegistry
+import dev.zacsweers.metro.BindingContainer
 import dev.zacsweers.metro.ContributesBinding
 import dev.zacsweers.metro.ContributesTo
 import dev.zacsweers.metro.Inject
@@ -22,8 +25,9 @@ import net.sigmabeta.sage.di.AppScope
  * rather than its permission prompt. The access check calls the platform directly and cannot be
  * bound to a fake, so the device is granted it instead; the picker still browses the fake filesystem.
  */
+@BindingContainer
 @ContributesTo(AppScope::class)
-interface DeviceStorageAccess {
+object DeviceStorageAccess {
     @Provides
     @IntoSet
     fun provideStorageAccessGrant(): UiTestSetUp = UiTestSetUp(::grantStorageAccess)
@@ -46,9 +50,44 @@ internal fun externalStoragePath(): String = Environment.getExternalStorageDirec
 @Volatile
 private var storageAccessGranted = false
 
-private fun grantStorageAccess() {
-    if (storageAccessGranted) return
-    val instrumentation = InstrumentationRegistry.getInstrumentation()
+// Set only while a spec opts out of the up-front grant to exercise the picker's own permission
+// prompt; see [withUpFrontStorageGrantSuspended].
+@Volatile
+private var upFrontStorageGrantSuspended = false
+
+/**
+ * Runs [block] with the up-front storage-access grant skipped, so the folder picker's own
+ * permission prompt is shown. The graph is built inside [block], which is where the grant would
+ * otherwise run.
+ */
+internal inline fun <T> withUpFrontStorageGrantSuspended(block: () -> T): T {
+    check(!upFrontStorageGrantSuspended) { "Storage access grant is already suspended" }
+    upFrontStorageGrantSuspended = true
+    try {
+        return block()
+    } finally {
+        upFrontStorageGrantSuspended = false
+    }
+}
+
+internal fun isStorageAccessGranted(context: Context): Boolean =
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+        Environment.isExternalStorageManager()
+    } else {
+        context.checkSelfPermission(Manifest.permission.READ_EXTERNAL_STORAGE) == PackageManager.PERMISSION_GRANTED
+    }
+
+/**
+ * Grants the storage access the folder picker checks, through the shell, so specs need not tap the
+ * API 30+ All Files Access settings toggle.
+ *
+ * There is deliberately no revoke. The test APK is the app under test and shares the
+ * instrumentation's process, and Android kills a package when its `MANAGE_EXTERNAL_STORAGE` app op
+ * leaves "allow" (API 30+) or when `READ_EXTERNAL_STORAGE` is revoked (API < 30), which would take
+ * the instrumentation down mid-spec. Granting does not kill on any API level, so it is safe here;
+ * revoking happens from the host before instrumentation starts (`scripts/dev/uitest-permission-specs.sh`).
+ */
+internal fun grantStorageAccessNow(instrumentation: Instrumentation) {
     val context = instrumentation.targetContext
     val packageName = context.packageName
     val command = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
@@ -56,14 +95,21 @@ private fun grantStorageAccess() {
     } else {
         "pm grant $packageName ${Manifest.permission.READ_EXTERNAL_STORAGE}"
     }
+    val output = runShellCommand(instrumentation, command).trim()
+    check(isStorageAccessGranted(context)) {
+        "'$command' did not grant $packageName storage access; is it declared in the test manifest? " +
+            "Shell output: $output"
+    }
+}
+
+private fun runShellCommand(instrumentation: Instrumentation, command: String): String =
     // Reading the output to its end waits for the command to finish.
     ParcelFileDescriptor.AutoCloseInputStream(instrumentation.uiAutomation.executeShellCommand(command))
-        .use { it.readBytes() }
-    val granted = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-        Environment.isExternalStorageManager()
-    } else {
-        context.checkSelfPermission(Manifest.permission.READ_EXTERNAL_STORAGE) == PackageManager.PERMISSION_GRANTED
-    }
-    check(granted) { "'$command' did not grant $packageName storage access; is it declared in the test manifest?" }
+        .use { it.readBytes().decodeToString() }
+
+private fun grantStorageAccess() {
+    if (upFrontStorageGrantSuspended || storageAccessGranted) return
+    val instrumentation = InstrumentationRegistry.getInstrumentation()
+    grantStorageAccessNow(instrumentation)
     storageAccessGranted = true
 }
