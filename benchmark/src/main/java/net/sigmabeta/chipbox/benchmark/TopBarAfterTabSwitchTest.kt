@@ -30,9 +30,10 @@ import org.junit.runner.RunWith
  * waits up to [MENU_TIMEOUT_MS] for Menu. The Search root raises the keyboard over the bottom bar:
  * the control closes it with Back; an artist iteration presses nothing and waits for the app to hide
  * it on artist detail. Just before the Home tap it keeps `…-<n>-pretap` and checks the screen is the
- * one under test (Search root, or artist detail with Back and no Menu). An iteration that throws
- * is recorded with its reason and the next one runs, so one run always gives every sample; a missing
- * Home tab keeps `failure-topbar-after-tab-switch-<n>-no-home-tab` first. Not a perfbench axis;
+ * one under test (the Search root's empty field, or artist detail with Back; no Menu on either).
+ * An iteration that throws is recorded with its reason and the next one runs, so one run always
+ * gives every sample; a missing Home tab keeps `failure-topbar-after-tab-switch-<n>-no-home-tab`
+ * first. Not a perfbench axis;
  * run it alone by class filter, with the corpus and snapshot pushed as for `TelemetrySmokeTest`.
  */
 @RunWith(AndroidJUnit4::class)
@@ -166,10 +167,13 @@ class TopBarAfterTabSwitchTest {
         check(ok) { "not on artist detail" }
     }
 
-    /** The Search root is up: its field on screen, and neither Back nor Menu in a top bar. */
+    /**
+     * The Search root is up: its empty field (an EditText with its placeholder) on screen and no
+     * Menu. The field's own leading Back is expected there, so Back is not checked.
+     */
     private fun checkOnSearchRoot() {
-        val ok = UiScrollBenchmark.searchField(device) != null &&
-            !device.hasObject(By.desc(BACK)) &&
+        val ok = device.hasObject(By.clazz(UiScrollBenchmark.SEARCH_FIELD_CLASS)) &&
+            device.hasObject(By.text(SEARCH_PLACEHOLDER)) &&
             !device.hasObject(By.desc(MENU))
         check(ok) { "not on the Search root" }
     }
@@ -269,6 +273,7 @@ class TopBarAfterTabSwitchTest {
         const val SEARCH = "Search"
         const val MENU = "Menu"
         const val BACK = "Back"
+        const val SEARCH_PLACEHOLDER = "Search games, artists, tracks…"
         const val GAME_OF_THE_DAY = "Game of the day"
 
         /** InputMethodManagerService's dump line while the keyboard is up (API 26 through 36). */
