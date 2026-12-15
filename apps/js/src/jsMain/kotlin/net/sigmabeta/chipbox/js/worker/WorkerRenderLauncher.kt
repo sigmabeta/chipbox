@@ -103,14 +103,16 @@ class WorkerRenderLauncher(
 
     companion object {
         /**
-         * Frames per chunk: 4 of the cache writer's 4096-frame buffers, ~370 ms at 44.1 kHz, 64 KB.
-         * Each chunk costs the page one message, one cache append and one credit message, so
-         * fewer, larger chunks cost less in total; 16384 keeps one append well under a millisecond.
+         * Frames per chunk: 16 of the cache writer's 4096-frame buffers, ~1.5 s at 44.1 kHz, 256 KB.
+         * Each chunk costs the page one message, one cache append and one credit message, and on
+         * web an append into the in-memory file system re-snapshots the whole file (one okio
+         * segment per 8 KB), so its garbage scales with appends times file length: 65536-frame
+         * chunks cut the page's handling of a 7-minute render about 3.5x against 16384.
          */
-        const val CHUNK_FRAMES = 16_384
+        const val CHUNK_FRAMES = 65_536
 
-        /** Unacknowledged chunks: enough to keep the worker busy while the page appends, ~1.5 s at 44.1 kHz. */
-        const val WINDOW_CHUNKS = 4
+        /** Unacknowledged chunks: one being appended and one in flight, ~3 s at 44.1 kHz, 512 KB. */
+        const val WINDOW_CHUNKS = 2
 
         /** The worker's loader gives up after 10 s; this only bounds a worker that stops answering. */
         const val LOAD_TIMEOUT_MS = 30_000L
