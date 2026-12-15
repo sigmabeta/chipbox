@@ -13,6 +13,7 @@ kotlin {
             dependencies {
                 api(projects.cbox.common.models.api)
                 api(projects.cbox.common.player.common.api)
+                api(projects.cbox.common.strings.api)
                 api(libs.kotlinx.coroutines.core)
             }
         }

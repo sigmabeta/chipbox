@@ -2,6 +2,7 @@ package net.sigmabeta.chipbox.features.playbackstatus.real
 
 import net.sigmabeta.chipbox.debuginfo.PlaybackDebugInfo
 import net.sigmabeta.chipbox.player.common.VolumeProcessor
+import net.sigmabeta.chipbox.player.director.playbackErrorStringId
 import net.sigmabeta.chipbox.strings.api.ChipboxStringId
 import net.sigmabeta.chipbox.utils.formatDecimal
 import net.sigmabeta.sage.appcomm.SageAction
@@ -77,7 +78,13 @@ data class PlaybackStatusState(
             row(
                 stringProvider,
                 ChipboxStringId.PLAYBACK_STATUS_LABEL_ERROR_MESSAGE,
-                playback?.errorMessage ?: "—"
+                playback?.error?.let { stringProvider.getString(playbackErrorStringId(it.reason)) } ?: "—"
+            ),
+            // The diagnostic text behind the message, for whoever is debugging the failure.
+            row(
+                stringProvider,
+                ChipboxStringId.PLAYBACK_STATUS_LABEL_ERROR_DETAIL,
+                playback?.error?.detail ?: "—"
             ),
         )
     }

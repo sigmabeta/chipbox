@@ -28,6 +28,7 @@ import net.sigmabeta.chipbox.player.director.PlayerErrorEvent
 import net.sigmabeta.chipbox.player.director.PlayerState
 import net.sigmabeta.chipbox.player.director.SessionRequest
 import net.sigmabeta.chipbox.player.director.SetlistEntry
+import net.sigmabeta.chipbox.player.director.playbackErrorStringId
 import net.sigmabeta.chipbox.repository.Repository
 import net.sigmabeta.chipbox.telemetry.ChipboxTelemetry
 import net.sigmabeta.chipbox.telemetry.FavoriteKind
@@ -358,7 +359,7 @@ class NowPlayingViewModel(
             .let { if (it.isNotEmpty()) "$it: " else "" }
         val item = NowPlayingError(
             id = nextErrorId++,
-            message = "$prefix${event.message}",
+            message = prefix + stringProvider.getString(playbackErrorStringId(event.error.reason)),
         )
         updateState { it.copy(errors = (it.errors + item).takeLast(MAX_VISIBLE_ERRORS)) }
 

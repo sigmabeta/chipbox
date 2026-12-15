@@ -12,6 +12,7 @@ import net.sigmabeta.chipbox.models.Track
 import net.sigmabeta.chipbox.player.director.PlayerState
 import net.sigmabeta.chipbox.player.director.fake.FakeDirector
 import net.sigmabeta.sage.logging.BluntHatchet
+import net.sigmabeta.sage.testing.FakeStringProvider
 import org.junit.After
 import org.junit.Before
 import org.junit.Test
@@ -49,6 +50,7 @@ class DirectorPlayerTest {
             director = director,
             context = RuntimeEnvironment.getApplication(),
             hatchet = BluntHatchet(),
+            stringProvider = FakeStringProvider.ids(),
         )
 
         try {
@@ -68,6 +70,7 @@ class DirectorPlayerTest {
             director = director,
             context = RuntimeEnvironment.getApplication(),
             hatchet = BluntHatchet(),
+            stringProvider = FakeStringProvider.ids(),
         )
 
         try {

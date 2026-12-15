@@ -52,6 +52,7 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.merge
+import net.sigmabeta.chipbox.player.director.playbackErrorStringId
 import net.sigmabeta.chipbox.player.persistence.PlaybackSessionPersister
 import net.sigmabeta.chipbox.common.ui.components.api.ProvideChipboxText
 import net.sigmabeta.chipbox.strings.real.loadChipboxStrings
@@ -210,9 +211,12 @@ fun main() {
                             messages = merge(
                                 graph.browserStateEvents.userMessages,
                                 graph.director.errorEvents().map { event ->
+                                    val message = graph.stringProvider.getString(
+                                        playbackErrorStringId(event.error.reason),
+                                    )
                                     event.track?.title?.takeIf { it.isNotBlank() }?.let { title ->
-                                        "$title: ${event.message}"
-                                    } ?: event.message
+                                        "$title: $message"
+                                    } ?: message
                                 },
                             ),
                             // URL mirroring + browser Back/Forward/deep links (ADR-0003).

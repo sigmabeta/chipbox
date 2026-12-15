@@ -142,8 +142,8 @@ class RealDirectorGestureUnlockTest {
 
         val state = director.playbackState().first { it.state == net.sigmabeta.chipbox.player.director.PlayerState.ERROR }
         assertTrue(
-            state.errorMessage?.contains("chipbox_gme.js") == true,
-            "the actionable load error must survive into playback state; got '${state.errorMessage}'",
+            state.error?.detail?.contains("chipbox_gme.js") == true,
+            "the actionable load error must survive into playback state; got '${state.error?.detail}'",
         )
         director.release()
     }

@@ -60,7 +60,7 @@ interface Director {
      * occurrence with no replay, so observers see only errors that happen while subscribed; each
      * carries the resolved [Track] the error is attributed to so consumers don't have to guess
      * from [metadataState] (which can lag the actual erroring track). Distinct from
-     * [ChipboxPlaybackState.errorMessage], which holds the single latest fatal error.
+     * [ChipboxPlaybackState.error], which holds the single latest fatal error.
      */
     fun errorEvents(): SharedFlow<PlayerErrorEvent>
 }

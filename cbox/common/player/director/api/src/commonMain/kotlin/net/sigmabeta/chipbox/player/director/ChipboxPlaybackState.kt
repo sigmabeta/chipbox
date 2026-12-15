@@ -1,5 +1,7 @@
 package net.sigmabeta.chipbox.player.director
 
+import net.sigmabeta.chipbox.player.common.PlaybackError
+
 /**
  * Snapshot of the player's observable state, emitted by [Director.playbackState] whenever
  * any field changes.
@@ -18,7 +20,8 @@ package net.sigmabeta.chipbox.player.director
  * @property playbackSpeed Multiplier applied to generation rate; 1.0 is normal speed.
  * @property skipForwardAllowed False when the current track is the last in the setlist; the UI
  *           uses this to disable the "next" affordance.
- * @property errorMessage Set when [state] is [PlayerState.ERROR], otherwise null.
+ * @property error Set when [state] is [PlayerState.ERROR], otherwise null. Show its reason through
+ *           [playbackErrorStringId]; its detail is diagnostic text for logs and debug surfaces.
  */
 data class ChipboxPlaybackState(
     val state: PlayerState,
@@ -26,6 +29,6 @@ data class ChipboxPlaybackState(
     val generatorProducedMs: Long,
     val playbackSpeed: Float,
     val skipForwardAllowed: Boolean,
-    val errorMessage: String? = null,
+    val error: PlaybackError? = null,
     val cachedMs: Long = 0L,
 )

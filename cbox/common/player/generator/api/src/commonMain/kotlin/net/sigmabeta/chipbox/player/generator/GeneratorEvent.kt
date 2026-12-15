@@ -1,13 +1,18 @@
 package net.sigmabeta.chipbox.player.generator
 
+import net.sigmabeta.chipbox.player.common.PlaybackErrorReason
+
 /**
  * Things the [Generator]'s loop tells the [net.sigmabeta.chipbox.player.director.Director] about
  * as it produces audio. Consumed via [Generator.events].
  */
 sealed class GeneratorEvent {
-    /** The generator hit a fatal error and its loop has terminated. */
+    /** The generator hit a fatal error and its loop has terminated. [message] is diagnostic
+     *  text for logs; [reason] is what the user is told. Most failures are
+     *  [PlaybackErrorReason.TRACK_FAILED]; the silence rule reports [PlaybackErrorReason.NO_AUDIO]. */
     data class Error(
-        val message: String
+        val message: String,
+        val reason: PlaybackErrorReason = PlaybackErrorReason.TRACK_FAILED,
     ) : GeneratorEvent()
 
     /** A new track has been requested and the generator is loading it. Emitted before the
