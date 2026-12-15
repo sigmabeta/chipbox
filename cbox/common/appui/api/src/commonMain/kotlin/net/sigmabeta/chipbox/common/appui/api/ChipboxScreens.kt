@@ -62,6 +62,8 @@ import net.sigmabeta.chipbox.features.settings.Settings
 import net.sigmabeta.chipbox.features.settings.SettingsRoute
 import net.sigmabeta.chipbox.models.Platform
 import net.sigmabeta.chipbox.webroutes.allowsNavigation
+import net.sigmabeta.chipbox.capabilities.AppCapabilities
+import net.sigmabeta.sage.appcomm.ActionSink
 import net.sigmabeta.sage.appcomm.SageAction
 import net.sigmabeta.sage.ui.Icon as SageIcon
 import net.sigmabeta.sage.ui.vector
@@ -263,8 +265,6 @@ private fun TabNavigatorContent(root: Screen, shellTab: ShellTab) {
             }
         }
 
-        // Explicit `Unit` return — `navigator.pop()` returns Boolean (true if popped) and
-        // `navigator.push()` returns Unit, which Kotlin would otherwise infer as `Any`.
         val sink: (SageEvent) -> Unit = remember(
             navigator,
             outerSink,
@@ -274,48 +274,73 @@ private fun TabNavigatorContent(root: Screen, shellTab: ShellTab) {
             notifyPopped,
             capabilities,
         ) {
-            { event ->
-                when (event) {
-                    is ChipboxEvent.NavigateTo -> {
-                        if (capabilities.allowsNavigation(event.destination)) {
-                            val screen = screenFor(event.destination)
-                            activeTabNavigator.destinations[screen.key] = event.destination
-                            navigationObserver?.invoke(event.destination)
-                            navigator.push(screen)
-                            // Mirror the push into the browser URL. The host skips the report when
-                            // it is itself applying a popstate (see BrowserNavigation).
-                            browserNavigation?.onRouteChanged(
-                                ShellTarget.Deep(event.destination),
-                                push = true,
-                            )
-                        }
-                    }
-
-                    // VM-driven back: pop the deep stack if we can; otherwise escalate to
-                    // the shell back handler so we share its logic with system back / the
-                    // TopAppBar up arrow (Search tab root → Home, every other tab root → outer).
-                    // On web, browser history is the source of truth: if it has an app entry
-                    // behind us, the host runs history.back() and the popstate applies the pop.
-                    is SageEvent.NavigateBack -> {
-                        val browserHandled = browserNavigation?.onBackRequested() == true
-                        if (!browserHandled) {
-                            if (navigator.pop()) {
-                                notifyPopped()
-                            } else {
-                                appActionSink.sendAction(SageAction.AppBack)
-                            }
-                        }
-                    }
-
-                    else -> outerSink(event)
-                }
-            }
+            buildTabSink(
+                navigator = navigator,
+                activeTabNavigator = activeTabNavigator,
+                outerSink = outerSink,
+                appActionSink = appActionSink,
+                navigationObserver = navigationObserver,
+                browserNavigation = browserNavigation,
+                notifyPopped = notifyPopped,
+                capabilities = capabilities,
+            )
         }
         CompositionLocalProvider(LocalChipboxEventSink provides sink) {
             SlideTransition(navigator)
         }
     }
 }
+
+/**
+ * Builds a tab's event sink: [ChipboxEvent.NavigateTo] and [SageEvent.NavigateBack] push and pop
+ * this tab's [navigator]; everything else bubbles to [outerSink].
+ */
+@Suppress("LongParameterList")
+internal fun buildTabSink(
+    navigator: Navigator,
+    activeTabNavigator: ActiveTabNavigator,
+    outerSink: (SageEvent) -> Unit,
+    appActionSink: ActionSink,
+    navigationObserver: ((Any) -> Unit)?,
+    browserNavigation: BrowserNavigation?,
+    notifyPopped: () -> Unit,
+    capabilities: AppCapabilities,
+): (SageEvent) -> Unit = { event ->
+        when (event) {
+            is ChipboxEvent.NavigateTo -> {
+                if (capabilities.allowsNavigation(event.destination)) {
+                    val screen = screenFor(event.destination)
+                    activeTabNavigator.destinations[screen.key] = event.destination
+                    navigationObserver?.invoke(event.destination)
+                    navigator.push(screen)
+                    // Mirror the push into the browser URL. The host skips the report when
+                    // it is itself applying a popstate (see BrowserNavigation).
+                    browserNavigation?.onRouteChanged(
+                        ShellTarget.Deep(event.destination),
+                        push = true,
+                    )
+                }
+            }
+
+            // VM-driven back: pop the deep stack if we can; otherwise escalate to
+            // the shell back handler so we share its logic with system back / the
+            // TopAppBar up arrow (Search tab root → Home, every other tab root → outer).
+            // On web, browser history is the source of truth: if it has an app entry
+            // behind us, the host runs history.back() and the popstate applies the pop.
+            is SageEvent.NavigateBack -> {
+                val browserHandled = browserNavigation?.onBackRequested() == true
+                if (!browserHandled) {
+                    if (navigator.pop()) {
+                        notifyPopped()
+                    } else {
+                        appActionSink.sendAction(SageAction.AppBack)
+                    }
+                }
+            }
+
+            else -> outerSink(event)
+        }
+    }
 
 // endregion
 
