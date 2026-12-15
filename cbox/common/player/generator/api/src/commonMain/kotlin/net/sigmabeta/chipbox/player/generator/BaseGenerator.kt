@@ -25,6 +25,7 @@ import net.sigmabeta.chipbox.player.buffer.AudioBuffer
 import net.sigmabeta.chipbox.player.buffer.ProducerBufferManager
 import net.sigmabeta.chipbox.player.cache.PcmTrackSource
 import net.sigmabeta.chipbox.player.common.NO_AUDIO_ERROR_MESSAGE
+import net.sigmabeta.chipbox.player.common.PlaybackErrorReason
 import net.sigmabeta.chipbox.player.common.SHORTS_PER_FRAME
 import net.sigmabeta.chipbox.player.common.SilenceDecision
 import net.sigmabeta.chipbox.player.common.SilenceTracker
@@ -322,7 +323,7 @@ abstract class BaseGenerator(
 
             // Every way out of the loop above sets `error` first, so it is never null here.
             val failure = checkNotNull(error) { "Generator loop ended without an error." }
-            val errorEvent = GeneratorEvent.Error(failure)
+            val errorEvent = GeneratorEvent.Error(failure, failureReason(failure))
             updateDebug { it.copy(lastEvent = errorEvent, lastError = failure) }
             eventSink.emit(errorEvent)
 
@@ -593,6 +594,12 @@ abstract class BaseGenerator(
         }
         return filledShorts / SHORTS_PER_FRAME
     }
+
+    /** The user-facing reason for a loop failure. The silence rule's verdict arrives as the shared
+     *  [NO_AUDIO_ERROR_MESSAGE] whether this generator or a caching source applied it; anything
+     *  else is the track failing to load or render. */
+    private fun failureReason(failure: String): PlaybackErrorReason =
+        if (failure == NO_AUDIO_ERROR_MESSAGE) PlaybackErrorReason.NO_AUDIO else PlaybackErrorReason.TRACK_FAILED
 
     companion object {
         private const val MILLIS_PER_SECOND = 1_000L

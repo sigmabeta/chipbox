@@ -46,7 +46,7 @@ class ChipboxPlaybackService : MediaLibraryService() {
 
         hatchet.i("Starting service...")
 
-        val player = DirectorPlayer(director, this, hatchet)
+        val player = DirectorPlayer(director, this, hatchet, graph.stringProvider())
         val callback = ChipboxLibrarySessionCallback(libraryBrowser, serviceScope, hatchet)
 
         session = MediaLibrarySession.Builder(this, player, callback).build()

@@ -10,6 +10,7 @@ import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import net.sigmabeta.chipbox.models.Platform
 import net.sigmabeta.chipbox.models.Track
+import net.sigmabeta.chipbox.player.common.PlaybackErrorReason
 import net.sigmabeta.chipbox.player.common.Session
 import net.sigmabeta.chipbox.player.common.SessionType
 import net.sigmabeta.chipbox.player.director.PlayerState
@@ -335,7 +336,8 @@ class RealDirectorTest {
 
         val state = director.playbackState().first { it.state == PlayerState.ERROR }
         assertEquals(PlayerState.ERROR, state.state)
-        assertEquals("emulator crashed on last track", state.errorMessage)
+        assertEquals(PlaybackErrorReason.TRACK_FAILED, state.error?.reason)
+        assertEquals("emulator crashed on last track", state.error?.detail)
         director.release()
     }
 
@@ -352,9 +354,10 @@ class RealDirectorTest {
 
         val state = director.playbackState().first { it.state == PlayerState.ERROR }
         assertEquals(PlayerState.ERROR, state.state)
+        assertEquals(PlaybackErrorReason.TOO_MANY_FAILURES, state.error?.reason)
         assertTrue(
-            state.errorMessage?.contains("consecutive track failures") == true,
-            "expected the give-up message; got '${state.errorMessage}'"
+            state.error?.detail?.contains("consecutive track failures") == true,
+            "expected the give-up detail; got '${state.error?.detail}'"
         )
         director.release()
     }
@@ -410,7 +413,8 @@ class RealDirectorTest {
 
         val state = director.playbackState().first { it.state == PlayerState.ERROR }
         assertEquals(PlayerState.ERROR, state.state, "no track to skip to -> failed session")
-        assertTrue(state.errorMessage?.contains("stalled") == true, "the stall reason is surfaced")
+        assertEquals(PlaybackErrorReason.STALLED, state.error?.reason, "the stall reason is surfaced")
+        assertTrue(state.error?.detail?.contains("stalled") == true, "the stall detail is kept for logs")
         assertEquals(listOf(1L), gen.startTrackCalls, "nothing new queued")
         director.release()
     }
@@ -1015,7 +1019,7 @@ class RealDirectorTest {
 
         gen.emit(GeneratorEvent.Error("emulator crashed on last track"))
         val errored = director.playbackState().first { it.state == PlayerState.ERROR }
-        assertEquals("emulator crashed on last track", errored.errorMessage)
+        assertEquals("emulator crashed on last track", errored.error?.detail)
 
         val speakerPlaysBefore = speaker.playCalls
         director.request(SessionRequest.Play)
@@ -1023,7 +1027,7 @@ class RealDirectorTest {
         assertEquals(listOf(1L, 1L), gen.startTrackCalls, "play() in ERROR restarts the current track")
         val restarting = director.playbackState().first()
         assertEquals(PlayerState.ERROR, restarting.state, "still ERROR until the restarted track loads")
-        assertNull(restarting.errorMessage, "the stale error message is cleared on play")
+        assertNull(restarting.error, "the stale error is cleared on play")
 
         // The restarted track walks the state machine back through BUFFERING -> PLAYING exactly
         // like a STOPPED restart, re-spinning both the generation and consume loops.
@@ -1036,7 +1040,7 @@ class RealDirectorTest {
 
         val playing = director.playbackState().first { it.state == PlayerState.PLAYING }
         assertEquals(PlayerState.PLAYING, playing.state)
-        assertNull(playing.errorMessage)
+        assertNull(playing.error)
         assertTrue(speaker.playCalls > speakerPlaysBefore, "the consume loop restarts with the track")
         director.release()
     }
@@ -1056,7 +1060,8 @@ class RealDirectorTest {
         assertEquals(0, speaker.playCalls, "the consume loop isn't started without a track")
         val state = director.playbackState().first()
         assertEquals(PlayerState.ERROR, state.state, "stays in ERROR")
-        assertEquals(errored.errorMessage, state.errorMessage, "the error message still applies")
+        assertEquals(PlaybackErrorReason.AUDIO_OUTPUT_FAILED, errored.error?.reason)
+        assertEquals(errored.error, state.error, "the error still applies")
         director.release()
     }
 

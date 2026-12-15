@@ -88,4 +88,5 @@ class ChipboxApplication :
     override fun hatchet() = appGraph.hatchet
     override fun playbackSessionPersister() = appGraph.playbackSessionPersister
     override fun playbackHistoryRecorder() = appGraph.playbackHistoryRecorder
+    override fun stringProvider() = appGraph.stringProvider
 }

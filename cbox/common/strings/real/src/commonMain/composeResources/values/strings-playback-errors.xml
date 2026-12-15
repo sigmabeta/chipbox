@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="playback_error_track_failed">Couldn't play this track.</string>
+    <string name="playback_error_no_audio">This track didn't produce any audio.</string>
+    <string name="playback_error_stalled">Playback stalled.</string>
+    <string name="playback_error_audio_output_failed">Audio output stopped working.</string>
+    <string name="playback_error_too_many_failures">Playback stopped after several tracks in a row failed.</string>
+    <string name="playback_error_metadata_unavailable">Couldn't load track details.</string>
+    <string name="playback_error_invalid_session">Playback stopped because the queue is no longer available.</string>
+    <string name="playback_error_no_track_to_play">Couldn't find a track to play.</string>
+</resources>

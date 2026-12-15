@@ -19,6 +19,8 @@ import net.sigmabeta.chipbox.models.Artist
 import net.sigmabeta.chipbox.models.Game
 import net.sigmabeta.chipbox.models.Platform
 import net.sigmabeta.chipbox.models.Track
+import net.sigmabeta.chipbox.player.common.PlaybackError
+import net.sigmabeta.chipbox.player.common.PlaybackErrorReason
 import net.sigmabeta.chipbox.player.common.RepeatMode
 import net.sigmabeta.chipbox.player.common.Session
 import net.sigmabeta.chipbox.player.common.SessionType
@@ -337,37 +339,66 @@ class NowPlayingViewModelTest {
     fun `errorEvents append a NowPlayingError with the track-prefixed message`() = runTest(dispatcher) {
         val director = FakeDirector()
         val vm = newViewModel(director)
-        emitError(director, message = "decoder blew up", track = trackOf(1L, "Schala", gameTitle = "Chrono Trigger"))
+        emitError(
+            director,
+            reason = PlaybackErrorReason.TRACK_FAILED,
+            track = trackOf(1L, "Schala", gameTitle = "Chrono Trigger"),
+        )
         val state = vm.state.first { it.errors.isNotEmpty() }
         assertEquals(1, state.errors.size)
         // Game + title both ellipsized to 10 chars: "Chrono Tri…" + " - " + "Schala" + ": " + message
-        assertEquals("Chrono Tri… - Schala: decoder blew up", state.errors.single().message)
+        assertEquals("Chrono Tri… - Schala: PLAYBACK_ERROR_TRACK_FAILED", state.errors.single().message)
+    }
+
+    @Test
+    fun `the error log shows the reason's string, never the diagnostic detail`() = runTest(dispatcher) {
+        val director = FakeDirector()
+        val vm = newViewModel(director)
+        director.emitErrorSink(
+            PlayerErrorEvent(
+                error = PlaybackError(PlaybackErrorReason.NO_AUDIO, "java.io.IOException: decoder blew up"),
+                track = null,
+            ),
+        )
+        val state = vm.state.first { it.errors.isNotEmpty() }
+        assertEquals("PLAYBACK_ERROR_NO_AUDIO", state.errors.single().message)
+    }
+
+    @Test
+    fun `a fatal error resolves the model's error message through the string resources`() {
+        val state = NowPlayingState(
+            playback = playbackOf(PlayerState.ERROR).copy(
+                error = PlaybackError(PlaybackErrorReason.STALLED, "no audio for 5 seconds"),
+            ),
+        )
+        assertEquals("PLAYBACK_ERROR_STALLED", state.toContent(FakeStringProvider.ids()).errorMessage)
     }
 
     @Test
     fun `errorEvents without a track skip the prefix entirely`() = runTest(dispatcher) {
         val director = FakeDirector()
         val vm = newViewModel(director)
-        emitError(director, message = "session level error", track = null)
+        emitError(director, reason = PlaybackErrorReason.INVALID_SESSION, track = null)
         val state = vm.state.first { it.errors.isNotEmpty() }
-        assertEquals("session level error", state.errors.single().message)
+        assertEquals("PLAYBACK_ERROR_INVALID_SESSION", state.errors.single().message)
     }
 
     @Test
     fun `error log caps at MAX_VISIBLE_ERRORS keeping only the newest 3`() = runTest(dispatcher) {
         val director = FakeDirector()
         val vm = newViewModel(director)
-        repeat(5) { idx -> emitError(director, message = "err$idx", track = null) }
+        val reasons = PlaybackErrorReason.entries.take(5)
+        reasons.forEach { emitError(director, reason = it, track = null) }
         val state = vm.state.first { it.errors.size == 3 }
-        assertEquals(listOf("err2", "err3", "err4"), state.errors.map { it.message })
+        assertEquals(reasons.takeLast(3).map { "PLAYBACK_ERROR_${it.name}" }, state.errors.map { it.message })
     }
 
     @Test
     fun `each error gets a monotonic id so individual rows are stably keyed`() = runTest(dispatcher) {
         val director = FakeDirector()
         val vm = newViewModel(director)
-        emitError(director, message = "a", track = null)
-        emitError(director, message = "b", track = null)
+        emitError(director, reason = PlaybackErrorReason.TRACK_FAILED, track = null)
+        emitError(director, reason = PlaybackErrorReason.NO_AUDIO, track = null)
         val ids = vm.state.first { it.errors.size == 2 }.errors.map { it.id }
         assertEquals(2, ids.distinct().size)
         assertTrue(ids[1] > ids[0])
@@ -377,12 +408,12 @@ class NowPlayingViewModelTest {
     fun `DismissErrorClicked removes only the targeted id`() = runTest(dispatcher) {
         val director = FakeDirector()
         val vm = newViewModel(director)
-        emitError(director, message = "a", track = null)
-        emitError(director, message = "b", track = null)
+        emitError(director, reason = PlaybackErrorReason.TRACK_FAILED, track = null)
+        emitError(director, reason = PlaybackErrorReason.NO_AUDIO, track = null)
         val errs = vm.state.first { it.errors.size == 2 }.errors
         vm.sendAction(NowPlayingAction.DismissErrorClicked(id = errs.first().id))
         val after = vm.state.first { it.errors.size == 1 }
-        assertEquals("b", after.errors.single().message)
+        assertEquals("PLAYBACK_ERROR_NO_AUDIO", after.errors.single().message)
     }
 
     @Test
@@ -391,7 +422,7 @@ class NowPlayingViewModelTest {
         // fires. Verify the wipe by advancing past the window.
         val director = FakeDirector()
         val vm = newViewModel(director)
-        emitError(director, message = "boom", track = null)
+        emitError(director, reason = PlaybackErrorReason.TRACK_FAILED, track = null)
         vm.state.first { it.errors.isNotEmpty() }
         advanceTimeBy(ERROR_AUTO_CLEAR_MS + 1)
         assertTrue(vm.state.first { it.errors.isEmpty() }.errors.isEmpty())
@@ -404,10 +435,10 @@ class NowPlayingViewModelTest {
         // (well past the original 10s but only 5s into the new window).
         val director = FakeDirector()
         val vm = newViewModel(director)
-        emitError(director, message = "first", track = null)
+        emitError(director, reason = PlaybackErrorReason.TRACK_FAILED, track = null)
         vm.state.first { it.errors.isNotEmpty() }
         advanceTimeBy(9_000L)
-        emitError(director, message = "second", track = null)
+        emitError(director, reason = PlaybackErrorReason.STALLED, track = null)
         advanceTimeBy(5_000L)
         assertEquals(2, vm.state.value.errors.size, "Second error reset the timer; log is still up")
     }
@@ -427,8 +458,8 @@ class NowPlayingViewModelTest {
         telemetry = telemetry,
     )
 
-    private suspend fun emitError(director: FakeDirector, message: String, track: Track?) {
-        director.emitErrorSink(PlayerErrorEvent(message = message, track = track))
+    private suspend fun emitError(director: FakeDirector, reason: PlaybackErrorReason, track: Track?) {
+        director.emitErrorSink(PlayerErrorEvent(error = PlaybackError(reason, "detail"), track = track))
     }
 
     private fun trackOf(
@@ -463,7 +494,7 @@ class NowPlayingViewModelTest {
         generatorProducedMs = 0L,
         playbackSpeed = 1.0f,
         skipForwardAllowed = false,
-        errorMessage = null,
+        error = null,
     )
 
     private suspend fun CoroutineScope.collectAndDispatch(
