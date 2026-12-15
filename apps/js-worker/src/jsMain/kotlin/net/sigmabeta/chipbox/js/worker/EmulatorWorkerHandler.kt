@@ -14,7 +14,7 @@ import org.khronos.webgl.Int8Array
  * core (see `main`); this class holds no lock itself.
  *
  * A `render-probe` stages its bytes in [fileSystem] the way the app's track stager lays out a
- * track (`<dir>/main.<ext>`), drives the core's own `Wasm*Emulator` through load and render, and
+ * track (`<dir>/main.<ext>` and its siblings), drives the core's own `Wasm*Emulator` through load and render, and
  * removes the staged file again.
  */
 class EmulatorWorkerHandler(
@@ -79,6 +79,12 @@ class EmulatorWorkerHandler(
         return try {
             fileSystem.createDirectories(directory)
             fileSystem.write(path) { write(Int8Array(request.bytes).unsafeCast<ByteArray>()) }
+            for (sibling in request.siblings) {
+                require(sibling.name.isNotEmpty() && '/' !in sibling.name && sibling.name != path.name) {
+                    "A sibling needs a plain file name other than the track's, not '${sibling.name}'"
+                }
+                fileSystem.write(directory / sibling.name) { write(Int8Array(sibling.bytes).unsafeCast<ByteArray>()) }
+            }
             emulator.setTrackNumber(request.track)
             emulator.loadTrackInternal(path.toString())
             val loadError = emulator.getLastError()

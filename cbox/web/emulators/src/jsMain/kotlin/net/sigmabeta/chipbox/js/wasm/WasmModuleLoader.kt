@@ -53,7 +53,7 @@ suspend fun <T : Any> loadWasmModule(
     name: String,
     loaderUrl: String,
     factoryName: String,
-    factory: () -> Promise<T>,
+    factory: (moduleArgs: dynamic) -> Promise<T>,
 ): T {
     @Suppress("UNCHECKED_CAST")
     moduleCache[name]?.let { return it as T }
@@ -108,7 +108,7 @@ private fun <T : Any> injectAndInstantiate(
     name: String,
     loaderUrl: String,
     factoryName: String,
-    factory: () -> Promise<T>,
+    factory: (moduleArgs: dynamic) -> Promise<T>,
 ): Promise<T> = if (hasDocument()) {
     injectScriptAndInstantiate(name, loaderUrl, factoryName, factory)
 } else {
@@ -123,7 +123,7 @@ private fun <T : Any> importAndInstantiate(
     name: String,
     loaderUrl: String,
     factoryName: String,
-    factory: () -> Promise<T>,
+    factory: (moduleArgs: dynamic) -> Promise<T>,
 ): Promise<T> {
     val importError = importScriptsOrError(loaderUrl)
     if (importError != null) {
@@ -134,7 +134,7 @@ private fun <T : Any> importAndInstantiate(
         }
         return rejected(WasmLoadFailure(name, loaderUrl, kind, "importScripts threw $importError"))
     }
-    return callFactory(name, loaderUrl, factoryName, factory, onFailure = {})
+    return callFactory(name, loaderUrl, factoryName, workerModuleArgs(loaderUrl), factory, onFailure = {})
 }
 
 /**
@@ -155,14 +155,14 @@ private fun <T : Any> injectScriptAndInstantiate(
     name: String,
     loaderUrl: String,
     factoryName: String,
-    factory: () -> Promise<T>,
+    factory: (moduleArgs: dynamic) -> Promise<T>,
 ): Promise<T> {
     val selector = scriptSelector(name)
     val existing = document.querySelector(selector) as? HTMLScriptElement
     return if (existing != null) {
         // Script tag already in the DOM (HMR after a hot reload, etc.); the factory global is
         // available immediately, no need to wait for another load event.
-        callFactory(name, loaderUrl, factoryName, factory, onFailure = { existing.remove() })
+        callFactory(name, loaderUrl, factoryName, undefined, factory, onFailure = { existing.remove() })
     } else {
         Promise { resolve, reject ->
             val script = document.createElement("script") as HTMLScriptElement
@@ -191,7 +191,7 @@ private fun <T : Any> injectScriptAndInstantiate(
                         return@addEventListener
                     }
                     try {
-                        val _ = factory().then(
+                        val _ = factory(undefined).then(
                             { module ->
                                 script.remove()
                                 resolve(module)
@@ -254,7 +254,8 @@ private fun <T : Any> callFactory(
     name: String,
     loaderUrl: String,
     factoryName: String,
-    factory: () -> Promise<T>,
+    moduleArgs: dynamic,
+    factory: (moduleArgs: dynamic) -> Promise<T>,
     onFailure: () -> Unit,
 ): Promise<T> {
     val globalFactory = globalFactory(factoryName)
@@ -273,7 +274,7 @@ private fun <T : Any> callFactory(
         )
     }
     return try {
-        factory()
+        factory(moduleArgs)
     } catch (t: Throwable) {
         onFailure()
         rejected(
@@ -289,6 +290,19 @@ private fun <T : Any> callFactory(
 
 private fun <T> rejected(failure: WasmLoadFailure): Promise<T> =
     Promise { _, reject -> reject(WasmModuleLoadException(failure)) }
+
+/**
+ * The Emscripten module arguments for a load in a worker. Emscripten finds the `.wasm` next to the
+ * script that defined the factory, which in a worker is the worker's own script (`/`), not the
+ * loader (`/wasm/`), so `locateFile` points it back at the loader's directory. The window path
+ * passes no arguments (`undefined`), exactly as before, and the factory falls back to its defaults.
+ */
+private fun workerModuleArgs(loaderUrl: String): dynamic {
+    val directory = loaderUrl.substringBeforeLast('/') + "/"
+    val args: dynamic = js("({})")
+    args.locateFile = { path: String, _: String -> directory + path }
+    return args
+}
 
 /** The factory global the loader defined: `window` and a worker's `self` are both `globalThis`. */
 @Suppress("UnusedParameter") // Read by the js() expression.

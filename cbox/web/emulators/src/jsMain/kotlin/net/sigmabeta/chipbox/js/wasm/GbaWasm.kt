@@ -29,7 +29,7 @@ external interface ChipboxGbaModule {
     val FS: EmscriptenFs
 }
 
-private external val chipboxGba: () -> Promise<ChipboxGbaModule>
+private external val chipboxGba: (moduleArgs: dynamic) -> Promise<ChipboxGbaModule>
 
 suspend fun loadChipboxGba(): ChipboxGbaModule =
-    loadWasmModule("gba", "/wasm/chipbox_gba.js", "chipboxGba") { chipboxGba() }
+    loadWasmModule("gba", "/wasm/chipbox_gba.js", "chipboxGba") { moduleArgs -> chipboxGba(moduleArgs) }

@@ -36,7 +36,7 @@ external interface ChipboxSsfModule {
     val FS: EmscriptenFs
 }
 
-private external val chipboxSsf: () -> Promise<ChipboxSsfModule>
+private external val chipboxSsf: (moduleArgs: dynamic) -> Promise<ChipboxSsfModule>
 
 suspend fun loadChipboxSsf(): ChipboxSsfModule =
-    loadWasmModule("ssf", "/wasm/chipbox_ssf.js", "chipboxSsf") { chipboxSsf() }
+    loadWasmModule("ssf", "/wasm/chipbox_ssf.js", "chipboxSsf") { moduleArgs -> chipboxSsf(moduleArgs) }

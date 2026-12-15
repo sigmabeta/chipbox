@@ -15,11 +15,12 @@ import org.khronos.webgl.ArrayBuffer
  * |---|---|---|
  * | `ping` | — | `pong` (`bundle`, `protocolVersion`) |
  * | `load-core` | `core` | `core-loaded` (`core`, `elapsedMs`) or `failed` |
- * | `render-probe` | `core`, `extension`, `track`, `bytes` (ArrayBuffer), `frames` | `rendered` (`core`, `sampleRate`, `frames`, `pcm`) or `failed` |
+ * | `render-probe` | `core`, `extension`, `track`, `bytes` (ArrayBuffer), `frames`, optional `siblings` | `rendered` (`core`, `sampleRate`, `frames`, `pcm`) or `failed` |
  *
  * `failed` carries `request` (the request's `type`), `message` and, for a module that failed to
  * load, `failureKind` (a `WasmLoadFailureKind` name). `pcm` is interleaved stereo signed 16-bit
- * PCM, transferred, not copied; so is a request's `bytes`.
+ * PCM, transferred, not copied; so are a request's `bytes`. `siblings` is an array of
+ * `{ name, bytes }`: files staged next to the track, such as a PSF-family `_lib` (also transferred).
  */
 sealed interface EmulatorWorkerRequest {
     val id: Int
@@ -31,8 +32,8 @@ sealed interface EmulatorWorkerRequest {
     data class LoadCore(override val id: Int, val core: String) : EmulatorWorkerRequest
 
     /**
-     * Stages [bytes] as a track file with [extension], loads sub-track [track] with [core]'s
-     * emulator and renders up to [frames] stereo frames.
+     * Stages [bytes] as a track file with [extension], and [siblings] next to it, loads sub-track
+     * [track] with [core]'s emulator and renders up to [frames] stereo frames.
      */
     class RenderProbe(
         override val id: Int,
@@ -41,8 +42,12 @@ sealed interface EmulatorWorkerRequest {
         val track: Int,
         val bytes: ArrayBuffer,
         val frames: Int,
+        val siblings: List<StagedFile> = emptyList(),
     ) : EmulatorWorkerRequest
 }
+
+/** A file staged next to a probed track, under its own [name] (a PSF-family `_lib`, a `.gsflib`). */
+class StagedFile(val name: String, val bytes: ArrayBuffer)
 
 sealed interface EmulatorWorkerResponse {
     val id: Int
@@ -116,7 +121,13 @@ object EmulatorWorkerProtocol {
                 message.track = request.track
                 message.bytes = request.bytes
                 message.frames = request.frames
-                EncodedWorkerMessage(message, arrayOf(request.bytes))
+                message.siblings = request.siblings.map { sibling ->
+                    val file: dynamic = js("({})")
+                    file.name = sibling.name
+                    file.bytes = sibling.bytes
+                    file
+                }.toTypedArray()
+                EncodedWorkerMessage(message, arrayOf<Any>(request.bytes) + request.siblings.map { it.bytes })
             }
         }
     }
@@ -172,6 +183,7 @@ object EmulatorWorkerProtocol {
                 track = data.int("track"),
                 bytes = data.arrayBuffer("bytes"),
                 frames = data.int("frames"),
+                siblings = data.siblings(),
             )
 
             else -> throw MalformedWorkerMessage("unknown request type '$type'")
@@ -233,6 +245,12 @@ object EmulatorWorkerProtocol {
         val value = number(key)
         if (value != value.toInt().toDouble()) throw MalformedWorkerMessage("'$key' is not a whole number")
         return value.toInt()
+    }
+
+    private fun Any?.siblings(): List<StagedFile> {
+        val value = field("siblings") ?: return emptyList()
+        if (!js("Array").isArray(value).unsafeCast<Boolean>()) throw MalformedWorkerMessage("'siblings' is not an array")
+        return value.unsafeCast<Array<Any?>>().map { StagedFile(it.string("name"), it.arrayBuffer("bytes")) }
     }
 
     private fun Any?.arrayBuffer(key: String): ArrayBuffer {

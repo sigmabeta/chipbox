@@ -36,7 +36,7 @@ external interface ChipboxVgmstreamModule {
     val FS: EmscriptenFs
 }
 
-private external val chipboxVgmstream: () -> Promise<ChipboxVgmstreamModule>
+private external val chipboxVgmstream: (moduleArgs: dynamic) -> Promise<ChipboxVgmstreamModule>
 
 suspend fun loadChipboxVgmstream(): ChipboxVgmstreamModule =
-    loadWasmModule("vgmstream", "/wasm/chipbox_vgmstream.js", "chipboxVgmstream") { chipboxVgmstream() }
+    loadWasmModule("vgmstream", "/wasm/chipbox_vgmstream.js", "chipboxVgmstream") { moduleArgs -> chipboxVgmstream(moduleArgs) }

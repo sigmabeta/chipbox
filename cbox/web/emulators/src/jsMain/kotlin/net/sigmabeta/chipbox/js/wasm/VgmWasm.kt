@@ -34,7 +34,7 @@ external interface ChipboxVgmModule {
     val HEAP16: Int16Array
 }
 
-private external val chipboxVgm: () -> Promise<ChipboxVgmModule>
+private external val chipboxVgm: (moduleArgs: dynamic) -> Promise<ChipboxVgmModule>
 
 suspend fun loadChipboxVgm(): ChipboxVgmModule =
-    loadWasmModule("vgm", "/wasm/chipbox_vgm.js", "chipboxVgm") { chipboxVgm() }
+    loadWasmModule("vgm", "/wasm/chipbox_vgm.js", "chipboxVgm") { moduleArgs -> chipboxVgm(moduleArgs) }
