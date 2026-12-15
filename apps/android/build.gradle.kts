@@ -243,7 +243,7 @@ dependencies {
     implementation(projects.cbox.common.capabilities.api)
     // Pure contract module — used only for the fixed device-benchmark layout
     // (DeviceBenchmarkLayout) the `benchmark`-variant seed rebases onto.
-    implementation(projects.testing.perfbenchCore)
+    implementation(projects.testing.benchResults)
     implementation(projects.cbox.common.crash.real)
     implementation(projects.cbox.common.strings.real)
     implementation(projects.cbox.android.artworkprovider.api)

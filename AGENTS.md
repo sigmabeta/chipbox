@@ -104,6 +104,11 @@ scripts/ci/verify.sh --web                    # opt-in web suite (WASM bundle + 
   compile takes ~an hour and only passes reliably in CI): pass `--web` (or name
   `web`) to include it. `--web-image` adds the Docker `smoke`-target build (from
   the Gradle-built distribution, as CI does) + the container smoke.
+- `scripts/ci/verify.sh unit-test` and CI's `unit-test` job run `jvmTest`,
+  `buildLogicTest`, and explicit module test paths (`:cbox:android:services:api:testDebugUnitTest`,
+  `:testing:host-bench:test`, `:apps:jvm:test`, `:apps:server:test`,
+  `:apps:android:testDebugUnitTest`). Never use a bare `testDebugUnitTest`
+  selector in the gate: it re-records Paparazzi goldens on screenshot modules.
 
 - Run **ktlint and detekt together**; both gate commit/push.
 - Gradle prints thousands of task lines: redirect a long run to a file and grep it
@@ -118,7 +123,7 @@ scripts/ci/verify.sh --web                    # opt-in web suite (WASM bundle + 
 - **Never create or boot an emulator/AVD.** A **physical device already on `adb`**
   is fair game — run the device checks on it. The device recipes (corpus + snapshot
   push, `ANDROID_SERIAL` pinning, the duplicate-device trap, the arm64-only benchmark
-  APK, per-scenario tuning) are in `benchmark/README.md`; background in
+  APK, per-scenario tuning) are in `device-bench/README.md`; background in
   `arch-docs/scroll-performance-plan.md`. Hand off only what has no attached
   hardware. Don't `git commit`/`push` unless explicitly asked.
 - Always run `scripts/ci/verify.sh` (the full CI-mirroring suite — lint, unit tests,
@@ -150,7 +155,11 @@ scripts/ci/verify.sh --web                    # opt-in web suite (WASM bundle + 
   The wrappers run on SAGE's perfbench harness (`sage/testing/perfbench`: its
   `device-common.sh` and the result schema); chipbox adds only the
   corpus staging (`scripts/benchmark/device-setup.sh`) and its `audio`/`cache` axes.
-  See `benchmark/README.md`.
+  The modules are named by role: `:device-bench` (the device test APK the wrappers
+  run), `:testing:host-bench` (the host CLI: host axes, `snapshot`, `reader-parity`)
+  and `:testing:bench-results` (chipbox's side of the result contract, used by both).
+  They were `:benchmark`, `:testing:perfbench` and `:testing:perfbench-core`; result
+  folders keep their `build/perfbench-*` names. See `device-bench/README.md`.
 
 ## Worktrees
 

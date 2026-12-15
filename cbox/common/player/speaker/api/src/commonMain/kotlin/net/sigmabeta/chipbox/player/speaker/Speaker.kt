@@ -8,8 +8,8 @@ import kotlinx.coroutines.flow.StateFlow
  * (Generator → buffer manager → Speaker) and writes them to a sink.
  *
  * Production wiring (Android + JVM apps) goes through [BaseSpeaker], whose subclasses pick the
- * sink: [net.sigmabeta.chipbox.player.speaker.real.RealSpeaker] writes to Android's
- * `AudioTrack`, the JVM counterpart writes to `javax.sound.sampled.SourceDataLine`,
+ * sink: [net.sigmabeta.chipbox.player.speaker.real.RealSpeaker] plays through SAGE's Oboe
+ * output on Android, the JVM counterpart through SAGE's `SourceDataLine` output,
  * [net.sigmabeta.chipbox.player.speaker.file.FileSpeaker] writes to a WAV file, and
  * [net.sigmabeta.chipbox.player.speaker.text.TextSpeaker] writes a level diagram to stdout.
  * Tests can implement this interface directly to drive the

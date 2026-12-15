@@ -19,6 +19,7 @@ import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
+import kotlin.time.Instant
 
 class CrashTelemetryDrainTest {
     private lateinit var crashDir: File
@@ -114,8 +115,24 @@ class CrashTelemetryDrainTest {
                 stack = "java.io.IOException\n" +
                     "\tat net.sigmabeta.chipbox.Reader.read(Reader.kt:42)",
                 recentErrors = listOf("Scanner"),
+                timestamp = Instant.fromEpochMilliseconds(200L),
             ),
             sentCrashes().single(),
+        )
+    }
+
+    @Test
+    fun `a sent crash Event carries the crash's own time`() = runTest {
+        writeReport(timestampMs = 150L, threadName = "first")
+        writeReport(timestampMs = 250L, threadName = "second")
+        val sink = RecordingSink()
+        val consent = FakeTelemetryConsent()
+
+        drain(FakeStorage(mapOf(MARKER to "100")), consent, RealChipboxTelemetry(sink, consent)).drain()
+
+        assertEquals(
+            listOf(Instant.fromEpochMilliseconds(150L), Instant.fromEpochMilliseconds(250L)),
+            sink.events.map { it.timestamp },
         )
     }
 

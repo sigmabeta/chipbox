@@ -2,7 +2,7 @@ package net.sigmabeta.chipbox.player.common
 
 /**
  * The one shared answer for a track whose leading silence reached [STALL_TIMEOUT_MS] without an
- * audible frame. Kept beside [SilenceTracker] so the cache writer, generator and perfbench all
+ * audible frame. Kept beside [SilenceTracker] so the cache writer, generator and host-bench all
  * report the exact same error text.
  */
 val NO_AUDIO_ERROR_MESSAGE: String =

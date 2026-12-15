@@ -20,7 +20,7 @@ RealGenerator ── decode loop on IO ──► PcmTrackSource               �
 RealBufferManager ── bounded ShortArray pool (empty/full channels) ─┤
    ▼ AudioBuffer                                                     │
 BaseSpeaker consume loop ──► onAudioReceived()                      │
-   │  RealSpeaker: AudioTrack (Android) / SourceDataLine (JVM)      │
+   │  SAGE AudioOutput: Oboe (Android) / SourceDataLine (JVM)       │
    │  applies fade + loudness normalization                         │
    └────────────────── Speaker.events() ───────────────────────────┘
 ```
@@ -91,7 +91,7 @@ last audible buffer, dropping the held trailing silent buffers. The **generator*
 only owns the leading trim/abort, which it re-checks on cached files (a no-op
 there, since the writer only keeps a leading run under 5 s); after audio starts
 it passes PCM through untouched.
-`UncachedPcmTrackSourceFactory` is perfbench-only; `perfbench cache --uncached`
+`UncachedPcmTrackSourceFactory` is host-bench-only; `host-bench cache --uncached`
 drains it exactly as the writer would, so both modes report the same errors.
 
 ## Emulators — `cbox/common/player/emulators` + `cbox/native/*`
@@ -159,10 +159,21 @@ calls it from `request` for play-starting requests before launching coroutine
 work; browser sinks create/resume their `AudioContext` there, device sinks
 no-op.
 
-Sinks (platform seam):
-- `RealSpeaker` (androidMain) — `AudioTrack`; re-inits on sample-rate change;
-  position from `playbackHeadPosition`.
-- a JVM `SourceDataLine` impl (jvmMain).
+The fade + gain stage is `VolumeProcessor`, which applies its smoothed gain
+through SAGE's `:common:audio:gain` `GainProcessor` (see `sage-integration.md`).
+
+Sinks (platform seam). The device sinks play through SAGE's `:common:audio:output-*`
+(`sage-integration.md`): `AudioOutputSpeaker` (`speaker/real`, shared JVM/Android)
+queues each processed buffer into a stereo PCM ring that the output's renderer
+drains, blocking the consume loop while the ring is full; it rebuilds the output
+on a sample-rate change, maps pause/resume to the output, flushes ring + output
+(+ resampler) on seek, and derives position from `framesPlayed` since the last
+buffer's track frame. A disconnect reopens the output; other output failures emit
+`SpeakerEvent.Error` and the next buffer builds a fresh one.
+- `RealSpeaker` (androidMain) — SAGE `AndroidAudioOutput` (Oboe, shared,
+  non-low-latency, stereo).
+- `SourceDataLineSpeaker` (jvmMain) — SAGE `DesktopAudioOutput` (`SourceDataLine`).
+- `WebAudioSpeaker` (apps/js) — chipbox's own `AudioWorklet` sink.
 - `FileSpeaker`/`TextSpeaker` fakes — WAV file / stdout level meter (headless).
 
 `SpeakerEvent`: `Buffering(positionMs)`, `Playing(positionMs)`,

@@ -8,6 +8,7 @@ import net.sigmabeta.chipbox.telemetry.TelemetryConsent
 import net.sigmabeta.chipbox.telemetry.TelemetryCrash
 import net.sigmabeta.chipbox.telemetry.real.TelemetryCrashFields
 import net.sigmabeta.sage.storage.common.Storage
+import kotlin.time.Instant
 
 /**
  * Sends the crashes the app recorded locally as `crash` **Events**, at the next launch (Android and
@@ -56,5 +57,6 @@ class CrashTelemetryDrain(
         thread = TelemetryCrashFields.name(threadName),
         stack = TelemetryCrashFields.stack(stackTrace),
         recentErrors = TelemetryCrashFields.recentErrors(recentErrors.map { it.tag }),
+        timestamp = Instant.fromEpochMilliseconds(timestampMs),
     )
 }

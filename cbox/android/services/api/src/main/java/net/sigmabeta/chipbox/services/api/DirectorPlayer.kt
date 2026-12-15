@@ -22,13 +22,17 @@ import net.sigmabeta.chipbox.player.director.ChipboxPlaybackState
 import net.sigmabeta.chipbox.player.director.Director
 import net.sigmabeta.chipbox.player.director.PlayerState
 import net.sigmabeta.chipbox.player.director.SessionRequest
+import net.sigmabeta.chipbox.player.director.playbackErrorStringId
 import net.sigmabeta.chipbox.services.api.transformers.toMediaMetadata
 import net.sigmabeta.sage.logging.Hatchet
+import net.sigmabeta.sage.ui.StringProvider
 
 class DirectorPlayer(
     private val director: Director,
     context: Context,
     private val hatchet: Hatchet,
+    // Resolves the playback error text media controllers show for PlayerState.ERROR.
+    private val stringProvider: StringProvider,
 ) : SimpleBasePlayer(Looper.getMainLooper()),
     AudioFocusHelper.Callbacks {
 
@@ -111,7 +115,7 @@ class DirectorPlayer(
         if (playbackState.state == PlayerState.ERROR) {
             builder.setPlayerError(
                 PlaybackException(
-                    playbackState.errorMessage,
+                    playbackState.error?.let { stringProvider.getString(playbackErrorStringId(it.reason)) },
                     null,
                     PlaybackException.ERROR_CODE_UNSPECIFIED,
                 )
@@ -325,7 +329,7 @@ class DirectorPlayer(
             generatorProducedMs = 0L,
             playbackSpeed = 1.0f,
             skipForwardAllowed = false,
-            errorMessage = null,
+            error = null,
         )
 
         private const val PREV_PLACEHOLDER_UID = "chipbox.prev_placeholder"

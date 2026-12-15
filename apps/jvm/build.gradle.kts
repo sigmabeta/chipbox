@@ -38,7 +38,7 @@ val nativeLibsDirFile: File = layout.buildDirectory.dir("jvm-native/libs").get()
 val nativeLibsTask = tasks.named("chipboxHostNativeLibs")
 
 // Expose the host-built native directory to sibling JVM consumers (the testing harnesses under
-// :testing: — abrender and perfbench) as a consumable configuration. They used to read
+// :testing: — abrender and host-bench) as a consumable configuration. They used to read
 // `project(":apps:jvm").layout` directly, which Isolated Projects forbids (a project accessing
 // another project's layout). The configuration carries the directory as an outgoing artifact with
 // `builtBy` its producing task; consumers select it by name via
@@ -263,7 +263,7 @@ dependencies {
     // the graph; Main.kt restores on launch and snapshots on shutdown. Storage is sage's PropertiesFileStorage.
     implementation(projects.cbox.common.player.persistence.di)
     // SourceDataLineSpeaker (the JVM/desktop Speaker) now lives in the shared player:speaker:real
-    // module's jvmMain alongside the Android AudioTrack impl in androidMain.
+    // module's jvmMain alongside the Android (Oboe) impl in androidMain.
     implementation(projects.cbox.common.player.speaker.real)
     implementation(projects.cbox.common.player.speaker.api)
     // FileSpeaker / TextSpeaker selected by the debug speaker-source setting.

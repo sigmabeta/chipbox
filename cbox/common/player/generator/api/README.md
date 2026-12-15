@@ -15,7 +15,7 @@ lives in `:cbox:common:player:generator:real`; in-memory doubles in
 | --- | --- |
 | `Generator.kt` | The producer interface the `Director` drives: `events()`/`debugInfo()` hot flows plus the transport surface `startTrack`/`play`/`pause`/`stop`/`seek`/`release`. |
 | `BaseGenerator.kt` | Production base class implementing `Generator`. Owns the single-coroutine decode loop, the 1-slot next-track `Channel`, leading-silence trimming (with the shared `SilenceTracker` abort; the trailing cut is the cache writer's), render-ahead wait (`Rendering` heartbeats), buffer fill/recycle, and source teardown. Subclasses supply only a `PcmTrackSource.Factory`. |
-| `GeneratorEvent.kt` | Sealed event type the loop emits: `Loading`, `Emitting(producedMs, trackId, cachedMs)`, `Rendering(cachedMs)`, `TrackChange` (a `data object`), `Error`. |
+| `GeneratorEvent.kt` | Sealed event type the loop emits: `Loading`, `Emitting(producedMs, trackId, cachedMs)`, `Rendering(cachedMs)`, `TrackChange` (a `data object`), `Error(message, reason)` (diagnostic text plus the user-facing `PlaybackErrorReason`: `NO_AUDIO` for the silence rule, otherwise `TRACK_FAILED`). |
 | `GeneratorDebugInfo.kt` | Observational snapshot (current track, sample rate, `producedMs`, `looping`, last event/error, source diagnostics) for the debug PlaybackStatus screen. |
 | `BaseGeneratorTeardownTest.kt` | `commonTest` regression guard: `stop()` must await the source close (so the next track's load can't race the singleton emulator's teardown) and a cold start resets the buffer pool. |
 | `BaseGeneratorSilenceRuleTest.kt` | `commonTest` guard on a one-buffer pool: 5 s of leading silence aborts with the shared message, and a shorter mid-track gap is emitted intact. |

@@ -29,7 +29,7 @@ app_test_stub scripts/benchmark/device-startup.sh STUB_DEVICE_RC
 # ---- --list keeps every task name, device axes included
 app_test_run -- --list
 assert_rc "--list rc" 0 "$RC"
-assert_eq "--list names" "static-analysis docker-release download-page r8-keepnames-test permission-specs-test benchmark unit-test screenshot shared-build web web-image android-lint release-jvm apk device-audio device-ui device-startup" "$(echo $OUT)"
+assert_eq "--list names" "static-analysis docker-release download-page r8-keepnames-test permission-specs-test abrender-serial-test benchmark unit-test screenshot shared-build web web-image android-lint release-jvm apk device-audio device-ui device-startup" "$(echo $OUT)"
 
 # ---- --help prints the header
 app_test_run -- --help
@@ -38,7 +38,7 @@ assert_contains "--help" "$OUT" "verify.sh — run the same verification tasks C
 # ---- default run: no opt-in tasks, gradle flags kept, summary table
 app_test_run -- unit-test screenshot
 assert_rc "default rc" 0 "$RC"
-assert_contains "gradle flags" "$CALLS" "gradlew jvmTest buildLogicTest :cbox:android:services:api:testDebugUnitTest :testing:perfbench:test --continue -Pchipbox.skipNative --build-cache --configuration-cache --console=plain"
+assert_contains "gradle flags" "$CALLS" "gradlew jvmTest buildLogicTest :cbox:android:services:api:testDebugUnitTest :testing:host-bench:test :apps:jvm:test :apps:server:test :apps:android:testDebugUnitTest --continue -Pchipbox.skipNative --build-cache --configuration-cache --console=plain"
 assert_contains "table" "$OUT" "OVERALL: PASS"
 assert_file "summary" "$APP/build/verification/summary.txt"
 assert_file "log" "$APP/build/verification/logs/unit-test.log"

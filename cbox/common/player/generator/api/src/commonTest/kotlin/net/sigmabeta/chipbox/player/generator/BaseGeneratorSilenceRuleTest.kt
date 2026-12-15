@@ -16,6 +16,7 @@ import net.sigmabeta.chipbox.models.Track
 import net.sigmabeta.chipbox.player.buffer.AudioBuffer
 import net.sigmabeta.chipbox.player.buffer.ProducerBufferManager
 import net.sigmabeta.chipbox.player.cache.PcmTrackSource
+import net.sigmabeta.chipbox.player.common.PlaybackErrorReason
 import net.sigmabeta.chipbox.player.common.SHORTS_PER_FRAME
 import net.sigmabeta.chipbox.repository.Repository
 import net.sigmabeta.chipbox.repository.fake.FakeRepository
@@ -46,6 +47,11 @@ class BaseGeneratorSilenceRuleTest {
         assertEquals(
             listOf("Track produced no audio within the first 5 seconds."),
             run.events.filterIsInstance<GeneratorEvent.Error>().map { it.message },
+        )
+        assertEquals(
+            listOf(PlaybackErrorReason.NO_AUDIO),
+            run.events.filterIsInstance<GeneratorEvent.Error>().map { it.reason },
+            "the user is told the track had no audio, not that it failed to load",
         )
         assertTrue(run.sent.isEmpty(), "no buffer should be emitted for a track with no audio")
     }

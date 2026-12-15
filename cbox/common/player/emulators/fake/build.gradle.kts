@@ -13,6 +13,7 @@ kotlin {
             dependencies {
                 api(projects.cbox.common.player.emulators.api)
                 api(libs.kotlinx.coroutines.core)
+                implementation(libs.sage.common.audio.synth)
             }
         }
 

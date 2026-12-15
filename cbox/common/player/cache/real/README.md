@@ -22,7 +22,7 @@ Grouped by role:
   JS skips the WASM module fetch)
   and `UncachedPcmTrackSourceFactory` (cache-bypass fallback: live emulator per
   track, no read-through, no writer, no janitor — not wired into the app; only
-  perfbench's `cache --uncached` uses it).
+  host-bench's `cache --uncached` uses it).
 - **`PcmTrackSource` implementations** — `CachedFilePcmSource` (cache **hit**:
   random-access reads over a complete file, no emulation), `CachingPcmSource`
   (cache **miss**: a writer coroutine races the emulator into `.pcm.tmp` while the

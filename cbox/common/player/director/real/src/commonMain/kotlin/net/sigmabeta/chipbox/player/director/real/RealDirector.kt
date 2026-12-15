@@ -19,6 +19,8 @@ import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.launch
 import net.sigmabeta.chipbox.models.Platform
 import net.sigmabeta.chipbox.models.Track
+import net.sigmabeta.chipbox.player.common.PlaybackError
+import net.sigmabeta.chipbox.player.common.PlaybackErrorReason
 import net.sigmabeta.chipbox.player.common.RepeatMode
 import net.sigmabeta.chipbox.player.common.STALL_TIMEOUT_MS
 import net.sigmabeta.chipbox.player.common.Session
@@ -133,7 +135,7 @@ class RealDirector(
             generatorProducedMs = 0L,
             playbackSpeed = 1.0f,
             skipForwardAllowed = false,
-            errorMessage = null,
+            error = null,
         ),
         session = null,
         setlist = null,
@@ -152,7 +154,7 @@ class RealDirector(
         data object ArmWatchdog : Effect
         data object CancelWatchdog : Effect
         data class EmitMetadata(val track: Track) : Effect
-        data class PublishError(val message: String, val trackId: Long?) : Effect
+        data class PublishError(val error: PlaybackError, val trackId: Long?) : Effect
     }
 
     private fun Model.with(vararg effects: Effect): Pair<Model, List<Effect>> = this to effects.asList()
@@ -338,7 +340,7 @@ class RealDirector(
                 Effect.ArmWatchdog -> armStallWatchdog()
                 Effect.CancelWatchdog -> cancelStallWatchdog()
                 is Effect.EmitMetadata -> metadataStateMutable.emit(effect.track)
-                is Effect.PublishError -> publishError(effect.message, effect.trackId)
+                is Effect.PublishError -> publishError(effect.error, effect.trackId)
             }
         }
     }
@@ -442,7 +444,9 @@ class RealDirector(
                 session.type == SessionType.SINGLE_TRACK -> session.contentId
 
                 else -> {
-                    emitError("Unable to find a track id to play.")
+                    emitError(
+                        PlaybackError(PlaybackErrorReason.NO_TRACK_TO_PLAY, "Unable to find a track id to play."),
+                    )
                     return@launch
                 }
             }
@@ -627,7 +631,7 @@ class RealDirector(
                 consecutiveFailures = 0,
                 // A restart supersedes the error that ended the previous attempt: clear it up front
                 // so the mini-player warning goes away as soon as the user taps play.
-                playback = model.playback.copy(errorMessage = null),
+                playback = model.playback.copy(error = null),
                 // Restarting from the top invalidates a restore offset aimed at the failed load;
                 // leaving it set would make the restarted track load straight back into PAUSED.
                 pendingResumeMs = null,
@@ -656,7 +660,8 @@ class RealDirector(
             )
             internalEvents.emit(
                 GeneratorEvent.Error(
-                    "Playback stalled: no audio for ${STALL_TIMEOUT_MS / MILLIS_PER_SECOND} seconds."
+                    "Playback stalled: no audio for ${STALL_TIMEOUT_MS / MILLIS_PER_SECOND} seconds.",
+                    PlaybackErrorReason.STALLED,
                 )
             )
         }
@@ -1058,14 +1063,11 @@ class RealDirector(
         val session = m.session
         val setlist = m.setlist
         if (session == null || setlist == null) {
-            val detail = if (session == null) "Invalid session." else "Invalid setlist."
-            hatchet.e("Error: $detail")
+            val error = invalidSessionError(session)
+            hatchet.e("Error: ${error.detail} Unable to determine if next track available.")
             return m.copy(
-                playback = m.playback.copy(
-                    state = PlayerState.ERROR,
-                    errorMessage = "Unable to determine if next track available.",
-                ),
-            ).with(Effect.CancelWatchdog, Effect.PublishError(detail, currentTrackId(m)))
+                playback = m.playback.copy(state = PlayerState.ERROR, error = error),
+            ).with(Effect.CancelWatchdog, Effect.PublishError(error, currentTrackId(m)))
         }
 
         // A new track is loading: we now expect audio, so start guarding for a stall and reset the
@@ -1194,11 +1196,11 @@ class RealDirector(
         val session = m.session
         val setlist = m.setlist
         if (session == null || setlist == null) {
-            val detail = if (session == null) "Invalid session." else "Invalid setlist."
-            hatchet.e("Error: $detail")
+            val error = invalidSessionError(session)
+            hatchet.e("Error: ${error.detail}")
             return m.copy(
-                playback = m.playback.copy(state = PlayerState.ERROR, errorMessage = detail),
-            ).with(Effect.PublishError(detail, currentTrackId(m)))
+                playback = m.playback.copy(state = PlayerState.ERROR, error = error),
+            ).with(Effect.PublishError(error, currentTrackId(m)))
         }
 
         // Repeat-one: restart the current track in place, leaving the setlist position untouched.
@@ -1245,14 +1247,15 @@ class RealDirector(
         val session = m.session
         val setlist = m.setlist
         val failedTrackId = currentTrackId(m)
+        val trackError = PlaybackError(event.reason, event.message)
 
         if (session == null || setlist == null) {
             hatchet.e("Error: ${event.message}")
             return m.copy(
-                playback = m.playback.copy(state = PlayerState.ERROR, errorMessage = event.message),
+                playback = m.playback.copy(state = PlayerState.ERROR, error = trackError),
             ).with(
                 Effect.CancelWatchdog,
-                Effect.PublishError(event.message, failedTrackId),
+                Effect.PublishError(trackError, failedTrackId),
                 Effect.StopSpeaker,
                 Effect.StopGenerator,
             )
@@ -1262,14 +1265,17 @@ class RealDirector(
         val withFailure = m.copy(consecutiveFailures = failures)
         return when {
             failures >= MAX_CONSECUTIVE_FAILURES -> {
-                val message = "Playback stopped after $MAX_CONSECUTIVE_FAILURES " +
-                    "consecutive track failures. Last error: ${event.message}"
-                hatchet.e("Error: $message")
+                val error = PlaybackError(
+                    PlaybackErrorReason.TOO_MANY_FAILURES,
+                    "Playback stopped after $MAX_CONSECUTIVE_FAILURES " +
+                        "consecutive track failures. Last error: ${event.message}",
+                )
+                hatchet.e("Error: ${error.detail}")
                 withFailure.copy(
-                    playback = m.playback.copy(state = PlayerState.ERROR, errorMessage = message),
+                    playback = m.playback.copy(state = PlayerState.ERROR, error = error),
                 ).with(
                     Effect.CancelWatchdog,
-                    Effect.PublishError(message, failedTrackId),
+                    Effect.PublishError(error, failedTrackId),
                     Effect.StopSpeaker,
                     Effect.StopGenerator,
                 )
@@ -1284,11 +1290,11 @@ class RealDirector(
                 withFailure.copy(
                     playback = m.playback.copy(
                         state = PlayerState.ERROR,
-                        errorMessage = event.message,
+                        error = trackError,
                     ),
                 ).with(
                     Effect.CancelWatchdog,
-                    Effect.PublishError(event.message, failedTrackId),
+                    Effect.PublishError(trackError, failedTrackId),
                     Effect.StopSpeaker,
                     Effect.StopGenerator,
                 )
@@ -1303,7 +1309,7 @@ class RealDirector(
                 val nextTrackId = setlist[nextPosition]
                 withFailure.copy(session = session.copy(currentPosition = nextPosition)).with(
                     Effect.CancelWatchdog,
-                    Effect.PublishError(event.message, failedTrackId),
+                    Effect.PublishError(trackError, failedTrackId),
                     Effect.StopGenerator,
                     Effect.StartTrack(nextTrackId),
                     Effect.SwitchSpeaker(nextTrackId),
@@ -1363,11 +1369,12 @@ class RealDirector(
 
     private fun reduceSpeakerError(m: Model, event: SpeakerEvent.Error): Pair<Model, List<Effect>> {
         hatchet.e("Error: ${event.message}")
+        val error = PlaybackError(PlaybackErrorReason.AUDIO_OUTPUT_FAILED, event.message)
         return m.copy(
-            playback = m.playback.copy(state = PlayerState.ERROR, errorMessage = event.message),
+            playback = m.playback.copy(state = PlayerState.ERROR, error = error),
         ).with(
             Effect.CancelWatchdog,
-            Effect.PublishError(event.message, currentTrackId(m)),
+            Effect.PublishError(error, currentTrackId(m)),
             Effect.StopSpeaker,
             Effect.StopGenerator,
         )
@@ -1378,30 +1385,36 @@ class RealDirector(
     /**
      * Publish a non-fatal error to [errorEventsMutable], attaching the [Track] for [trackId] so
      * consumers can attribute the error to the right track even when the speaker hasn't caught up
-     * yet. The repository lookup is best-effort: if it fails we still publish the message with a
+     * yet. The repository lookup is best-effort: if it fails we still publish the error with a
      * null track rather than dropping the event.
      */
-    private suspend fun publishError(message: String, trackId: Long?) {
+    private suspend fun publishError(error: PlaybackError, trackId: Long?) {
         val track = trackId?.let { runCatching { getTrack(it) }.getOrNull() }
-        errorEventsMutable.tryEmit(PlayerErrorEvent(message, track))
+        errorEventsMutable.tryEmit(PlayerErrorEvent(error, track))
     }
 
-    /** Imperative-path error: publish [message], log it, and move the live model to
+    /** Imperative-path error: publish [error], log it, and move the live model to
      *  [PlayerState.ERROR]. Used by transport methods (which aren't reducers). */
-    private suspend fun emitError(message: String, trackId: Long? = currentTrackId(model)) {
-        hatchet.e("Error: $message")
-        publishError(message, trackId)
-        commit(model.copy(playback = model.playback.copy(state = PlayerState.ERROR, errorMessage = message)))
+    private suspend fun emitError(error: PlaybackError, trackId: Long? = currentTrackId(model)) {
+        hatchet.e("Error: ${error.detail}")
+        publishError(error, trackId)
+        commit(model.copy(playback = model.playback.copy(state = PlayerState.ERROR, error = error)))
     }
+
+    /** The error for a session or setlist that went missing mid-playback. */
+    private fun invalidSessionError(session: Session?): PlaybackError = PlaybackError(
+        PlaybackErrorReason.INVALID_SESSION,
+        if (session == null) "Invalid session." else "Invalid setlist.",
+    )
 
     /** Reduce a failed track-metadata fetch to an ERROR state, logging the message to the error
      *  stream. [trackId] is the id that failed to resolve; we still pass it to the [Effect.PublishError]
      *  attribution, which will attempt (and likely also fail) to load it — yielding a null track in
      *  the event, which the UI treats as "no track prefix". */
     private fun metadataLoadError(m: Model, trackId: Long?): Pair<Model, List<Effect>> {
-        val message = "Couldn't load track metadata."
+        val error = PlaybackError(PlaybackErrorReason.METADATA_UNAVAILABLE, "Couldn't load track metadata.")
         return m.copy(
-            playback = m.playback.copy(state = PlayerState.ERROR, errorMessage = message),
-        ).with(Effect.CancelWatchdog, Effect.PublishError(message, trackId))
+            playback = m.playback.copy(state = PlayerState.ERROR, error = error),
+        ).with(Effect.CancelWatchdog, Effect.PublishError(error, trackId))
     }
 }

@@ -16,6 +16,9 @@ cbox/
   android/   Android-only system glue + the :native CMake companions
   native/    C/C++ emulator source trees (built by both Android NDK and host CMake)
 features/    user-facing screens, all KMP (api/real/screenshot)
+testing/     test systems, not shipped: abrender + abrender-core (A/B render), host-bench
+             (host benchmark CLI) and bench-results (chipbox's side of the result contract)
+device-bench/ the on-device benchmark test APK (`:device-bench`)
 build-logic/ chipbox-specific convention plugins (id "chipbox.*"); `git/` is the
              dependency-free build-identity leaf (see its README)
 sage/        vendored SAGE submodule: convention plugins + version catalog + libs
@@ -30,8 +33,8 @@ A logical module splits into variants by suffix:
 - `:api` — interfaces, types, route keys, and a screen's `State`/`Action`
   value types. Always KMP (`sage.kmp`).
 - `:real` — production impl. Usually KMP; uses `androidMain`/`jvmMain` only for
-  genuine platform seams (e.g. `speaker/real` = AudioTrack on Android,
-  SourceDataLine on JVM).
+  genuine platform seams (e.g. `speaker/real` binds SAGE's Oboe output on
+  Android and its SourceDataLine output on JVM).
 - `:di` — Metro binding container. (Historically Hilt-only/`sage.android`; with
   Metro these are plain binding containers — see `sage-integration.md`.)
 - `:fake` — test doubles, KMP, consumed from `commonTest`.

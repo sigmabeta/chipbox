@@ -278,7 +278,7 @@ data class SettingsState(
         NameCaptionListModel(
             dataId = SNAPSHOT_IMPORT_SETTING_ID.hashCode().toLong(),
             name = "Import library snapshot",
-            caption = "Upsert-merge games from a perfbench snapshot file.",
+            caption = "Upsert-merge games from a host-bench snapshot file.",
             clickAction = SettingsAction.ImportSnapshotClicked,
         )
     }

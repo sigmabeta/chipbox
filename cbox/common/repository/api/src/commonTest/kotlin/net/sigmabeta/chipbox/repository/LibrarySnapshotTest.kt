@@ -103,7 +103,7 @@ class LibrarySnapshotTest {
     @Test
     fun `writes a scan in a canonical order whatever order it was captured in`() {
         // The scanner captures from concurrent folders, so its order varies run to run. Two captures
-        // of the same content must serialize identically: perfbench pins measurements to that hash.
+        // of the same content must serialize identically: the benchmarks pin measurements to that hash.
         val captured = listOf(game("Zelda"), game("Actraiser"), game("Mario"))
 
         val forwards = librarySnapshot("/corpus", 7, mapOf("psf" to 3, "nsf" to 2), captured)

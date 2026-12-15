@@ -29,5 +29,6 @@ dependencies {
     testImplementation(libs.kotlin.test.junit)
     testImplementation(libs.kotlinx.coroutines.test)
     testImplementation(projects.cbox.common.player.director.fake)
+    testImplementation(libs.sage.testing.testSupport)
     testImplementation(chipbox.robolectric)
 }
