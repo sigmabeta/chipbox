@@ -3,8 +3,8 @@ package net.sigmabeta.chipbox.player.speaker
 /**
  * Lifecycle of an asynchronous audio sink's initialization.
  *
- * Most sinks ([net.sigmabeta.chipbox.player.speaker.real.RealSpeaker]'s `AudioTrack`, the JVM
- * `SourceDataLine`) are ready the moment they open. The browser's `AudioWorklet` is not: the
+ * Most sinks ([net.sigmabeta.chipbox.player.speaker.real.RealSpeaker]'s Oboe output, the JVM
+ * `SourceDataLine` output) are ready the moment they open. The browser's `AudioWorklet` is not: the
  * module loads behind a Promise and the context may stay suspended until a user gesture. This
  * state machine makes that async startup explicit so a failure can never latch the sink as
  * "initialized" while no node exists, and so an end-of-session teardown can drop back to a state

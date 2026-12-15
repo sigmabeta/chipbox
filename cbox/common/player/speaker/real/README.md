@@ -1,27 +1,42 @@
 # `:cbox:common:player:speaker:real`
 
-> The production speaker sinks — one per platform: Android `AudioTrack` and JVM `SourceDataLine`.
+> The production speaker sinks, playing through SAGE's audio outputs: Oboe on Android, a `SourceDataLine` on the JVM.
 
-The `:real` implementation of `:cbox:common:player:speaker:api`. Two
-`BaseSpeaker` subclasses, one per platform, each writing PCM to its native audio
-sink. Depend on `:api` for the interface and `BaseSpeaker`; the app wires the
-sink for the platform it's building.
+The `:real` implementation of `:cbox:common:player:speaker:api`. One shared
+`BaseSpeaker` subclass, `AudioOutputSpeaker`, plays through a SAGE `AudioOutput`
+(`:common:audio:output-api`); each platform binds the output it has. Depend on
+`:api` for the interface and `BaseSpeaker`; the app wires the sink for the
+platform it's building.
 
 ## Contents
 
-This module has **no `commonMain`** — each sink is platform-specific, so the two
-implementations live in the platform source sets directly (no `expect`/`actual`;
-each platform's DI picks its own).
-
 | File | Source set | What it is |
 | --- | --- | --- |
-| `RealSpeaker.kt` | `src/androidMain` | `BaseSpeaker` over Android `AudioTrack`. Pins the consume loop to a dedicated `THREAD_PRIORITY_URGENT_AUDIO` thread; rebuilds the track on input-rate change; optional in-app `Resampler` (else OS resampling); position from `playbackHeadPosition`; pause/resume and seek `flushSink()`. |
-| `SourceDataLineSpeaker.kt` | `src/jvmMain` | `BaseSpeaker` over `javax.sound.sampled.SourceDataLine`. Same resampler/rate-rebuild model; little-endian byte encode for the line; pause/resume map to `stop()`/`start()`; position from `microsecondPosition`; skips `drain()` on teardown (Linux backends can hang). |
+| `AudioOutputSpeaker.kt` | `src/main/java` (`jvmSharedMain`) | The `BaseSpeaker` over an `AudioOutput`, plus the `AudioOutputFactory` seam. Queues each processed buffer into a `PcmRing` the output's renderer drains (waiting while it is full, dropping the rest after a 2 s stall), starts the output once audio is queued, rebuilds it on an input-rate change, optional in-app `Resampler` (else the output opens at the native rate and the platform resamples), pause/resume to the output, seek `flushSink()` (ring + output + resampler), position from `framesPlayed` since the last buffer's track frame, disconnect → reopen, other failures → `SpeakerEvent.Error` and a fresh output on the next buffer. |
+| `PcmRing.kt` | `src/main/java` | `internal` bounded stereo 16-bit queue between the consume loop and the render thread; converts to floats at `÷ 32767` on read. |
+| `RealSpeaker.kt` | `src/androidMain` | Android binding: SAGE `AndroidAudioOutput` (Oboe) opened stereo, performance `None`, sharing `Shared`, media/music, no Oboe resampler — the path the replaced `AudioTrack` took. Pins the consume loop to a dedicated `THREAD_PRIORITY_URGENT_AUDIO` thread. |
+| `SourceDataLineSpeaker.kt` | `src/jvmMain` | Desktop binding: SAGE `DesktopAudioOutput` (`javax.sound.sampled.SourceDataLine`) opened stereo with its default four-burst line. |
 
 The shared consume-loop, fade, normalization, and recycling logic all live in
 `BaseSpeaker` (`:api`) — these classes implement only the sink seam. There is **no
 `:di` module** for the speaker stage in this set; each platform's app graph
 constructs its own sink directly.
+
+## Behaviour to know
+
+- **Stereo.** The output is opened with `AudioStreamOptions.STEREO` and the ring
+  keeps the pipeline's interleaved L/R frames, so the stereo image is unchanged.
+- **Buffering.** The ring holds 2048 frames. On the desktop the line (4 × 512
+  frames) plus the ring equal the replaced speaker's 4096-frame line. On Android,
+  SAGE keeps its own ring of at least 10 ms or four bursts ahead of the device, so
+  somewhat more audio is queued than with an `AudioTrack` at `getMinBufferSize`;
+  a seek flushes all of it.
+- **Precision.** 16-bit samples go to the output as `sample / 32767`; the desktop
+  output converts back exactly, except `-32768`, which plays as `-32767`.
+- **Native code.** Android pulls in SAGE's `:common:audio:output-native`
+  (`libsage_audio_output.so`, Oboe and `libc++_shared.so`), built with the NDK and
+  CMake whenever the APK is assembled. Chipbox's emulator libraries link the static
+  STL, so there is no duplicate `libc++_shared.so` to pick.
 
 ## Why depend on this module
 
@@ -48,11 +63,20 @@ val speaker: Speaker = SourceDataLineSpeaker(
     resampler = resampler,
     outputSampleRateHz = deviceRate,
 )
+
+// Tests: any AudioOutput through the factory seam, e.g. SAGE's FakeAudioOutput.
+val speaker = AudioOutputSpeaker(
+    bufferManager, hatchet, resampler = null, outputSampleRateHz = 48_000,
+    outputOptions = AudioStreamOptions(channelCount = AudioStreamOptions.STEREO),
+    outputFactory = { rate, options, renderer -> FakeAudioOutput(renderer, rate, options = options) },
+    dispatcher = Dispatchers.Unconfined,
+)
 ```
 
 ## Module facts
 
-- **Plugin:** `sage.kmp` (no `sage.kmp.js` — no web sink here)
+- **Plugin:** `sage.kmp` (no `sage.kmp.js` — the web sink is `WebAudioSpeaker` in `apps/js`)
 - **Targets:** Android + JVM
-- **Source set:** `src/androidMain` (`RealSpeaker`) + `src/jvmMain` (`SourceDataLineSpeaker`); no `commonMain`
-- **SAGE/module dependencies:** `:cbox:common:player:speaker:api`, `:cbox:common:player:buffer:api` (`api`); `:cbox:common:player:resampler:api`, `:cbox:common:settings:api`, `kotlinx.coroutines.core`, `sage.common.logging` (`implementation`)
+- **Source sets:** `src/main/java` (`jvmSharedMain`: `AudioOutputSpeaker`, `PcmRing`), `src/androidMain` (`RealSpeaker`), `src/jvmMain` (`SourceDataLineSpeaker`), `src/test/java` (`jvmSharedTest`)
+- **SAGE/module dependencies:** `:cbox:common:player:speaker:api`, `:cbox:common:player:buffer:api`, SAGE `:common:audio:output-api` (`api`); SAGE `:common:audio:output-real` (which brings `:common:audio:output-native` at run time on Android), `:cbox:common:player:resampler:api`, `:cbox:common:settings:api`, `kotlinx.coroutines.core`, `sage.common.logging` (`implementation`); SAGE `:common:audio:output-fake` (tests)
+- **Tests:** `AudioOutputSpeakerTest` (stereo layout, output rate per resampler mode and its rebuild, the queue streaming a buffer bigger than itself in order, the stall drop, seek flush, pause/resume, position in both modes, start failure, disconnect reopen, other failures, teardown) and `PcmRingTest` (wrap-around, short reads, clear, the exact 16-bit round trip through the desktop conversion)

@@ -6,7 +6,7 @@ The `:api` module for the pipeline's **Speaker** stage: it pulls `AudioBuffer`s
 from the buffer manager, applies fade + loudness normalization, and writes them to
 a platform sink. Being an `:api`, depend on it to drive the speaker or to subclass
 `BaseSpeaker`. Platform sinks live in `:cbox:common:player:speaker:real`
-(Android `AudioTrack` / JVM `SourceDataLine`); WAV/stdout/test doubles in
+(SAGE audio outputs: Oboe on Android / `SourceDataLine` on JVM); WAV/stdout/test doubles in
 `:cbox:common:player:speaker:fake`.
 
 ## Contents

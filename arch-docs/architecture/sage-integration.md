@@ -79,26 +79,29 @@ Chipbox uses two of `sage/common/audio/*`, both on every target including JS:
   generated note with `Synth.render` (sine, time-based ADSR `Envelope`) and copies it
   out as 16-bit PCM.
 
-The outputs (`output-api`/`output-real`/`output-fake`) are deliberately not used;
-the speakers keep their own sinks (see `playback-system.md`):
+- `output-api` / `output-real` — the Android and desktop speakers
+  (`:cbox:common:player:speaker:real`) play through an `AudioOutput`: Oboe
+  (`AndroidAudioOutput`, with `output-native` packaged into the APK) on Android, a
+  `SourceDataLine` (`DesktopAudioOutput`) on the desktop. `AudioOutputSpeaker` bridges
+  `BaseSpeaker`'s push loop to the output's pull renderer through a small stereo
+  PCM queue, opens the output `STEREO` so the interleaved frames keep their image,
+  and builds a new output when the input rate changes (an output's rate is fixed).
+  Chipbox keeps its resampler modes, seek flush, pause/resume, track switching,
+  position and error events (see `playback-system.md`). `output-fake` backs the
+  speaker's JVM tests.
 
-- **Push, not pull.** `BaseSpeaker` pushes each processed buffer into a blocking sink
-  write from its consume loop, which also times `TrackChange`, `Playing` and the
-  play-head position off that write. SAGE's outputs pull from a renderer on their own
-  thread, so adopting them means a push-to-pull bridge (a ring between the consume loop
-  and the renderer) and re-deriving the track-change timing and position from
-  `framesPlayed`.
-- **Rate per track.** A SAGE output's sample rate is fixed when it is built. Chipbox
-  reopens its sink whenever a track's native rate changes (in OS-resampling mode every
-  track can differ), so each rate change would mean rebuilding the output.
-- **Android playback path.** `AndroidAudioOutput` is Oboe (low-latency, exclusive by
-  default) where `RealSpeaker` is a shared `AudioTrack` at `getMinBufferSize`. Switching
-  changes latency, exclusivity and the clock (`getFramesRead` runs ahead of the speaker
-  by the output latency, `playbackHeadPosition` does not), which is a playback change
-  that needs on-device validation.
-- **Format.** Chipbox's pipeline is 16-bit end to end; the outputs take floats, so
-  desktop would round-trip 16-bit → float → 16-bit.
-- **JS.** The outputs have no JS target; `WebAudioSpeaker` stays either way.
+  Android opens Oboe on the shared, non-low-latency path (performance `None`,
+  sharing `Shared`, media/music, no Oboe resampler), which is the path the replaced
+  `AudioTrack` used; in OS resampling mode the platform still converts a native
+  rate. What differs: SAGE keeps its own ring of at least 10 ms or four bursts ahead
+  of the device, so a few tens of milliseconds more audio is queued than with an
+  `AudioTrack` at `getMinBufferSize` (seeks flush all of it), and a disconnect is
+  handled by reopening the output rather than by `AudioTrack` re-routing. The
+  desktop keeps the old total buffering (line plus queue ≈ the old 4096-frame
+  line), and its 16-bit → float → 16-bit trip is exact except `-32768 → -32767`.
+
+  The web speaker (`WebAudioSpeaker`) stays chipbox's own: the outputs have no
+  browser implementation.
 
 `sage/android/*` — Android impls: `AndroidHatchet` (logging), `ui/themes`
 (`SageMaterial`), `ui/strings`, `analytics` (Firebase), `coroutines`,

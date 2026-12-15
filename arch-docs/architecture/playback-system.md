@@ -20,7 +20,7 @@ RealGenerator ── decode loop on IO ──► PcmTrackSource               �
 RealBufferManager ── bounded ShortArray pool (empty/full channels) ─┤
    ▼ AudioBuffer                                                     │
 BaseSpeaker consume loop ──► onAudioReceived()                      │
-   │  RealSpeaker: AudioTrack (Android) / SourceDataLine (JVM)      │
+   │  SAGE AudioOutput: Oboe (Android) / SourceDataLine (JVM)       │
    │  applies fade + loudness normalization                         │
    └────────────────── Speaker.events() ───────────────────────────┘
 ```
@@ -162,11 +162,18 @@ no-op.
 The fade + gain stage is `VolumeProcessor`, which applies its smoothed gain
 through SAGE's `:common:audio:gain` `GainProcessor` (see `sage-integration.md`).
 
-Sinks (platform seam), all chipbox's own — SAGE's pull-based audio outputs are
-not used (`sage-integration.md` says why):
-- `RealSpeaker` (androidMain) — `AudioTrack`; re-inits on sample-rate change;
-  position from `playbackHeadPosition`.
-- a JVM `SourceDataLine` impl (jvmMain).
+Sinks (platform seam). The device sinks play through SAGE's `:common:audio:output-*`
+(`sage-integration.md`): `AudioOutputSpeaker` (`speaker/real`, shared JVM/Android)
+queues each processed buffer into a stereo PCM ring that the output's renderer
+drains, blocking the consume loop while the ring is full; it rebuilds the output
+on a sample-rate change, maps pause/resume to the output, flushes ring + output
+(+ resampler) on seek, and derives position from `framesPlayed` since the last
+buffer's track frame. A disconnect reopens the output; other output failures emit
+`SpeakerEvent.Error` and the next buffer builds a fresh one.
+- `RealSpeaker` (androidMain) — SAGE `AndroidAudioOutput` (Oboe, shared,
+  non-low-latency, stereo).
+- `SourceDataLineSpeaker` (jvmMain) — SAGE `DesktopAudioOutput` (`SourceDataLine`).
+- `WebAudioSpeaker` (apps/js) — chipbox's own `AudioWorklet` sink.
 - `FileSpeaker`/`TextSpeaker` fakes — WAV file / stdout level meter (headless).
 
 `SpeakerEvent`: `Buffering(positionMs)`, `Playing(positionMs)`,
