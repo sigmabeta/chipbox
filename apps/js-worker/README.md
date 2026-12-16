@@ -40,19 +40,26 @@ module's graph may bring Compose, Skiko, Coil, Ktor or Metro.
 
 ## Entry point and protocol
 
-`WorkerMain.kt`'s `main()` installs `self.onmessage` and answers each message with
-`EmulatorWorkerHandler`. The messages are `EmulatorWorkerProtocol`'s (in `:cbox:web:emulators`,
+`WorkerMain.kt`'s `main()` installs `self.onmessage`, which decodes each message with
+`EmulatorWorkerProtocol` and dispatches it: `ping`, `load-core`, `list-extensions` and
+`render-probe` to `EmulatorWorkerHandler`; `open-render`, `render-ack` and `close-render` to
+`WorkerRenders`. A message that does not decode is answered with `failed` (its `id` and `type`,
+when it has them); a message the worker cannot even deserialize (`messageerror`) is reported as
+`worker-error`, and the page replaces the worker. The messages are `EmulatorWorkerProtocol`'s (in `:cbox:web:emulators`,
 so the page side uses the same definitions):
 
 - `ping` → `pong` with `bundle` (`chipbox-worker.js`) and `protocolVersion`;
 - `load-core` (`core`) → `core-loaded`, or `failed` with the `WasmLoadFailureKind` name;
+- `list-extensions` (`core`) → `extensions`: the core's `supportedFileExtensions`, loading its
+  module first if needed (no core lock, so it never waits behind a render). The page selects
+  vgmstream with this instead of loading that module itself;
 - `render-probe` (`core`, `extension`, `track`, `bytes`, `frames`, optional `siblings`) → stages
   the bytes in a `FakeFileSystem` as the app's track stager would (`<dir>/main.<ext>` plus
   siblings), loads the track with that core's `Wasm*Emulator`, renders up to `frames` stereo
   frames and replies `rendered` with the PCM as a **transferred** `ArrayBuffer` and the sample
   rate. The staged files are removed afterwards.
 
-Worker renders (protocol version 2), identified by a page-chosen `render` number:
+Worker renders (protocol version 4), identified by a page-chosen `render` number:
 
 - `open-render` (`core`, `mainFile`, transferred `files`, track number and lengths, `chunkFrames`,
   `window`) → stages the files, loads the track and replies `render-opened` (`sampleRate`), or
@@ -63,6 +70,11 @@ Worker renders (protocol version 2), identified by a page-chosen `render` number
 - `render-ack` (`render`, `chunks`) returns credit; `close-render` stops the render, tears the
   track down and replies `render-closed`.
 
+`seq` numbers a render's chunks from 0 with no gap; the page fails a render whose chunks skip one.
+While a render is open the page pings the worker when it has heard nothing for a second, and
+replaces a worker that leaves a ping unanswered for 4 s. The render loop yields between chunks and
+every 4 buffers, so a busy core still answers within a few buffers' time.
+
 Each core keeps one emulator in static C state, so a per-core lock (`WorkerCores`) is held from a
 track's load to its teardown: a probe or a second render on the same core waits. `ping` is
 answered at once. The worker's coroutines run on `MessageChannelDispatcher`: kotlinx's default
@@ -72,7 +84,8 @@ after every chunk and every 4 buffers so credit and close messages get in.
 ## Contents
 
 - `WorkerMain.kt` — `main()`: the message loop.
-- `EmulatorWorkerHandler.kt` — decodes a message and answers it, or hands it to `WorkerRenders`.
+- `EmulatorWorkerHandler.kt` — answers the one-shot requests (`ping`, `load-core`,
+  `list-extensions`, `render-probe`); `WorkerMain` decodes and dispatches.
 - `WorkerRenders.kt` — the open worker renders: staging, the render loop, credit and close.
 - `WorkerCores.kt` — per-core locks and cached emulator instances.
 - `MessageChannelDispatcher.kt` — an unclamped coroutine dispatcher for the worker.

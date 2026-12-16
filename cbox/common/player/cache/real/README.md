@@ -42,9 +42,9 @@ Grouped by role:
   emulator in process and applies `RenderCommitGate` per 4096-frame buffer, as
   the writer always did. `CachingPcmSource` consumes a `CommittedRender`; it
   appends, publishes the watermark and promotes the file, and no longer decides
-  anything about silence or loudness itself. `RealPcmTrackSourceFactory` takes an
-  optional `renderLauncher` (null = in process); the web app passes one that
-  renders in its emulator worker.
+  anything about silence or loudness itself. `RealPcmTrackSourceFactory` takes a
+  `renderLauncher`, defaulting to an `InProcessRenderLauncher`; the web app
+  passes one that renders in its emulator worker.
 - **On-disk format** — `PcmCacheFile` (okio-backed read/write `object` with nested
   `Writer`/`Reader`/`Header`: writes the 128-byte little-endian header, appends
   body frames, flips the completion flag, atomically renames temp→final; readers

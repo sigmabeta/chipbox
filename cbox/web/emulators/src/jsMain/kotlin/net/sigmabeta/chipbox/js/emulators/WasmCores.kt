@@ -12,6 +12,9 @@ import okio.FileSystem
  * worker needs a name-keyed lookup, the graph an ordered set of bindings.
  */
 object WasmCores {
+    /** The streamed-audio core, the selector's catch-all. */
+    const val VGMSTREAM = "vgmstream"
+
     /** Every core name [emulatorFor] knows, in manifest order. */
     val names: List<String> = listOf("gme", "vgm", "ssf", "usf", "psf", "ncsf", "2sf", "vgmstream", "gba")
 
@@ -27,7 +30,7 @@ object WasmCores {
         "psf" -> WasmPsfEmulator(fileSystem)
         "ncsf" -> WasmNcsfEmulator(fileSystem)
         "2sf" -> WasmTwosfEmulator(fileSystem)
-        "vgmstream" -> WasmVgmstreamEmulator(fileSystem)
+        VGMSTREAM -> WasmVgmstreamEmulator(fileSystem)
         "gba" -> WasmGbaEmulator(fileSystem)
         else -> null
     }
@@ -44,7 +47,7 @@ object WasmCores {
         is WasmPsfEmulator -> "psf"
         is WasmNcsfEmulator -> "ncsf"
         is WasmTwosfEmulator -> "2sf"
-        is WasmVgmstreamEmulator -> "vgmstream"
+        is WasmVgmstreamEmulator -> VGMSTREAM
         is WasmGbaEmulator -> "gba"
         else -> null
     }

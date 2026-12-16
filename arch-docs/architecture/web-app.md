@@ -250,14 +250,24 @@ saved snapshot, and reloading a tab restores that snapshot.
   `RenderCommitGate` (silence end + loudness, as the in-process writer does) and
   posts committed PCM back in transferred 65536-frame chunks. The page only
   appends chunks to the cache file. A credit window of 2 unacknowledged chunks
-  bounds the worker's lead and memory. Cache hits never reach the worker, and the
-  page never loads a core module itself.
+  bounds the worker's lead and memory. Cache hits render nothing in the worker.
+  The page never loads a core module itself: even emulator selection, which
+  needs vgmstream's extension list (readable only from its native library), asks
+  the worker (`list-extensions`) instead of loading vgmstream on the main thread,
+  so the first track with a vgmstream-only extension starts the worker even when
+  it is a cache hit.
 - The app's own bundle cannot start in a worker (Skiko writes to `window` as it
   loads), so the worker has a bundle with no Compose, Skiko, Coil, Ktor or Metro.
   The shared loader runs in both scopes: a `<script>` on the page,
   `importScripts` plus a `locateFile` pointing at `/wasm/` in the worker.
 - There is no main-thread fallback: a worker that cannot start or dies fails the
   playback with an error (`Writer crash: …`), and the next play restarts it.
+  The page checks each render's chunks arrive in order (`seq`); a gap, or a
+  message that names a render but does not decode, fails that render and aborts
+  its cache file rather than keep a file with audio missing. While a render is
+  open the page pings a quiet worker every second and replaces one that leaves a
+  ping unanswered for 4 s; a request (core load, track load) is bounded by its
+  own timeout instead, which also replaces the worker.
   `scripts/ci/web-worker-smoke.mjs` proves the path in headless Chrome, by
   playing a track through the app.
 - Resampling, the speaker's sink writes and `playbackState` updates still run on

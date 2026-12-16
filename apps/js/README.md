@@ -181,11 +181,15 @@ removes the `index.html` splash, and mounts `ChipboxAppUi` in a
   Each emulator also clears its failed `loadInProgress` deferred.
   `WasmVgmstreamEmulator` is the exception whose extension list only exists after
   its module loads: it overrides `Emulator.supportsExtension` to load first, and
-  is registered last so shared extensions never pay that load.
+  is registered last so shared extensions never pay that load. The app's instance
+  (`WebModules`) gets an extension source instead, `worker/workerExtensions`,
+  which asks the emulator worker, so the page never loads vgmstream.
 - **Worker renders:** `worker/EmulatorWorkerClient` starts `chipbox-worker.js` on
-  first use (ping/pong within 10 s), routes its replies and, if the worker errors
-  or a message fails to decode, terminates it, fails everything pending and
-  starts a fresh one on the next use. `worker/WorkerRenderLauncher` is the
+  first use (ping/pong within 10 s) and routes its replies. A render whose chunks
+  skip a `seq`, or whose message does not decode, fails on its own. A worker that
+  errors, reports `worker-error`, misses a request's timeout or leaves a liveness
+  ping unanswered for 4 s while a render is open (`WorkerLiveness`) is
+  terminated: everything pending fails and the next use starts a fresh one. `worker/WorkerRenderLauncher` is the
   `LiveRenderLauncher` `WebModules` gives `RealGenerator`: `prepare` loads the
   core in the worker, `start` transfers the staged files (deleting the page's
   copy) and opens a worker render, and `WorkerCommittedRender` hands each

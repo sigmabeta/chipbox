@@ -10,7 +10,7 @@ import org.khronos.webgl.Int16Array
 import org.khronos.webgl.Int8Array
 
 /**
- * Answers the one-shot requests: `ping`, `load-core` and `render-probe`. Worker renders are
+ * Answers the one-shot requests: `ping`, `load-core`, `list-extensions` and `render-probe`. Worker renders are
  * [WorkerRenders]'. A `load-core` and a `render-probe` hold their core's lock ([WorkerCores]) for
  * their whole run, so they never overlap a worker render on the same core.
  *
@@ -43,6 +43,26 @@ class EmulatorWorkerHandler(
             throw cancelled
         } catch (t: Throwable) {
             failure(request.id, EmulatorWorkerProtocol.LOAD_CORE, t)
+        }
+    }
+
+    /**
+     * Loads [EmulatorWorkerRequest.ListExtensions.core]'s module if needed and lists its
+     * extensions, so the page can select an emulator without loading the module itself. Takes no
+     * core lock: a module load is shared and idempotent, and the list does not touch the core's
+     * track state, so the answer never waits behind a render on that core.
+     */
+    suspend fun listExtensions(request: EmulatorWorkerRequest.ListExtensions): EmulatorWorkerResponse {
+        val type = EmulatorWorkerProtocol.LIST_EXTENSIONS
+        if (!cores.isKnown(request.core)) return unknownCore(request.id, type, request.core)
+        val emulator = cores.emulator(request.core)
+        return try {
+            emulator.ensureNativeLibReady()
+            EmulatorWorkerResponse.Extensions(request.id, request.core, emulator.supportedFileExtensions)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (t: Throwable) {
+            failure(request.id, type, t)
         }
     }
 

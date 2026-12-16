@@ -181,7 +181,7 @@ not a top-level `dependencies {}` block (the common KMP gotcha). For
   [web-app.md](web-app.md) and ADR-0003.
 - `apps/js-worker` — the emulator worker bundle (`chipbox-worker.js`): runs the WASM
   emulators in a dedicated Web Worker; built and shipped inside `apps/js`'s
-  distributions, not yet used by the app. Raw Kotlin Multiplatform plugin, no
+  distributions, and where the web app renders every cache miss. Raw Kotlin Multiplatform plugin, no
   Compose on its graph. Gated behind `-Psage.js=true`. See its README.
 - `apps/server` — headless Ktor library server: scans a configured library root
   (pure Kotlin, no native library on the scan path), serves the JSON API, file

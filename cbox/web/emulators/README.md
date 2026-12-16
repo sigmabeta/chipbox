@@ -1,7 +1,7 @@
 # `:cbox:web:emulators`
 
-> The browser's WASM emulators, their Emscripten module loader, and the emulator worker's message
-> protocol. Kotlin/JS only, gated behind `-Psage.js`.
+> The browser's WASM emulators, their Emscripten module loader, the emulator worker's message
+> protocol and the page's client for that worker. Kotlin/JS only, gated behind `-Psage.js`.
 
 The browser side of every emulator the web app plays: one `Emulator` subclass per format over an
 Emscripten-built core, plus the loader that fetches and instantiates the cores. It is shared by the
@@ -19,7 +19,7 @@ files here changed no import in the app.
 - To construct a `Wasm*Emulator` (the app's graph does, in `WebModules`), or look one up by core
   name (`WasmCores`, which the worker does).
 - To talk to the emulator worker: `EmulatorWorkerProtocol` encodes and decodes every message on
-  both ends.
+  both ends; `EmulatorWorkerClient` is the page's end (start, requests, render routing, liveness).
 
 ## Contents (grouped by role)
 
@@ -47,11 +47,17 @@ files here changed no import in the app.
   names the URL and the likely packaging cause. In a worker, a loader that cannot be fetched (404,
   network, a non-JavaScript MIME type) is `SCRIPT_ERROR`; one that did not parse as JavaScript is
   `FACTORY_MISSING`.
-- **Worker protocol** (`worker/EmulatorWorkerProtocol.kt`, version 2): `EmulatorWorkerRequest`
-  (`ping`, `load-core`, `render-probe`, `open-render`, `render-ack`, `close-render`) and
-  `EmulatorWorkerResponse` (`pong`, `core-loaded`, `rendered`, `render-opened`, `render-chunk`,
-  `render-end`, `render-closed`, `failed`), their plain-object wire format and the transfer list of
-  each message. Its KDoc holds the message table.
+- **Worker protocol** (`worker/EmulatorWorkerProtocol.kt`, version 4): `EmulatorWorkerRequest`
+  (`ping`, `load-core`, `list-extensions`, `render-probe`, `open-render`, `render-ack`,
+  `close-render`) and `EmulatorWorkerResponse` (`pong`, `core-loaded`, `extensions`, `rendered`,
+  `render-opened`, `render-chunk`, `render-end`, `render-closed`, `failed`, `worker-error`), their
+  plain-object wire format and the transfer list of each message. Its KDoc holds the message table.
+- **Worker client** (`worker/EmulatorWorkerClient.kt`): starts `chipbox-worker.js` on first use
+  (a caller cancelled while it starts only stops waiting), matches replies to requests, and routes
+  each render's messages in `seq` order; a gap or an undecodable message naming a render breaks that
+  render. It replaces a worker that errors, reports `worker-error`, misses a request timeout, or
+  stops answering while a render is open (`WorkerLiveness`: ping after a quiet second, lose after
+  4 s unanswered). The worker factory, timer and clock are injectable for tests.
 
 ## Module facts
 
@@ -66,8 +72,13 @@ files here changed no import in the app.
   web suite runs them). `EmulatorWorkerProtocolTest` round-trips every protocol message through a
   structured clone with its transfer list, as `postMessage` does, checks that buffers are
   transferred rather than copied, and that malformed messages are rejected.
+  `EmulatorWorkerClientTest` drives the client over a fake worker and fake timers (start,
+  cancellation, seq gaps, malformed messages, liveness, request timeouts); `WorkerLivenessTest`
+  covers the liveness decision; `WasmVgmstreamEmulatorTest` covers selection through an extension
+  source.
 - **Dependencies:** `:cbox:common:player:emulators:api` (api), okio (api), `kotlinx-browser` (api;
-  DOM and typed-array externals, from the `chipbox` catalog), kotlinx-coroutines.
+  DOM and typed-array externals, from the `chipbox` catalog), kotlinx-coroutines, `sage` logging;
+  kotlinx-coroutines-test for tests.
 - **Lint and tests:** `./gradlew :cbox:web:emulators:ktlintCheck :cbox:web:emulators:detekt
   :cbox:web:emulators:jsNodeTest -Psage.js=true
   -Dorg.gradle.isolated-projects=false -Dorg.gradle.configureondemand=false --no-parallel`.

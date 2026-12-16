@@ -28,6 +28,10 @@ class EmulatorWorkerProtocolTest {
             roundTripRequest(EmulatorWorkerRequest.LoadCore(2, "usf")),
         )
         assertEquals(
+            EmulatorWorkerRequest.ListExtensions(5, "vgmstream"),
+            roundTripRequest(EmulatorWorkerRequest.ListExtensions(5, "vgmstream")),
+        )
+        assertEquals(
             EmulatorWorkerRequest.RenderAck(3, render = 7, chunks = 1),
             roundTripRequest(EmulatorWorkerRequest.RenderAck(3, render = 7, chunks = 1)),
         )
@@ -112,6 +116,8 @@ class EmulatorWorkerProtocolTest {
             EmulatorWorkerResponse.Failed(6, request = "open-render", message = "libgme: Wrong file type"),
             EmulatorWorkerResponse.Failed(7, request = "load-core", message = "no module", failureKind = "NETWORK"),
             EmulatorWorkerResponse.WorkerError(-1, "a message from the page could not be deserialized"),
+            EmulatorWorkerResponse.Extensions(8, "vgmstream", listOf("adx", "hca", "brstm")),
+            EmulatorWorkerResponse.Extensions(9, "vgmstream", emptyList()),
         )
         for (response in responses) assertEquals(response, roundTripResponse(response))
     }

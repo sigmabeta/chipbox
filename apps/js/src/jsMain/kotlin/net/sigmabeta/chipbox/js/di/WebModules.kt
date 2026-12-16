@@ -39,6 +39,7 @@ import net.sigmabeta.chipbox.history.PlaybackHistoryRepository
 import net.sigmabeta.chipbox.history.real.RealPlaybackHistoryRecorder
 import net.sigmabeta.chipbox.js.WebBuildInfo
 import net.sigmabeta.chipbox.js.contentsource.HttpContentSource
+import net.sigmabeta.chipbox.js.emulators.WasmCores
 import net.sigmabeta.chipbox.js.emulators.WasmGbaEmulator
 import net.sigmabeta.chipbox.js.emulators.WasmGmeEmulator
 import net.sigmabeta.chipbox.js.emulators.WasmNcsfEmulator
@@ -59,6 +60,7 @@ import net.sigmabeta.chipbox.js.repository.RemoteRepository
 import net.sigmabeta.chipbox.js.speaker.WebAudioSpeaker
 import net.sigmabeta.chipbox.js.worker.EmulatorWorkerClient
 import net.sigmabeta.chipbox.js.worker.WorkerRenderLauncher
+import net.sigmabeta.chipbox.js.worker.workerExtensions
 import net.sigmabeta.chipbox.player.cache.real.MemoryFileSystem
 import net.sigmabeta.chipbox.player.cache.real.PathRoutingFileSystem
 import kotlin.js.Date
@@ -227,7 +229,10 @@ object WebEmulatorsModule {
     fun provideWasmTwosfEmulator(fileSystem: FileSystem): WasmTwosfEmulator = WasmTwosfEmulator(fileSystem)
 
     @Provides @SingleIn(AppScope::class)
-    fun provideWasmVgmstreamEmulator(fileSystem: FileSystem): WasmVgmstreamEmulator = WasmVgmstreamEmulator(fileSystem)
+    fun provideWasmVgmstreamEmulator(fileSystem: FileSystem, workerClient: EmulatorWorkerClient): WasmVgmstreamEmulator =
+        // Selection asks the worker for vgmstream's extensions, so the page never loads the
+        // vgmstream module: renders run in the worker and cache hits need no emulator.
+        WasmVgmstreamEmulator(fileSystem, extensionSource = { workerExtensions(workerClient, WasmCores.VGMSTREAM) })
 
     @Provides @SingleIn(AppScope::class)
     fun provideWasmGbaEmulator(fileSystem: FileSystem): WasmGbaEmulator = WasmGbaEmulator(fileSystem)

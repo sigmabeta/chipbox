@@ -60,6 +60,8 @@ fun main() {
 
             is EmulatorWorkerRequest.RenderProbe -> coroutines.launch { post(handler.renderProbe(request)) }
 
+            is EmulatorWorkerRequest.ListExtensions -> coroutines.launch { post(handler.listExtensions(request)) }
+
             is EmulatorWorkerRequest.OpenRender -> if (renders.register(request)) {
                 coroutines.launch { renders.run(request) }
             } else {

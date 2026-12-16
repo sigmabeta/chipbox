@@ -23,7 +23,8 @@ import org.khronos.webgl.Int8Array
  * page's main thread.
  *
  * [prepare] starts the worker if needed and loads the emulator's core there (the page never
- * fetches the core's module itself); a missing or broken module fails here with the shared
+ * fetches a core's module itself: selection reads vgmstream's extensions through
+ * [workerExtensions] too); a missing or broken module fails here with the shared
  * classified `WasmLoadFailure` message, as it would in process. [start] reads the track's staged
  * files out of the page's [fileSystem], deletes them, transfers them to the worker and opens a
  * worker render; the page then only appends committed chunks to the cache file.
@@ -104,10 +105,11 @@ class WorkerRenderLauncher(
     companion object {
         /**
          * Frames per chunk: 16 of the cache writer's 4096-frame buffers, ~1.5 s at 44.1 kHz, 256 KB.
-         * Each chunk costs the page one message, one cache append and one credit message, and on
-         * web an append into the in-memory file system re-snapshots the whole file (one okio
-         * segment per 8 KB), so its garbage scales with appends times file length: 65536-frame
-         * chunks cut the page's handling of a 7-minute render about 3.5x against 16384.
+         * Each chunk costs the page a fixed overhead (one message, one cache append, one credit
+         * message, a watermark update), so fewer, larger chunks cost less in total. The append
+         * itself is proportional to the chunk: the cache file lives in a `MemoryFileSystem`,
+         * which grows a file in place. Larger chunks would delay the first playable audio and hold
+         * more PCM in flight (`window` chunks).
          */
         const val CHUNK_FRAMES = 65_536
 

@@ -15,6 +15,7 @@ import org.khronos.webgl.ArrayBuffer
  * |---|---|---|
  * | `ping` | — | `pong` (`bundle`, `protocolVersion`) |
  * | `load-core` | `core` | `core-loaded` (`core`, `elapsedMs`) or `failed` |
+ * | `list-extensions` | `core` | `extensions` (`core`, `extensions`: array of strings) or `failed` |
  * | `render-probe` | `core`, `extension`, `track`, `bytes` (ArrayBuffer), `frames`, optional `siblings` | `rendered` (`core`, `sampleRate`, `frames`, `pcm`) or `failed` |
  * | `open-render` | `render`, `core`, `mainFile`, `files`, `trackNumber`, `trackLengthMs`, `fadeLengthMs`, `title`, `chunkFrames`, `window` | `render-opened` (`render`, `sampleRate`) or `failed`; then `render-chunk`s and one `render-end` |
  * | `render-ack` | `render`, `chunks` | — |
@@ -90,6 +91,9 @@ sealed interface EmulatorWorkerRequest {
         val window: Int,
     ) : EmulatorWorkerRequest
 
+    /** The file extensions [core] claims, as its emulator's `supportedFileExtensions` lists them. */
+    data class ListExtensions(override val id: Int, val core: String) : EmulatorWorkerRequest
+
     /** Returns credit for [chunks] chunks of worker render [render]: the page has written them. */
     data class RenderAck(override val id: Int, val render: Int, val chunks: Int) : EmulatorWorkerRequest
 
@@ -160,6 +164,9 @@ sealed interface EmulatorWorkerResponse {
     /** Worker render [render] is closed: its emulator is torn down and its files are deleted. */
     data class RenderClosed(override val id: Int, val render: Int) : EmulatorWorkerResponse
 
+    /** [core] claims [extensions]; the answer to `list-extensions`. */
+    data class Extensions(override val id: Int, val core: String, val extensions: List<String>) : EmulatorWorkerResponse
+
     /** The worker could not read a message from the page; [message] says what happened. */
     data class WorkerError(override val id: Int, val message: String) : EmulatorWorkerResponse
 
@@ -183,7 +190,7 @@ class MalformedWorkerMessage(message: String) : IllegalArgumentException(message
 
 object EmulatorWorkerProtocol {
     /** Bumped whenever a message's shape changes. */
-    const val VERSION = 3
+    const val VERSION = 4
 
     /** The worker bundle's file name, which is also its identity in [EmulatorWorkerResponse.Pong]. */
     const val BUNDLE = "chipbox-worker.js"
@@ -203,6 +210,8 @@ object EmulatorWorkerProtocol {
     const val CLOSE_RENDER = "close-render"
     const val RENDER_CLOSED = "render-closed"
     const val WORKER_ERROR = "worker-error"
+    const val LIST_EXTENSIONS = "list-extensions"
+    const val EXTENSIONS = "extensions"
 
     fun encode(request: EmulatorWorkerRequest): EncodedWorkerMessage {
         val message = message(request.id)
@@ -214,6 +223,12 @@ object EmulatorWorkerProtocol {
 
             is EmulatorWorkerRequest.LoadCore -> {
                 message.type = LOAD_CORE
+                message.core = request.core
+                EncodedWorkerMessage(message, emptyArray())
+            }
+
+            is EmulatorWorkerRequest.ListExtensions -> {
+                message.type = LIST_EXTENSIONS
                 message.core = request.core
                 EncodedWorkerMessage(message, emptyArray())
             }
@@ -323,6 +338,13 @@ object EmulatorWorkerProtocol {
                 EncodedWorkerMessage(message, emptyArray())
             }
 
+            is EmulatorWorkerResponse.Extensions -> {
+                message.type = EXTENSIONS
+                message.core = response.core
+                message.extensions = response.extensions.toTypedArray()
+                EncodedWorkerMessage(message, emptyArray())
+            }
+
             is EmulatorWorkerResponse.WorkerError -> {
                 message.type = WORKER_ERROR
                 message.message = response.message
@@ -346,6 +368,8 @@ object EmulatorWorkerProtocol {
             PING -> EmulatorWorkerRequest.Ping(id)
 
             LOAD_CORE -> EmulatorWorkerRequest.LoadCore(id, data.string("core"))
+
+            LIST_EXTENSIONS -> EmulatorWorkerRequest.ListExtensions(id, data.string("core"))
 
             RENDER_PROBE -> EmulatorWorkerRequest.RenderProbe(
                 id = id,
@@ -424,6 +448,8 @@ object EmulatorWorkerProtocol {
 
             WORKER_ERROR -> EmulatorWorkerResponse.WorkerError(id, data.string("message"))
 
+            EXTENSIONS -> EmulatorWorkerResponse.Extensions(id, data.string("core"), data.strings("extensions"))
+
             FAILED -> EmulatorWorkerResponse.Failed(
                 id = id,
                 request = data.string("request"),
@@ -490,6 +516,12 @@ object EmulatorWorkerProtocol {
 
     /** A whole-number field that may be absent, null or undefined. */
     private fun Any?.optionalLong(key: String): Long? = if (field(key) == null) null else long(key)
+
+    private fun Any?.strings(key: String): List<String> {
+        val value = field(key)
+        if (!js("Array").isArray(value).unsafeCast<Boolean>()) throw MalformedWorkerMessage("'$key' is not an array")
+        return value.unsafeCast<Array<Any?>>().map { it as? String ?: throw MalformedWorkerMessage("'$key' holds a non-string") }
+    }
 
     private fun Any?.files(key: String): List<StagedFile> {
         val value = field(key) ?: return emptyList()
