@@ -226,6 +226,33 @@ class EmulatorWorkerClientTest {
         assertTrue("could not be deserialized" in listener.lost.single(), listener.lost.single())
     }
 
+    @Test
+    fun lateEventsFromAReplacedWorkerDoNotTouchItsReplacement() = runTest {
+        val harness = Harness().started(this)
+        val old = harness.workers[0]
+        old.deliver(EmulatorWorkerResponse.WorkerError(-1, "first worker broke"))
+        assertTrue(old.terminated)
+
+        val restart = launch { harness.client.ensureStarted() }
+        runCurrent()
+        val replacement = harness.workers[1]
+        replacement.answerPings()
+        restart.join()
+        val listener = RecordingListener()
+        harness.client.register(1, listener)
+
+        old.raiseError("late error")
+        old.raiseMessageError()
+        old.deliver(EmulatorWorkerResponse.WorkerError(-1, "late worker-error"))
+        old.deliver(chunk(render = 1, seq = 0))
+
+        assertFalse(replacement.terminated, "a late event from the old worker must not kill its replacement")
+        assertEquals(emptyList(), listener.lost)
+        assertEquals(emptyList(), listener.messages, "the old worker's messages are not routed")
+        replacement.deliver(chunk(render = 1, seq = 0))
+        assertEquals(1, listener.messages.size, "the replacement's own chunk 0 is still expected")
+    }
+
     private fun chunk(render: Int, seq: Int) = EmulatorWorkerResponse.RenderChunk(
         id = 0, render = render, seq = seq, zeroFramesBefore = 0, frames = 1,
         pcm = ArrayBuffer(4), loudnessLufs = -20.0, truePeakDbtp = -1.0, diagnostics = null,
@@ -319,6 +346,18 @@ class EmulatorWorkerClientTest {
             val event: dynamic = js("({})")
             event.data = data
             worker.asDynamic().onmessage(event)
+        }
+
+        /** Raises the worker's `error` event. */
+        fun raiseError(message: String) {
+            val event: dynamic = js("({ preventDefault: function() {} })")
+            event.message = message
+            worker.asDynamic().onerror(event)
+        }
+
+        /** Raises the worker's `messageerror` event. */
+        fun raiseMessageError() {
+            worker.asDynamic().onmessageerror(js("({})"))
         }
 
         /** Answers every ping posted so far that has not been answered. */

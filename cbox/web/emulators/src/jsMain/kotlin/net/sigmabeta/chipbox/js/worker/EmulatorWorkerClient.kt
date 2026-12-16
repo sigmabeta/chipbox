@@ -101,19 +101,25 @@ class EmulatorWorkerClient(
             throw EmulatorWorkerException("The emulator worker ($scriptUrl) could not be created: ${t.message}")
         }
         worker = created
-        created.onmessage = { event -> onMessage(event.data) }
+        // Each handler belongs to this worker: an event that arrives after it was replaced (queued
+        // before its terminate()) must not route to, or kill, the worker that replaced it.
+        created.onmessage = { event -> if (worker === created) onMessage(event.data) }
         created.onerror = { event ->
             val detail = event.asDynamic().message as? String
             event.preventDefault()
-            lose(
-                if (ready.isCompleted) {
-                    "The emulator worker stopped: ${detail ?: "error event"}"
-                } else {
-                    "The emulator worker ($scriptUrl) failed to start: ${detail ?: "the script did not load"}"
-                },
-            )
+            if (worker === created) {
+                lose(
+                    if (ready.isCompleted) {
+                        "The emulator worker stopped: ${detail ?: "error event"}"
+                    } else {
+                        "The emulator worker ($scriptUrl) failed to start: ${detail ?: "the script did not load"}"
+                    },
+                )
+            }
         }
-        created.asDynamic().onmessageerror = { _: dynamic -> lose("The emulator worker sent a message that could not be read") }
+        created.asDynamic().onmessageerror = { _: dynamic ->
+            if (worker === created) lose("The emulator worker sent a message that could not be read")
+        }
         // The start completes or fails on its own (the pong, or the timer), not in the caller's
         // coroutine: a caller cancelled while waiting (a skip during the first play) only stops
         // waiting, and the worker it started stays usable for the next caller.
