@@ -55,14 +55,19 @@ files here changed no import in the app.
 
 ## Module facts
 
-- **Plugins:** the raw Kotlin Multiplatform plugin with one `js { browser() }` library target,
+- **Plugins:** the raw Kotlin Multiplatform plugin with one `js` library target (`browser()` for
+  the code, `nodejs()` for its tests; the browser test task is off),
   ktlint and detekt (root `detekt-config.yml`, over `src/jsMain/kotlin`), warnings as errors under
   `warningsAsErrors`, and the system Node. Not `sage.kmp` + `sage.kmp.js`: those add JVM and
   Android targets this browser-only code has no use for.
 - **Targets:** JS (browser), only when built with `-Psage.js=true`; `settings.gradle.kts` includes
   the module only then.
-- **Source set:** `src/jsMain/kotlin`.
+- **Source sets:** `src/jsMain/kotlin`; tests in `src/jsTest/kotlin`, run by `jsNodeTest` (so the
+  web suite runs them). `EmulatorWorkerProtocolTest` round-trips every protocol message through a
+  structured clone with its transfer list, as `postMessage` does, checks that buffers are
+  transferred rather than copied, and that malformed messages are rejected.
 - **Dependencies:** `:cbox:common:player:emulators:api` (api), okio (api), `kotlinx-browser` (api;
   DOM and typed-array externals, from the `chipbox` catalog), kotlinx-coroutines.
-- **Lint:** `./gradlew :cbox:web:emulators:ktlintCheck :cbox:web:emulators:detekt -Psage.js=true
+- **Lint and tests:** `./gradlew :cbox:web:emulators:ktlintCheck :cbox:web:emulators:detekt
+  :cbox:web:emulators:jsNodeTest -Psage.js=true
   -Dorg.gradle.isolated-projects=false -Dorg.gradle.configureondemand=false --no-parallel`.

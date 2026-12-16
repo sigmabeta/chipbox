@@ -34,7 +34,12 @@ kotlin {
         allWarningsAsErrors.set(providers.gradleProperty("warningsAsErrors").map { it.toBoolean() }.orElse(false))
     }
     js {
-        browser()
+        // The code runs in the browser; its tests (the worker protocol, pure typed-array code) run
+        // under Node, as the other JS test suites do, so they need no browser test runner.
+        browser {
+            testTask { enabled = false }
+        }
+        nodejs()
     }
 
     sourceSets {
@@ -48,6 +53,11 @@ kotlin {
                 // DOM and typed-array externals (org.w3c.dom, org.khronos.webgl). No runtime code.
                 api(chipbox.kotlinx.browser)
                 implementation(libs.kotlinx.coroutines.core)
+            }
+        }
+        named("jsTest") {
+            dependencies {
+                implementation(kotlin("test"))
             }
         }
     }
