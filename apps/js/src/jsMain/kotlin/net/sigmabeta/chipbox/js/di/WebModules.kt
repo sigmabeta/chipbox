@@ -59,6 +59,9 @@ import net.sigmabeta.chipbox.js.repository.RemoteRepository
 import net.sigmabeta.chipbox.js.speaker.WebAudioSpeaker
 import net.sigmabeta.chipbox.js.worker.EmulatorWorkerClient
 import net.sigmabeta.chipbox.js.worker.WorkerRenderLauncher
+import net.sigmabeta.chipbox.player.cache.real.MemoryFileSystem
+import net.sigmabeta.chipbox.player.cache.real.PathRoutingFileSystem
+import kotlin.js.Date
 import net.sigmabeta.chipbox.player.buffer.BufferDebugSource
 import net.sigmabeta.chipbox.player.buffer.ConsumerBufferManager
 import net.sigmabeta.chipbox.player.buffer.ProducerBufferManager
@@ -248,9 +251,11 @@ object WebEmulatorsModule {
 object WebGeneratorModule {
     // Reuses [RealGenerator] verbatim (same as JVM + Android). The cache layer enables seek
     // (live emulators can't fast-forward; the cache holds rendered PCM the speaker can rewind
-    // into) and idempotent re-plays. Both `stagingDir` and `pcmCacheDir` are paths into the
-    // `FakeFileSystem` from `WebFileSystemModule` — in-memory, doesn't persist across reloads,
-    // which is fine: every browser session restages and re-renders.
+    // into) and idempotent re-plays. `stagingDir` is a path into the `FakeFileSystem` from
+    // `WebFileSystemModule`; `pcmCacheDir` is routed to a `MemoryFileSystem`, whose files grow in
+    // place (FakeFileSystem rebuilds a file on every write, so appending a long render there costs
+    // the main thread work and garbage that grow with the file). Both are in memory and don't
+    // persist across reloads, which is fine: every browser session restages and re-renders.
     //
     // A cache miss renders in the emulator worker (`chipbox-worker.js`), not on the page's main
     // thread: [WorkerRenderLauncher] loads the core there, hands it the staged files and appends
@@ -273,7 +278,11 @@ object WebGeneratorModule {
         val stagingDir = "/chipbox/staging".toPath()
         val pcmCacheDir = "/chipbox/pcm-cache".toPath()
         fileSystem.createDirectories(stagingDir)
-        fileSystem.createDirectories(pcmCacheDir)
+        val playerFileSystem = PathRoutingFileSystem(
+            root = pcmCacheDir,
+            inside = MemoryFileSystem { Date.now().toLong() },
+            outside = fileSystem,
+        )
         return RealGenerator(
             repository = repository,
             contentSourceRegistry = contentSources,
@@ -281,7 +290,7 @@ object WebGeneratorModule {
             emulators = emulators,
             stagingDir = stagingDir,
             pcmCacheDir = pcmCacheDir,
-            fileSystem = fileSystem,
+            fileSystem = playerFileSystem,
             hatchet = hatchet,
             renderLauncher = WorkerRenderLauncher(workerClient, fileSystem, hatchet),
         )
