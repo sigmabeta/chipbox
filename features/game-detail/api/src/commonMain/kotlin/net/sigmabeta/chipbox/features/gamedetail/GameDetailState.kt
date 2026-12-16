@@ -65,8 +65,9 @@ data class GameDetailState(
     // render; when the game carries none, the whole section (header included) disappears.
     private fun infoSection(stringProvider: StringProvider) = game.sectionWithStandardErrorAndLoading(
             sectionName = SECTION_NAME_DETAILS,
-            loadingItemCount = 0,
-            loadingWithHeader = false,
+            loadingType = LoadingType.LABEL_VALUE,
+            loadingItemCount = INFO_ROW_COUNT,
+            loadingWithHeader = true,
         ) {
             val rows = listOfNotNull(
                 infoRow(INFO_INDEX_RELEASE_DATE, ChipboxStringId.GAME_DETAIL_INFO_RELEASE_DATE, data.releaseDate, stringProvider),
@@ -122,7 +123,8 @@ data class GameDetailState(
 
     private fun ctaSection(stringProvider: StringProvider) = game.sectionWithStandardErrorAndLoading(
             sectionName = SECTION_NAME_CTA,
-            loadingItemCount = 0,
+            loadingType = LoadingType.CTA,
+            loadingItemCount = CTA_ROW_COUNT,
             loadingWithHeader = false,
         ) {
             listOf(
@@ -247,6 +249,8 @@ data class GameDetailState(
 
         private const val STAGGERED_WIDTH_DP = 320
         private const val SONGS_LOADING_COUNT = 8
+        private const val CTA_ROW_COUNT = 4
+        private const val INFO_ROW_COUNT = 4
 
         private const val ID_PREFIX_SONGS = 1_000_000L
         private const val ID_PREFIX_ARTISTS = 1_000_000_000L

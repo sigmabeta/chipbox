@@ -64,14 +64,15 @@ GRADLE_FLAGS=(
   -Dorg.gradle.isolated-projects=false
   -Dorg.gradle.configureondemand=false
   --no-parallel
-  # Same cap as CI's web job: on a many-core machine the default links a dozen-plus JS test
-  # executables at once and exhausts the Kotlin daemon's heap.
+  # Same cap as CI's web job (SAGE web.yml's default gradle-args); SAGE's link service bounds the JS
+  # test-executable links themselves.
   --max-workers=4
-  # Same as CI's web job. Four concurrent JS test-executable links hold ~3-3.5 GB of live heap, too
-  # close to the 4 GB gradle.properties cap (GC thrashing, then OOM). kotlin.incremental.js.ir=false
-  # skips per-executable incremental caches a fresh CI runner never reuses (13-26% less link time,
-  # same peak memory).
-  -Pkotlin.daemon.jvmargs=-Xmx6g
+  # Both daemons are capped at 4 GB (gradle.properties), so cap concurrent JS test-executable links
+  # at two: ~1.5-2 GB of live heap, about half the old peak with four links at once. The 4 GB cap
+  # holds here too; a job that needs more memory runs fewer things at once instead of raising it.
+  # kotlin.incremental.js.ir=false skips per-executable incremental caches a fresh CI runner never
+  # reuses (13-26% less link time, same peak memory).
+  -Psage.js.testLinkParallelism=2
   -Pkotlin.incremental.js.ir=false
   --build-cache
   --console=plain

@@ -437,11 +437,11 @@ saved snapshot, and reloading a tab restores that snapshot.
   each `jsNodeTest` re-runs `commonTest` that the unit-test job's `jvmTest`
   already covers, and linking the 32 JS test executables takes about two
   thirds of a cold web build; the main-push run right after merge keeps the
-  Kotlin/JS-platform coverage. The job's extra Gradle args raise the Kotlin
-  daemon heap to 6 GB (`-Pkotlin.daemon.jvmargs=-Xmx6g`; four concurrent
-  JS test-executable links hold ~3-3.5 GB of live heap, too close to the 4 GB
-  `gradle.properties` cap, so the JVM collects almost continuously and can
-  OOM) and turn off Kotlin/JS IR incremental linking
+  Kotlin/JS-platform coverage. Both daemons stay at the 4 GB cap from
+  `gradle.properties` in CI too; instead the job's extra Gradle args cap
+  concurrent JS test-executable links at two through SAGE's link service
+  (`-Psage.js.testLinkParallelism=2`; two links hold ~1.5-2 GB of live heap,
+  about half the ~3-3.5 GB peak with four) and turn off Kotlin/JS IR incremental linking
   (`-Pkotlin.incremental.js.ir=false`; a fresh runner never reuses
   per-executable caches). Locally `gradle.properties` stays at 4 GB with
   incremental linking on. Then `scripts/ci/verify-web-bundle.sh`,

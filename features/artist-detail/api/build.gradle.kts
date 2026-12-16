@@ -1,5 +1,6 @@
 plugins {
     alias(chipbox.plugins.feature.api)
+    alias(chipbox.plugins.kmp.test)
 }
 
 // State/action types live in :api; declare the public surface they expose.
@@ -18,6 +19,12 @@ kotlin {
                 api(libs.sage.common.ui.iconsApi)
                 api(libs.kotlinx.collections.immutable)
                 api(libs.sage.common.ui.strings)
+            }
+        }
+
+        named("commonTest") {
+            dependencies {
+                implementation(libs.sage.testing.testSupport)
             }
         }
     }

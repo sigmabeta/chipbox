@@ -79,7 +79,8 @@ data class ArtistDetailState(
 
     private fun ctaSection(stringProvider: StringProvider) = artist.sectionWithStandardErrorAndLoading(
             sectionName = SECTION_NAME_CTA,
-            loadingItemCount = 0,
+            loadingType = LoadingType.CTA,
+            loadingItemCount = CTA_ROW_COUNT,
             loadingWithHeader = false,
         ) {
             listOf(
@@ -188,6 +189,7 @@ data class ArtistDetailState(
 
         private const val STAGGERED_WIDTH_DP = 320
         private const val SONGS_LOADING_COUNT = 8
+        private const val CTA_ROW_COUNT = 4
 
         // Upper bound on the tracks rendered inline in the (non-lazy) song section. Beyond this the
         // "view all songs" CTA takes over; see songSection().
