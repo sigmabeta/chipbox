@@ -1,5 +1,5 @@
 // Compact stdout summary: every window, the old per-repeat line (information only) and the
-// matched-control verdict.
+// matched-baseline verdict (render against playing from the cache; paused as information).
 import { formatMatchedVerdict } from './verdict.mjs';
 
 function fmt(value, digits = 1) {
@@ -60,6 +60,8 @@ function table(rows) {
     const gapOver = gap.over ?? {};
     const derived = metrics.derived120Hz ?? {};
     let status = row.window.valid === false ? 'INVALID' : row.window.valid === true ? 'ok' : '';
+    // Paused windows are information only: "not usable" never makes the run invalid.
+    if (row.window.kind === 'paused') status = row.window.valid === true ? 'ok (info)' : 'not usable (info)';
     if (load.noisy) status = status ? `${status} NOISY` : 'NOISY';
     const loadCell =
       load.oneMinuteStart != null && load.oneMinuteEnd != null
@@ -155,11 +157,11 @@ export function formatReport(results) {
   if (results.summary) {
     lines.push('');
     const summaryRows = [];
-    for (const kind of ['idle', 'render', 'control']) {
+    for (const kind of ['idle', 'render', 'playing', 'paused']) {
       const summary = results.summary[kind];
       if (!summary) continue;
       summaryRows.push(
-        `${kind}: mean frames=${fmt(summary.frameCount.mean)} (min ${summary.frameCount.min}, max ${summary.frameCount.max}), mean interval=${fmt(summary.meanIntervalMs)} ms, p50=${fmt(summary.p50Ms)} p95=${fmt(summary.p95Ms)} p99=${fmt(summary.p99Ms)} max=${fmt(summary.maxMs)} ms, ` +
+        `${kind === 'playing' ? 'playing (baseline)' : kind === 'paused' ? 'paused (information)' : kind}: mean frames=${fmt(summary.frameCount.mean)} (min ${summary.frameCount.min}, max ${summary.frameCount.max}), mean interval=${fmt(summary.meanIntervalMs)} ms, p50=${fmt(summary.p50Ms)} p95=${fmt(summary.p95Ms)} p99=${fmt(summary.p99Ms)} max=${fmt(summary.maxMs)} ms, ` +
           `over 16.7=${pct(summary.overShare['16.7'])} 33.3=${pct(summary.overShare['33.3'])} 50=${pct(summary.overShare['50'])} 100=${pct(summary.overShare['100'])}, ` +
           `longtasks mean=${fmt(summary.longTaskCountMean, 2)}/${fmt(summary.longTaskTotalMsMean)}ms max=${fmt(summary.longTaskMaxMs)}ms, ` +
           `input delay n=${fmt(summary.inputDelayCountMean, 1)} p50=${fmt(summary.inputDelayP50Ms)} p95=${fmt(summary.inputDelayP95Ms)} p99=${fmt(summary.inputDelayP99Ms)} max=${fmt(summary.inputDelayMaxMs)} ms, ` +
