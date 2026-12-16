@@ -65,7 +65,12 @@ internal val LocalChipboxShellHost = staticCompositionLocalOf<ChipboxShellHost> 
 }
 
 /** One of Chipbox's three tabs: its nav item and the root screen at the bottom of its stack. */
-private class ChipboxTab(key: String, label: String, icon: SageIcon, root: Screen) : ShellTab(
+private class ChipboxTab(
+    key: String,
+    label: String,
+    icon: SageIcon,
+    root: Screen,
+) : ShellTab(
     navItem = ShellNavItem(
         key = key,
         label = label,

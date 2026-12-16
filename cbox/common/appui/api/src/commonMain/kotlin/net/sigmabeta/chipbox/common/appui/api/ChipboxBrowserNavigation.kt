@@ -71,10 +71,12 @@ internal fun encodeTarget(target: ShellTarget): String? = when (val screen = tar
 internal fun decodeTarget(path: String, capabilities: AppCapabilities, activeTabKey: String): ShellTarget? =
     when (val decoded = RouteUrl.decode(path, capabilities)) {
         is ChipboxTarget.Tab -> ShellTarget(tabKeyFor(decoded.tab))
+
         is ChipboxTarget.Deep -> {
             val tabKey = tabKeyFor(decoded.destination)
             if (tabKey != null) ShellTarget(tabKey) else ShellTarget(activeTabKey, screenFor(decoded.destination))
         }
+
         null -> null
     }
 

@@ -29,9 +29,13 @@ class OuterSinkTest {
     /** The handler every [ChipboxEvent] must reach. Exhaustive: a new subclass fails to compile. */
     private fun expectedHandler(event: ChipboxEvent): String = when (event) {
         is ChipboxEvent.NavigateTo -> "navigateTo"
+
         is ChipboxEvent.OpenUrl -> "openUrl"
+
         ChipboxEvent.PickFolder -> "snackbar"
+
         is ChipboxEvent.CopyToClipboard -> "copyToClipboard+snackbar"
+
         // Applies to the screen that asked (its own sink); from outside a screen it is only logged.
         is ChipboxEvent.RequestMiniPlayerVisibility -> "unhandled"
     }
