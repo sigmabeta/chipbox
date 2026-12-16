@@ -7,7 +7,9 @@ import kotlinx.coroutines.test.runTest
 import net.sigmabeta.chipbox.appcomm.ChipboxEvent
 import net.sigmabeta.chipbox.capabilities.AppCapabilities
 import net.sigmabeta.chipbox.features.home.Home
+import net.sigmabeta.chipbox.strings.api.ChipboxStringId
 import net.sigmabeta.sage.appcomm.SageEvent
+import net.sigmabeta.sage.ui.MapStringProvider
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
@@ -78,6 +80,13 @@ class OuterSinkTest {
     }
 
     @Test
+    fun `a clipboard copy shows the message resolved from the string table`() {
+        dispatch(ChipboxEvent.CopyToClipboard(label = "Path", text = "/music"))
+
+        assertEquals("Path copied to clipboard", lastSnackbarMessage)
+    }
+
+    @Test
     fun `a SAGE event chipbox does not act on is logged as unhandled`() {
         assertEquals(listOf("unhandled"), dispatch(SageEvent.HideTopBar))
     }
@@ -94,7 +103,12 @@ class OuterSinkTest {
                 snackbarScope = backgroundScope,
                 // A host that does not manage its library answers PickFolder with a snackbar.
                 capabilities = AppCapabilities(canManageLibrary = false),
-                serverManagedLibraryMessage = "Managed by the server",
+                stringProvider = MapStringProvider(
+                    mapOf(
+                        ChipboxStringId.APPUI_SERVER_MANAGED_LIBRARY to "Managed by the server",
+                        ChipboxStringId.APPUI_SNACKBAR_COPIED_TO_CLIPBOARD to "%1\$s copied to clipboard",
+                    ),
+                ),
                 onNavigateTo = { hits += "navigateTo" },
                 onNavigateBack = { hits += "navigateBack" },
                 onOpenUrl = { hits += "openUrl" },
