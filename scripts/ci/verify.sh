@@ -95,6 +95,7 @@ VERIFY_GRADLE_FLAGS=(--build-cache --configuration-cache --console=plain)
 # axes): they SKIP (exit 3) when their toolchain, daemon or device is unavailable, so a bare machine
 # stays green.
 VERIFY_TASKS=(
+  "daemon-args|shell|sage/scripts/check-daemon-args.sh"
   "static-analysis|fn|verify_static_analysis"
   "docker-release|shell|scripts/ci/verify-docker-release.sh"
   # The download page generator against stub `gh` fixtures: no network, no build, no token.
