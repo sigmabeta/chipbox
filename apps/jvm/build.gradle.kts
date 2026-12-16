@@ -228,6 +228,7 @@ dependencies {
     implementation(projects.cbox.common.contentsource.file.real)
     implementation(projects.cbox.common.strings.real)
     implementation(libs.sage.common.ui.strings)
+    implementation(libs.sage.common.ui.stringResources)
     implementation(projects.cbox.common.debug.api)
     implementation(projects.cbox.common.debug.real)
     implementation(projects.cbox.common.notif.di)

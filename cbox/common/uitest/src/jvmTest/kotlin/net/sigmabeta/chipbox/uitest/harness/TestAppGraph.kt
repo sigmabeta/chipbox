@@ -36,7 +36,11 @@ import net.sigmabeta.chipbox.scanner.Scanner
 import net.sigmabeta.chipbox.scanner.fake.CountingScanner
 import net.sigmabeta.chipbox.settings.ChipboxSettingsManager
 import net.sigmabeta.chipbox.settings.fake.FakeChipboxSettingsManager
-import net.sigmabeta.chipbox.strings.real.loadChipboxStrings
+import net.sigmabeta.chipbox.common.strings.real.generated.resources.Res
+import net.sigmabeta.chipbox.common.strings.real.generated.resources.allStringResources
+import net.sigmabeta.chipbox.strings.api.ChipboxStringId
+import net.sigmabeta.sage.ui.SageComponentStringId
+import net.sigmabeta.sage.ui.strings.loadStringTable
 import net.sigmabeta.chipbox.telemetry.ChipboxTelemetry
 import net.sigmabeta.chipbox.telemetry.TelemetryConsent
 import net.sigmabeta.chipbox.telemetry.fake.FakeChipboxTelemetry
@@ -63,8 +67,8 @@ import okio.fakefilesystem.FakeFileSystem
  *    harness can `upsertGame(...)` before navigating).
  *  - [Director] → [FakeDirector] (records calls; real playback isn't needed to render/assert).
  *  - [StringProvider] → the real composeResources-backed [MapStringProvider] (preloaded via
- *    [loadChipboxStrings], so screens render actual text and tests can assert on it); [Hatchet] → a
- *    real [BasicHatchet] (prints to stdout).
+ *    SAGE's `loadStringTable`, so screens render actual text and tests can assert on it);
+ *    [Hatchet] → a real [BasicHatchet] (prints to stdout).
  *
  * Extends [ViewModelGraph] for the `metroViewModelFactory` accessor, and aggregates every
  * `@ContributesIntoMap` ViewModel + SAGE's `ViewModelFactoryBindings` (listed in
@@ -105,7 +109,7 @@ interface TestAppGraph : ViewModelGraph {
      *  wrote failure artifacts. A real [BasicHatchet] (prints to stdout), not a no-op stub. */
     val hatchet: Hatchet
 
-    /** The real string provider, exposed so the shell can supply it as `LocalChipboxStringProvider`
+    /** The real string provider, exposed so the shell can install it as SAGE's `LocalSageStringProvider`
      *  (the same instance the screens' ViewModels resolve through DI). */
     val stringProvider: StringProvider
 
@@ -169,7 +173,15 @@ interface TestAppGraph : ViewModelGraph {
     // composeResource mid-render (which the old empty-string stub existed to avoid).
     @Provides
     @SingleIn(AppScope::class)
-    fun provideStringProvider(): StringProvider = runBlocking { MapStringProvider(loadChipboxStrings()) }
+    fun provideStringProvider(): StringProvider =
+        runBlocking {
+            MapStringProvider(
+                loadStringTable(
+                    ChipboxStringId.entries + SageComponentStringId.entries,
+                    Res.allStringResources,
+                ),
+            )
+        }
 
     @Provides
     @SingleIn(AppScope::class)

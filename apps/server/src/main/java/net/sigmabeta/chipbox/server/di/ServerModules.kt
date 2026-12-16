@@ -24,7 +24,11 @@ import net.sigmabeta.chipbox.scanner.RsnExtractor
 import net.sigmabeta.chipbox.scanner.Scanner
 import net.sigmabeta.chipbox.scanner.real.RealScanner
 import net.sigmabeta.chipbox.server.scanner.ServerRsnExtractor
-import net.sigmabeta.chipbox.strings.real.loadChipboxStrings
+import net.sigmabeta.chipbox.common.strings.real.generated.resources.Res
+import net.sigmabeta.chipbox.common.strings.real.generated.resources.allStringResources
+import net.sigmabeta.chipbox.strings.api.ChipboxStringId
+import net.sigmabeta.sage.ui.SageComponentStringId
+import net.sigmabeta.sage.ui.strings.loadStringTable
 import net.sigmabeta.sage.coroutines.SageDispatchers
 import net.sigmabeta.sage.di.AppScope
 import net.sigmabeta.sage.logging.Hatchet
@@ -69,7 +73,15 @@ object ServerStringsModule {
     // Single multiplatform source: cbox/common/strings/real's composeResources, preloaded once.
     // The scanner pulls localized platform names through StringProvider when bucketing tracks.
     @Provides @SingleIn(AppScope::class)
-    fun provideStringProvider(): StringProvider = runBlocking { MapStringProvider(loadChipboxStrings()) }
+    fun provideStringProvider(): StringProvider =
+        runBlocking {
+            MapStringProvider(
+                loadStringTable(
+                    ChipboxStringId.entries + SageComponentStringId.entries,
+                    Res.allStringResources,
+                ),
+            )
+        }
 }
 
 @BindingContainer

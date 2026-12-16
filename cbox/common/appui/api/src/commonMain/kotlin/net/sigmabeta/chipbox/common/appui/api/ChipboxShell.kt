@@ -19,11 +19,11 @@ import net.sigmabeta.chipbox.appcomm.ChipboxEvent
 import net.sigmabeta.chipbox.capabilities.AppCapabilities
 import net.sigmabeta.chipbox.common.playerstatus.api.PlayerStatus
 import net.sigmabeta.chipbox.strings.api.ChipboxStringId
-import net.sigmabeta.chipbox.strings.api.LocalChipboxStringProvider
 import net.sigmabeta.chipbox.webroutes.allowsNavigation
 import net.sigmabeta.sage.appcomm.SageEvent
 import net.sigmabeta.sage.ui.Icon as SageIcon
 import net.sigmabeta.sage.ui.StringProvider
+import net.sigmabeta.sage.ui.composables.LocalSageStringProvider
 import net.sigmabeta.sage.ui.composables.showSageSnackbar
 import net.sigmabeta.sage.ui.list.currentWindowWidthClass
 import net.sigmabeta.sage.ui.navscaffold.ShellNavItem
@@ -96,7 +96,7 @@ internal fun ChipboxShell(
     onRouteChanged: (ShellTarget) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val strings = LocalChipboxStringProvider.current
+    val strings = LocalSageStringProvider.current
     val tabs = remember(strings) {
         listOf(
             ChipboxTab(HOME_TAB_KEY, strings.getString(ChipboxStringId.APPUI_TAB_HOME), SageIcon.Home, HomeTabRoot),

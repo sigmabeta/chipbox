@@ -30,7 +30,7 @@ import dev.zacsweers.metrox.viewmodel.assistedMetroViewModel
 import net.sigmabeta.sage.ui.composables.CrossfadeText
 import net.sigmabeta.chipbox.common.ui.list.api.ChipboxListEntry
 import net.sigmabeta.chipbox.strings.api.ChipboxStringId
-import net.sigmabeta.chipbox.strings.api.text
+import net.sigmabeta.sage.ui.composables.text
 import net.sigmabeta.sage.appcomm.SageEvent
 
 /**

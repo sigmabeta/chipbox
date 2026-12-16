@@ -1,28 +1,39 @@
 package net.sigmabeta.chipbox.common.ui.components.api
 
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
-import net.sigmabeta.chipbox.strings.api.LocalChipboxStringProvider
+import androidx.compose.runtime.ReadOnlyComposable
+import net.sigmabeta.chipbox.strings.api.ChipboxStringId
 import net.sigmabeta.sage.ui.StringProvider
 import net.sigmabeta.sage.ui.composables.ProvideSageRenderers
+import net.sigmabeta.sage.ui.composables.text
 
 /**
- * Installs the two string/renderer locals the shared renderer suite reads, around [content]:
- * [LocalChipboxStringProvider] (chipbox's own) and SAGE's `LocalSageStringProvider` +
- * `LocalSageRenderers` (via [ProvideSageRenderers], wired to [ChipboxRenderers]).
+ * Installs the string and renderer locals the shared renderer suite reads around [content]:
+ * SAGE's `LocalSageStringProvider` and `LocalSageRenderers` (via [ProvideSageRenderers], wired to
+ * [ChipboxRenderers]).
  *
- * Every host that already installed `LocalChipboxStringProvider` (the app entry points, the
- * Paparazzi `ScreenPreview`s, and the UI-test harnesses) calls this instead, so the SAGE renderers
- * resolve chipbox's accessibility labels and the Chipbox rows plug in through one call.
+ * Every host (the app entry points, the Paparazzi `ScreenPreview`s, and the UI-test harnesses)
+ * calls this instead of installing the locals itself, so the SAGE renderers resolve chipbox's
+ * accessibility labels and the Chipbox rows plug in through one call.
  */
 @Composable
 fun ProvideChipboxText(
     stringProvider: StringProvider,
     content: @Composable () -> Unit,
 ) {
-    CompositionLocalProvider(LocalChipboxStringProvider provides stringProvider) {
-        ProvideSageRenderers(stringProvider = stringProvider, renderers = ChipboxRenderers) {
-            content()
-        }
-    }
+    ProvideSageRenderers(
+        stringProvider = stringProvider,
+        renderers = ChipboxRenderers,
+        content = content,
+    )
 }
+
+/**
+ * The content description for a play/pause control, shared by the mini-player and Now Playing.
+ * It names the control's action, not its icon: in the error state the icon is a warning but the
+ * tap plays (recovers), and while buffering a spinner replaces the icon but the tap pauses.
+ */
+@Composable
+@ReadOnlyComposable
+fun playPauseContentDescription(isPlaying: Boolean): String =
+    (if (isPlaying) ChipboxStringId.ACCY_CDESC_PAUSE else ChipboxStringId.ACCY_CDESC_PLAY).text()
