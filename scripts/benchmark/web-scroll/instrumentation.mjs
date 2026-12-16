@@ -2,8 +2,19 @@
 // observes browser timing APIs (requestAnimationFrame + PerformanceObserver longtask); no
 // application code is touched or monkey-patched.
 
+/**
+ * The long tasks (PerformanceObserver entries, page-clock ms) that count for the window from
+ * start to end: every one that overlaps it, including one that began just before the window and
+ * ran into it. Its source is injected into the page below, so this is the rule the page applies.
+ */
+export function longTasksInWindow(entries, start, end) {
+  return entries.filter((entry) => entry.startTime <= end && entry.startTime + entry.duration > start);
+}
+
 export const INSTRUMENTATION_SOURCE = String.raw`
 (() => {
+  ${longTasksInWindow}
+
   // Start every load from a clean browser state. The web app flushes its playback
   // session on pagehide/beforeunload, so clearing localStorage only before navigating
   // would be overwritten by the outgoing page; clearing at document start (before
@@ -121,9 +132,7 @@ export const INSTRUMENTATION_SOURCE = String.raw`
     }
     const frames = state.frames.slice();
     const wheelDelays = state.wheelDelays.slice();
-    const longtasks = state.longtasks.filter(
-      (entry) => entry.startTime >= state.windowStart && entry.startTime <= windowEnd,
-    );
+    const longtasks = longTasksInWindow(state.longtasks, state.windowStart, windowEnd);
     const gaps = state.heartbeatGaps;
     const gapThresholds = [8.3, 16.7, 33.3, 50];
     const over = {};

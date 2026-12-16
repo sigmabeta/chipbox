@@ -98,8 +98,11 @@ Any window is also `INVALID` when (`windowProblems` in `verdict.mjs`):
   25 ms/s is clear of that noise, and a control still feeding audio would carry playback work into
   the reference.
 
-Long tasks the browser has queued but not yet delivered when a window ends are collected
-(`takeRecords()`) and counted in that window.
+A long task counts for every window it overlaps, including one that began just before the
+window and ran into it (`longTasksInWindow`, tested by
+`node --test scripts/benchmark/web-scroll/instrumentation.test.mjs`). Long tasks the browser has
+queued but not yet delivered when a window ends are collected (`takeRecords()`) and counted in
+that window.
 
 ## Requirements
 
