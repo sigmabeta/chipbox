@@ -3,7 +3,7 @@
 > The emulator worker: a Kotlin/JS bundle, `chipbox-worker.js`, that runs the WASM emulator cores
 > in a dedicated Web Worker. Gated behind `-Psage.js`.
 
-The app renders every PCM-cache miss here: the page's `WorkerRenderLauncher` (`apps/js`) opens a
+The app renders every PCM-cache miss here: the page's `WorkerRenderLauncher` (`:cbox:web:emulators`) opens a
 **worker render** and appends the committed PCM it sends back, so no emulation runs on the page's
 main thread.
 
@@ -86,8 +86,9 @@ after every chunk and every 4 buffers so credit and close messages get in.
 - `WorkerMain.kt` — `main()`: the message loop.
 - `EmulatorWorkerHandler.kt` — answers the one-shot requests (`ping`, `load-core`,
   `list-extensions`, `render-probe`); `WorkerMain` decodes and dispatches.
-- `WorkerRenders.kt` — the open worker renders: staging, the render loop, credit and close.
-- `WorkerCores.kt` — per-core locks and cached emulator instances.
+- `WorkerRenders` (the open worker renders: staging, the render loop, credit and close) and
+  `WorkerCores` (per-core locks and cached emulator instances) live in `:cbox:web:emulators`, so
+  its Node tests can drive a worker render end to end; `WorkerMain` constructs them.
 - `MessageChannelDispatcher.kt` — an unclamped coroutine dispatcher for the worker.
 - `webpack.config.d/okio-node-polyfills.js` — okio's bundle requires Node's `os` at class load
   (when the `FakeFileSystem` is built); this points it at `os-browserify`, as `apps/js` does.

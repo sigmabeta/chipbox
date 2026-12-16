@@ -44,6 +44,8 @@ class WorkerRenderLauncher(
     private val chunkFrames: Int = CHUNK_FRAMES,
     private val window: Int = WINDOW_CHUNKS,
     private val clock: () -> Double = ::performanceNow,
+    // The worker's name for an emulator's core; a seam for tests, whose emulators are not WASM ones.
+    private val coreName: (Emulator) -> String? = WasmCores::nameOf,
 ) : LiveRenderLauncher {
 
     override suspend fun prepare(emulator: Emulator) {
@@ -88,7 +90,7 @@ class WorkerRenderLauncher(
         return render
     }
 
-    private fun coreOf(emulator: Emulator): String = WasmCores.nameOf(emulator)
+    private fun coreOf(emulator: Emulator): String = coreName(emulator)
         ?: throw EmulatorWorkerException("${emulator::class.simpleName} has no core in the emulator worker")
 
     /** The bytes as an ArrayBuffer that holds exactly them, so it can be transferred. */

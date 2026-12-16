@@ -14,17 +14,23 @@ import okio.FileSystem
  * it loads its track until after it has torn the core down. Different cores do not wait for each
  * other.
  */
-class WorkerCores(private val fileSystem: FileSystem) {
+class WorkerCores(
+    private val fileSystem: FileSystem,
+    // Seams for tests under Node, which load no WASM module: which names are cores, and each
+    // core's emulator.
+    private val knownCores: Collection<String> = WasmCores.names,
+    private val emulatorFor: (String) -> Emulator? = { core -> WasmCores.emulatorFor(core, fileSystem) },
+) {
     private val emulators = mutableMapOf<String, Emulator>()
 
     private val locks = mutableMapOf<String, Mutex>()
 
     /** Whether [core] is a core name the worker knows. */
-    fun isKnown(core: String): Boolean = core in WasmCores.names
+    fun isKnown(core: String): Boolean = core in knownCores
 
     /** The worker's one emulator for [core]; [core] must be [isKnown]. */
     fun emulator(core: String): Emulator = emulators.getOrPut(core) {
-        checkNotNull(WasmCores.emulatorFor(core, fileSystem)) { "Unknown core '$core'" }
+        checkNotNull(emulatorFor(core)) { "Unknown core '$core'" }
     }
 
     /** [core]'s lock. */

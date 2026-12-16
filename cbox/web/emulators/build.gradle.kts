@@ -1,7 +1,8 @@
 import org.jetbrains.kotlin.gradle.targets.js.nodejs.NodeJsEnvSpec
 import org.jetbrains.kotlin.gradle.targets.js.nodejs.NodeJsPlugin
 
-// The browser's WASM emulators, their module loader and the emulator worker's message protocol: a
+// The browser's WASM emulators, their module loader, the emulator worker's message protocol and
+// both ends of a worker render (the page's WorkerRenderLauncher, the worker's WorkerRenders): a
 // Kotlin/JS-only library shared by the app (apps/js) and the emulator worker (apps/js-worker).
 //
 // It is on the raw Kotlin Multiplatform plugin, not sage.kmp + sage.kmp.js: those add JVM and
@@ -48,6 +49,9 @@ kotlin {
                 // The Emulator contract and WasmLoadFailure; api-exports models, player-common,
                 // coroutines and SAGE logging.
                 api(projects.cbox.common.player.emulators.api)
+                // The page's end of a worker render is a LiveRenderLauncher / CommittedRender for
+                // the PCM cache writer.
+                api(projects.cbox.common.player.cache.real)
                 // Staged tracks are read through okio (a FakeFileSystem in the browser).
                 api(libs.okio)
                 // DOM and typed-array externals (org.w3c.dom, org.khronos.webgl). No runtime code.
@@ -59,6 +63,8 @@ kotlin {
             dependencies {
                 implementation(kotlin("test"))
                 implementation(libs.kotlinx.coroutines.test)
+                // The worker-vs-in-process parity test drives the real RealPcmTrackSourceFactory.
+                implementation(projects.cbox.common.contentsource.api)
             }
         }
     }

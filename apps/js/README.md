@@ -188,8 +188,9 @@ removes the `index.html` splash, and mounts `ChipboxAppUi` in a
   first use (ping/pong within 10 s) and routes its replies. A render whose chunks
   skip a `seq`, or whose message does not decode, fails on its own. A worker that
   errors, reports `worker-error`, misses a request's timeout or leaves a liveness
-  ping unanswered for 4 s while a render is open (`WorkerLiveness`) is
-  terminated: everything pending fails and the next use starts a fresh one. `worker/WorkerRenderLauncher` is the
+  ping unanswered for 4 s while a render is in flight (`WorkerLiveness`) is
+  terminated: everything pending fails and the next use starts a fresh one. `WorkerRenderLauncher`
+  (in `:cbox:web:emulators`, as the client is) is the
   `LiveRenderLauncher` `WebModules` gives `RealGenerator`: `prepare` loads the
   core in the worker, `start` transfers the staged files (deleting the page's
   copy) and opens a worker render, and `WorkerCommittedRender` hands each

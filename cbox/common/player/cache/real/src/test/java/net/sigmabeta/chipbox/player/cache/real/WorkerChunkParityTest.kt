@@ -37,6 +37,11 @@ import okio.Path.Companion.toPath
  * then compares the cache files' bytes, frame counts and stored loudness, and the outcome (the
  * error, or the trim), at the production chunk size and at sizes that make chunks end mid-gap and
  * flush twice in one buffer.
+ *
+ * This is the JVM check of [ChunkedRender]'s decisions, over many random tracks. The page's real
+ * mapping (`WorkerCommittedRender`), the protocol's encode and decode, the worker's render loop and
+ * its `crashed` end are compared the same way under Node by `WorkerRenderParityTest` in
+ * `:cbox:web:emulators`, which needs the browser-only code this JVM test cannot load.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 internal class WorkerChunkParityTest {

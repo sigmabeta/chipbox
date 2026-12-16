@@ -1,7 +1,8 @@
 # `:cbox:web:emulators`
 
 > The browser's WASM emulators, their Emscripten module loader, the emulator worker's message
-> protocol and the page's client for that worker. Kotlin/JS only, gated behind `-Psage.js`.
+> protocol, the page's client for that worker, and both ends of a worker render. Kotlin/JS only,
+> gated behind `-Psage.js`.
 
 The browser side of every emulator the web app plays: one `Emulator` subclass per format over an
 Emscripten-built core, plus the loader that fetches and instantiates the cores. It is shared by the
@@ -20,6 +21,9 @@ files here changed no import in the app.
   name (`WasmCores`, which the worker does).
 - To talk to the emulator worker: `EmulatorWorkerProtocol` encodes and decodes every message on
   both ends; `EmulatorWorkerClient` is the page's end (start, requests, render routing, liveness).
+- To render a cache miss in the worker: `WorkerRenderLauncher` is the page's `LiveRenderLauncher`
+  (the app's graph gives it to `RealPcmTrackSourceFactory`); `WorkerRenders` and `WorkerCores` are
+  the worker's end (`:apps:js-worker` wires them to its message loop).
 
 ## Contents (grouped by role)
 
@@ -28,7 +32,8 @@ files here changed no import in the app.
   `WasmVgmstreamEmulator`, `WasmGbaEmulator`. Each reads its staged track from an okio
   `FileSystem` (a `FakeFileSystem` in the browser), loads its core lazily in
   `ensureNativeLibReady()` (single-flight, a failed load is not cached) and renders through its
-  `*WasmCore`. `WasmVgmstreamEmulator` loads its module before answering `supportsExtension`.
+  `*WasmCore`. `WasmVgmstreamEmulator` answers `supportsExtension` from an extension source (the
+  app asks the worker), so selecting a track never loads vgmstream on the page.
   `WasmCores` maps the manifest's core names (`gme`, `vgm`, `ssf`, `usf`, `psf`, `ncsf`, `2sf`,
   `vgmstream`, `gba`) to new instances, and `WasmCores.nameOf` maps an instance back to its name.
 - **Core bindings** (`wasm/`): per core, `*Wasm.kt` (the `external interface` of the module's
@@ -54,10 +59,19 @@ files here changed no import in the app.
   plain-object wire format and the transfer list of each message. Its KDoc holds the message table.
 - **Worker client** (`worker/EmulatorWorkerClient.kt`): starts `chipbox-worker.js` on first use
   (a caller cancelled while it starts only stops waiting), matches replies to requests, and routes
-  each render's messages in `seq` order; a gap or an undecodable message naming a render breaks that
-  render. It replaces a worker that errors, reports `worker-error`, misses a request timeout, or
-  stops answering while a render is open (`WorkerLiveness`: ping after a quiet second, lose after
-  4 s unanswered). The worker factory, timer and clock are injectable for tests.
+  each render's messages in `seq` order; a gap, a chunk whose PCM does not hold its frames, or an
+  undecodable message naming a render breaks that render, and an undecodable message that names
+  no render and no pending request loses the worker. It replaces a worker that errors, reports
+  `worker-error`, misses a request timeout, or stops answering while a render is in flight
+  (`WorkerLiveness`: ping after a quiet second, lose after 4 s unanswered; nothing is scheduled
+  once every render has ended). Events from a worker it already replaced are ignored. The worker
+  factory, timer and clock are injectable for tests.
+- **Worker renders** (`worker/WorkerRenderLauncher.kt`, `worker/WorkerRenders.kt`,
+  `worker/WorkerCores.kt`): the page's launcher loads the core in the worker, transfers the staged
+  files and opens a render, and its `WorkerCommittedRender` hands each chunk to the cache writer
+  and returns a credit. The worker's `WorkerRenders` stages the files, runs `ChunkedRender` and
+  posts chunks within the credit window; `WorkerCores` holds one emulator and one lock per core.
+  The core naming and the worker's emulators are injectable for tests.
 
 ## Module facts
 
@@ -75,10 +89,14 @@ files here changed no import in the app.
   `EmulatorWorkerClientTest` drives the client over a fake worker and fake timers (start,
   cancellation, seq gaps, malformed messages, liveness, request timeouts); `WorkerLivenessTest`
   covers the liveness decision; `WasmVgmstreamEmulatorTest` covers selection through an extension
-  source.
-- **Dependencies:** `:cbox:common:player:emulators:api` (api), okio (api), `kotlinx-browser` (api;
-  DOM and typed-array externals, from the `chipbox` catalog), kotlinx-coroutines, `sage` logging;
-  kotlinx-coroutines-test for tests.
+  source. `WorkerRenderParityTest` plays scripted tracks through the production
+  `RealPcmTrackSourceFactory` in process and through `WorkerRenderLauncher` over an in-memory worker
+  running the real `WorkerRenders` (every message encoded, structured-cloned and decoded), and
+  compares the cache files and outcomes.
+- **Dependencies:** `:cbox:common:player:emulators:api` (api), `:cbox:common:player:cache:real`
+  (api; `LiveRenderLauncher`, `CommittedRender`), okio (api), `kotlinx-browser` (api; DOM and
+  typed-array externals, from the `chipbox` catalog), kotlinx-coroutines, `sage` logging;
+  kotlinx-coroutines-test and `:cbox:common:contentsource:api` for tests.
 - **Lint and tests:** `./gradlew :cbox:web:emulators:ktlintCheck :cbox:web:emulators:detekt
   :cbox:web:emulators:jsNodeTest -Psage.js=true
   -Dorg.gradle.isolated-projects=false -Dorg.gradle.configureondemand=false --no-parallel`.

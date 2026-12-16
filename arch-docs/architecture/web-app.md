@@ -243,7 +243,7 @@ saved snapshot, and reloading a tab restores that snapshot.
   `runCatching`: an unsupported action (Safari `NotSupportedError`) must not
   abort app startup or kill the playback collector.
 - Emulation runs in a dedicated Web Worker, not on the page's main thread. On a
-  cache miss, `WorkerRenderLauncher` (`apps/js`) loads the core in the emulator
+  cache miss, `WorkerRenderLauncher` (`cbox/web/emulators`) loads the core in the emulator
   worker, `chipbox-worker.js` (`apps/js-worker`), and opens a **worker render**:
   the worker stages the track's files (transferred from the page), runs the same
   `Wasm*Emulator` classes, puts each 4096-frame buffer through the shared
