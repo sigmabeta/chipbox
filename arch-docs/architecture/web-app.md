@@ -480,8 +480,9 @@ saved snapshot, and reloading a tab restores that snapshot.
   duplicate, disjoint, single) run end-to-end through the real okio source and a
   write-counting repository in `OverlappingRootsTest`.
 - No Playwright or other browser automation suite. UI and audio acceptance are still verified
-  manually; `scripts/benchmark/web-scroll.sh` is a headless-Chrome scroll measurement (idle vs
-  emulator render) — a measurement tool, not a gate.
+  manually; `scripts/benchmark/web-scroll.sh` is a headless-Chrome scroll measurement that
+  compares an emulator render window against a matched playing-from-cache baseline window over
+  the same rows (paused and idle windows are information only) — a measurement tool, not a gate.
 - `scripts/ci/verify.sh --web` mirrors the main-push CI web job (including
   `jsNodeTest`) and SKIPs cleanly when emsdk/node/yarn are unavailable; it is
   opt-in because the Kotlin/JS test compile is slow and only reliable in CI.

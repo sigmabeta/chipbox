@@ -20,7 +20,7 @@
 // arrive in `seq` order with no gap, and the stream the page appends to the cache file (each chunk's
 // zero frames, then its PCM) must equal the probe's PCM sample for sample over the probe's frames.
 // (That the page's append turns those chunks into the same cache file as an in-process render is
-// `WorkerChunkParityTest`'s job.) Pick a file whose audio starts at once: a held near-silent
+// `WorkerRenderParityTest`'s job.) Pick a file whose audio starts at once: a held near-silent
 // opening is written as exact zeros, which the raw probe does not do.
 //
 // It also reports, without asserting, whether the GBA core loads in the worker and on the main

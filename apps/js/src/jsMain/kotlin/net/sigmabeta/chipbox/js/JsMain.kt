@@ -80,9 +80,9 @@ fun main() {
     // webpack-devserver-on-:8081 → API-on-:8080 swap so images load in dev too.
     val apiBaseUrl = RemoteRepository.resolveBaseUrl()
     MainScope().launch {
-        // Each WasmXxxEmulator lazy-loads its WASM module on first use via
-        // `Emulator.ensureNativeLibReady()` — the factory awaits it before the source is
-        // constructed. Page-load no longer pulls down all ~4 MB of WASM up front.
+        // Cache misses render in the emulator worker, which loads the core's WASM module there
+        // on first use (`WorkerRenderLauncher.prepare`). Selection also asks the worker for
+        // vgmstream's extensions, so the page itself never fetches a core module.
 
         val stringProvider = MapStringProvider(loadChipboxStrings())
         val graph = createGraphFactory<WebChipboxGraph.Factory>().create(

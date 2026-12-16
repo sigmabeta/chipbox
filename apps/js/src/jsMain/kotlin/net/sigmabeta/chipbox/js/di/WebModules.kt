@@ -204,9 +204,9 @@ object WebBufferModule {
 @ContributesTo(AppScope::class)
 object WebEmulatorsModule {
     // Each chiptune emulator is one WASM module + one Emulator subclass; the List<Emulator>
-    // shape mirrors the JVM EmulatorProvider, so new ports just append here. JsMain's
-    // pre-startup `loadChipboxXxx()` resolves each module before the chain hands an Emulator
-    // its first track.
+    // shape mirrors the JVM EmulatorProvider, so new ports just append here. Cores load inside
+    // the emulator worker on first use (WorkerRenderLauncher.prepare), and selection asks the
+    // worker for vgmstream's extensions, so the page never loads a core module.
     @Provides @SingleIn(AppScope::class)
     fun provideWasmGmeEmulator(fileSystem: FileSystem): WasmGmeEmulator = WasmGmeEmulator(fileSystem)
 
