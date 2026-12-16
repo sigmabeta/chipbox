@@ -1,4 +1,6 @@
-// Compact stdout summary comparing idle vs render windows.
+// Compact stdout summary: every window, the old per-repeat line (information only) and the
+// matched-control verdict.
+import { formatMatchedVerdict } from './verdict.mjs';
 
 function fmt(value, digits = 1) {
   if (value == null || !Number.isFinite(value)) return 'n/a';
@@ -46,7 +48,7 @@ function table(rows) {
     'xRT',
     'overlap',
     'load1 s/e',
-    'strict',
+    'old chk',
     'status',
   ];
   const matrix = rows.map((row) => {
@@ -63,7 +65,7 @@ function table(rows) {
       load.oneMinuteStart != null && load.oneMinuteEnd != null
         ? `${fmt(load.oneMinuteStart, 2)}/${fmt(load.oneMinuteEnd, 2)}`
         : 'n/a';
-    const strictCell = render.strict?.verdict ?? 'n/a';
+    const strictCell = render.strict?.verdict ? `(${render.strict.verdict})` : 'n/a';
     return [
       row.label,
       String(metrics.frameCount),
@@ -139,7 +141,7 @@ export function formatReport(results) {
       return `${check.pass ? 'ok' : 'FAIL'} gaps>8.3ms render=${check.actual} idle=${check.idle} allowed=${fmt(check.allowed, 2)} (tolerance ${fmt(check.toleranceGaps, 2)})`;
     });
     lines.push(
-      `strict ${row.label}: ${strict.verdict} (tolerance ${strict.toleranceGapsPer5s} gap per 5 s = ${fmt(strict.toleranceGaps, 2)} gaps for ${results.options.seconds}s; ${parts.join('; ')})`,
+      `old per-repeat check, information only, ${row.label}: ${strict.verdict} vs the top-of-list idle window (tolerance ${strict.toleranceGapsPer5s} gap per 5 s = ${fmt(strict.toleranceGaps, 2)} gaps for ${results.options.seconds}s; ${parts.join('; ')})`,
     );
   }
   const noisyRows = rows.filter((row) => row.window.load?.noisy);
@@ -153,7 +155,7 @@ export function formatReport(results) {
   if (results.summary) {
     lines.push('');
     const summaryRows = [];
-    for (const kind of ['idle', 'render']) {
+    for (const kind of ['idle', 'render', 'control']) {
       const summary = results.summary[kind];
       if (!summary) continue;
       summaryRows.push(
@@ -168,9 +170,16 @@ export function formatReport(results) {
     lines.push(...summaryRows);
   }
   if (results.strict) {
-    lines.push(
-      `STRICT: ${results.strict.allPass ? 'PASS' : 'FAIL'} (${results.strict.enabled ? 'enforced by --strict' : 'informational; use --strict to enforce'}; tolerance ${results.strict.toleranceGapsPer5s} gap per 5 s = ${fmt(results.strict.toleranceGaps, 2)} gaps)`,
-    );
+    const old = results.strict.oldPerRepeat;
+    if (old) {
+      lines.push(
+        `old per-repeat check (information only): ${old.allPass ? 'PASS' : 'FAIL'} in every repeat vs the top-of-list idle window (tolerance ${old.toleranceGapsPer5s} gap per 5 s)`,
+      );
+    }
+    if (results.strict.matched) {
+      lines.push('');
+      lines.push(...formatMatchedVerdict(results.strict.matched, results.strict.enabled));
+    }
   }
   lines.push('');
   lines.push(results.allValid ? 'OVERALL: VALID' : 'OVERALL: INVALID');

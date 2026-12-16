@@ -23,6 +23,7 @@ import {
 } from './instrumentation.mjs';
 import { formatReport } from './report.mjs';
 import { formatProfileSummary, summarizeProfile } from './profile.mjs';
+import { computeMatchedVerdict } from './verdict.mjs';
 
 // Layout constants derived from the fixed viewport (1280x800, deviceScaleFactor 1) and
 // the Material list geometry: row pitch 56 CSS px, first track row top at y=132
@@ -41,9 +42,17 @@ const SCROLL_STEP_PX = 100;
 const MIN_LIST_TOP_PX = 132;
 const LIST_BOTTOM_PADDING_PX = 16;
 const MAX_ATTEMPTS_PER_REPEAT = 3;
+const NAV_RAIL_PX = 80;
+const MINI_PAUSE_FROM_CENTRE_PX = 156;
+const MINI_PAUSE_FROM_BOTTOM_PX = 52;
 
 const TRACK_CLICKED_RE = /TrackClicked\(position=(\d+), trackId=(\d+)\)/;
 const CACHE_MISS_RE = /Cache miss for (.*); starting render-ahead\./;
+const PLAY_PAUSE_RE = /PlayPauseClicked/;
+// After the pause click: the generator keeps filling buffers until they back up.
+const PAUSE_SETTLE_MS = 2000;
+// How long the page is left still to read its main-thread activity.
+const STILL_ACTIVITY_MS = 2000;
 const CACHE_COMPLETE_RE = /Cache write complete for (.*): (\d+) frames \(([\d.]+)s audio\) in ([\d.]+)s \(([\d.]+)x realtime\)\./;
 
 class RetryableError extends Error {}
@@ -607,6 +616,13 @@ async function main() {
       ROW_TOP0_PX + preloadedRows * ROW_PITCH_PX + LIST_BOTTOM_PADDING_PX - opts.viewportHeight,
     );
     const bounceMargin = Math.min(1200, Math.floor(maxScroll * 0.15));
+    // The mini player is a card centred in the content area (right of the 80 px navigation rail),
+    // its play/pause button 156 px right of the card's centre and 52 px above the viewport bottom
+    // (measured at 1280x800).
+    const miniPlayerPause = {
+      x: Math.round(NAV_RAIL_PX + (opts.viewportWidth - NAV_RAIL_PX) / 2 + MINI_PAUSE_FROM_CENTRE_PX),
+      y: opts.viewportHeight - MINI_PAUSE_FROM_BOTTOM_PX,
+    };
     results.catalog = {
       tracks: tracks.length,
       pages: totalPages,
@@ -638,6 +654,7 @@ async function main() {
       viewportHeight: opts.viewportHeight,
     });
     await session.send('Emulation.setCPUThrottlingRate', { rate: opts.cpuThrottle });
+    await session.send('Performance.enable', { timeDomain: 'timeTicks' });
     const pageSessionId = session.sessionId;
     cdp.onEvent((message) => {
       if (message.sessionId && message.sessionId !== pageSessionId) return;
@@ -912,254 +929,339 @@ async function main() {
       };
     }
 
+    /** Clicks the target row from the top of the list and waits for its cache miss. */
+    async function startTarget(repeatNo) {
+      await scrollToTop();
+      const position = await positionRows(picked.index);
+      await screenshot(session, path.join(opts.out, `repeat-${repeatNo}-track-row.png`));
+      const clickSearchIndex = consoleEvents.length;
+      const playInputMs = Date.now();
+      await clickAt(session, CLICK_X, position.clickY);
+      const clicked = await waitForConsole(
+        (event) => TRACK_CLICKED_RE.test(event.text),
+        clickSearchIndex,
+        10000,
+        'BrowseAllTracks TrackClicked action',
+        { failOnError: true },
+      );
+      const clickMatch = clicked.event.text.match(TRACK_CLICKED_RE);
+      const clickedPosition = Number.parseInt(clickMatch[1], 10);
+      const clickedTrackId = Number.parseInt(clickMatch[2], 10);
+      if (clickedPosition !== picked.index || clickedTrackId !== target.id) {
+        throw new RetryableError(
+          `clicked wrong row (position=${clickedPosition}, trackId=${clickedTrackId}); wanted position=${picked.index}, trackId=${target.id}`,
+        );
+      }
+      let miss;
+      try {
+        miss = await waitForConsole(
+          (event) => CACHE_MISS_RE.test(event.text),
+          clickSearchIndex,
+          45000,
+          `Cache miss for "${target.title}"`,
+          { failOnError: true },
+        );
+      } catch (err) {
+        const errors = recentConsoleErrors(clickSearchIndex);
+        const context = consoleEvents
+          .slice(clickSearchIndex)
+          .slice(-8)
+          .map((event) => `${event.kind}: ${event.text}`)
+          .join(' | ');
+        throw new Error(
+          `playback failed to start for "${target.title}": ${err.message}` +
+            (errors.length > 0 ? ` [${errors.map((entry) => entry.text).join(' | ').slice(0, 800)}]` : '') +
+            (context ? ` [console: ${context.slice(0, 800)}]` : ''),
+        );
+      }
+      const missTitle = miss.event.text.match(CACHE_MISS_RE)[1];
+      if (missTitle !== target.title) {
+        throw new RetryableError(`Cache miss title mismatch: got "${missTitle}", wanted "${target.title}"`);
+      }
+      return {
+        position,
+        clickedPosition,
+        clickedTrackId,
+        missIndex: miss.index,
+        missTime: miss.event.time,
+        missTitle,
+        playInputToCacheMissMs: miss.event.time - playInputMs,
+      };
+    }
+
+    /** Waits for the target's "Cache write complete" line after [missIndex]; null on timeout. */
+    async function awaitComplete(missIndex) {
+      const matches = (event) => {
+        const match = event.text.match(CACHE_COMPLETE_RE);
+        return match && match[1] === target.title;
+      };
+      let complete = findConsole(matches, missIndex);
+      if (!complete) {
+        try {
+          complete = await waitForConsole(
+            matches,
+            missIndex,
+            opts.renderTimeoutSec * 1000,
+            `Cache write complete for "${target.title}"`,
+          );
+        } catch {
+          return null;
+        }
+      }
+      const completeMatch = complete.event.text.match(CACHE_COMPLETE_RE);
+      return {
+        frames: Number.parseInt(completeMatch[2], 10),
+        audioSec: Number.parseFloat(completeMatch[3]),
+        wallSec: Number.parseFloat(completeMatch[4]),
+        realtimeFactor: Number.parseFloat(completeMatch[5]),
+        consoleTimeMs: complete.event.time,
+        title: completeMatch[1],
+      };
+    }
+
+    /**
+     * Pauses the playing track with the mini player's play/pause button, then lets the generator
+     * back up (it keeps filling buffers for a moment after the sink pauses). True when the app
+     * logged the click.
+     */
+    async function pauseTarget() {
+      const sinceConsole = consoleEvents.length;
+      await clickAt(session, miniPlayerPause.x, miniPlayerPause.y);
+      try {
+        await waitForConsole((event) => PLAY_PAUSE_RE.test(event.text), sinceConsole, 5000, 'mini player PlayPauseClicked');
+      } catch {
+        return false;
+      }
+      await sleep(PAUSE_SETTLE_MS);
+      return true;
+    }
+
+    /**
+     * The page's main-thread work over [ms] with no input: Chrome's cumulative task and script
+     * durations, per second. Shows whether a paused track still does playback work.
+     */
+    async function stillActivity(ms) {
+      const read = async () => {
+        const { metrics } = await session.send('Performance.getMetrics');
+        const byName = Object.fromEntries(metrics.map((metric) => [metric.name, metric.value]));
+        return { task: byName.TaskDuration ?? 0, script: byName.ScriptDuration ?? 0 };
+      };
+      const before = await read();
+      await sleep(ms);
+      const after = await read();
+      const perSecond = (key) => ((after[key] - before[key]) * 1000) / (ms / 1000);
+      return { taskMsPerSec: perSecond('task'), scriptMsPerSec: perSecond('script') };
+    }
+
+    /** Loads the app fresh and preloads the list; returns the fresh page's still activity. */
+    async function freshPage(repeatNo) {
+      const { sinceNetwork } = await loadApp(repeatNo);
+      await preloadPagesForList(sinceNetwork, repeatNo);
+      await screenshot(session, path.join(opts.out, `repeat-${repeatNo}-list-ready.png`));
+      console.log(`repeat ${repeatNo}: list loaded (${preloadPages}/${totalPages} pages, ${preloadedRows} rows)`);
+      await scrollToTop();
+      return stillActivity(STILL_ACTIVITY_MS);
+    }
+
+    /** The old reference: steady scroll from the top, nothing playing. Information only. */
+    async function idleWindowFor(repeatNo) {
+      await scrollToTop();
+      const idleRun = await runScrollWindow({ seconds: opts.seconds, startOffset: 0, kind: 'idle', repeatNo });
+      const idleMetrics = idleRun.metrics;
+      const idleValid = idleRun.scroll.scrolled && idleRun.scroll.wheelEvents > 0 && idleMetrics.frameCount > 0;
+      console.log(
+        `repeat ${repeatNo} idle (top of list, no mini player; information only): frames=${idleMetrics.frameCount} p50=${idleMetrics.frameIntervalsMs.p50}ms p95=${idleMetrics.frameIntervalsMs.p95}ms input-p95=${idleMetrics.inputDelayMs.p95}ms load1=${idleRun.load.oneMinuteStart.toFixed(2)}/${idleRun.load.oneMinuteEnd.toFixed(2)} scrolled=${idleRun.scroll.scrolled}`,
+      );
+      return {
+        kind: 'idle',
+        repeat: repeatNo,
+        valid: idleValid,
+        validation: idleValid ? [] : ['list did not visibly scroll or no animation frames recorded'],
+        metrics: idleMetrics,
+        load: idleRun.load,
+        scroll: idleRun.scroll,
+      };
+    }
+
+    /** Plays the target from a fresh page and scrolls while it renders. */
+    async function renderWindowFor(repeatNo, idleMetrics) {
+      const started = await startTarget(repeatNo);
+      console.log(
+        `repeat ${repeatNo}: playback started, Cache miss after ${started.playInputToCacheMissMs}ms; scrolling ${opts.seconds}s`,
+      );
+      const renderRun = await runScrollWindow({
+        seconds: opts.seconds,
+        startOffset: started.position.desiredScroll,
+        kind: 'render',
+        repeatNo,
+      });
+      const renderMetrics = renderRun.metrics;
+      const completeInfo = await awaitComplete(started.missIndex);
+      const windowStart = renderRun.wallStart;
+      const windowEnd = renderRun.wallEnd;
+      const activeEnd = completeInfo ? completeInfo.consoleTimeMs : Infinity;
+      const windowDuration = windowEnd - windowStart;
+      const overlapMs = Math.max(0, Math.min(windowEnd, activeEnd) - Math.max(windowStart, started.missTime));
+      const overlapFraction = windowDuration > 0 ? clamp(overlapMs / windowDuration, 0, 1) : 0;
+      const overlapValid = overlapFraction >= 1 - 1e-9;
+      const renderValid =
+        overlapValid && renderRun.scroll.scrolled && renderRun.scroll.wheelEvents > 0 && renderMetrics.frameCount > 0;
+      const validationFailures = [];
+      if (!overlapValid) {
+        validationFailures.push(
+          `Cache write complete arrived before the ${opts.seconds}s window ended (overlap ${(overlapFraction * 100).toFixed(1)}%)`,
+        );
+      }
+      if (!renderRun.scroll.scrolled) validationFailures.push('list did not visibly scroll');
+      if (renderMetrics.frameCount === 0) validationFailures.push('no animation frames recorded');
+      console.log(
+        `repeat ${repeatNo} render: frames=${renderMetrics.frameCount} p50=${renderMetrics.frameIntervalsMs.p50}ms p95=${renderMetrics.frameIntervalsMs.p95}ms input-p95=${renderMetrics.inputDelayMs.p95}ms load1=${renderRun.load.oneMinuteStart.toFixed(2)}/${renderRun.load.oneMinuteEnd.toFixed(2)} overlap=${(overlapFraction * 100).toFixed(1)}% ` +
+          (completeInfo
+            ? `render=${completeInfo.wallSec}s (${completeInfo.realtimeFactor}x RT)`
+            : `render=timed out after ${opts.renderTimeoutSec}s`),
+      );
+      return {
+        kind: 'render',
+        repeat: repeatNo,
+        valid: renderValid,
+        validation: validationFailures,
+        metrics: renderMetrics,
+        load: renderRun.load,
+        scroll: renderRun.scroll,
+        render: {
+          clickPosition: started.clickedPosition,
+          clickTrackId: started.clickedTrackId,
+          playInputToCacheMissMs: started.playInputToCacheMissMs,
+          cacheMissTitle: started.missTitle,
+          cacheMissAt: new Date(started.missTime).toISOString(),
+          windowStartAt: new Date(windowStart).toISOString(),
+          windowEndAt: new Date(windowEnd).toISOString(),
+          windowDurationMs: windowDuration,
+          overlapFraction,
+          renderStarted: true,
+          renderComplete: Boolean(completeInfo),
+          renderTimedOut: !completeInfo,
+          renderWallSec: completeInfo?.wallSec ?? null,
+          realtimeFactor: completeInfo?.realtimeFactor ?? null,
+          audioSec: completeInfo?.audioSec ?? null,
+          frames: completeInfo?.frames ?? null,
+          wallFromConsoleMs: completeInfo ? completeInfo.consoleTimeMs - started.missTime : null,
+          // The old per-repeat check against the top-of-list idle window: information only.
+          strict: idleMetrics ? computeStrictVerdict(idleMetrics, renderMetrics, opts.seconds) : null,
+        },
+      };
+    }
+
+    /** Diagnostic: the same rows while the track plays from the cache (no render). */
+    async function playingWindowFor(repeatNo, idleMetrics, renderMetrics) {
+      await scrollToTop();
+      const controlPosition = await positionRows(picked.index);
+      const playingRun = await runScrollWindow({
+        seconds: opts.seconds,
+        startOffset: controlPosition.desiredScroll,
+        kind: 'playing',
+        repeatNo,
+      });
+      const gapsOver = (metrics) => metrics.mainThreadGapMs.over['8.3']?.count ?? 0;
+      console.log(
+        `repeat ${repeatNo} playing control (cache hit, no render; diagnostic): gaps>8.3ms=${gapsOver(playingRun.metrics)} ` +
+          `(idle ${gapsOver(idleMetrics)}, render ${gapsOver(renderMetrics)}) ` +
+          `blocked=${playingRun.metrics.mainThreadGapMs.blockedOver8_3Ms}ms ` +
+          `rAF>33.3ms=${playingRun.metrics.overMs?.['33.3']?.count ?? 'n/a'} longtasks=${playingRun.metrics.longTasks.count} ` +
+          `load1=${playingRun.load.oneMinuteStart.toFixed(2)}/${playingRun.load.oneMinuteEnd.toFixed(2)}`,
+      );
+      return {
+        kind: 'playing',
+        repeat: repeatNo,
+        diagnostic: true,
+        metrics: playingRun.metrics,
+        load: playingRun.load,
+        scroll: playingRun.scroll,
+      };
+    }
+
+    /**
+     * The matched control: the target's render is complete and the track is paused (so the mini
+     * player shows, as in the render window, and nothing plays or renders); then the same rows are
+     * scrolled from the same position, the same way, for the same time as the render window.
+     */
+    async function controlWindowFor(repeatNo, renderComplete, freshActivity) {
+      const paused = await pauseTarget();
+      const pausedActivity = await stillActivity(STILL_ACTIVITY_MS);
+      await scrollToTop();
+      const position = await positionRows(picked.index);
+      const run = await runScrollWindow({
+        seconds: opts.seconds,
+        startOffset: position.desiredScroll,
+        kind: 'control',
+        repeatNo,
+      });
+      const validation = [];
+      if (!renderComplete) validation.push('the render had not completed, so something may still be rendering');
+      if (!paused) validation.push('the mini player did not log a play/pause click, so the track may still be playing');
+      if (!run.scroll.scrolled) validation.push('list did not visibly scroll');
+      if (run.metrics.frameCount === 0) validation.push('no animation frames recorded');
+      const gaps = run.metrics.mainThreadGapMs.over['8.3']?.count ?? 0;
+      console.log(
+        `repeat ${repeatNo} control (same rows, track paused, nothing rendering): frames=${run.metrics.frameCount} ` +
+          `gaps>8.3ms=${gaps} blocked=${run.metrics.mainThreadGapMs.blockedOver8_3Ms}ms ` +
+          `still activity paused ${pausedActivity.taskMsPerSec.toFixed(1)} task / ${pausedActivity.scriptMsPerSec.toFixed(1)} script ms/s ` +
+          `vs fresh page ${freshActivity.taskMsPerSec.toFixed(1)} / ${freshActivity.scriptMsPerSec.toFixed(1)} ` +
+          `load1=${run.load.oneMinuteStart.toFixed(2)}/${run.load.oneMinuteEnd.toFixed(2)}`,
+      );
+      return {
+        kind: 'control',
+        repeat: repeatNo,
+        valid: validation.length === 0,
+        validation,
+        metrics: run.metrics,
+        load: run.load,
+        scroll: run.scroll,
+        control: { paused, pausedActivity, freshActivity, startOffset: position.desiredScroll },
+      };
+    }
+
     for (let repeatNo = 1; repeatNo <= opts.repeat; repeatNo++) {
+      // Alternate which window comes first so drift over a run favours neither. The render
+      // window always runs on a freshly loaded page (the cache is in page memory), so a control
+      // that comes first plays and caches the track unmeasured, then the page is reloaded.
+      const order = repeatNo % 2 === 1 ? 'render-first' : 'control-first';
       let completed = false;
       let lastAttemptError = null;
       for (let attempt = 1; attempt <= MAX_ATTEMPTS_PER_REPEAT && !completed; attempt++) {
         try {
-          console.log(`repeat ${repeatNo}/${opts.repeat} attempt ${attempt}: loading app`);
-          const { sinceNetwork } = await loadApp(repeatNo);
-          await preloadPagesForList(sinceNetwork, repeatNo);
-          await screenshot(session, path.join(opts.out, `repeat-${repeatNo}-list-ready.png`));
-          console.log(`repeat ${repeatNo}: list loaded (${preloadPages}/${totalPages} pages, ${preloadedRows} rows)`);
-
-          // --- idle window: nothing rendering, steady scroll from the top ---
-          await scrollToTop();
-          const idleRun = await runScrollWindow({
-            seconds: opts.seconds,
-            startOffset: 0,
-            kind: 'idle',
-            repeatNo,
-          });
-          const idleMetrics = idleRun.metrics;
-          const idleValid =
-            idleRun.scroll.scrolled &&
-            idleRun.scroll.wheelEvents > 0 &&
-            idleMetrics.frameCount > 0;
-          const idleWindow = {
-            kind: 'idle',
-            repeat: repeatNo,
-            valid: idleValid,
-            validation: idleValid ? [] : ['list did not visibly scroll or no animation frames recorded'],
-            metrics: idleMetrics,
-            load: idleRun.load,
-            scroll: idleRun.scroll,
-          };
-          console.log(
-            `repeat ${repeatNo} idle: frames=${idleMetrics.frameCount} p50=${idleMetrics.frameIntervalsMs.p50}ms p95=${idleMetrics.frameIntervalsMs.p95}ms input-p95=${idleMetrics.inputDelayMs.p95}ms load1=${idleRun.load.oneMinuteStart.toFixed(2)}/${idleRun.load.oneMinuteEnd.toFixed(2)} scrolled=${idleRun.scroll.scrolled}`,
-          );
-
-          // --- render window: click the chosen row, wait for Cache miss, then scroll ---
-          console.log(`repeat ${repeatNo}: positioning row ${picked.index} for playback`);
-          await scrollToTop();
-          const position = await positionRows(picked.index);
-          await screenshot(session, path.join(opts.out, `repeat-${repeatNo}-track-row.png`));
-          const clickSearchIndex = consoleEvents.length;
-          const playInputMs = Date.now();
-          await clickAt(session, CLICK_X, position.clickY);
-          const clicked = await waitForConsole(
-            (event) => TRACK_CLICKED_RE.test(event.text),
-            clickSearchIndex,
-            10000,
-            'BrowseAllTracks TrackClicked action',
-            { failOnError: true },
-          );
-          const clickMatch = clicked.event.text.match(TRACK_CLICKED_RE);
-          const clickedPosition = Number.parseInt(clickMatch[1], 10);
-          const clickedTrackId = Number.parseInt(clickMatch[2], 10);
-          if (clickedPosition !== picked.index || clickedTrackId !== target.id) {
-            throw new RetryableError(
-              `clicked wrong row (position=${clickedPosition}, trackId=${clickedTrackId}); wanted position=${picked.index}, trackId=${target.id}`,
-            );
-          }
-
-          let miss;
-          try {
-            miss = await waitForConsole(
-              (event) => CACHE_MISS_RE.test(event.text),
-              clickSearchIndex,
-              45000,
-              `Cache miss for "${target.title}"`,
-              { failOnError: true },
-            );
-          } catch (err) {
-            const errors = recentConsoleErrors(clickSearchIndex);
-            const context = consoleEvents
-              .slice(clickSearchIndex)
-              .slice(-8)
-              .map((event) => `${event.kind}: ${event.text}`)
-              .join(' | ');
-            throw new Error(
-              `playback failed to start for "${target.title}": ${err.message}` +
-                (errors.length > 0 ? ` [${errors.map((entry) => entry.text).join(' | ').slice(0, 800)}]` : '') +
-                (context ? ` [console: ${context.slice(0, 800)}]` : ''),
-            );
-          }
-          const missMatch = miss.event.text.match(CACHE_MISS_RE);
-          const missTitle = missMatch[1];
-          if (missTitle !== target.title) {
-            throw new RetryableError(
-              `Cache miss title mismatch: got "${missTitle}", wanted "${target.title}"`,
-            );
-          }
-          const missTime = miss.event.time;
-          const playInputToCacheMissMs = missTime - playInputMs;
-          console.log(
-            `repeat ${repeatNo}: playback started, Cache miss after ${playInputToCacheMissMs}ms; scrolling ${opts.seconds}s`,
-          );
-
-          const renderRun = await runScrollWindow({
-            seconds: opts.seconds,
-            startOffset: position.desiredScroll,
-            kind: 'render',
-            repeatNo,
-          });
-          const renderMetrics = renderRun.metrics;
-          const strictVerdict = computeStrictVerdict(idleMetrics, renderMetrics, opts.seconds);
-
-          // Keep listening for the completion line after the window ends (bounded by cap).
-          let complete = findConsole(
-            (event) => {
-              const match = event.text.match(CACHE_COMPLETE_RE);
-              return match && match[1] === target.title;
-            },
-            miss.index,
-          );
-          let renderTimedOut = false;
-          if (!complete) {
-            try {
-              complete = await waitForConsole(
-                (event) => {
-                  const match = event.text.match(CACHE_COMPLETE_RE);
-                  return match && match[1] === target.title;
-                },
-                miss.index,
-                opts.renderTimeoutSec * 1000,
-                `Cache write complete for "${target.title}"`,
-              );
-            } catch {
-              renderTimedOut = true;
+          console.log(`repeat ${repeatNo}/${opts.repeat} attempt ${attempt} (${order}): loading app`);
+          let freshActivity = await freshPage(repeatNo);
+          const idleWindow = await idleWindowFor(repeatNo);
+          let renderWindow;
+          let controlWindow;
+          let playingWindow = null;
+          if (order === 'render-first') {
+            renderWindow = await renderWindowFor(repeatNo, idleWindow.metrics);
+            if (opts.playingControl && renderWindow.render.renderComplete) {
+              playingWindow = await playingWindowFor(repeatNo, idleWindow.metrics, renderWindow.metrics);
+            }
+            controlWindow = await controlWindowFor(repeatNo, renderWindow.render.renderComplete, freshActivity);
+          } else {
+            const started = await startTarget(repeatNo);
+            const complete = await awaitComplete(started.missIndex);
+            console.log(`repeat ${repeatNo}: control first; track rendered unmeasured (${complete ? `${complete.wallSec}s` : 'timed out'})`);
+            controlWindow = await controlWindowFor(repeatNo, Boolean(complete), freshActivity);
+            console.log(`repeat ${repeatNo}: reloading for the render window`);
+            freshActivity = await freshPage(repeatNo);
+            renderWindow = await renderWindowFor(repeatNo, idleWindow.metrics);
+            if (opts.playingControl && renderWindow.render.renderComplete) {
+              playingWindow = await playingWindowFor(repeatNo, idleWindow.metrics, renderWindow.metrics);
             }
           }
-          let renderCompleteInfo = null;
-          if (complete) {
-            const completeMatch = complete.event.text.match(CACHE_COMPLETE_RE);
-            renderCompleteInfo = {
-              frames: Number.parseInt(completeMatch[2], 10),
-              audioSec: Number.parseFloat(completeMatch[3]),
-              wallSec: Number.parseFloat(completeMatch[4]),
-              realtimeFactor: Number.parseFloat(completeMatch[5]),
-              consoleTimeMs: complete.event.time,
-              wallFromConsoleMs: complete.event.time - missTime,
-              title: completeMatch[1],
-            };
-          }
-
-          const windowStart = renderRun.wallStart;
-          const windowEnd = renderRun.wallEnd;
-          const activeStart = missTime;
-          const activeEnd = renderCompleteInfo ? renderCompleteInfo.consoleTimeMs : Infinity;
-          const windowDuration = windowEnd - windowStart;
-          const overlapMs = Math.max(
-            0,
-            Math.min(windowEnd, activeEnd) - Math.max(windowStart, activeStart),
-          );
-          const overlapFraction = windowDuration > 0 ? clamp(overlapMs / windowDuration, 0, 1) : 0;
-          const renderStarted = true;
-          const overlapValid = overlapFraction >= 1 - 1e-9;
-          const renderValid =
-            overlapValid &&
-            renderStarted &&
-            renderRun.scroll.scrolled &&
-            renderRun.scroll.wheelEvents > 0 &&
-            renderMetrics.frameCount > 0;
-          const validationFailures = [];
-          if (!overlapValid) {
-            validationFailures.push(
-              `Cache write complete arrived before the ${opts.seconds}s window ended (overlap ${(overlapFraction * 100).toFixed(1)}%)`,
-            );
-          }
-          if (!renderRun.scroll.scrolled) validationFailures.push('list did not visibly scroll');
-          if (renderMetrics.frameCount === 0) validationFailures.push('no animation frames recorded');
-
-          const renderWindow = {
-            kind: 'render',
-            repeat: repeatNo,
-            valid: renderValid,
-            validation: validationFailures,
-            metrics: renderMetrics,
-            load: renderRun.load,
-            scroll: renderRun.scroll,
-            render: {
-              clickPosition: clickedPosition,
-              clickTrackId: clickedTrackId,
-              playInputToCacheMissMs,
-              cacheMissTitle: missTitle,
-              cacheMissAt: new Date(missTime).toISOString(),
-              windowStartAt: new Date(windowStart).toISOString(),
-              windowEndAt: new Date(windowEnd).toISOString(),
-              windowDurationMs: windowDuration,
-              overlapFraction,
-              renderStarted,
-              renderComplete: Boolean(renderCompleteInfo),
-              renderTimedOut,
-              renderWallSec: renderCompleteInfo?.wallSec ?? null,
-              realtimeFactor: renderCompleteInfo?.realtimeFactor ?? null,
-              audioSec: renderCompleteInfo?.audioSec ?? null,
-              frames: renderCompleteInfo?.frames ?? null,
-              wallFromConsoleMs: renderCompleteInfo?.wallFromConsoleMs ?? null,
-              strict: strictVerdict,
-            },
-          };
-          console.log(
-            `repeat ${repeatNo} render: frames=${renderMetrics.frameCount} p50=${renderMetrics.frameIntervalsMs.p50}ms p95=${renderMetrics.frameIntervalsMs.p95}ms input-p95=${renderMetrics.inputDelayMs.p95}ms load1=${renderRun.load.oneMinuteStart.toFixed(2)}/${renderRun.load.oneMinuteEnd.toFixed(2)} overlap=${(overlapFraction * 100).toFixed(1)}% ` +
-              (renderCompleteInfo
-                ? `render=${renderCompleteInfo.wallSec}s (${renderCompleteInfo.realtimeFactor}x RT)`
-                : `render=timed out after ${opts.renderTimeoutSec}s`),
-          );
-
-          // --- optional control window: the same track still playing, now from the cache ---
-          // Diagnostic only: it is not one of results.windows, so no validity or strict check
-          // reads it. It separates the cost of playing (sink, playback state, the mini player)
-          // from the cost of rendering.
-          let playingWindow = null;
-          if (opts.playingControl && renderCompleteInfo) {
-            await scrollToTop();
-            const controlPosition = await positionRows(picked.index);
-            const playingRun = await runScrollWindow({
-              seconds: opts.seconds,
-              startOffset: controlPosition.desiredScroll,
-              kind: 'playing',
-              repeatNo,
-            });
-            playingWindow = {
-              kind: 'playing',
-              repeat: repeatNo,
-              diagnostic: true,
-              metrics: playingRun.metrics,
-              load: playingRun.load,
-              scroll: playingRun.scroll,
-            };
-            const gapsOver = (metrics) => metrics.mainThreadGapMs.over['8.3']?.count ?? 0;
-            console.log(
-              `repeat ${repeatNo} playing control (cache hit, no render): gaps>8.3ms=${gapsOver(playingRun.metrics)} ` +
-                `(idle ${gapsOver(idleMetrics)}, render ${gapsOver(renderMetrics)}) ` +
-                `blocked=${playingRun.metrics.mainThreadGapMs.blockedOver8_3Ms}ms ` +
-                `rAF>33.3ms=${playingRun.metrics.overMs?.['33.3']?.count ?? 'n/a'} longtasks=${playingRun.metrics.longTasks.count} ` +
-                `load1=${playingRun.load.oneMinuteStart.toFixed(2)}/${playingRun.load.oneMinuteEnd.toFixed(2)}`,
-            );
-          }
-
           results.repeats.push({
             repeat: repeatNo,
             attempt,
-            windows: [idleWindow, renderWindow],
+            order,
+            windows: [idleWindow, renderWindow, controlWindow],
             ...(playingWindow ? { playingControl: playingWindow } : {}),
           });
-          results.windows.push(
-            { ...idleWindow, repeat: repeatNo },
-            { ...renderWindow, repeat: repeatNo },
-          );
+          results.windows.push(idleWindow, renderWindow, controlWindow);
           completed = true;
         } catch (err) {
           lastAttemptError = err;
@@ -1178,23 +1280,35 @@ async function main() {
     results.summary = {
       idle: aggregateWindows(results.windows, 'idle'),
       render: aggregateWindows(results.windows, 'render'),
+      control: aggregateWindows(results.windows, 'control'),
     };
     const allWindowsValid = results.windows.every((window) => window.valid === true);
     const allRepeatsDone = results.repeats.length === opts.repeat;
     results.allValid = allWindowsValid && allRepeatsDone;
     const renderWindows = results.windows.filter((window) => window.kind === 'render');
-    const strictAllPass =
-      renderWindows.length > 0 && renderWindows.every((window) => window.render?.strict?.verdict === 'PASS');
     results.strict = {
       enabled: opts.strict,
-      toleranceGapsPer5s: 1,
-      toleranceGaps: opts.seconds / 5,
-      allPass: strictAllPass,
+      // The old per-repeat check (render vs the top-of-list idle window): information only.
+      oldPerRepeat: {
+        toleranceGapsPer5s: 1,
+        toleranceGaps: opts.seconds / 5,
+        allPass:
+          renderWindows.length > 0 && renderWindows.every((window) => window.render?.strict?.verdict === 'PASS'),
+      },
+      matched: computeMatchedVerdict(
+        results.repeats.map((repeat) => ({
+          repeat: repeat.repeat,
+          order: repeat.order,
+          render: repeat.windows.find((window) => window.kind === 'render'),
+          control: repeat.windows.find((window) => window.kind === 'control'),
+        })),
+        opts.seconds,
+      ),
     };
     writeResults({ allValid: results.allValid });
     console.log('');
     console.log(formatReport(results));
-    if (!results.allValid || (opts.strict && !strictAllPass)) {
+    if (!results.allValid || (opts.strict && results.strict.matched.verdict !== 'PASS')) {
       process.exitCode = 1;
     }
   } catch (err) {

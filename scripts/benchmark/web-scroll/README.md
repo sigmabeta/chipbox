@@ -12,11 +12,26 @@ The app draws to a Skia canvas, so there is no DOM to query. The driver:
 
 1. Loads `/library/tracks` and preloads enough pages for a long list (at least 500 rows,
    or more when the chosen track is deeper in the catalog).
-2. Runs an **idle window**: scrolls the list for `--seconds` with nothing rendering.
-3. Starts playback of an **uncached** track by clicking its row, waits for the app's
-   `Cache miss for <title>; starting render-ahead.` console line, then scrolls for
-   `--seconds` while the emulator renders that track.
-4. Reloads the page between repeats (clearing `localStorage`), so the in-memory PCM cache
+2. Runs an **idle window**: scrolls from the top of the list for `--seconds` with nothing
+   playing. It is kept for information (it feeds the old per-repeat line); the verdict does not
+   use it, because it scrolls different rows with no mini player on screen.
+3. **Render window**: starts playback of an **uncached** track by clicking its row (the list
+   scrolled to put the row mid-screen), waits for the app's `Cache miss for <title>; starting
+   render-ahead.` console line, then scrolls for `--seconds` from that position while the
+   emulator renders the track.
+4. **Control window**, the verdict's reference: once that track's render is complete, pauses it
+   with the mini player's play/pause button, waits 2 s for the generator to back up, then
+   scrolls the **same rows, from the same position, with the same pattern and duration** as the
+   render window. The mini player is on screen as in the render window, and nothing plays or
+   renders. Before scrolling it records the page's main-thread task and script time per second
+   while still, paused, next to the same figure for the freshly loaded page, so a paused track
+   that still did playback work would show.
+5. Alternates the order across repeats so drift over a run favours neither side: odd repeats
+   run render then control on the same page; even repeats play and cache the track unmeasured,
+   pause it and run the control, then reload and run the render window. The render window
+   always runs on a freshly loaded page (the cache lives in page memory, so only a fresh page
+   misses); the control always follows a completed render of the track on its page.
+6. Reloads the page between repeats (clearing `localStorage`), so the in-memory PCM cache
    is fresh every repeat.
 
 Injected in-page instrumentation (`Page.addScriptToEvaluateOnNewDocument`; no app code
@@ -39,10 +54,21 @@ changes) records per window:
 - **Load average**: `os.loadavg()` at the start and end of each window. A window is marked
   `NOISY` in the table when its 1-minute load average is above half the core count; the
   script does not wait for or interfere with other builds.
-- **Strict verdict** (always shown per render window; `--strict` makes it affect the exit
-  code): `PASS` only when the render window has no rAF interval over 33.3 ms, no long task,
-  and no more main-thread gaps over 8.3 ms than the same repeat's idle window had, allowing
-  1 extra gap per 5 s of window.
+- **Verdict** (always printed; `--strict` makes it set the exit code), over the repeats whose
+  render and control windows are both valid:
+  - every valid render window has **zero** rAF intervals over 33.3 ms and **zero** long tasks;
+  - with fewer than **5** valid repeats the verdict is `INCONCLUSIVE` (a non-zero exit under
+    `--strict`);
+  - otherwise `PASS` only when mean(render gaps over 8.3 ms) <= mean(control gaps over 8.3 ms)
+    + max(1 gap per 5 s of window, 2 x SE), and mean(render blocked ms over 8.3 ms) <=
+    mean(control blocked ms) + max(5 ms per 5 s of window, 2 x SE). SE is the standard error
+    of the difference of the two means, unpaired: `sqrt(var(render)/n + var(control)/n)` with
+    sample variances.
+  The `VERDICT` block prints both means, the SE, the allowance and every repeat's numbers
+  (`verdict.mjs`; `node --test scripts/benchmark/web-scroll/verdict.test.mjs`).
+- **Old per-repeat line** (information only): each render window against the same repeat's
+  top-of-list idle window, allowing 1 extra gap per 5 s. It is printed as before, labelled as
+  information, and does not affect the exit code.
 
 Actual list displacement (how far the list moved versus the dispatched wheel deltas) is not
 reliably observable without app changes: the list is a Compose canvas, not a scrolling DOM
@@ -53,7 +79,9 @@ marks `scroll.scrollProgressAvailable` / `actualListMovement` as unavailable.
 Every window must show that the list visibly scrolled (before/after screenshots differ).
 A render window is **`INVALID`** unless the render was in progress for the whole window: if
 `Cache write complete` arrives before the window ends, `results.json` records the overlap
-fraction, the table shows `INVALID`, and the script exits non-zero.
+fraction, the table shows `INVALID`, and the script exits non-zero. A control window is
+`INVALID` unless the render it follows completed and the app logged the mini player's
+play/pause click.
 
 ## Requirements
 
@@ -111,11 +139,11 @@ Options:
 | `--track-id <id>` | — | Exact track id to render; overrides `--track-ext`. |
 | `--cpu-throttle <n>` | `1` | CDP `Emulation.setCPUThrottlingRate` rate (`>= 1`) for the page, applied for the whole run including idle and render windows. |
 | `--seconds <n>` | `5` | Scroll window length in seconds. |
-| `--repeat <n>` | `1` | Repeats (reload + fresh in-memory cache between each). |
+| `--repeat <n>` | `1` | Repeats (reload + fresh in-memory cache between each). The verdict needs at least 5 valid repeats. |
 | `--render-timeout <s>` | `120` | Cap on waiting for `Cache write complete` after the window ends. |
-| `--strict` | off | Make a failing strict render verdict cause a non-zero exit. The verdict is always shown in the table; without `--strict` it is informational only. |
+| `--strict` | off | Exit non-zero unless the verdict is `PASS` (`FAIL` and `INCONCLUSIVE` both fail). The verdict is always printed; without `--strict` it is informational only. |
 | `--profile` | off | Diagnostic: record a CDP CPU profile of the page's main thread for each window (`repeat-N-<kind>.cpuprofile`, loadable in Chrome DevTools) and print the window's top self-time functions and its heartbeat stalls over 8.3 ms, stretches with no heartbeat sample, with what ran in each (`profile.mjs`). The 200 µs sampler perturbs timings, so a profiled run's verdict is not comparable to an unprofiled one. |
-| `--playing-control` | off | Diagnostic: after the render completes, scroll a third window (`repeat-N-playing-*`) while the same track keeps playing from the cache, and print its main-thread gaps next to the idle and render windows'. It separates the cost of playing from the cost of rendering; it is stored as `repeats[].playingControl` and no validity or strict check reads it. |
+| `--playing-control` | off | Diagnostic: after the render completes, scroll another window (`repeat-N-playing-*`) while the same track keeps playing from the cache, and print its main-thread gaps next to the idle and render windows'. It separates the cost of playing from the cost of rendering; it is stored as `repeats[].playingControl` and no validity or verdict check reads it. |
 | `--help` | — | Usage. |
 
 The script always stops the server and Chrome it started on exit (shell trap plus a Chrome
@@ -128,17 +156,19 @@ Written under `--out`:
 
 - **`results.json`** — schema version, date, label, Chrome version/user agent, viewport,
   corpus, chosen track (id, title, extension, length, catalog index), git commit/branch,
-  options, catalog/preload counts, every repeat's idle and render windows with all metrics
-  and scroll details, per-window screenshot hashes, the render timing/overlap details, and
-  aggregates.
+  options, catalog/preload counts, every repeat's order and its idle, render and control
+  windows with all metrics and scroll details (the control's paused and fresh-page still
+  activity under `control`), per-window screenshot hashes, the render timing/overlap details,
+  aggregates, and `strict.matched` (the verdict with its means, SE, allowance and per-repeat
+  numbers) next to `strict.oldPerRepeat`.
 - **`console.log`** — every captured browser console line (timestamped), including the
   app's `Cache miss` / `Cache write complete` lines and any exceptions.
-- **`repeat-<n>-{list-ready,idle-before,idle-after,track-row,render-before,render-after}.png`**
+- **`repeat-<n>-{list-ready,idle-before,idle-after,track-row,render-before,render-after,control-before,control-after}.png`**
   — screenshots proving the list rendered and scrolled.
 - **`server.log`** (when the script started a server), **`build.log`** (when it ran Gradle),
   **`chrome.log`**.
 
-The stdout table compares idle vs render windows:
+The stdout table lists every window (`rN-idle`, `rN-render`, `rN-control`):
 
 ```text
 window     frames  mean  p50   p95   p99   max   >16.7  >33.3  >50  >100  LT n  LT ms  LT max  wall s  xRT    overlap  status
@@ -158,12 +188,12 @@ r1-render  274     18.5  16.7  33.3  33.4  33.4  34.7%  8.4%   ...   0     0.0  
   ms. `120Hz n` / `120Hz %` are the **derived** missed 120 Hz vsync slots (count and share).
 - `load1 s/e` is the 1-minute load average at window start/end; `NOISY` is appended to the
   status (with a note line) when either exceeds half the core count.
-- `strict` is the informational per-render-window verdict described above; the detail line
-  prints the tolerance and each failed check.
+- `old chk` is the old per-repeat check, in parentheses because it is information only; its
+  detail line prints the tolerance and each check.
 - `wall s` / `xRT` are the render's console-reported wall time and realtime factor;
   `overlap` is the fraction of the window during which the render was in progress. The
-  process exits 0 when every window is valid and, if `--strict` is passed, every strict
-  verdict passes.
+  process exits 0 when every window is valid and, if `--strict` is passed, the verdict is
+  `PASS`.
 
 ## Baseline
 
