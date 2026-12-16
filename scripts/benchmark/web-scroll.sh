@@ -41,18 +41,18 @@ Options:
   --repeat <n>         Repeats, reloading between each to clear the in-memory PCM cache
                        (default: 1). The verdict needs at least 5 valid repeats.
   --render-timeout <s> Cap on waiting for the render to finish after a window (default: 120).
-  --strict             Exit non-zero unless the matched-control verdict is PASS: every render
+  --strict             Exit non-zero unless the matched-baseline verdict is PASS: every render
                        window has no rAF interval over 33.3 ms and no long task, and over at
                        least 5 valid repeats the render windows' mean gaps (and blocked ms) over
-                       8.3 ms are within max(floor, 2 x SE) of the matched control windows'.
+                       8.3 ms are within max(floor, 2 x SE) of the matched playing windows'
+                       (same rows while the track plays from its completed cache).
                        Fewer than 5 valid repeats is INCONCLUSIVE (also non-zero). The verdict is
                        always printed; see README "Verdict".
   --profile            Diagnostic: record a CPU profile of the page's main thread per window
                        (repeat-N-<kind>.cpuprofile) and print its heartbeat stalls over 8.3 ms. The
                        sampler perturbs timings, so don't compare a profiled run's verdict.
-  --playing-control    Diagnostic: after the render completes, scroll another window while the
-                       same track keeps playing from the cache, and print its gaps next to the
-                       idle and render windows'. Not part of any validity or verdict check.
+  --playing-control    Accepted for compatibility and ignored: the playing-from-cache window is
+                       now measured in every repeat as the verdict's baseline.
   --help               Show this help and exit.
 
 Environment:

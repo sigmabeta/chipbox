@@ -69,7 +69,6 @@ function parseArgs(argv) {
     seconds: 5,
     strict: false,
     profile: false,
-    playingControl: false,
     repeat: 1,
     label: 'default',
     chromeBin: process.env.CHROME_BIN || '',
@@ -119,7 +118,8 @@ function parseArgs(argv) {
         opts.profile = true;
         break;
       case '--playing-control':
-        opts.playingControl = true;
+        // Accepted for compatibility: the playing-from-cache window is now measured in every
+        // repeat as the verdict's baseline.
         break;
       case '--seconds':
         opts.seconds = Number(next());
@@ -484,7 +484,9 @@ async function main() {
   }
 
   const results = {
-    schemaVersion: 1,
+    // 2: the verdict's baseline is the `playing` window; the paused window is `paused` (was
+    // `control`) and information only.
+    schemaVersion: 2,
     tool: 'scripts/benchmark/web-scroll.sh',
     label: opts.label,
     generatedAt: new Date().toISOString(),
@@ -880,6 +882,7 @@ async function main() {
       if (remaining > 0) await sleep(remaining);
       const loadEnd = os.loadavg();
       const raw = await evaluateJson(session, 'JSON.stringify(window.__webScrollMetrics.end())');
+      const metricsEnd = Date.now();
       let profileSummary = null;
       if (opts.profile) {
         const { profile } = await session.send('Profiler.stop');
@@ -899,6 +902,7 @@ async function main() {
       return {
         wallStart,
         wallEnd,
+        metricsEnd,
         metrics,
         profile: profileSummary,
         load: {
@@ -1108,7 +1112,10 @@ async function main() {
       };
     }
 
-    /** Plays the target from a fresh page and scrolls while it renders. */
+    /**
+     * Plays the target from a fresh page and scrolls while it renders. Returns the window plus
+     * the start and completion facts the playing baseline needs when it follows on this page.
+     */
     async function renderWindowFor(repeatNo, idleMetrics) {
       const started = await startTarget(repeatNo);
       console.log(
@@ -1149,7 +1156,7 @@ async function main() {
             ? `render=${completeInfo.wallSec}s (${completeInfo.realtimeFactor}x RT)`
             : `render=timed out after ${opts.renderTimeoutSec}s`),
       );
-      return {
+      const window = {
         kind: 'render',
         repeat: repeatNo,
         valid: renderValid && validationFailures.length === 0,
@@ -1180,89 +1187,135 @@ async function main() {
           strict: idleMetrics ? computeStrictVerdict(idleMetrics, renderMetrics, opts.seconds) : null,
         },
       };
+      return { window, started, complete: completeInfo };
     }
 
-    /** Diagnostic: the same rows while the track plays from the cache (no render). */
-    async function playingWindowFor(repeatNo, idleMetrics, renderMetrics) {
+    /**
+     * Console lines from the target's cache miss up to [untilMs] that stop or change playback: a
+     * play/pause click, another row clicked, or any further cache miss (another track rendering).
+     */
+    function playbackInterruptions(missIndex, untilMs) {
+      return consoleEvents
+        .slice(missIndex + 1)
+        .filter((event) => event.time <= untilMs)
+        .filter((event) => PLAY_PAUSE_RE.test(event.text) || TRACK_CLICKED_RE.test(event.text) || CACHE_MISS_RE.test(event.text))
+        .map((event) => event.text);
+    }
+
+    /**
+     * The verdict's baseline: the target's render is complete and the track keeps playing from the
+     * cache (the mini player on screen, nothing rendering); the same rows are scrolled from the same
+     * position, the same way, for the same time as the render window. [started] and [complete] are
+     * the target's start and render completion on this page.
+     */
+    async function playingWindowFor(repeatNo, started, complete, freshActivity) {
+      // Information: the page's own work while it plays the cached track (heartbeat stopped).
+      const playingActivity = await stillActivity(STILL_ACTIVITY_MS);
       await scrollToTop();
-      const controlPosition = await positionRows(picked.index);
-      const playingRun = await runScrollWindow({
+      const position = await positionRows(picked.index);
+      const run = await runScrollWindow({
         seconds: opts.seconds,
-        startOffset: controlPosition.desiredScroll,
+        startOffset: position.desiredScroll,
         kind: 'playing',
         repeatNo,
       });
-      const gapsOver = (metrics) => metrics.mainThreadGapMs.over['8.3']?.count ?? 0;
+      // Let console lines logged during the window arrive before reading them.
+      await sleep(STILL_SETTLE_MS);
+      const evidence = {
+        playbackStartMs: started.missTime,
+        renderCompleteAtMs: complete ? complete.consoleTimeMs : null,
+        windowStartMs: run.wallStart,
+        windowEndMs: run.metricsEnd,
+        audioSec: complete ? complete.audioSec : null,
+        interruptions: playbackInterruptions(started.missIndex, run.metricsEnd),
+      };
+      const validation = [];
+      if (!run.scroll.scrolled) validation.push('list did not visibly scroll');
+      if (run.metrics.frameCount === 0) validation.push('no animation frames recorded');
+      validation.push(...windowProblems({ metrics: run.metrics, load: run.load, playing: evidence }, 'playing'));
+      const gaps = run.metrics.mainThreadGapMs.over['8.3']?.count ?? 'n/a';
+      const headroomSec = complete
+        ? (started.missTime + complete.audioSec * 1000 - run.metricsEnd) / 1000
+        : null;
       console.log(
-        `repeat ${repeatNo} playing control (cache hit, no render; diagnostic): gaps>8.3ms=${gapsOver(playingRun.metrics)} ` +
-          `(idle ${gapsOver(idleMetrics)}, render ${gapsOver(renderMetrics)}) ` +
-          `blocked=${playingRun.metrics.mainThreadGapMs.blockedOver8_3Ms}ms ` +
-          `rAF>33.3ms=${playingRun.metrics.overMs?.['33.3']?.count ?? 'n/a'} longtasks=${playingRun.metrics.longTasks.count} ` +
-          `load1=${playingRun.load.oneMinuteStart.toFixed(2)}/${playingRun.load.oneMinuteEnd.toFixed(2)}`,
+        `repeat ${repeatNo} playing (baseline: same rows, track playing from the cache, nothing rendering): ` +
+          `frames=${run.metrics.frameCount} gaps>8.3ms=${gaps} blocked=${run.metrics.mainThreadGapMs.blockedOver8_3Ms}ms ` +
+          `rAF>33.3ms=${run.metrics.overMs?.['33.3']?.count ?? 'n/a'} longtasks=${run.metrics.longTasks.count} ` +
+          `render complete ${complete ? `${((run.wallStart - complete.consoleTimeMs) / 1000).toFixed(1)}s before` : 'never'}, ` +
+          `track ${headroomSec == null ? 'length unknown' : `${headroomSec.toFixed(1)}s from its end`} at window end, ` +
+          `interruptions=${evidence.interruptions.length} ` +
+          `still activity playing ${playingActivity.taskMsPerSec.toFixed(1)} task / ${playingActivity.scriptMsPerSec.toFixed(1)} script ms/s ` +
+          `vs fresh page ${freshActivity.taskMsPerSec.toFixed(1)} / ${freshActivity.scriptMsPerSec.toFixed(1)} ` +
+          `load1=${run.load.oneMinuteStart.toFixed(2)}/${run.load.oneMinuteEnd.toFixed(2)} ${validation.length === 0 ? 'ok' : 'INVALID'}`,
       );
       return {
-        kind: 'playing',
-        repeat: repeatNo,
-        diagnostic: true,
-        metrics: playingRun.metrics,
-        load: playingRun.load,
-        scroll: playingRun.scroll,
+        window: {
+          kind: 'playing',
+          role: 'baseline',
+          repeat: repeatNo,
+          valid: validation.length === 0,
+          validation,
+          metrics: run.metrics,
+          load: run.load,
+          scroll: run.scroll,
+          playing: { ...evidence, startOffset: position.desiredScroll, playingActivity, freshActivity },
+        },
+        playingActivity,
       };
     }
 
     /**
-     * The matched control: the target's render is complete and the track is paused (so the mini
-     * player shows, as in the render window, and nothing plays or renders); then the same rows are
-     * scrolled from the same position, the same way, for the same time as the render window.
+     * Information only: the same rows with the track paused (so the mini player shows and nothing
+     * plays or renders), scrolled from the same position, the same way, for the same time.
      */
-    async function controlWindowFor(repeatNo, renderComplete, freshActivity) {
-      // Information: the same page while the cached track plays, the work the paused check
-      // must be able to see.
-      const playingActivity = await stillActivity(STILL_ACTIVITY_MS);
-      const paused = await pauseTarget();
+    async function pausedWindowFor(repeatNo, renderComplete, freshActivity, playingActivity) {
+      const pauseClicked = await pauseTarget();
       const pausedActivity = await stillActivity(STILL_ACTIVITY_MS);
       await scrollToTop();
       const position = await positionRows(picked.index);
       const run = await runScrollWindow({
         seconds: opts.seconds,
         startOffset: position.desiredScroll,
-        kind: 'control',
+        kind: 'paused',
         repeatNo,
       });
+      const still = { pauseClicked, pausedActivity, freshActivity, playingActivity, startOffset: position.desiredScroll };
       const validation = [];
       if (!renderComplete) validation.push('the render had not completed, so something may still be rendering');
-      if (!paused) validation.push('the mini player did not log a play/pause click, so the track may still be playing');
+      if (!pauseClicked) validation.push('the mini player did not log a play/pause click, so the track may still be playing');
       if (!run.scroll.scrolled) validation.push('list did not visibly scroll');
       if (run.metrics.frameCount === 0) validation.push('no animation frames recorded');
-      validation.push(
-        ...windowProblems({ metrics: run.metrics, load: run.load, control: { pausedActivity, freshActivity } }, 'control'),
-      );
-      const gaps = run.metrics.mainThreadGapMs.over['8.3']?.count ?? 0;
+      validation.push(...windowProblems({ metrics: run.metrics, load: run.load, still }, 'paused'));
+      const gaps = run.metrics.mainThreadGapMs.over['8.3']?.count ?? 'n/a';
       console.log(
-        `repeat ${repeatNo} control (same rows, track paused, nothing rendering): frames=${run.metrics.frameCount} ` +
+        `repeat ${repeatNo} paused (information only: same rows, track paused, nothing rendering): frames=${run.metrics.frameCount} ` +
           `gaps>8.3ms=${gaps} blocked=${run.metrics.mainThreadGapMs.blockedOver8_3Ms}ms ` +
           `still activity paused ${pausedActivity.taskMsPerSec.toFixed(1)} task / ${pausedActivity.scriptMsPerSec.toFixed(1)} script ms/s ` +
           `vs fresh page ${freshActivity.taskMsPerSec.toFixed(1)} / ${freshActivity.scriptMsPerSec.toFixed(1)} ` +
           `(playing ${playingActivity.taskMsPerSec.toFixed(1)} / ${playingActivity.scriptMsPerSec.toFixed(1)}) ` +
-          `load1=${run.load.oneMinuteStart.toFixed(2)}/${run.load.oneMinuteEnd.toFixed(2)}`,
+          `load1=${run.load.oneMinuteStart.toFixed(2)}/${run.load.oneMinuteEnd.toFixed(2)} ${validation.length === 0 ? 'ok' : 'not usable'}`,
       );
       return {
-        kind: 'control',
+        kind: 'paused',
+        role: 'information',
         repeat: repeatNo,
         valid: validation.length === 0,
         validation,
         metrics: run.metrics,
         load: run.load,
         scroll: run.scroll,
-        control: { paused, pausedActivity, freshActivity, playingActivity, startOffset: position.desiredScroll },
+        still,
       };
     }
 
     for (let repeatNo = 1; repeatNo <= opts.repeat; repeatNo++) {
-      // Alternate which window comes first so drift over a run favours neither. The render
-      // window always runs on a freshly loaded page (the cache is in page memory), so a control
-      // that comes first plays and caches the track unmeasured, then the page is reloaded.
-      const order = repeatNo % 2 === 1 ? 'render-first' : 'control-first';
+      // Alternate which of render and playing comes first so drift over a run favours neither.
+      // The render window always runs on a freshly loaded page (the PCM cache is in page memory,
+      // so only a fresh page misses); the playing window always follows a completed render of the
+      // track on its page, with the track still playing; the paused window always follows the
+      // playing one. Playing-first plays and caches the track unmeasured, then reloads for the
+      // render window.
+      const order = repeatNo % 2 === 1 ? 'render-first' : 'playing-first';
       let completed = false;
       let lastAttemptError = null;
       for (let attempt = 1; attempt <= MAX_ATTEMPTS_PER_REPEAT && !completed; attempt++) {
@@ -1271,34 +1324,32 @@ async function main() {
           let freshActivity = await freshPage(repeatNo);
           const idleWindow = await idleWindowFor(repeatNo);
           let renderWindow;
-          let controlWindow;
-          let playingWindow = null;
+          let playingWindow;
+          let pausedWindow;
           if (order === 'render-first') {
-            renderWindow = await renderWindowFor(repeatNo, idleWindow.metrics);
-            if (opts.playingControl && renderWindow.render.renderComplete) {
-              playingWindow = await playingWindowFor(repeatNo, idleWindow.metrics, renderWindow.metrics);
-            }
-            controlWindow = await controlWindowFor(repeatNo, renderWindow.render.renderComplete, freshActivity);
+            const rendered = await renderWindowFor(repeatNo, idleWindow.metrics);
+            renderWindow = rendered.window;
+            const playing = await playingWindowFor(repeatNo, rendered.started, rendered.complete, freshActivity);
+            playingWindow = playing.window;
+            pausedWindow = await pausedWindowFor(repeatNo, Boolean(rendered.complete), freshActivity, playing.playingActivity);
           } else {
             const started = await startTarget(repeatNo);
             const complete = await awaitComplete(started.missIndex);
-            console.log(`repeat ${repeatNo}: control first; track rendered unmeasured (${complete ? `${complete.wallSec}s` : 'timed out'})`);
-            controlWindow = await controlWindowFor(repeatNo, Boolean(complete), freshActivity);
+            console.log(`repeat ${repeatNo}: playing first; track rendered unmeasured (${complete ? `${complete.wallSec}s` : 'timed out'})`);
+            const playing = await playingWindowFor(repeatNo, started, complete, freshActivity);
+            playingWindow = playing.window;
+            pausedWindow = await pausedWindowFor(repeatNo, Boolean(complete), freshActivity, playing.playingActivity);
             console.log(`repeat ${repeatNo}: reloading for the render window`);
             freshActivity = await freshPage(repeatNo);
-            renderWindow = await renderWindowFor(repeatNo, idleWindow.metrics);
-            if (opts.playingControl && renderWindow.render.renderComplete) {
-              playingWindow = await playingWindowFor(repeatNo, idleWindow.metrics, renderWindow.metrics);
-            }
+            renderWindow = (await renderWindowFor(repeatNo, idleWindow.metrics)).window;
           }
           results.repeats.push({
             repeat: repeatNo,
             attempt,
             order,
-            windows: [idleWindow, renderWindow, controlWindow],
-            ...(playingWindow ? { playingControl: playingWindow } : {}),
+            windows: [idleWindow, renderWindow, playingWindow, pausedWindow],
           });
-          results.windows.push(idleWindow, renderWindow, controlWindow);
+          results.windows.push(idleWindow, renderWindow, playingWindow, pausedWindow);
           completed = true;
         } catch (err) {
           lastAttemptError = err;
@@ -1317,9 +1368,14 @@ async function main() {
     results.summary = {
       idle: aggregateWindows(results.windows, 'idle'),
       render: aggregateWindows(results.windows, 'render'),
-      control: aggregateWindows(results.windows, 'control'),
+      playing: aggregateWindows(results.windows, 'playing'),
+      paused: aggregateWindows(results.windows, 'paused'),
     };
-    const allWindowsValid = results.windows.every((window) => window.valid === true);
+    // Paused windows are information only: an unusable one is reported but neither changes the
+    // verdict nor makes the run invalid.
+    const allWindowsValid = results.windows
+      .filter((window) => window.kind !== 'paused')
+      .every((window) => window.valid === true);
     const allRepeatsDone = results.repeats.length === opts.repeat;
     results.allValid = allWindowsValid && allRepeatsDone;
     const renderWindows = results.windows.filter((window) => window.kind === 'render');
@@ -1337,7 +1393,8 @@ async function main() {
           repeat: repeat.repeat,
           order: repeat.order,
           render: repeat.windows.find((window) => window.kind === 'render'),
-          control: repeat.windows.find((window) => window.kind === 'control'),
+          playing: repeat.windows.find((window) => window.kind === 'playing'),
+          paused: repeat.windows.find((window) => window.kind === 'paused'),
         })),
         opts.seconds,
       ),
