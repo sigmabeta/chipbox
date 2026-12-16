@@ -111,6 +111,21 @@ class EmulatorWorkerClientTest {
     }
 
     @Test
+    fun aChunkWhosePcmDoesNotMatchItsFramesBreaksTheRender() = runTest {
+        val harness = Harness().started(this)
+        val listener = RecordingListener()
+        harness.client.register(6, listener)
+        harness.workers[0].deliver(
+            EmulatorWorkerResponse.RenderChunk(
+                id = 0, render = 6, seq = 0, zeroFramesBefore = 0, frames = 3,
+                pcm = ArrayBuffer(4), loudnessLufs = -20.0, truePeakDbtp = -1.0, diagnostics = null,
+            ),
+        )
+        assertEquals(emptyList(), listener.messages)
+        assertTrue("render-chunk" in listener.broken.single(), listener.broken.single())
+    }
+
+    @Test
     fun aMalformedMessageNamingNoRenderAndNoRequestLosesTheWorker() = runTest {
         val harness = Harness().started(this)
         val listener = RecordingListener()

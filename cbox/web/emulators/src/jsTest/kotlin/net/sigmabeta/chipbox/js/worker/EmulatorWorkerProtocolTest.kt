@@ -263,6 +263,29 @@ class EmulatorWorkerProtocolTest {
     }
 
     @Test
+    fun aRenderChunkWhosePcmDoesNotMatchItsFramesIsRejected() {
+        fun chunk(frames: Int, zeroFramesBefore: Int, bytes: Int) = obj(
+            "id" to 1,
+            "type" to "render-chunk",
+            "render" to 1,
+            "seq" to 0,
+            "zeroFramesBefore" to zeroFramesBefore,
+            "frames" to frames,
+            "pcm" to ArrayBuffer(bytes),
+            "loudnessLufs" to 0,
+            "truePeakDbtp" to 0,
+        )
+        // 4 bytes per stereo 16-bit frame.
+        assertEquals(2, assertIs<EmulatorWorkerResponse.RenderChunk>(EmulatorWorkerProtocol.decodeResponse(chunk(2, 0, 8))).frames)
+        assertEquals(0, assertIs<EmulatorWorkerResponse.RenderChunk>(EmulatorWorkerProtocol.decodeResponse(chunk(0, 5, 0))).frames)
+        for ((frames, zeroFramesBefore, bytes) in listOf(Triple(2, 0, 4), Triple(1, 0, 6), Triple(0, 0, 4), Triple(-1, 0, 0), Triple(1, -1, 4))) {
+            assertFailsWith<MalformedWorkerMessage>("frames=$frames zeroFramesBefore=$zeroFramesBefore bytes=$bytes") {
+                EmulatorWorkerProtocol.decodeResponse(chunk(frames, zeroFramesBefore, bytes))
+            }
+        }
+    }
+
+    @Test
     fun typeAndIdAreReadFromAnything() {
         assertEquals("open-render", EmulatorWorkerProtocol.typeOf(obj("id" to 3, "type" to "open-render")))
         assertEquals(3, EmulatorWorkerProtocol.idOf(obj("id" to 3, "type" to "open-render")))

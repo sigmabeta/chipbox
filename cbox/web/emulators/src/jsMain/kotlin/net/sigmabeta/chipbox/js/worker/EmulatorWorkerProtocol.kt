@@ -213,6 +213,9 @@ object EmulatorWorkerProtocol {
     const val LIST_EXTENSIONS = "list-extensions"
     const val EXTENSIONS = "extensions"
 
+    /** A stereo 16-bit frame. */
+    private const val BYTES_PER_FRAME = 4
+
     fun encode(request: EmulatorWorkerRequest): EncodedWorkerMessage {
         val message = message(request.id)
         return when (request) {
@@ -431,7 +434,7 @@ object EmulatorWorkerProtocol {
                 loudnessLufs = data.number("loudnessLufs"),
                 truePeakDbtp = data.number("truePeakDbtp"),
                 diagnostics = data.optionalString("diagnostics"),
-            )
+            ).also(::checkChunkSizes)
 
             RENDER_END -> EmulatorWorkerResponse.RenderEnd(
                 id = id,
@@ -458,6 +461,24 @@ object EmulatorWorkerProtocol {
             )
 
             else -> throw MalformedWorkerMessage("unknown response type '$type'")
+        }
+    }
+
+    /**
+     * A chunk's counts are never negative and its PCM is exactly [EmulatorWorkerResponse.RenderChunk.frames] stereo 16-bit
+     * frames: the page appends `frames` frames from it, so a short buffer would read past its end
+     * and a long one would drop audio.
+     */
+    private fun checkChunkSizes(chunk: EmulatorWorkerResponse.RenderChunk) {
+        if (chunk.frames < 0) throw MalformedWorkerMessage("'frames' is negative (${chunk.frames})")
+        if (chunk.zeroFramesBefore < 0) {
+            throw MalformedWorkerMessage("'zeroFramesBefore' is negative (${chunk.zeroFramesBefore})")
+        }
+        val expected = chunk.frames.toLong() * BYTES_PER_FRAME
+        if (chunk.pcm.byteLength.toLong() != expected) {
+            throw MalformedWorkerMessage(
+                "'pcm' holds ${chunk.pcm.byteLength} bytes; ${chunk.frames} frames need $expected",
+            )
         }
     }
 
