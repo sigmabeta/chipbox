@@ -4,10 +4,8 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
@@ -81,6 +79,10 @@ private const val MILLIS_PER_SECOND = 1_000L
  * [Dispatchers.Default]). A single consumer processes one event at a time, and the single thread
  * keeps transport methods from racing the consumer, so the unguarded [model] mutations are safe
  * without a lock. Tests inject a single-threaded test dispatcher, which models the same guarantee.
+ *
+ * @param stallClockMs the monotonic millisecond clock the stall watchdog measures its deadline on;
+ *   it must share a time base with [dispatcher]'s `delay`, so a test with a test dispatcher passes
+ *   its scheduler's `currentTime`.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class RealDirector(
@@ -91,7 +93,8 @@ class RealDirector(
     private val favoritesRepository: FavoritesRepository,
     private val settingsManager: ChipboxSettingsManager,
     private val hatchet: Hatchet,
-    dispatcher: CoroutineDispatcher = Dispatchers.Default.limitedParallelism(1)
+    dispatcher: CoroutineDispatcher = Dispatchers.Default.limitedParallelism(1),
+    stallClockMs: () -> Long = StallWatchdog.monotonicClock(),
 ) : Director {
     private val directorScope = CoroutineScope(SupervisorJob() + dispatcher)
 
@@ -159,10 +162,16 @@ class RealDirector(
 
     private fun Model.with(vararg effects: Effect): Pair<Model, List<Effect>> = this to effects.asList()
 
-    /** Pending [STALL_TIMEOUT_MS] timer. Re-armed on every progress signal (audio produced, or the
+    /** The [STALL_TIMEOUT_MS] timer. Re-armed on every progress signal (audio produced, or the
      *  render watermark advancing); fires only if the generator goes silent for the whole window
-     *  while audio is meant to be flowing. Null while disarmed (paused, stopped, ending, idle). */
-    private var stallWatchdogJob: Job? = null
+     *  while audio is meant to be flowing. Disarmed while paused, stopped, ending or idle. A re-arm
+     *  only moves its deadline, so the per-buffer progress signals launch and cancel nothing. */
+    private val stallWatchdog = StallWatchdog(
+        scope = directorScope,
+        timeoutMs = STALL_TIMEOUT_MS,
+        nowMs = stallClockMs,
+        onStall = ::reportStall,
+    )
 
     // Monotonic source of [Model.setlistSlotIds] values. Only ever incremented, so a slot id is
     // unique for the director's lifetime and never reused — duplicate track ids get distinct slots.
@@ -645,34 +654,29 @@ class RealDirector(
      *  deadline out and never trips. When it fires it feeds a synthetic generator error into the
      *  consumer, so a stall is handled by the same skip-or-stop policy as any other bad track. */
     private fun armStallWatchdog() {
-        stallWatchdogJob?.cancel()
-        stallWatchdogJob = null
         // Only guard while audio is meant to be flowing. After a pause the generator keeps emitting
         // for a moment as it drains its render-ahead buffer; those Emittings must not re-arm the
         // watchdog, or it fires partway through an intentional pause and "recovers" by skipping to
         // the next track.
-        if (!model.playback.state.expectsAudioFlow()) return
-        stallWatchdogJob = directorScope.launch {
-            delay(STALL_TIMEOUT_MS)
-            hatchet.w(
-                "Generator made no progress for $STALL_TIMEOUT_MS ms; " +
-                    "treating the current track as stalled."
+        if (model.playback.state.expectsAudioFlow()) stallWatchdog.arm() else stallWatchdog.disarm()
+    }
+
+    private suspend fun reportStall() {
+        hatchet.w(
+            "Generator made no progress for $STALL_TIMEOUT_MS ms; " +
+                "treating the current track as stalled."
+        )
+        internalEvents.emit(
+            GeneratorEvent.Error(
+                "Playback stalled: no audio for ${STALL_TIMEOUT_MS / MILLIS_PER_SECOND} seconds.",
+                PlaybackErrorReason.STALLED,
             )
-            internalEvents.emit(
-                GeneratorEvent.Error(
-                    "Playback stalled: no audio for ${STALL_TIMEOUT_MS / MILLIS_PER_SECOND} seconds.",
-                    PlaybackErrorReason.STALLED,
-                )
-            )
-        }
+        )
     }
 
     /** Stop guarding for a stall (paused / stopped / ending / errored — anywhere audio isn't
      *  expected to flow, so silence is normal rather than a fault). */
-    private fun cancelStallWatchdog() {
-        stallWatchdogJob?.cancel()
-        stallWatchdogJob = null
-    }
+    private fun cancelStallWatchdog() = stallWatchdog.disarm()
 
     private fun pause() {
         directorScope.launch {

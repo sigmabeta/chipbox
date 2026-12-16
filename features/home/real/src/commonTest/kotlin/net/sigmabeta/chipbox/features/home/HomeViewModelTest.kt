@@ -17,6 +17,7 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import net.sigmabeta.chipbox.appcomm.ChipboxEvent
 import net.sigmabeta.chipbox.capabilities.AppCapabilities
+import net.sigmabeta.chipbox.common.ui.components.api.NowPlayingHomeCardListModel
 import net.sigmabeta.chipbox.contentsource.LibraryLocationInfo
 import net.sigmabeta.chipbox.contentsource.LibrarySource
 import net.sigmabeta.chipbox.contentsource.fake.FakeLibrarySource
@@ -25,6 +26,7 @@ import net.sigmabeta.chipbox.features.folderpicker.FolderPicker
 import net.sigmabeta.chipbox.features.gamedetail.GameDetail
 import net.sigmabeta.chipbox.features.home.module.HomeModule
 import net.sigmabeta.chipbox.features.home.module.HomeModuleSection
+import net.sigmabeta.chipbox.features.home.modules.NowPlayingHomeModule
 import net.sigmabeta.chipbox.features.nowplaying.NowPlaying
 import net.sigmabeta.chipbox.features.rescanstatus.RescanStatus
 import net.sigmabeta.chipbox.models.Artist
@@ -37,6 +39,7 @@ import net.sigmabeta.chipbox.notif.NotifManager
 import net.sigmabeta.chipbox.notif.fake.FakeNotifManager
 import net.sigmabeta.chipbox.player.common.Session
 import net.sigmabeta.chipbox.player.common.SessionType
+import net.sigmabeta.chipbox.player.director.ChipboxPlaybackState
 import net.sigmabeta.chipbox.player.director.PlayerState
 import net.sigmabeta.chipbox.player.director.SessionRequest
 import net.sigmabeta.chipbox.player.director.fake.FakeDirector
@@ -59,6 +62,7 @@ import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertSame
 import kotlin.test.assertTrue
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -214,6 +218,25 @@ class HomeViewModelTest {
     }
 
     @Test
+    fun `playback ticks leave Home's state alone until the now-playing card is on screen`() = runTest {
+        val director = FakeDirector()
+        val nowPlaying = NowPlayingHomeModule(director, FakeStringProvider.ids())
+        val vm = newVm(modules = setOf(nowPlaying), director = director)
+        director.emitMetadata(trackOf(1L))
+        director.emitPlayback(playingAt(positionMs = 0L))
+        val offScreen = vm.state.value
+
+        director.emitPlayback(playingAt(positionMs = 500L))
+        assertSame(offScreen, vm.state.value, "a tick while the card is off screen rebuilds nothing")
+
+        vm.sendAction(HomeAction.NowPlayingCardAppeared)
+        assertEquals(0.5f, vm.state.value.nowPlayingProgress(), "the card catches up as it appears")
+
+        director.emitPlayback(playingAt(positionMs = 700L))
+        assertEquals(0.7f, vm.state.value.nowPlayingProgress(), "the card follows every tick on screen")
+    }
+
+    @Test
     fun `Random clicks no-op when the repository returns Empty`() = runTest {
         val director = RecordingDirector()
         val vm = newVm(
@@ -334,6 +357,20 @@ class HomeViewModelTest {
     ): SageEvent = async(start = CoroutineStart.UNDISPATCHED) { vm.events.first() }
         .also { vm.sendAction(action) }
         .await()
+
+    private fun playingAt(positionMs: Long) = ChipboxPlaybackState(
+        state = PlayerState.PLAYING,
+        position = positionMs,
+        generatorProducedMs = positionMs,
+        playbackSpeed = 1.0f,
+        skipForwardAllowed = false,
+    )
+
+    private fun HomeState.nowPlayingProgress(): Float {
+        val lce = sections.single().lce
+        assertTrue(lce is LCE.Content, "expected the now-playing section, got $lce")
+        return (lce.data.items.single() as NowPlayingHomeCardListModel).progressFraction
+    }
 
     private fun gameOf(id: Long) = Game(id = id, title = "g$id", photoUrl = null, artists = null, tracks = null)
 

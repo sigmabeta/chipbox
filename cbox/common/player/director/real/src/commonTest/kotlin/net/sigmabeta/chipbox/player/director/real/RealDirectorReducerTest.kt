@@ -258,6 +258,8 @@ class RealDirectorReducerTest {
             settingsManager = FakeChipboxSettingsManager(),
             hatchet = BluntHatchet(),
             dispatcher = UnconfinedTestDispatcher(testScheduler),
+            // The stall watchdog reads its deadline on the virtual clock its delays run on.
+            stallClockMs = { testScheduler.currentTime },
         )
     }
 
