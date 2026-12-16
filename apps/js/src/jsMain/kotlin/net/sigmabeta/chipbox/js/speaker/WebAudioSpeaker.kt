@@ -20,6 +20,7 @@ import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withTimeoutOrNull
 import net.sigmabeta.chipbox.player.buffer.AudioBuffer
 import net.sigmabeta.chipbox.player.buffer.ConsumerBufferManager
+import net.sigmabeta.chipbox.player.common.setTimeoutOnEventLoop
 import net.sigmabeta.chipbox.player.resampler.Resampler
 import net.sigmabeta.chipbox.player.resampler.ResamplerDebugInfo
 import net.sigmabeta.chipbox.player.speaker.AudioInitEvent
@@ -586,7 +587,7 @@ private fun whenIdle(block: () -> Unit) {
         options.timeout = PREWARM_IDLE_TIMEOUT
         target.requestIdleCallback({ _: dynamic -> block() }, options)
     } else {
-        window.setTimeout({ block() }, 0)
+        setTimeoutOnEventLoop(0, block)
     }
 }
 

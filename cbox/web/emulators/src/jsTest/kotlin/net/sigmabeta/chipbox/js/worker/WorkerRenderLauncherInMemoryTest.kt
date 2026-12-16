@@ -103,7 +103,7 @@ class WorkerRenderLauncherInMemoryTest {
             schedule = { _, _ -> },
             now = { 0.0 },
         )
-        return WorkerRenderLauncher(client, pageFileSystem, BasicHatchet(), coreName = { "core" })
+        return WorkerRenderLauncher(client, BasicHatchet(), coreName = { "core" })
     }
 
     // The page's file system: this path never writes to it.

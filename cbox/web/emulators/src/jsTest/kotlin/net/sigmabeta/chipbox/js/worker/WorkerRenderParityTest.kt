@@ -10,9 +10,11 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import net.sigmabeta.chipbox.contentsource.ContentSourceRegistry
-import net.sigmabeta.chipbox.models.Platform
-import net.sigmabeta.chipbox.models.Track
 import net.sigmabeta.chipbox.player.cache.PcmTrackSource
+import net.sigmabeta.chipbox.player.cache.fake.ScriptedEmulator
+import net.sigmabeta.chipbox.player.cache.fake.Segment
+import net.sigmabeta.chipbox.player.cache.fake.parityTrack
+import net.sigmabeta.chipbox.player.cache.real.InProcessRenderLauncher
 import net.sigmabeta.chipbox.player.cache.real.LiveRenderLauncher
 import net.sigmabeta.chipbox.player.cache.real.MemoryFileSystem
 import net.sigmabeta.chipbox.player.cache.real.RealPcmTrackSourceFactory
@@ -21,8 +23,6 @@ import net.sigmabeta.sage.logging.BasicHatchet
 import okio.FileSystem
 import okio.Path.Companion.toPath
 import org.w3c.dom.Worker
-import kotlin.math.PI
-import kotlin.math.sin
 import kotlin.random.Random
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
@@ -111,14 +111,6 @@ class WorkerRenderParityTest {
 
     // ---- harness ----
 
-    private sealed interface Segment {
-        val frames: Int
-
-        data class Tone(override val frames: Int, val amplitude: Double) : Segment
-
-        data class Silence(override val frames: Int) : Segment
-    }
-
     private data class Script(
         val segments: List<Segment>,
         val error: String? = null,
@@ -126,50 +118,15 @@ class WorkerRenderParityTest {
         val throwAfterFrames: Int? = null,
     )
 
-    /** Scripted core output: the segments in order, then nothing (and the script's error, when set). */
-    private class ScriptedEmulator(private val script: Script) : Emulator() {
-        private var segment = 0
-        private var offset = 0
-        private var phase = 0L
-        private var lastError: String? = null
-
-        override val supportedFileExtensions = listOf(EXTENSION)
-        override fun loadNativeLib() = Unit
-        override fun loadTrackInternal(path: String) {
-            lastError = script.loadError
-        }
-        override fun teardownInternal() = Unit
-        override fun getLastError(): String? = lastError
-        override fun getSampleRateInternal(): Int = RATE
-        override fun setTrackNumber(number: Int) = Unit
-
-        override fun generateBufferInternal(buffer: ShortArray, framesPerBuffer: Int): Int {
-            script.throwAfterFrames?.let { limit -> check(phase < limit) { "core crashed" } }
-            var written = 0
-            val segments = script.segments
-            while (written < framesPerBuffer && segment < segments.size) {
-                val current = segments[segment]
-                val frames = minOf(framesPerBuffer - written, current.frames - offset)
-                for (i in 0 until frames) {
-                    val sample = when (current) {
-                        is Segment.Tone -> (current.amplitude * sin(2 * PI * TONE_HZ * phase / RATE)).toInt().toShort()
-                        is Segment.Silence -> 0
-                    }
-                    phase++
-                    buffer[(written + i) * 2] = sample
-                    buffer[(written + i) * 2 + 1] = (-sample).toShort()
-                }
-                written += frames
-                offset += frames
-                if (offset == current.frames) {
-                    segment++
-                    offset = 0
-                }
-            }
-            if (written == 0 && script.error != null) lastError = script.error
-            return written
-        }
-    }
+    private fun scriptedEmulator(script: Script) = ScriptedEmulator(
+        segments = script.segments,
+        error = script.error,
+        loadError = script.loadError,
+        throwAfterFrames = script.throwAfterFrames,
+        rate = RATE,
+        toneHz = TONE_HZ,
+        extension = EXTENSION,
+    )
 
     /**
      * A dedicated worker in this thread: the real [WorkerRenders], with requests and responses
@@ -238,7 +195,7 @@ class WorkerRenderParityTest {
                     val where = "$script, lengthMs=$lengthMs, chunkFrames=$chunkFrames"
                     val scope = CoroutineScope(Dispatchers.Default + SupervisorJob())
                     try {
-                        val emulator = ScriptedEmulator(script)
+                        val emulator = scriptedEmulator(script)
                         val worker = InMemoryWorker(scope, emulator)
                         val client = EmulatorWorkerClient(
                             hatchet = BasicHatchet(),
@@ -250,7 +207,6 @@ class WorkerRenderParityTest {
                         val fileSystem = MemoryFileSystem { 0L }
                         val launcher = WorkerRenderLauncher(
                             client = client,
-                            fileSystem = fileSystem,
                             hatchet = BasicHatchet(),
                             chunkFrames = chunkFrames,
                             coreName = { CORE },
@@ -277,29 +233,19 @@ class WorkerRenderParityTest {
         lengthMs: Long,
         launcher: LiveRenderLauncher?,
         fileSystem: FileSystem = MemoryFileSystem { 0L },
-        emulator: Emulator = ScriptedEmulator(script),
+        emulator: Emulator = scriptedEmulator(script),
     ): Outcome {
-        val factory = if (launcher == null) {
-            RealPcmTrackSourceFactory(
-                emulators = listOf(emulator),
-                stagingDir = STAGING_DIR,
-                pcmCacheDir = CACHE_DIR,
-                fileSystem = fileSystem,
-                contentSourceRegistry = ContentSourceRegistry(emptySet()),
-                hatchet = BasicHatchet(),
-                emulatorDispatcher = Dispatchers.Default,
-            )
-        } else {
-            RealPcmTrackSourceFactory(
-                emulators = listOf(emulator),
-                stagingDir = STAGING_DIR,
-                pcmCacheDir = CACHE_DIR,
-                fileSystem = fileSystem,
-                contentSourceRegistry = ContentSourceRegistry(emptySet()),
-                hatchet = BasicHatchet(),
-                renderLauncher = launcher,
-            )
-        }
+        val hatchet = BasicHatchet()
+        val factory = RealPcmTrackSourceFactory(
+            emulators = listOf(emulator),
+            stagingDir = STAGING_DIR,
+            pcmCacheDir = CACHE_DIR,
+            fileSystem = fileSystem,
+            contentSourceRegistry = ContentSourceRegistry(emptySet()),
+            hatchet = hatchet,
+            emulatorDispatcher = Dispatchers.Default,
+            renderLauncher = launcher ?: InProcessRenderLauncher(fileSystem, hatchet, Dispatchers.Default),
+        )
         val source = factory.open(trackOf(lengthMs), byteArrayOf(1, 2, 3))
         drain(source)
         val error = source.getLastError()
@@ -320,19 +266,7 @@ class WorkerRenderParityTest {
         }
     }
 
-    private fun trackOf(lengthMs: Long) = Track(
-        id = 1L,
-        path = "/library/parity.$EXTENSION",
-        source = "test",
-        title = "Parity Track",
-        trackLengthMs = lengthMs,
-        trackNumber = 0,
-        fadeLengthMs = 0L,
-        game = null,
-        artists = null,
-        extension = EXTENSION,
-        platform = Platform.OTHER,
-    )
+    private fun trackOf(lengthMs: Long) = parityTrack(lengthMs, extension = EXTENSION)
 
     private companion object {
         const val RATE = 44_100

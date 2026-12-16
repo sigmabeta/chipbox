@@ -256,15 +256,15 @@ object WebEmulatorsModule {
 object WebGeneratorModule {
     // Reuses [RealGenerator] verbatim (same as JVM + Android). The cache layer enables seek
     // (live emulators can't fast-forward; the cache holds rendered PCM the speaker can rewind
-    // into) and idempotent re-plays. `stagingDir` is a path into the `FakeFileSystem` from
-    // `WebFileSystemModule`; `pcmCacheDir` is routed to a `MemoryFileSystem`, whose files grow in
-    // place (FakeFileSystem rebuilds a file on every write, so appending a long render there costs
-    // the main thread work and garbage that grow with the file). Both are in memory and don't
-    // persist across reloads, which is fine: every browser session restages and re-renders.
+    // into) and idempotent re-plays. `pcmCacheDir` is routed to a `MemoryFileSystem`, whose files
+    // grow in place (FakeFileSystem rebuilds a file on every write, so appending a long render
+    // there costs the main thread work and garbage that grow with the file); the cache is in
+    // memory and does not persist across reloads, so every browser session re-renders.
     //
     // A cache miss renders in the emulator worker (`chipbox-worker.js`), not on the page's main
-    // thread: [WorkerRenderLauncher] loads the core there, hands it the track's files and appends
-    // the committed PCM it sends back. Cache hits never reach the worker.
+    // thread: [WorkerRenderLauncher] loads the core there, hands it the track's files in memory
+    // (`takesTrackInMemory`, so `stagingDir` is never written on the page) and appends the
+    // committed PCM it sends back. Cache hits never reach the worker.
     @Provides @SingleIn(AppScope::class)
     fun provideEmulatorWorkerClient(hatchet: Hatchet): EmulatorWorkerClient = EmulatorWorkerClient(hatchet)
 
@@ -278,11 +278,10 @@ object WebGeneratorModule {
         hatchet: Hatchet,
         workerClient: EmulatorWorkerClient,
     ): RealGenerator {
-        // Paths are arbitrary keys into the FakeFS map but must be valid POSIX paths and the
-        // parents must exist (FakeFS doesn't auto-mkdir at write time).
+        // Paths are arbitrary keys into the FakeFS map but must be valid POSIX paths. The worker
+        // launcher takes tracks in memory, so nothing writes stagingDir on the page.
         val stagingDir = "/chipbox/staging".toPath()
         val pcmCacheDir = "/chipbox/pcm-cache".toPath()
-        fileSystem.createDirectories(stagingDir)
         val playerFileSystem = PathRoutingFileSystem(
             root = pcmCacheDir,
             inside = MemoryFileSystem { Date.now().toLong() },
@@ -297,7 +296,7 @@ object WebGeneratorModule {
             pcmCacheDir = pcmCacheDir,
             fileSystem = playerFileSystem,
             hatchet = hatchet,
-            renderLauncher = WorkerRenderLauncher(workerClient, fileSystem, hatchet),
+            renderLauncher = WorkerRenderLauncher(workerClient, hatchet),
         )
     }
 
@@ -608,11 +607,11 @@ object WebNotifModule {
 @BindingContainer
 @ContributesTo(AppScope::class)
 object WebFileSystemModule {
-    // FolderPicker's OkioFolderLister AND the player chain (RealGenerator's input staging,
-    // PcmCache) both inject FileSystem. There's no real filesystem in the browser — FakeFileSystem
-    // serves as an in-memory shim so the okio-based staging code works unchanged. Single
-    // singleton so staging writes from RealGenerator and reads from WasmGmeEmulator hit the
-    // same FS instance.
+    // FolderPicker's OkioFolderLister, the emulator constructors and the player chain's
+    // PathRoutingFileSystem (outside the PCM cache) inject FileSystem. There's no real filesystem
+    // in the browser — FakeFileSystem serves as an in-memory shim so the okio-based code works
+    // unchanged. Single singleton so every page-side user hits the same FS instance; cache misses
+    // render in the emulator worker, which stages the track in its own in-memory filesystem.
     //
     // Every "concurrent access" flag is enabled so `CachingPcmSource`'s render-ahead pattern
     // works the same way it does against a real filesystem:

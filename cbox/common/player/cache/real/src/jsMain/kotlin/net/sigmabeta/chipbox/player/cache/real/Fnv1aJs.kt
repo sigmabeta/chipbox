@@ -1,6 +1,8 @@
 package net.sigmabeta.chipbox.player.cache.real
 
 import kotlinx.coroutines.suspendCancellableCoroutine
+import net.sigmabeta.chipbox.player.common.clearTimeoutOnEventLoop
+import net.sigmabeta.chipbox.player.common.setTimeoutOnEventLoop
 import kotlin.coroutines.resume
 
 // Kotlin/JS has no 64-bit integer: every Long multiply is a call into a software routine, which
@@ -51,13 +53,9 @@ internal suspend fun fnv1a64FoldInSlices(
  * continuations inside one task, which would not let the page in.
  */
 private suspend fun yieldToEventLoop() = suspendCancellableCoroutine { continuation ->
-    val handle = setTimeout({ continuation.resume(Unit) }, 0)
-    continuation.invokeOnCancellation { clearTimeout(handle) }
+    val handle = setTimeoutOnEventLoop(0) { continuation.resume(Unit) }
+    continuation.invokeOnCancellation { clearTimeoutOnEventLoop(handle) }
 }
-
-private external fun setTimeout(handler: () -> Unit, timeout: Int): Any?
-
-private external fun clearTimeout(handle: Any?)
 
 private fun foldRange(seed: Long, bytes: ByteArray, from: Int, to: Int): Long {
     var high = (seed ushr WORD_BITS).toInt()

@@ -70,8 +70,8 @@ files here changed no import in the app.
 - **Worker renders** (`worker/WorkerRenderLauncher.kt`, `worker/WorkerRenders.kt`,
   `worker/WorkerCores.kt`): the page's launcher loads the core in the worker, transfers the track's
   files and opens a render (the factory hands them over in memory, `startInMemory`: fetched chain
-  bytes are transferred without a copy, the caller's main bytes are copied; `start` still reads a
-  directory staged on the page), and its `WorkerCommittedRender` hands each chunk to the cache writer
+  bytes are transferred without a copy, the caller's main bytes are copied; the launcher takes
+  tracks only in memory), and its `WorkerCommittedRender` hands each chunk to the cache writer
   and returns a credit. The worker's `WorkerRenders` stages the files, runs `ChunkedRender` and
   posts chunks within the credit window; `WorkerCores` holds one emulator and one lock per core.
   The core naming and the worker's emulators are injectable for tests.

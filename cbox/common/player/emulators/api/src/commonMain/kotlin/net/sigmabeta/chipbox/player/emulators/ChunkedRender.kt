@@ -9,7 +9,7 @@ import net.sigmabeta.chipbox.player.common.RenderCommitGate
  * batched into chunks of up to [chunkFrames]: the web emulator worker's render, without its
  * messaging, so the same decisions can be compared with the in-process cache writer's.
  *
- * [emulator] must have its track loaded. Each [step] renders one [BUFFER_FRAMES]-frame buffer and
+ * [emulator] must have its track loaded. Each [step] renders one [RENDER_BUFFER_FRAMES]-frame buffer and
  * returns what is ready to send, in order: nothing while frames accumulate or silence is held, a
  * [Output.Chunk] when a chunk is full (two when a held gap closes a partial chunk first), and an
  * [Output.End] as the render's last output. The end decisions match the in-process writer's: a
@@ -46,9 +46,9 @@ class ChunkedRender(private val emulator: Emulator, chunkFrames: Int) {
         ) : Output
     }
 
-    private val chunkFrames = chunkFrames.coerceAtLeast(BUFFER_FRAMES)
+    private val chunkFrames = chunkFrames.coerceAtLeast(RENDER_BUFFER_FRAMES)
     private val gate = RenderCommitGate(emulator.getSampleRateInternal())
-    private val scratch = ShortArray(BUFFER_FRAMES * SHORTS_PER_FRAME)
+    private val scratch = ShortArray(RENDER_BUFFER_FRAMES * SHORTS_PER_FRAME)
     private var pending = ShortArray(this.chunkFrames * SHORTS_PER_FRAME)
     private var pendingFrames = 0
     private var pendingZeros = 0L
@@ -99,7 +99,7 @@ class ChunkedRender(private val emulator: Emulator, chunkFrames: Int) {
         if (pendingFrames == 0) pendingZeros = commit.zeroFramesBefore
         scratch.copyInto(pending, pendingFrames * SHORTS_PER_FRAME, 0, commit.frames * SHORTS_PER_FRAME)
         pendingFrames += commit.frames
-        val after = if (pendingFrames + BUFFER_FRAMES > chunkFrames) takeChunk() else null
+        val after = if (pendingFrames + RENDER_BUFFER_FRAMES > chunkFrames) takeChunk() else null
         return listOfNotNull(before, after)
     }
 
@@ -120,9 +120,6 @@ class ChunkedRender(private val emulator: Emulator, chunkFrames: Int) {
     }
 
     companion object {
-        /** Frames per core call, as the in-process cache writer renders (so the gate sees the same buffers). */
-        const val BUFFER_FRAMES = 4096
-
         private const val SHORTS_PER_FRAME = 2
     }
 }

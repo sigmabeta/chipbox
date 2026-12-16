@@ -65,6 +65,8 @@ kotlin {
                 implementation(libs.kotlinx.coroutines.test)
                 // The worker-vs-in-process parity test drives the real RealPcmTrackSourceFactory.
                 implementation(projects.cbox.common.contentsource.api)
+                // The scripted segments, emulator, track and key shared by the parity tests.
+                implementation(projects.cbox.common.player.cache.fake)
             }
         }
     }

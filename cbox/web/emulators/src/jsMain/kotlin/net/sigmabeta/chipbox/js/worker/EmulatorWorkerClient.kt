@@ -4,6 +4,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.withTimeout
+import net.sigmabeta.chipbox.player.common.setTimeoutOnEventLoop
 import net.sigmabeta.sage.logging.Hatchet
 import org.w3c.dom.Worker
 
@@ -39,7 +40,10 @@ class EmulatorWorkerClient(
     private val scriptUrl: String = SCRIPT_URL,
     // Seams for tests under Node, which has no Worker: what to start and how to wait.
     private val createWorker: (String) -> Worker = { url -> Worker(url) },
-    private val schedule: (ms: Int, block: () -> Unit) -> Unit = ::setTimeoutOnEventLoop,
+    private val schedule: (ms: Int, block: () -> Unit) -> Unit = { ms, block ->
+        setTimeoutOnEventLoop(ms, block)
+        Unit
+    },
     private val now: () -> Double = ::performanceNow,
 ) {
     /** What a worker render's owner receives. */
@@ -351,11 +355,4 @@ class EmulatorWorkerClient(
          */
         const val LIVENESS_TIMEOUT_MS = 4_000
     }
-}
-
-private fun performanceNow(): Double = js("performance.now()").unsafeCast<Double>()
-
-/** Runs [block] after [ms] milliseconds on the event loop. */
-private fun setTimeoutOnEventLoop(ms: Int, block: () -> Unit) {
-    js("setTimeout(block, ms)")
 }

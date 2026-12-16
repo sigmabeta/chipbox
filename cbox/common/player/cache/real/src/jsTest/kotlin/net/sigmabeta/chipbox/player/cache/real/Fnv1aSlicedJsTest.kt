@@ -3,6 +3,7 @@ package net.sigmabeta.chipbox.player.cache.real
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
+import net.sigmabeta.chipbox.player.common.setTimeoutOnEventLoop
 import kotlin.random.Random
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -43,7 +44,7 @@ class Fnv1aSlicedJsTest {
     fun aLargeFoldLetsAWaitingTaskRunBeforeItEnds() = runTest {
         withContext(Dispatchers.Default) {
             var timerRan = false
-            setTimeout({ timerRan = true }, 0)
+            setTimeoutOnEventLoop(0) { timerRan = true }
             fnv1a64FoldYielding(0L, ByteArray(2 * MEGABYTE + 1))
             assertTrue(timerRan, "a timer queued before the fold ran between its slices")
         }
@@ -55,5 +56,3 @@ class Fnv1aSlicedJsTest {
         const val MEGABYTE = 1 shl 20
     }
 }
-
-private external fun setTimeout(handler: () -> Unit, timeout: Int): Any?

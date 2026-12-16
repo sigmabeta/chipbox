@@ -4,6 +4,7 @@ import kotlinx.coroutines.CancellationException
 import net.sigmabeta.chipbox.js.emulators.WasmCores
 import net.sigmabeta.chipbox.js.wasm.WasmModuleLoadError
 import net.sigmabeta.chipbox.player.emulators.Emulator
+import net.sigmabeta.chipbox.player.emulators.RENDER_BUFFER_FRAMES
 import okio.FileSystem
 import okio.Path.Companion.toPath
 import org.khronos.webgl.Int16Array
@@ -123,10 +124,10 @@ class EmulatorWorkerHandler(
 
     private fun render(request: EmulatorWorkerRequest.RenderProbe, emulator: Emulator): EmulatorWorkerResponse {
         val pcm = ShortArray(request.frames * SHORTS_PER_FRAME)
-        val chunk = ShortArray(CHUNK_FRAMES * SHORTS_PER_FRAME)
+        val chunk = ShortArray(RENDER_BUFFER_FRAMES * SHORTS_PER_FRAME)
         var produced = 0
         while (produced < request.frames) {
-            val wanted = minOf(CHUNK_FRAMES, request.frames - produced)
+            val wanted = minOf(RENDER_BUFFER_FRAMES, request.frames - produced)
             val frames = emulator.generateBufferInternal(chunk, wanted)
             if (frames <= 0) break
             chunk.copyInto(pcm, produced * SHORTS_PER_FRAME, 0, frames * SHORTS_PER_FRAME)
@@ -163,8 +164,5 @@ class EmulatorWorkerHandler(
     private companion object {
         const val PROBE_ROOT = "/probe"
         const val SHORTS_PER_FRAME = 2
-
-        /** Frames per core call; the app's generator asks for buffers of this order. */
-        const val CHUNK_FRAMES = 4096
     }
 }

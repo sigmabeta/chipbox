@@ -13,7 +13,6 @@ import net.sigmabeta.chipbox.player.cache.real.RenderStep
 import net.sigmabeta.chipbox.player.cache.real.StagedTrack
 import net.sigmabeta.chipbox.player.emulators.Emulator
 import net.sigmabeta.sage.logging.Hatchet
-import okio.FileSystem
 import okio.Path
 import org.khronos.webgl.ArrayBuffer
 import org.khronos.webgl.Int16Array
@@ -28,9 +27,8 @@ import org.khronos.webgl.Int8Array
  * [workerExtensions] too); a missing or broken module fails here with the shared
  * classified `WasmLoadFailure` message, as it would in process. The factory hands it a track's
  * files as bytes ([startInMemory]), which it transfers to the worker to open a worker render
- * without staging them on the page; [start] still takes a track staged in the page's
- * [fileSystem] (it reads the files back and deletes them). Either way the page then only appends
- * committed chunks to the cache file.
+ * without staging them on the page. The page then only appends committed chunks to the cache
+ * file.
  *
  * Flow control: chunks of up to [chunkFrames] frames, at most [window] unacknowledged. The worker
  * renders at full speed until the window is full; the page returns one credit per chunk as the
@@ -43,7 +41,6 @@ import org.khronos.webgl.Int8Array
  */
 class WorkerRenderLauncher(
     private val client: EmulatorWorkerClient,
-    private val fileSystem: FileSystem,
     private val hatchet: Hatchet,
     private val chunkFrames: Int = CHUNK_FRAMES,
     private val window: Int = WINDOW_CHUNKS,
@@ -66,17 +63,8 @@ class WorkerRenderLauncher(
         track: Track,
         stagedFile: Path,
         stagingTrackDir: Path,
-    ): CommittedRender {
-        val (core, files) = try {
-            coreOf(emulator) to fileSystem.list(stagingTrackDir).map { path ->
-                StagedFile(path.name, transferable(fileSystem.read(path) { readByteArray() }))
-            }
-        } finally {
-            // The worker stages its own copy; nothing reads the page's copy after this.
-            fileSystem.deleteRecursively(stagingTrackDir, mustExist = false)
-        }
-        return open(core, track, stagedFile.name, files)
-    }
+    ): CommittedRender =
+        throw UnsupportedOperationException("The worker launcher takes tracks in memory; use startInMemory")
 
     /** The web app's path: the factory hands the track's files over as bytes, never staged on the page. */
     override val takesTrackInMemory: Boolean get() = true
@@ -126,16 +114,6 @@ class WorkerRenderLauncher(
 
     private fun coreOf(emulator: Emulator): String = coreName(emulator)
         ?: throw EmulatorWorkerException("${emulator::class.simpleName} has no core in the emulator worker")
-
-    /** The bytes as an ArrayBuffer that holds exactly them, so it can be transferred. */
-    private fun transferable(bytes: ByteArray): ArrayBuffer {
-        val view = bytes.unsafeCast<Int8Array>()
-        return if (view.byteOffset == 0 && view.byteLength == view.buffer.byteLength) {
-            view.buffer
-        } else {
-            copyOf(bytes)
-        }
-    }
 
     /** A new ArrayBuffer holding a copy of exactly [bytes]. */
     private fun copyOf(bytes: ByteArray): ArrayBuffer {
@@ -331,5 +309,3 @@ internal class WorkerCommittedRender(
         const val MILLIS_PER_SECOND = 1_000.0
     }
 }
-
-private fun performanceNow(): Double = js("performance.now()").unsafeCast<Double>()

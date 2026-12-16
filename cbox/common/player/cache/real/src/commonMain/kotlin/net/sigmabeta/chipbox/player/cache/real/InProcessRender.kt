@@ -10,6 +10,7 @@ import net.sigmabeta.chipbox.player.common.NO_AUDIO_ERROR_MESSAGE
 import net.sigmabeta.chipbox.player.common.RenderCommit
 import net.sigmabeta.chipbox.player.common.RenderCommitGate
 import net.sigmabeta.chipbox.player.emulators.Emulator
+import net.sigmabeta.chipbox.player.emulators.RENDER_BUFFER_FRAMES
 import net.sigmabeta.sage.logging.Hatchet
 import okio.FileSystem
 import okio.Path
@@ -90,7 +91,7 @@ class InProcessRenderLauncher(
 
 /**
  * Gates an in-process live [PcmTrackSource] (an [EmulatorPcmSource] in production, a scripted fake
- * in tests) through [RenderCommitGate], one [WRITER_BUFFER_FRAMES]-frame buffer at a time.
+ * in tests) through [RenderCommitGate], one [RENDER_BUFFER_FRAMES]-frame buffer at a time.
  */
 internal class InProcessCommittedRender(
     private val source: PcmTrackSource,
@@ -102,7 +103,7 @@ internal class InProcessCommittedRender(
 
     private val gate = RenderCommitGate(source.sampleRate)
 
-    private val scratch = ShortArray(WRITER_BUFFER_FRAMES * 2)
+    private val scratch = ShortArray(RENDER_BUFFER_FRAMES * 2)
 
     override suspend fun next(): RenderStep {
         var step: RenderStep? = null
@@ -161,11 +162,5 @@ internal class InProcessCommittedRender(
             source.close()
         } catch (_: Throwable) {
         }
-    }
-
-    companion object {
-        /** ~93 ms @ 44.1 kHz; same shape as the existing buffer manager so writer throughput
-         *  isn't bottlenecked by tiny native calls. */
-        const val WRITER_BUFFER_FRAMES = 4096
     }
 }

@@ -2,8 +2,6 @@ package net.sigmabeta.chipbox.player.cache.real
 
 import java.io.File
 import java.nio.file.Files
-import kotlin.math.PI
-import kotlin.math.sin
 import kotlin.random.Random
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
@@ -13,14 +11,16 @@ import kotlin.test.assertEquals
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
-import net.sigmabeta.chipbox.models.Platform
-import net.sigmabeta.chipbox.models.Track
-import net.sigmabeta.chipbox.player.cache.PcmCacheKey
 import net.sigmabeta.chipbox.player.cache.PcmTrackSource
+import net.sigmabeta.chipbox.player.cache.fake.ScriptedSource
+import net.sigmabeta.chipbox.player.cache.fake.Segment
+import net.sigmabeta.chipbox.player.cache.fake.parityKey
+import net.sigmabeta.chipbox.player.cache.fake.parityTrack
 import net.sigmabeta.chipbox.player.common.EbuR128
 import net.sigmabeta.chipbox.player.common.NO_AUDIO_ERROR_MESSAGE
 import net.sigmabeta.chipbox.player.common.SilenceDecision
 import net.sigmabeta.chipbox.player.common.SilenceTracker
+import net.sigmabeta.chipbox.player.emulators.RENDER_BUFFER_FRAMES
 import net.sigmabeta.sage.logging.BluntHatchet
 import okio.FileSystem
 import okio.Path
@@ -106,71 +106,13 @@ internal class CachingPcmSourceParityTest {
 
     // ---- harness ----
 
-    private sealed interface Segment {
-        val frames: Int
-
-        data class Tone(override val frames: Int, val amplitude: Double) : Segment
-
-        data class Silence(override val frames: Int) : Segment
-    }
-
-    /** Scripted emulator output: the segments in order, then end of track (or [error]). */
-    private class ScriptedSource(
-        private val segments: List<Segment>,
-        private val error: String?,
-    ) : PcmTrackSource {
-        override val sampleRate: Int = RATE
-        override val totalFrames: Long? = null
-        private var segment = 0
-        private var offset = 0
-        private var phase = 0L
-        private var over = false
-        private var lastError: String? = null
-
-        override val isOver: Boolean get() = over
-
-        override suspend fun readFrames(buffer: ShortArray): Int {
-            var written = 0
-            val capacity = buffer.size / 2
-            while (written < capacity && segment < segments.size) {
-                val current = segments[segment]
-                val frames = minOf(capacity - written, current.frames - offset)
-                for (i in 0 until frames) {
-                    val sample = when (current) {
-                        is Segment.Tone -> (current.amplitude * sin(2 * PI * TONE_HZ * phase / RATE)).toInt().toShort()
-                        is Segment.Silence -> 0
-                    }
-                    phase++
-                    buffer[(written + i) * 2] = sample
-                    buffer[(written + i) * 2 + 1] = sample
-                }
-                written += frames
-                offset += frames
-                if (offset == current.frames) {
-                    segment++
-                    offset = 0
-                }
-            }
-            if (written == 0) {
-                if (error != null) lastError = error else over = true
-            }
-            return written
-        }
-
-        override suspend fun seek(framePosition: Long) = throw UnsupportedOperationException()
-
-        override fun getLastError(): String? = lastError
-
-        override suspend fun close() = Unit
-    }
-
     private data class Outcome(val pcm: List<Short>, val lufs: Double, val truePeak: Double, val error: String?)
 
     /** The cache writer's loop as it was before the extraction, writing into memory. */
     @Suppress("LoopWithTooManyJumpStatements") // Kept as the original loop was written.
     private suspend fun referenceWriterLoop(source: PcmTrackSource): Outcome {
         val pcm = ArrayList<Short>()
-        val scratch = ShortArray(WRITER_BUFFER_FRAMES * 2)
+        val scratch = ShortArray(RENDER_BUFFER_FRAMES * 2)
         val silenceTracker = SilenceTracker(source.sampleRate)
         val measurer = EbuR128(source.sampleRate)
         var measuredLufs = Double.NaN
@@ -210,7 +152,7 @@ internal class CachingPcmSourceParityTest {
     }
 
     private fun assertParity(vararg segments: Segment, error: String? = null) = runTest {
-        val expected = referenceWriterLoop(ScriptedSource(segments.toList(), error))
+        val expected = referenceWriterLoop(ScriptedSource(segments.toList(), error, rate = RATE, toneHz = TONE_HZ))
 
         val writer = PcmCacheFile.openForWrite(
             fileSystem = fileSystem,
@@ -221,7 +163,7 @@ internal class CachingPcmSourceParityTest {
             trackLengthMs = 0L,
         )
         val source = CachingPcmSource(
-            emulatorSource = ScriptedSource(segments.toList(), error),
+            emulatorSource = ScriptedSource(segments.toList(), error, rate = RATE, toneHz = TONE_HZ),
             writer = writer,
             fileSystem = fileSystem,
             track = track,
@@ -250,27 +192,13 @@ internal class CachingPcmSourceParityTest {
         assertEquals(expected.truePeak, actual.truePeak, "true peak for $label")
     }
 
-    // A full-width hash: the header stores it padded to a fixed width, and a reader only accepts
-    // a file whose stored hash equals the key's.
-    private val key = PcmCacheKey(sourceHash = "0123456789abcdef", trackNumber = 0, renderVersion = 1)
+    private val key = parityKey()
 
-    private val track = Track(
-        id = 1L,
-        path = "/library/parity.psf",
-        source = "test",
-        title = "Parity Track",
-        trackLengthMs = 0L,
-        trackNumber = 0,
-        fadeLengthMs = 0L,
-        game = null,
-        artists = null,
-        platform = Platform.OTHER,
-    )
+    private val track = parityTrack(0L, path = "/library/parity.psf")
 
     private companion object {
         const val RATE = 48_000
         const val TONE_HZ = 441.0
-        const val WRITER_BUFFER_FRAMES = 4096
         const val RANDOM_TRACKS = 25
         const val SEED = 20_261_215
     }

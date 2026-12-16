@@ -76,5 +76,3 @@ fun main() {
         }
     }
 }
-
-private fun performanceNow(): Double = js("performance.now()").unsafeCast<Double>()

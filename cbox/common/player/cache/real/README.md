@@ -39,8 +39,8 @@ Grouped by role:
   loudness and any silence trim, or `Failed`), `LiveRenderLauncher`
   (`prepare(emulator)` before the cache file opens, then `start(...)`), and the
   default `InProcessRenderLauncher` / `InProcessCommittedRender`, which runs the
-  emulator in process and applies `RenderCommitGate` per 4096-frame buffer, as
-  the writer always did. `CachingPcmSource` consumes a `CommittedRender`; it
+  emulator in process and applies `RenderCommitGate` per `RENDER_BUFFER_FRAMES`-frame
+  buffer, as the writer always did. `CachingPcmSource` consumes a `CommittedRender`; it
   appends, publishes the watermark and promotes the file, and no longer decides
   anything about silence or loudness itself. `RealPcmTrackSourceFactory` takes a
   `renderLauncher`, defaulting to an `InProcessRenderLauncher`; the web app

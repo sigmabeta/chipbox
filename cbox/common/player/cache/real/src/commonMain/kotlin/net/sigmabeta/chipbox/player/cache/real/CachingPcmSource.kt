@@ -11,6 +11,7 @@ import net.sigmabeta.chipbox.models.Track
 import net.sigmabeta.chipbox.player.cache.PcmCacheFormat
 import net.sigmabeta.chipbox.player.cache.PcmCacheKey
 import net.sigmabeta.chipbox.player.cache.PcmTrackSource
+import net.sigmabeta.chipbox.player.emulators.RENDER_BUFFER_FRAMES
 import net.sigmabeta.chipbox.utils.formatDecimal
 import net.sigmabeta.chipbox.utils.ioDispatcher
 import net.sigmabeta.sage.logging.Hatchet
@@ -122,7 +123,7 @@ internal class CachingPcmSource(
 
     private val writerJob: Job = writerScope.launch {
         val writeStart = TimeSource.Monotonic.markNow()
-        val zeroBuf = ShortArray(ZERO_BUFFER_FRAMES * 2)
+        val zeroBuf = ShortArray(RENDER_BUFFER_FRAMES * 2)
         try {
             while (true) {
                 when (val step = render.next()) {
@@ -292,10 +293,5 @@ internal class CachingPcmSource(
             writer.appendFrames(zeroBuf, chunk)
             remaining -= chunk.toLong()
         }
-    }
-
-    companion object {
-        /** Zero frames per write when persisting a held mid-track gap. */
-        private const val ZERO_BUFFER_FRAMES = InProcessCommittedRender.WRITER_BUFFER_FRAMES
     }
 }

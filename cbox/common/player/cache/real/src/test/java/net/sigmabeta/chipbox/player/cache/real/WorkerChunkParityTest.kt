@@ -2,8 +2,6 @@ package net.sigmabeta.chipbox.player.cache.real
 
 import java.io.File
 import java.nio.file.Files
-import kotlin.math.PI
-import kotlin.math.sin
 import kotlin.random.Random
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
@@ -14,9 +12,10 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
-import net.sigmabeta.chipbox.models.Platform
-import net.sigmabeta.chipbox.models.Track
-import net.sigmabeta.chipbox.player.cache.PcmCacheKey
+import net.sigmabeta.chipbox.player.cache.fake.ScriptedEmulator
+import net.sigmabeta.chipbox.player.cache.fake.Segment
+import net.sigmabeta.chipbox.player.cache.fake.parityKey
+import net.sigmabeta.chipbox.player.cache.fake.parityTrack
 import net.sigmabeta.chipbox.player.emulators.ChunkedRender
 import net.sigmabeta.chipbox.player.emulators.Emulator
 import net.sigmabeta.sage.logging.BluntHatchet
@@ -124,61 +123,6 @@ internal class WorkerChunkParityTest {
 
     // ---- harness ----
 
-    private sealed interface Segment {
-        val frames: Int
-
-        data class Tone(override val frames: Int, val amplitude: Double) : Segment
-
-        data class Silence(override val frames: Int) : Segment
-    }
-
-    /** Scripted core output: the segments in order, then nothing (and [error], when set). */
-    private class ScriptedEmulator(
-        private val segments: List<Segment>,
-        private val error: String?,
-        private val loadError: String?,
-    ) : Emulator() {
-        private var segment = 0
-        private var offset = 0
-        private var phase = 0L
-        private var lastError: String? = null
-
-        override val supportedFileExtensions = listOf("bin")
-        override fun loadNativeLib() = Unit
-        override fun loadTrackInternal(path: String) {
-            lastError = loadError
-        }
-        override fun teardownInternal() = Unit
-        override fun getLastError(): String? = lastError
-        override fun getSampleRateInternal(): Int = RATE
-        override fun setTrackNumber(number: Int) = Unit
-
-        override fun generateBufferInternal(buffer: ShortArray, framesPerBuffer: Int): Int {
-            var written = 0
-            while (written < framesPerBuffer && segment < segments.size) {
-                val current = segments[segment]
-                val frames = minOf(framesPerBuffer - written, current.frames - offset)
-                for (i in 0 until frames) {
-                    val sample = when (current) {
-                        is Segment.Tone -> tone(current.amplitude, phase)
-                        is Segment.Silence -> 0
-                    }
-                    phase++
-                    buffer[(written + i) * 2] = sample
-                    buffer[(written + i) * 2 + 1] = (-sample).toShort()
-                }
-                written += frames
-                offset += frames
-                if (offset == current.frames) {
-                    segment++
-                    offset = 0
-                }
-            }
-            if (written == 0 && error != null) lastError = error
-            return written
-        }
-    }
-
     /** The worker's render as the page sees it: its outputs mapped as WorkerCommittedRender maps them. */
     private class WorkerShapedRender(emulator: Emulator, chunkFrames: Int) : CommittedRender {
         private val chunked = ChunkedRender(emulator, chunkFrames)
@@ -237,7 +181,7 @@ internal class WorkerChunkParityTest {
             val staged = stagingDir / "main.bin"
             fileSystem.write(staged) { writeUtf8("x") }
             val source = EmulatorPcmSource(
-                emulator = ScriptedEmulator(segments.toList(), error, loadError),
+                emulator = scriptedEmulator(segments, error, loadError),
                 track = track,
                 stagedFile = staged,
                 stagingTrackDir = stagingDir,
@@ -250,7 +194,7 @@ internal class WorkerChunkParityTest {
         }
 
         for (chunkFrames in CHUNK_SIZES) {
-            val emulator = ScriptedEmulator(segments.toList(), error, loadError)
+            val emulator = scriptedEmulator(segments, error, loadError)
             emulator.loadTrack(track)
             val render = WorkerShapedRender(emulator, chunkFrames)
             val worker = cache(workDir.absolutePath.toPath() / "worker-$chunkFrames", render, dispatcher)
@@ -298,27 +242,22 @@ internal class WorkerChunkParityTest {
         return CacheResult(bytes, frames, header.integratedLufs, header.truePeakDbtp, error)
     }
 
-    // A full-width hash: the header stores it padded to a fixed width, and a reader only accepts
-    // a file whose stored hash equals the key's.
-    private val key = PcmCacheKey(sourceHash = "0123456789abcdef", trackNumber = 0, renderVersion = 1)
+    private fun scriptedEmulator(segments: Array<out Segment>, error: String?, loadError: String?) =
+        ScriptedEmulator(
+            segments = segments.toList(),
+            error = error,
+            loadError = loadError,
+            throwAfterFrames = null,
+            rate = RATE,
+            toneHz = TONE_HZ,
+            extension = "bin",
+        )
 
-    private fun trackOf(lengthMs: Long) = Track(
-        id = 1L,
-        path = "/library/parity.bin",
-        source = "test",
-        title = "Parity Track",
-        trackLengthMs = lengthMs,
-        trackNumber = 0,
-        fadeLengthMs = 0L,
-        game = null,
-        artists = null,
-        platform = Platform.OTHER,
-    )
+    private val key = parityKey()
+
+    private fun trackOf(lengthMs: Long) = parityTrack(lengthMs)
 
     private companion object {
-        fun tone(amplitude: Double, phase: Long): Short =
-            (amplitude * sin(2 * PI * TONE_HZ * phase / RATE)).toInt().toShort()
-
         const val RATE = 44_100
         const val TONE_HZ = 441.0
         const val RANDOM_TRACKS = 20
