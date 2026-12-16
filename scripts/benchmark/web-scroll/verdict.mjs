@@ -8,10 +8,63 @@ export const MIN_REPEATS = 5;
 export const GAP_FLOOR_PER_5S = 1;
 export const BLOCKED_MS_FLOOR_PER_5S = 5;
 
-const gapsOf = (metrics) => metrics?.mainThreadGapMs?.over?.['8.3']?.count ?? 0;
-const blockedOf = (metrics) => metrics?.mainThreadGapMs?.blockedOver8_3Ms ?? 0;
-const rafOver333Of = (metrics) => metrics?.overMs?.['33.3']?.count ?? 0;
-const longTasksOf = (metrics) => metrics?.longTasks?.count ?? 0;
+/**
+ * How much more main-thread task time per second the paused page may show than the freshly loaded
+ * one before its control window is invalid. The paused page should do no playback work, and in
+ * earlier runs the two measured within about 1% of each other (paused 888-895, fresh 887-895 task
+ * ms/s, a spread under 10 ms/s). 25 ms/s is well above that noise, and a page still feeding audio
+ * or rendering would exceed it; such a control would carry playback work into the reference and
+ * make the render look better than it is.
+ */
+export const PAUSED_ACTIVITY_MARGIN_MS_PER_S = 25;
+
+const finite = (value) => (typeof value === 'number' && Number.isFinite(value) ? value : null);
+
+// Each figure is null when the window did not record it; a null figure makes the repeat invalid.
+const gapsOf = (metrics) => finite(metrics?.mainThreadGapMs?.over?.['8.3']?.count);
+const blockedOf = (metrics) => finite(metrics?.mainThreadGapMs?.blockedOver8_3Ms);
+const rafOver333Of = (metrics) => finite(metrics?.overMs?.['33.3']?.count);
+const longTasksOf = (metrics) => finite(metrics?.longTasks?.count);
+
+/**
+ * Why a measured window cannot be used, beyond its own scroll and render checks: an empty list
+ * when it can. `kind` is 'render' or 'control'.
+ * - a noisy machine (load average above half the cores at either end);
+ * - long tasks or the main-thread heartbeat not observed;
+ * - any figure the verdict reads missing;
+ * - for a control, its paused page's still activity missing or more than
+ *   PAUSED_ACTIVITY_MARGIN_MS_PER_S above the fresh page's.
+ */
+export function windowProblems(window, kind) {
+  if (!window) return [`no ${kind} window`];
+  const problems = [];
+  const metrics = window.metrics;
+  if (window.load?.noisy) problems.push('load average above half the core count (noisy)');
+  if (metrics?.longTasks?.supported !== true) problems.push('long tasks were not observed');
+  if (metrics?.mainThreadGapMs?.supported !== true) problems.push('the main-thread heartbeat was not observed');
+  const figures = { 'gaps>8.3ms': gapsOf(metrics), 'blocked>8.3ms': blockedOf(metrics), 'rAF>33.3ms': rafOver333Of(metrics), longtasks: longTasksOf(metrics) };
+  const missing = Object.keys(figures).filter((name) => figures[name] == null);
+  if (missing.length > 0) problems.push(`missing figure(s): ${missing.join(', ')}`);
+  if (kind === 'control') {
+    const paused = finite(window.control?.pausedActivity?.taskMsPerSec);
+    const fresh = finite(window.control?.freshActivity?.taskMsPerSec);
+    if (paused == null || fresh == null) {
+      problems.push('paused or fresh page still activity not measured');
+    } else if (paused - fresh > PAUSED_ACTIVITY_MARGIN_MS_PER_S) {
+      problems.push(
+        `paused page still did work: ${paused.toFixed(1)} task ms/s vs fresh ${fresh.toFixed(1)} ` +
+          `(more than ${PAUSED_ACTIVITY_MARGIN_MS_PER_S} ms/s above)`,
+      );
+    }
+  }
+  return problems;
+}
+
+/** Every reason the window is unusable: its own validation failures plus [windowProblems]. */
+function allProblems(window, kind) {
+  const own = window && window.valid !== true ? (window.validation?.length ? window.validation : [`${kind} window marked invalid`]) : [];
+  return [...new Set([...own, ...windowProblems(window, kind)])];
+}
 
 function mean(values) {
   return values.reduce((sum, value) => sum + value, 0) / values.length;
@@ -45,7 +98,8 @@ export function meanTest(render, control, floor) {
 }
 
 /**
- * The verdict over every repeat whose render and control windows are both valid.
+ * The verdict over every repeat whose render and control windows are both valid and pass
+ * [windowProblems]; the others are listed in `invalid` and do not count toward MIN_REPEATS.
  *
  * `repeats` is `[{ repeat, render: window, control: window }]`, each window with `valid` and
  * `metrics`. Returns `{ verdict: 'PASS' | 'FAIL' | 'INCONCLUSIVE', ... }`:
@@ -54,7 +108,16 @@ export function meanTest(render, control, floor) {
  *   or if either mean test fails; PASS when all pass.
  */
 export function computeMatchedVerdict(repeats, seconds) {
-  const valid = repeats.filter((repeat) => repeat.render?.valid === true && repeat.control?.valid === true);
+  const valid = [];
+  const invalid = [];
+  for (const repeat of repeats) {
+    const problems = [
+      ...allProblems(repeat.render, 'render').map((problem) => `render: ${problem}`),
+      ...allProblems(repeat.control, 'control').map((problem) => `control: ${problem}`),
+    ];
+    if (problems.length === 0) valid.push(repeat);
+    else invalid.push({ repeat: repeat.repeat, problems });
+  }
   const perRepeat = valid.map((repeat) => ({
     repeat: repeat.repeat,
     order: repeat.order ?? null,
@@ -71,6 +134,7 @@ export function computeMatchedVerdict(repeats, seconds) {
     minRepeats: MIN_REPEATS,
     seconds,
     perRepeat,
+    invalid,
   };
   if (valid.length < MIN_REPEATS) {
     return {
@@ -104,6 +168,14 @@ export function computeMatchedVerdict(repeats, seconds) {
   };
 }
 
+/**
+ * The process exit code: non-zero when any window is invalid, or under --strict when the verdict
+ * is not PASS (so INCONCLUSIVE, with fewer than MIN_REPEATS valid repeats, fails a strict run).
+ */
+export function exitCodeFor({ allValid, strict, verdict }) {
+  return !allValid || (strict && verdict !== 'PASS') ? 1 : 0;
+}
+
 function fmt(value, digits = 1) {
   return value == null || !Number.isFinite(value) ? 'n/a' : Number(value).toFixed(digits);
 }
@@ -124,6 +196,9 @@ export function formatMatchedVerdict(result, enforced) {
       `rAF>33.3ms=${result.hard.rafOver33} longtasks=${result.hard.longTasks} (each must be 0)`);
     lines.push(`  ${test('gaps>8.3ms', '', result.gaps)}`);
     lines.push(`  ${test('blocked>8.3ms', ' ms', result.blocked)}`);
+  }
+  for (const row of result.invalid ?? []) {
+    lines.push(`  r${row.repeat}: not counted: ${row.problems.join('; ')}`);
   }
   for (const row of result.perRepeat) {
     lines.push(

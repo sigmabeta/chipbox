@@ -23,7 +23,7 @@ import {
 } from './instrumentation.mjs';
 import { formatReport } from './report.mjs';
 import { formatProfileSummary, summarizeProfile } from './profile.mjs';
-import { computeMatchedVerdict } from './verdict.mjs';
+import { computeMatchedVerdict, exitCodeFor, windowProblems } from './verdict.mjs';
 
 // Layout constants derived from the fixed viewport (1280x800, deviceScaleFactor 1) and
 // the Material list geometry: row pitch 56 CSS px, first track row top at y=132
@@ -1135,6 +1135,7 @@ async function main() {
       }
       if (!renderRun.scroll.scrolled) validationFailures.push('list did not visibly scroll');
       if (renderMetrics.frameCount === 0) validationFailures.push('no animation frames recorded');
+      validationFailures.push(...windowProblems({ metrics: renderMetrics, load: renderRun.load }, 'render'));
       console.log(
         `repeat ${repeatNo} render: frames=${renderMetrics.frameCount} p50=${renderMetrics.frameIntervalsMs.p50}ms p95=${renderMetrics.frameIntervalsMs.p95}ms input-p95=${renderMetrics.inputDelayMs.p95}ms load1=${renderRun.load.oneMinuteStart.toFixed(2)}/${renderRun.load.oneMinuteEnd.toFixed(2)} overlap=${(overlapFraction * 100).toFixed(1)}% ` +
           (completeInfo
@@ -1144,7 +1145,7 @@ async function main() {
       return {
         kind: 'render',
         repeat: repeatNo,
-        valid: renderValid,
+        valid: renderValid && validationFailures.length === 0,
         validation: validationFailures,
         metrics: renderMetrics,
         load: renderRun.load,
@@ -1223,6 +1224,9 @@ async function main() {
       if (!paused) validation.push('the mini player did not log a play/pause click, so the track may still be playing');
       if (!run.scroll.scrolled) validation.push('list did not visibly scroll');
       if (run.metrics.frameCount === 0) validation.push('no animation frames recorded');
+      validation.push(
+        ...windowProblems({ metrics: run.metrics, load: run.load, control: { pausedActivity, freshActivity } }, 'control'),
+      );
       const gaps = run.metrics.mainThreadGapMs.over['8.3']?.count ?? 0;
       console.log(
         `repeat ${repeatNo} control (same rows, track paused, nothing rendering): frames=${run.metrics.frameCount} ` +
@@ -1330,9 +1334,11 @@ async function main() {
     writeResults({ allValid: results.allValid });
     console.log('');
     console.log(formatReport(results));
-    if (!results.allValid || (opts.strict && results.strict.matched.verdict !== 'PASS')) {
-      process.exitCode = 1;
-    }
+    process.exitCode = exitCodeFor({
+      allValid: results.allValid,
+      strict: opts.strict,
+      verdict: results.strict.matched.verdict,
+    });
   } catch (err) {
     console.error(`web-scroll failed: ${err.message}`);
     const consoleErrors = recentConsoleErrors(0, 20);

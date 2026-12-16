@@ -52,10 +52,12 @@ changes) records per window:
   frame count and `x realtime` when `Cache write complete …` arrives. The listener keeps
   running after the window ends, up to `--render-timeout`.
 - **Load average**: `os.loadavg()` at the start and end of each window. A window is marked
-  `NOISY` in the table when its 1-minute load average is above half the core count; the
-  script does not wait for or interfere with other builds.
+  `NOISY` in the table when its 1-minute load average is above half the core count, and is
+  then invalid (render and control alike); the script does not wait for or interfere with other
+  builds.
 - **Verdict** (always printed; `--strict` makes it set the exit code), over the repeats whose
-  render and control windows are both valid:
+  render and control windows are both valid. Invalid repeats are listed as `not counted` with
+  their reasons and do not count toward the 5:
   - every valid render window has **zero** rAF intervals over 33.3 ms and **zero** long tasks;
   - with fewer than **5** valid repeats the verdict is `INCONCLUSIVE` (a non-zero exit under
     `--strict`);
@@ -82,6 +84,22 @@ A render window is **`INVALID`** unless the render was in progress for the whole
 fraction, the table shows `INVALID`, and the script exits non-zero. A control window is
 `INVALID` unless the render it follows completed and the app logged the mini player's
 play/pause click.
+
+Any window is also `INVALID` when (`windowProblems` in `verdict.mjs`):
+
+- it is `NOISY`;
+- the page could not observe long tasks or run the main-thread heartbeat
+  (`longTasks.supported` / `mainThreadGapMs.supported` false);
+- a figure the verdict reads (gaps and blocked time over 8.3 ms, rAF intervals over 33.3 ms,
+  long tasks) is missing. A missing figure is never read as 0;
+- for a control: the paused page's still activity, measured just before the window, is
+  missing or more than **25 task ms/s** above the freshly loaded page's. A paused page should do
+  no playback work; earlier runs measured the two within about 1% (a spread under 10 ms/s), so
+  25 ms/s is clear of that noise, and a control still feeding audio would carry playback work into
+  the reference.
+
+Long tasks the browser has queued but not yet delivered when a window ends are collected
+(`takeRecords()`) and counted in that window.
 
 ## Requirements
 

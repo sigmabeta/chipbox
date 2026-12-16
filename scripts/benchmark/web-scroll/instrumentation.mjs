@@ -93,6 +93,7 @@ export const INSTRUMENTATION_SOURCE = String.raw`
         }
       });
       observer.observe({ type: 'longtask', buffered: true });
+      state.longtaskObserver = observer;
     }
   } catch (error) {
     state.longtaskError = String(error);
@@ -112,6 +113,12 @@ export const INSTRUMENTATION_SOURCE = String.raw`
   state.end = () => {
     const windowEnd = performance.now();
     state.recording = false;
+    // Entries the observer has queued but not yet delivered belong to this window too.
+    if (state.longtaskObserver) {
+      for (const entry of state.longtaskObserver.takeRecords()) {
+        state.longtasks.push({ startTime: entry.startTime, duration: entry.duration, name: entry.name || 'longtask' });
+      }
+    }
     const frames = state.frames.slice();
     const wheelDelays = state.wheelDelays.slice();
     const longtasks = state.longtasks.filter(
