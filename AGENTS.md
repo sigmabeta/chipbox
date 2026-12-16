@@ -15,7 +15,8 @@ targets too.
 ## Before doing any work
 
 Pull the latest `sage/` submodule first: `git submodule update --remote sage`
-(`.gitmodules` pins it to `main`). Chipbox builds against sage source, so a stale
+(`.gitmodules` has no `branch`, so it follows SAGE's default branch `main`).
+Chipbox builds against sage source, so a stale
 checkout means you're working against outdated APIs and build logic. The `sage`
 repo's `main` requires pull requests (the old `beta` line was folded into it), so
 there is one branch to refresh. If the latest tip breaks the build, flag that
