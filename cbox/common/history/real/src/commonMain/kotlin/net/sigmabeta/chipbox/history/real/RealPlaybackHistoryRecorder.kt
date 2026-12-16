@@ -3,7 +3,6 @@ package net.sigmabeta.chipbox.history.real
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.combine
@@ -52,7 +51,7 @@ class RealPlaybackHistoryRecorder(
     private val hatchet: Hatchet,
     private val telemetry: ChipboxTelemetry,
     private val library: Repository,
-    dispatcher: CoroutineDispatcher = Dispatchers.Default,
+    dispatcher: CoroutineDispatcher,
 ) : PlaybackHistoryRecorder {
     private val scope = CoroutineScope(SupervisorJob() + dispatcher)
 

@@ -1,7 +1,6 @@
 package net.sigmabeta.chipbox.player.speaker.real
 
 import kotlinx.coroutines.CoroutineDispatcher
-import kotlinx.coroutines.Dispatchers
 import net.sigmabeta.chipbox.player.buffer.ConsumerBufferManager
 import net.sigmabeta.chipbox.player.resampler.Resampler
 import net.sigmabeta.sage.audio.output.AudioStreamOptions
@@ -27,7 +26,7 @@ class SourceDataLineSpeaker(
     hatchet: Hatchet,
     resampler: Resampler?,
     outputSampleRateHz: Int,
-    dispatcher: CoroutineDispatcher = Dispatchers.Default,
+    dispatcher: CoroutineDispatcher,
     outputFactory: AudioOutputFactory = OUTPUT_FACTORY,
 ) : AudioOutputSpeaker(
     bufferManager = bufferManager,

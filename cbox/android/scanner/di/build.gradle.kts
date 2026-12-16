@@ -15,4 +15,5 @@ dependencies {
     // the Android Hilt module here picks the concrete AndroidFileContentSource impl,
     // so it depends on contentsource:file:real directly (no longer pulled transitively).
     implementation(projects.cbox.common.contentsource.file.real)
+    implementation(libs.sage.common.coroutines)
 }

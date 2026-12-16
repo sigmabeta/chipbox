@@ -17,6 +17,7 @@ import net.sigmabeta.chipbox.history.real.RealPlaybackHistoryRepository
 import net.sigmabeta.chipbox.player.director.Director
 import net.sigmabeta.chipbox.repository.Repository
 import net.sigmabeta.chipbox.telemetry.ChipboxTelemetry
+import net.sigmabeta.sage.coroutines.SageDispatchers
 import net.sigmabeta.sage.di.AppScope
 import net.sigmabeta.sage.logging.Hatchet
 
@@ -53,11 +54,13 @@ object HistoryModule {
         libraryRepository: Repository,
         telemetry: ChipboxTelemetry,
         hatchet: Hatchet,
+        dispatchers: SageDispatchers,
     ): PlaybackHistoryRecorder = RealPlaybackHistoryRecorder(
         director = director,
         repository = repository,
         hatchet = hatchet,
         telemetry = telemetry,
         library = libraryRepository,
+        dispatcher = dispatchers.computation,
     )
 }

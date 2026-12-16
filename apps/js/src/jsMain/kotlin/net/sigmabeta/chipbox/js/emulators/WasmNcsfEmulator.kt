@@ -1,8 +1,8 @@
 package net.sigmabeta.chipbox.js.emulators
 
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import net.sigmabeta.chipbox.js.wasm.ChipboxNcsfModule
@@ -18,7 +18,13 @@ import okio.Path.Companion.toPath
  * Emscripten-built `chipbox_ncsf.wasm`. PSF-family lifecycle — mirror staging dir into MEMFS,
  * call C `loadFile(path)`, render via `play`.
  */
-class WasmNcsfEmulator(private val fileSystem: FileSystem) : Emulator() {
+class WasmNcsfEmulator(
+    private val fileSystem: FileSystem,
+    loadDispatcher: CoroutineDispatcher,
+) : Emulator() {
+    // App-lifetime: the module load outlives any one playback session, so it is not tied to a
+    // Director call. The graph passes `SageDispatchers.computation`.
+    private val loadScope = CoroutineScope(SupervisorJob() + loadDispatcher)
 
     private var core: NcsfWasmCore? = null
     private var lastErrorMessage: String? = null
@@ -104,8 +110,5 @@ class WasmNcsfEmulator(private val fileSystem: FileSystem) : Emulator() {
 
         @Suppress("ObjectPropertyName")
         private var loadInProgress: Deferred<ChipboxNcsfModule>? = null
-
-        @Suppress("OPT_IN_USAGE")
-        private val loadScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     }
 }

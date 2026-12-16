@@ -12,4 +12,5 @@ dependencies {
     implementation(libs.sage.common.logging)
     implementation(libs.sage.common.storage.common)
     implementation(libs.sage.common.ui.strings)
+    implementation(libs.sage.common.coroutines)
 }

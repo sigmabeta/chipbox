@@ -12,6 +12,7 @@ import net.sigmabeta.chipbox.favorites.FavoritesRepository
 import net.sigmabeta.chipbox.playlists.PlaylistsRepository
 import net.sigmabeta.chipbox.repository.Repository
 import net.sigmabeta.chipbox.settings.ChipboxSettingsManager
+import net.sigmabeta.sage.coroutines.SageDispatchers
 import net.sigmabeta.sage.di.AppScope
 import net.sigmabeta.sage.logging.Hatchet
 
@@ -28,6 +29,7 @@ object DirectorModule {
         favoritesRepository: FavoritesRepository,
         settingsManager: ChipboxSettingsManager,
         hatchet: Hatchet,
+        dispatchers: SageDispatchers,
     ): Director = RealDirector(
         generator,
         speaker,
@@ -36,5 +38,7 @@ object DirectorModule {
         favoritesRepository,
         settingsManager,
         hatchet,
+        // One event at a time: the director's model is unguarded and relies on a single thread.
+        dispatchers.computation.limitedParallelism(1),
     )
 }

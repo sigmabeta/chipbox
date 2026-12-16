@@ -1,5 +1,6 @@
 package net.sigmabeta.chipbox.hostbench
 
+import kotlinx.coroutines.Dispatchers
 import java.io.File
 import java.nio.file.Files
 import kotlin.test.Test
@@ -82,7 +83,7 @@ class SnapshotRoundTripTest {
         val locationsFile = File.createTempFile("host-bench-locations", ".txt")
         val source = LocalFileContentSource(FileSystem.SYSTEM, locationsFile.toOkioPath())
         source.addLocation(corpus.toOkioPath())
-        val scanner = RealScanner(repo, source, Readers(BluntHatchet()), BluntHatchet())
+        val scanner = RealScanner(repo, source, Readers(BluntHatchet()), BluntHatchet(), Dispatchers.IO)
         runBlocking {
             scanner.startScan()
             scanner.state().first { it is ScannerState.Complete || it is ScannerState.Failed }
@@ -101,6 +102,7 @@ class SnapshotRoundTripTest {
             trackArtistDao = db.trackArtistDao,
             searchHistoryDao = db.searchHistoryDao,
             hatchet = BluntHatchet(),
+            dispatcher = Dispatchers.IO,
         )
     }
 

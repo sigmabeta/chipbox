@@ -33,7 +33,6 @@ import net.sigmabeta.chipbox.player.common.firstAudibleFrame
 import net.sigmabeta.chipbox.player.common.framesToMillis
 import net.sigmabeta.chipbox.player.common.isBufferSilent
 import net.sigmabeta.chipbox.repository.Repository
-import net.sigmabeta.chipbox.utils.ioDispatcher
 import net.sigmabeta.sage.logging.Hatchet
 
 /**
@@ -47,7 +46,8 @@ import net.sigmabeta.sage.logging.Hatchet
  * a [Repository] / [ContentSourceRegistry] / [ProducerBufferManager] into their fixtures.
  *
  * ### Threading
- * The generation loop runs as a single coroutine on [dispatcher] (default [Dispatchers.IO]).
+ * The generation loop runs as a single coroutine on [dispatcher] (the graph passes `SageDispatchers.disk`:
+ * the blocking-I/O pool on JVM/Android, the default pool in the browser).
  * [play], [pause], [stop], and [seek] manipulate that job; calls from any thread are safe but
  * non-atomic with respect to each other.
  *
@@ -62,7 +62,7 @@ abstract class BaseGenerator(
     protected val contentSourceRegistry: ContentSourceRegistry,
     private val bufferManager: ProducerBufferManager,
     protected val hatchet: Hatchet,
-    dispatcher: CoroutineDispatcher = ioDispatcher
+    dispatcher: CoroutineDispatcher
 ) : Generator {
     private val generatorScope = CoroutineScope(SupervisorJob() + dispatcher)
 
@@ -419,7 +419,7 @@ abstract class BaseGenerator(
                 // process-wide singleton; close() tears it down (after joining the render-ahead
                 // writer). stop() calls this before the director starts the next track, so if we
                 // didn't wait, the outgoing track's native teardown (free) would race the incoming
-                // track's load on another ioDispatcher worker — a use-after-free that crashed the
+                // track's load on another disk-dispatcher worker — a use-after-free that crashed the
                 // PSF core (SIGSEGV in r3000_setreg) on skip. Bounded by one in-flight buffer decode.
                 source.close()
             } catch (t: Throwable) {

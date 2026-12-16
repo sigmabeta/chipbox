@@ -81,6 +81,7 @@ dependencies {
     implementation(libs.sage.common.ui.strings)
     implementation(libs.sqlite.bundled)
     implementation(libs.kotlinx.coroutines.core)
+    implementation(libs.sage.common.coroutines)
     // "Get cover art" + "Organize library": the IGDB cover-art subsystem and the on-disk library
     // organizer now live in shared modules (cbox/common/coverart, cbox/common/organizer) so the
     // Android / JVM apps can reuse them too; the CLI just drives them from its Mordant menus.

@@ -3,7 +3,6 @@ package net.sigmabeta.chipbox.player.persistence.real
 import kotlin.concurrent.Volatile
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.combine
@@ -42,7 +41,7 @@ class RealPlaybackSessionPersister(
     private val director: Director,
     private val store: PlaybackSessionStore,
     private val hatchet: Hatchet,
-    dispatcher: CoroutineDispatcher = Dispatchers.Default,
+    dispatcher: CoroutineDispatcher,
     private val filter: SessionSnapshotFilter? = null,
 ) : PlaybackSessionPersister {
     private val scope = CoroutineScope(SupervisorJob() + dispatcher)

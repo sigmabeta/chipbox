@@ -10,4 +10,5 @@ dependencies {
     implementation(projects.cbox.common.player.director.api)
     implementation(libs.sage.common.storage.common)
     implementation(libs.sage.common.logging)
+    implementation(libs.sage.common.coroutines)
 }

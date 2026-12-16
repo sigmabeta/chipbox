@@ -30,6 +30,10 @@ import okio.Path
  * [Emulator.renderVersion]; the output rate is read back from the cache file's header. So the
  * complete-cache check runs before staging or constructing anything, for every backend: a warm
  * hit performs no native track load, emulator reset or teardown.
+ *
+ * [diskDispatcher] runs the render-ahead writer that fills the cache file (the graph passes
+ * `SageDispatchers.disk`). Native emulator calls stay on [emulatorDispatcher], the one thread the
+ * process-wide emulator cores are confined to.
  */
 class RealPcmTrackSourceFactory(
     private val emulators: List<Emulator>,
@@ -38,6 +42,7 @@ class RealPcmTrackSourceFactory(
     private val fileSystem: FileSystem,
     private val contentSourceRegistry: ContentSourceRegistry,
     private val hatchet: Hatchet,
+    private val diskDispatcher: CoroutineDispatcher,
     cacheCapBytes: Long = PcmCacheJanitor.DEFAULT_CAP_BYTES,
     private val emulatorDispatcher: CoroutineDispatcher =
         net.sigmabeta.chipbox.utils.emulatorDispatcher,
@@ -136,6 +141,7 @@ class RealPcmTrackSourceFactory(
             track = track,
             key = key,
             hatchet = hatchet,
+            dispatcher = diskDispatcher,
             onWriteComplete = {
                 janitor.markIdle(writer.finalPath)
                 janitor.enforceCap()

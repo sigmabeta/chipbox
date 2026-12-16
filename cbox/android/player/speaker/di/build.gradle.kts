@@ -15,4 +15,5 @@ dependencies {
     implementation(projects.cbox.common.player.resampler.api)
     // The debug "speaker source" setting that selects Real / File / Text.
     implementation(projects.cbox.common.debug.api)
+    implementation(libs.sage.common.coroutines)
 }

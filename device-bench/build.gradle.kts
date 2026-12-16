@@ -53,6 +53,7 @@ dependencies {
     // :android:logging to its release variant, so the axes construct AndroidHatchet(enabled = true)
     // rather than relying on its BuildConfig.DEBUG default.
     implementation(libs.sage.android.logging)
+    implementation(libs.sage.common.coroutines)
     // Chipbox's bench-results pieces (scenario ids, audio/cache axes, corpus pin, provenance) on top of
     // SAGE's result schema, which it re-exports.
     implementation(projects.testing.benchResults)

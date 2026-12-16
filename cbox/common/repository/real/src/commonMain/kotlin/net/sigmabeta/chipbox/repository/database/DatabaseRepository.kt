@@ -42,7 +42,6 @@ import net.sigmabeta.chipbox.repository.RawGame
 import net.sigmabeta.chipbox.repository.RawTrack
 import net.sigmabeta.chipbox.repository.Repository
 import net.sigmabeta.chipbox.repository.SampleSeed
-import net.sigmabeta.chipbox.utils.ioDispatcher
 import net.sigmabeta.sage.logging.Hatchet
 
 /**
@@ -61,7 +60,7 @@ class DatabaseRepository(
     private val trackArtistDao: TrackArtistDao,
     private val searchHistoryDao: SearchHistoryDao,
     private val hatchet: Hatchet,
-    private val dispatcher: CoroutineDispatcher = ioDispatcher,
+    private val dispatcher: CoroutineDispatcher,
     gameCacheSize: Int = DEFAULT_GAME_CACHE_SIZE,
     artistCacheSize: Int = DEFAULT_ARTIST_CACHE_SIZE,
     trackListCacheSize: Int = DEFAULT_TRACK_LIST_CACHE_SIZE,

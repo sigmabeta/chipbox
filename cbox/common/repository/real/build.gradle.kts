@@ -19,7 +19,6 @@ kotlin {
                 api(projects.cbox.common.repository.api)
                 api(projects.cbox.common.database.api)
                 implementation(projects.cbox.common.perf.api)
-                implementation(projects.cbox.common.utils.api)
                 implementation(libs.sage.common.logging)
             }
         }

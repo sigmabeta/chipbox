@@ -42,6 +42,8 @@ import net.sigmabeta.chipbox.telemetry.TelemetryConsent
 import net.sigmabeta.chipbox.telemetry.fake.FakeChipboxTelemetry
 import net.sigmabeta.chipbox.telemetry.fake.FakeTelemetryConsent
 import net.sigmabeta.sage.appinfo.AppInfo
+import net.sigmabeta.sage.coroutines.SageDispatchers
+import net.sigmabeta.sage.coroutines.jvm
 import net.sigmabeta.sage.di.AppScope
 import net.sigmabeta.sage.logging.BasicHatchet
 import net.sigmabeta.sage.logging.Hatchet
@@ -112,7 +114,14 @@ interface TestAppGraph : ViewModelGraph {
     // `upsertGame(...)` extra fixtures on top via the `memoryRepository` accessor.
     @Provides
     @SingleIn(AppScope::class)
-    fun provideMemoryRepository(): MemoryRepository = RandomMemoryRepository()
+    fun provideMemoryRepository(dispatchers: SageDispatchers): MemoryRepository =
+        RandomMemoryRepository(dispatcher = dispatchers.disk)
+
+    // SAGE's JVM dispatcher set, as the desktop graph binds it (the Android device tree runs on the
+    // JVM family too). ViewModels such as Now Playing derive their UI state on `computation`.
+    @Provides
+    @SingleIn(AppScope::class)
+    fun provideDispatchers(): SageDispatchers = SageDispatchers.jvm()
 
     @Provides
     @SingleIn(AppScope::class)
