@@ -935,6 +935,9 @@ async function main() {
       const position = await positionRows(picked.index);
       await screenshot(session, path.join(opts.out, `repeat-${repeatNo}-track-row.png`));
       const clickSearchIndex = consoleEvents.length;
+      // Main-thread cost of selecting the track, from the click to the cache miss.
+      await session.send('Runtime.evaluate', { expression: 'window.__webScrollMetrics.begin()', returnByValue: true });
+      const taskBefore = await taskDurationMs();
       const playInputMs = Date.now();
       await clickAt(session, CLICK_X, position.clickY);
       const clicked = await waitForConsole(
@@ -974,6 +977,14 @@ async function main() {
             (context ? ` [console: ${context.slice(0, 800)}]` : ''),
         );
       }
+      const selectionRaw = await evaluateJson(session, 'JSON.stringify(window.__webScrollMetrics.end())');
+      const selectionMetrics = computeWindowMetrics(selectionRaw);
+      const selection = {
+        taskMs: (await taskDurationMs()) - taskBefore,
+        longTasks: selectionMetrics.longTasks,
+        blockedOver8_3Ms: selectionMetrics.mainThreadGapMs.blockedOver8_3Ms,
+        maxGapMs: selectionMetrics.mainThreadGapMs.max ?? null,
+      };
       const missTitle = miss.event.text.match(CACHE_MISS_RE)[1];
       if (missTitle !== target.title) {
         throw new RetryableError(`Cache miss title mismatch: got "${missTitle}", wanted "${target.title}"`);
@@ -986,7 +997,14 @@ async function main() {
         missTime: miss.event.time,
         missTitle,
         playInputToCacheMissMs: miss.event.time - playInputMs,
+        selection,
       };
+    }
+
+    /** Chrome's cumulative main-thread task time for the page, in ms. */
+    async function taskDurationMs() {
+      const { metrics } = await session.send('Performance.getMetrics');
+      return (metrics.find((metric) => metric.name === 'TaskDuration')?.value ?? 0) * 1000;
     }
 
     /** Waits for the target's "Cache write complete" line after [missIndex]; null on timeout. */
@@ -1087,7 +1105,10 @@ async function main() {
     async function renderWindowFor(repeatNo, idleMetrics) {
       const started = await startTarget(repeatNo);
       console.log(
-        `repeat ${repeatNo}: playback started, Cache miss after ${started.playInputToCacheMissMs}ms; scrolling ${opts.seconds}s`,
+        `repeat ${repeatNo}: playback started, Cache miss after ${started.playInputToCacheMissMs}ms ` +
+          `(selection: task ${started.selection.taskMs.toFixed(1)}ms, longtasks=${started.selection.longTasks.count} ` +
+          `${started.selection.longTasks.totalMs ?? 'n/a'}ms, blocked>8.3ms=${started.selection.blockedOver8_3Ms}ms, ` +
+          `max gap=${started.selection.maxGapMs}ms); scrolling ${opts.seconds}s`,
       );
       const renderRun = await runScrollWindow({
         seconds: opts.seconds,
@@ -1132,6 +1153,7 @@ async function main() {
           clickPosition: started.clickedPosition,
           clickTrackId: started.clickedTrackId,
           playInputToCacheMissMs: started.playInputToCacheMissMs,
+          selection: started.selection,
           cacheMissTitle: started.missTitle,
           cacheMissAt: new Date(started.missTime).toISOString(),
           windowStartAt: new Date(windowStart).toISOString(),
