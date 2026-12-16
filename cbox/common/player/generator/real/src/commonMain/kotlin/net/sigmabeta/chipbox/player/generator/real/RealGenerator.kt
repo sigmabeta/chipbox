@@ -4,11 +4,13 @@ import kotlinx.coroutines.CoroutineDispatcher
 import net.sigmabeta.chipbox.contentsource.ContentSourceRegistry
 import net.sigmabeta.chipbox.player.buffer.ProducerBufferManager
 import net.sigmabeta.chipbox.player.cache.PcmTrackSource
+import net.sigmabeta.chipbox.player.cache.real.InProcessRenderLauncher
 import net.sigmabeta.chipbox.player.cache.real.LiveRenderLauncher
 import net.sigmabeta.chipbox.player.cache.real.RealPcmTrackSourceFactory
 import net.sigmabeta.chipbox.player.emulators.Emulator
 import net.sigmabeta.chipbox.player.generator.BaseGenerator
 import net.sigmabeta.chipbox.repository.Repository
+import net.sigmabeta.chipbox.utils.emulatorDispatcher
 import net.sigmabeta.chipbox.utils.ioDispatcher
 import net.sigmabeta.sage.logging.Hatchet
 import okio.FileSystem
@@ -26,9 +28,9 @@ import okio.Path
  * `Context` parameter was never a platform seam — just these two dirs — so one `sage.kmp`
  * module serves both variants.
  *
- * [renderLauncher] decides where a cache miss's emulator runs; null keeps the factory's default
- * (in process, on the emulator thread), which is what Android and desktop use. The web app passes
- * its emulator-worker launcher.
+ * [renderLauncher] decides where a cache miss's emulator runs; it defaults to
+ * [InProcessRenderLauncher] (in process, on the emulator thread), which is what Android and
+ * desktop use. The web app passes its emulator-worker launcher.
  */
 class RealGenerator(
     repository: Repository,
@@ -40,27 +42,16 @@ class RealGenerator(
     fileSystem: FileSystem,
     hatchet: Hatchet,
     dispatcher: CoroutineDispatcher = ioDispatcher,
-    renderLauncher: LiveRenderLauncher? = null,
+    renderLauncher: LiveRenderLauncher = InProcessRenderLauncher(fileSystem, hatchet, emulatorDispatcher),
 ) : BaseGenerator(repository, contentSourceRegistry, bufferManager, hatchet, dispatcher) {
 
-    override val pcmSourceFactory: PcmTrackSource.Factory = if (renderLauncher == null) {
-        RealPcmTrackSourceFactory(
-            emulators = emulators,
-            stagingDir = stagingDir,
-            pcmCacheDir = pcmCacheDir,
-            fileSystem = fileSystem,
-            contentSourceRegistry = contentSourceRegistry,
-            hatchet = hatchet,
-        )
-    } else {
-        RealPcmTrackSourceFactory(
-            emulators = emulators,
-            stagingDir = stagingDir,
-            pcmCacheDir = pcmCacheDir,
-            fileSystem = fileSystem,
-            contentSourceRegistry = contentSourceRegistry,
-            hatchet = hatchet,
-            renderLauncher = renderLauncher,
-        )
-    }
+    override val pcmSourceFactory: PcmTrackSource.Factory = RealPcmTrackSourceFactory(
+        emulators = emulators,
+        stagingDir = stagingDir,
+        pcmCacheDir = pcmCacheDir,
+        fileSystem = fileSystem,
+        contentSourceRegistry = contentSourceRegistry,
+        hatchet = hatchet,
+        renderLauncher = renderLauncher,
+    )
 }

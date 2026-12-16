@@ -12,7 +12,7 @@ module is the production binding the app wires.
 
 | File | What it is |
 | --- | --- |
-| `RealGenerator.kt` | Subclasses `BaseGenerator` and sets `pcmSourceFactory` to a `RealPcmTrackSourceFactory`. Constructor takes the `Repository`, `ContentSourceRegistry`, `ProducerBufferManager`, the list of `Emulator`s, the staging + PCM-cache dirs as okio `Path`s, the `FileSystem`, a `Hatchet`, an optional dispatcher (default `ioDispatcher`) and an optional `renderLauncher` (`LiveRenderLauncher`; null renders in process, the web app passes its emulator-worker launcher). |
+| `RealGenerator.kt` | Subclasses `BaseGenerator` and sets `pcmSourceFactory` to a `RealPcmTrackSourceFactory`. Constructor takes the `Repository`, `ContentSourceRegistry`, `ProducerBufferManager`, the list of `Emulator`s, the staging + PCM-cache dirs as okio `Path`s, the `FileSystem`, a `Hatchet`, a dispatcher (default `ioDispatcher`) and a `renderLauncher` (`LiveRenderLauncher`, default `InProcessRenderLauncher`; the web app passes its emulator-worker launcher). |
 
 The cache directories arrive as plain `Path` params (the Android graph derives
 them from `Context.cacheDir` with `FileSystem.SYSTEM`; the JVM app passes a work
