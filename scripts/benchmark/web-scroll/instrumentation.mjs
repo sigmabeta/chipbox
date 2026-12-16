@@ -21,6 +21,8 @@ export const INSTRUMENTATION_SOURCE = String.raw`
     lastFrame: null,
     wheelDelays: [],
     heartbeatGaps: [],
+    // Diagnostic only: when each gap over 8.3 ms ended (ms after the window start) and its length.
+    longGaps: [],
     lastPing: null,
     heartbeatSupported: false,
     heartbeatError: null,
@@ -59,7 +61,9 @@ export const INSTRUMENTATION_SOURCE = String.raw`
       channel.port1.onmessage = () => {
         const now = performance.now();
         if (state.recording && state.lastPing != null) {
-          state.heartbeatGaps.push(Math.max(0, now - state.lastPing));
+          const gap = Math.max(0, now - state.lastPing);
+          state.heartbeatGaps.push(gap);
+          if (gap > 8.3) state.longGaps.push({ atMs: now - state.windowStart, ms: gap });
         }
         state.lastPing = now;
         postPing();
@@ -98,6 +102,7 @@ export const INSTRUMENTATION_SOURCE = String.raw`
     state.frames = [];
     state.wheelDelays = [];
     state.heartbeatGaps = [];
+    state.longGaps = [];
     state.windowStart = performance.now();
     state.preFrame = state.lastFrame;
     state.recording = true;
@@ -146,6 +151,7 @@ export const INSTRUMENTATION_SOURCE = String.raw`
       p99: percentile(99),
       max: gaps.length > 0 ? gaps[gaps.length - 1] : null,
       missedSlots,
+      longGaps: state.longGaps.slice(),
     };
     return {
       startTime: state.windowStart,
@@ -258,6 +264,8 @@ export function computeWindowMetrics(raw) {
       p95: round(heartbeat.p95),
       p99: round(heartbeat.p99),
       max: round(heartbeat.max),
+      // Diagnostic only (no verdict reads it): each gap over 8.3 ms, by end time in the window.
+      longGaps: (heartbeat.longGaps ?? []).map((gap) => ({ atMs: round(gap.atMs), ms: round(gap.ms) })),
     },
     derived120Hz: {
       derived: true,

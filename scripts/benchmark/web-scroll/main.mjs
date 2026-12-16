@@ -59,6 +59,7 @@ function parseArgs(argv) {
     seconds: 5,
     strict: false,
     profile: false,
+    playingControl: false,
     repeat: 1,
     label: 'default',
     chromeBin: process.env.CHROME_BIN || '',
@@ -106,6 +107,9 @@ function parseArgs(argv) {
         break;
       case '--profile':
         opts.profile = true;
+        break;
+      case '--playing-control':
+        opts.playingControl = true;
         break;
       case '--seconds':
         opts.seconds = Number(next());
@@ -1114,10 +1118,43 @@ async function main() {
                 : `render=timed out after ${opts.renderTimeoutSec}s`),
           );
 
+          // --- optional control window: the same track still playing, now from the cache ---
+          // Diagnostic only: it is not one of results.windows, so no validity or strict check
+          // reads it. It separates the cost of playing (sink, playback state, the mini player)
+          // from the cost of rendering.
+          let playingWindow = null;
+          if (opts.playingControl && renderCompleteInfo) {
+            await scrollToTop();
+            const controlPosition = await positionRows(picked.index);
+            const playingRun = await runScrollWindow({
+              seconds: opts.seconds,
+              startOffset: controlPosition.desiredScroll,
+              kind: 'playing',
+              repeatNo,
+            });
+            playingWindow = {
+              kind: 'playing',
+              repeat: repeatNo,
+              diagnostic: true,
+              metrics: playingRun.metrics,
+              load: playingRun.load,
+              scroll: playingRun.scroll,
+            };
+            const gapsOver = (metrics) => metrics.mainThreadGapMs.over['8.3']?.count ?? 0;
+            console.log(
+              `repeat ${repeatNo} playing control (cache hit, no render): gaps>8.3ms=${gapsOver(playingRun.metrics)} ` +
+                `(idle ${gapsOver(idleMetrics)}, render ${gapsOver(renderMetrics)}) ` +
+                `blocked=${playingRun.metrics.mainThreadGapMs.blockedOver8_3Ms}ms ` +
+                `rAF>33.3ms=${playingRun.metrics.overMs?.['33.3']?.count ?? 'n/a'} longtasks=${playingRun.metrics.longTasks.count} ` +
+                `load1=${playingRun.load.oneMinuteStart.toFixed(2)}/${playingRun.load.oneMinuteEnd.toFixed(2)}`,
+            );
+          }
+
           results.repeats.push({
             repeat: repeatNo,
             attempt,
             windows: [idleWindow, renderWindow],
+            ...(playingWindow ? { playingControl: playingWindow } : {}),
           });
           results.windows.push(
             { ...idleWindow, repeat: repeatNo },

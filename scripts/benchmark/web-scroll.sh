@@ -46,6 +46,9 @@ Options:
   --profile            Diagnostic: record a CPU profile of the page's main thread per window
                        (repeat-N-<kind>.cpuprofile) and print its heartbeat stalls over 8.3 ms. The
                        sampler perturbs timings, so don't compare a profiled run's verdict.
+  --playing-control    Diagnostic: after the render completes, scroll a third window while the
+                       same track keeps playing from the cache, and print its gaps next to the
+                       idle and render windows'. Not part of any validity or strict check.
   --help               Show this help and exit.
 
 Environment:
@@ -73,6 +76,7 @@ REPEAT="1"
 RENDER_TIMEOUT="120"
 STRICT=0
 PROFILE=0
+PLAYING_CONTROL=0
 
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -142,6 +146,10 @@ while [ $# -gt 0 ]; do
       ;;
     --profile)
       PROFILE=1
+      shift
+      ;;
+    --playing-control)
+      PLAYING_CONTROL=1
       shift
       ;;
     *)
@@ -305,6 +313,9 @@ if [ "$STRICT" -eq 1 ]; then
 fi
 if [ "$PROFILE" -eq 1 ]; then
   NODE_ARGS+=(--profile)
+fi
+if [ "$PLAYING_CONTROL" -eq 1 ]; then
+  NODE_ARGS+=(--playing-control)
 fi
 if [ -n "$WAIT_FLAG" ]; then
   NODE_ARGS+=("$WAIT_FLAG" --server-pid "$SERVER_PID")

@@ -115,6 +115,7 @@ Options:
 | `--render-timeout <s>` | `120` | Cap on waiting for `Cache write complete` after the window ends. |
 | `--strict` | off | Make a failing strict render verdict cause a non-zero exit. The verdict is always shown in the table; without `--strict` it is informational only. |
 | `--profile` | off | Diagnostic: record a CDP CPU profile of the page's main thread for each window (`repeat-N-<kind>.cpuprofile`, loadable in Chrome DevTools) and print the window's top self-time functions and its heartbeat stalls over 8.3 ms, stretches with no heartbeat sample, with what ran in each (`profile.mjs`). The 200 µs sampler perturbs timings, so a profiled run's verdict is not comparable to an unprofiled one. |
+| `--playing-control` | off | Diagnostic: after the render completes, scroll a third window (`repeat-N-playing-*`) while the same track keeps playing from the cache, and print its main-thread gaps next to the idle and render windows'. It separates the cost of playing from the cost of rendering; it is stored as `repeats[].playingControl` and no validity or strict check reads it. |
 | `--help` | — | Usage. |
 
 The script always stops the server and Chrome it started on exit (shell trap plus a Chrome
