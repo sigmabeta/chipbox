@@ -185,6 +185,39 @@ class EmulatorWorkerClientTest {
     }
 
     @Test
+    fun aMalformedRenderOpenedFailsTheOpenAtOnceAndLeavesTheRouteAndWorker() = runTest {
+        // The page registers a render's route before it sends open-render, so a malformed reply
+        // names both the pending open (its id) and a live route (its render).
+        val harness = Harness().started(this)
+        val listener = RecordingListener()
+        harness.client.register(2, listener)
+        val id = harness.client.nextRequestId()
+        var failure: Throwable? = null
+        val call = launch {
+            failure = assertFailsWith<EmulatorWorkerException> {
+                harness.client.request(
+                    EmulatorWorkerRequest.OpenRender(
+                        id = id, render = 2, core = "usf", mainFile = "main.miniusf", files = emptyList(),
+                        trackNumber = 0, trackLengthMs = 1_000L, fadeLengthMs = 0L, title = "t",
+                        chunkFrames = 4_096, window = 2,
+                    ),
+                    timeoutMs = 30_000,
+                )
+            }
+        }
+        runCurrent()
+        val raw: dynamic = js("({ type: 'render-opened', render: 2 })")
+        raw.id = id
+        harness.workers[0].deliverRaw(raw)
+        runCurrent()
+
+        assertTrue(call.isCompleted, "the open fails at once, not after its 30 s timeout")
+        assertTrue("render-opened" in (failure?.message ?: ""), failure?.message)
+        assertEquals(emptyList(), listener.broken, "the open's caller handles it; the route is not broken")
+        assertFalse(harness.workers[0].terminated, "only that render is affected")
+    }
+
+    @Test
     fun aWorkerThatStopsAnsweringDuringARenderIsLostAndTheRenderToldWithin5s() = runTest {
         val harness = Harness().started(this)
         val listener = RecordingListener()

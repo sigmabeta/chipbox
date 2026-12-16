@@ -60,8 +60,9 @@ files here changed no import in the app.
 - **Worker client** (`worker/EmulatorWorkerClient.kt`): starts `chipbox-worker.js` on first use
   (a caller cancelled while it starts only stops waiting), matches replies to requests, and routes
   each render's messages in `seq` order; a gap, a chunk whose PCM does not hold its frames, or an
-  undecodable message naming a render breaks that render, and an undecodable message that names
-  no render and no pending request loses the worker. It replaces a worker that errors, reports
+  undecodable message naming a render breaks that render (unless it carries the id of a request
+  still waiting, such as that render's open, which then fails at once), and an undecodable
+  message that names no render and no pending request loses the worker. It replaces a worker that errors, reports
   `worker-error`, misses a request timeout, or stops answering while a render is in flight
   (`WorkerLiveness`: ping after a quiet second, lose after 4 s unanswered; nothing is scheduled
   once every render has ended). Events from a worker it already replaced are ignored. The worker

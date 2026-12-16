@@ -252,9 +252,12 @@ class EmulatorWorkerClient(
         val request = pending[EmulatorWorkerProtocol.idOf(data)]
         val message = "The emulator worker sent a malformed '$type' message: ${malformed.message}"
         when {
-            route != null && !route.broken -> breakRoute(render, route, "Worker render $render failed. $message")
-
+            // A reply to a request still waiting, first: a render's route is registered before
+            // its open-render is sent, so a malformed render-opened names both. Failing the open
+            // ends it at once, and its caller closes the render.
             request != null -> request.completeExceptionally(EmulatorWorkerException(message))
+
+            route != null && !route.broken -> breakRoute(render, route, "Worker render $render failed. $message")
 
             // A render that is closed or already broken: nobody waits for this message.
             render != null -> hatchet.w("Dropped: $message")
