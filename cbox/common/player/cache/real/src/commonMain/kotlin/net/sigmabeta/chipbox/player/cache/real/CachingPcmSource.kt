@@ -228,11 +228,7 @@ internal class CachingPcmSource(
             totalRead += n
         }
         val shortsRead = totalRead / 2
-        for (i in 0 until shortsRead) {
-            val lo = bytes[i * 2].toInt() and 0xFF
-            val hi = bytes[i * 2 + 1].toInt() and 0xFF
-            buffer[i] = ((hi shl 8) or lo).toShort()
-        }
+        decodeLittleEndianShorts(bytes, shortsRead, buffer)
         val framesRead = shortsRead / 2
         cursor += framesRead.toLong()
         return framesRead
