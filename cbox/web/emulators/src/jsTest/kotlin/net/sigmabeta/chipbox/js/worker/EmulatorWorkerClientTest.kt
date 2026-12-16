@@ -36,6 +36,28 @@ class EmulatorWorkerClientTest {
     }
 
     @Test
+    fun aSecondCallerWaitingOnTheFirstStartGetsTheWorkerWhenTheFirstIsCancelled() = runTest {
+        val harness = Harness()
+        val first = launch { harness.client.ensureStarted() }
+        runCurrent()
+        var secondStarted = false
+        val second = launch {
+            harness.client.ensureStarted()
+            secondStarted = true
+        }
+        runCurrent()
+        assertEquals(1, harness.workers.size, "the second caller waits on the first start")
+
+        first.cancelAndJoin()
+        harness.workers[0].answerPings()
+        second.join()
+
+        assertTrue(secondStarted, "the second caller gets the worker")
+        assertEquals(1, harness.workers.size)
+        assertFalse(harness.workers[0].terminated)
+    }
+
+    @Test
     fun aStartThatTimesOutLosesTheWorkerAndTheNextUseStartsAFreshOne() = runTest {
         val harness = Harness()
         val first = launch { assertFailsWith<EmulatorWorkerException> { harness.client.ensureStarted() } }
