@@ -23,6 +23,7 @@ import net.sigmabeta.chipbox.strings.api.LocalChipboxStringProvider
 import net.sigmabeta.chipbox.webroutes.allowsNavigation
 import net.sigmabeta.sage.appcomm.SageEvent
 import net.sigmabeta.sage.ui.Icon as SageIcon
+import net.sigmabeta.sage.ui.StringProvider
 import net.sigmabeta.sage.ui.composables.showSageSnackbar
 import net.sigmabeta.sage.ui.list.currentWindowWidthClass
 import net.sigmabeta.sage.ui.navscaffold.ShellNavItem
@@ -171,7 +172,7 @@ internal fun buildOuterSink(
     snackbarHostState: SnackbarHostState,
     snackbarScope: CoroutineScope,
     capabilities: AppCapabilities,
-    serverManagedLibraryMessage: String,
+    stringProvider: StringProvider,
     onNavigateTo: (Any) -> Unit,
     onNavigateBack: () -> Unit,
     onOpenUrl: (String) -> Unit,
@@ -193,12 +194,16 @@ internal fun buildOuterSink(
 
         is ChipboxEvent.CopyToClipboard -> {
             onCopyToClipboard(event.label, event.text)
+            val snackbar = SageEvent.ShowSnackbar(
+                message = stringProvider.getStringOneArg(
+                    ChipboxStringId.APPUI_SNACKBAR_COPIED_TO_CLIPBOARD,
+                    event.label,
+                ),
+                withDismissAction = true,
+                source = "ChipboxShell",
+            )
             snackbarScope.launch {
-                snackbarHostState.showSnackbar(
-                    message = "${event.label} copied to clipboard",
-                    withDismissAction = true,
-                    duration = SnackbarDuration.Short,
-                )
+                snackbarHostState.showSageSnackbar(snackbar, SnackbarDuration.Short)
             }
         }
 
@@ -212,7 +217,7 @@ internal fun buildOuterSink(
         ChipboxEvent.PickFolder -> if (!capabilities.canManageLibrary) {
             snackbarScope.launch {
                 snackbarHostState.showSnackbar(
-                    message = serverManagedLibraryMessage,
+                    message = stringProvider.getString(ChipboxStringId.APPUI_SERVER_MANAGED_LIBRARY),
                     duration = SnackbarDuration.Short,
                 )
             }
