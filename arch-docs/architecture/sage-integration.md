@@ -104,7 +104,7 @@ Chipbox uses two of `sage/common/audio/*`, both on every target including JS:
   browser implementation.
 
 `sage/android/*` — Android impls: `AndroidHatchet` (logging), `ui/themes`
-(`SageMaterial`), `ui/strings`, `analytics` (Firebase), `coroutines`,
+(`ThemedSystemBars`, `SageMaterial`), `ui/strings`, `analytics` (Firebase), `coroutines`,
 `resources`, `ui/icons-real`. `sage/fake/*` — no-op `analytics`/`perf` for the
 JVM classpath.
 
@@ -166,4 +166,4 @@ JVM classpath.
 | List UI | `ListState`, `ListModel`, `ListScreen`/`GridScreen`, the `ui/composables` renderer suite, `StringProvider`, `Icon` | `ChipboxListViewModel`, `<Name>State/Action`, `ChipboxListEntry`, `ChipboxStringId`, `ChipboxRenderers` (own rows via `contentFor`) |
 | DI | `AppScope` marker | `ChipboxAppGraph` + 21 binding containers (Metro) |
 | Nav | `RouteDescriptor`/`ArgType` contracts | Voyager wiring in `ChipboxScreens.kt` |
-| Theme | `SageMaterial` | `ChipboxTheme` (palette + pixel fonts) |
+| Theme | `SageTheme` (multiplatform wrapper), `ThemedSystemBars` | `ChipboxTheme` (palette, pixel fonts, swap + ripple) |
