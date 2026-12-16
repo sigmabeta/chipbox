@@ -63,6 +63,24 @@ sealed interface RenderStep {
 
     /** The render failed with [message] (an emulator error, or the shared no-audio message). */
     class Failed(val message: String) : RenderStep
+
+    companion object {
+        /**
+         * The step a render reported from elsewhere (the web emulator worker) ends with: finished
+         * when [error] is null, with the trim when [droppedFrames] is set; failed otherwise.
+         */
+        fun ofEnd(
+            error: String?,
+            loudnessLufs: Double,
+            truePeakDbtp: Double,
+            droppedFrames: Long?,
+            silentFromFrame: Long?,
+        ): RenderStep = if (error == null) {
+            Finished(loudnessLufs, truePeakDbtp, droppedFrames?.let { RenderCommit.Ended(it, silentFromFrame ?: 0L) })
+        } else {
+            Failed(error)
+        }
+    }
 }
 
 /**

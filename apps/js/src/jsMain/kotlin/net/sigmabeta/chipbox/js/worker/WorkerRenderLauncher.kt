@@ -10,7 +10,6 @@ import net.sigmabeta.chipbox.models.Track
 import net.sigmabeta.chipbox.player.cache.real.CommittedRender
 import net.sigmabeta.chipbox.player.cache.real.LiveRenderLauncher
 import net.sigmabeta.chipbox.player.cache.real.RenderStep
-import net.sigmabeta.chipbox.player.common.RenderCommit
 import net.sigmabeta.chipbox.player.emulators.Emulator
 import net.sigmabeta.sage.logging.Hatchet
 import okio.FileSystem
@@ -264,17 +263,8 @@ internal class WorkerCommittedRender(
                 "max ${formatMs(handlingMaxMs)} ms, total ${formatMs(handlingTotalMs)} ms.",
         )
         val error = end.error
-        return when {
-            error == null -> RenderStep.Finished(
-                loudnessLufs = end.loudnessLufs,
-                truePeakDbtp = end.truePeakDbtp,
-                trimmed = end.droppedFrames?.let { RenderCommit.Ended(it, end.silentFromFrame ?: 0L) },
-            )
-
-            end.crashed -> throw EmulatorWorkerException(error)
-
-            else -> RenderStep.Failed(error)
-        }
+        if (error != null && end.crashed) throw EmulatorWorkerException(error)
+        return RenderStep.ofEnd(error, end.loudnessLufs, end.truePeakDbtp, end.droppedFrames, end.silentFromFrame)
     }
 
     override fun getDiagnostics(): String? = diagnostics

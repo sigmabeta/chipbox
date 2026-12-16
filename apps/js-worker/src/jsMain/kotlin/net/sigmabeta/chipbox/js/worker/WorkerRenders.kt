@@ -6,9 +6,7 @@ import kotlinx.coroutines.yield
 import net.sigmabeta.chipbox.js.wasm.WasmModuleLoadError
 import net.sigmabeta.chipbox.models.Platform
 import net.sigmabeta.chipbox.models.Track
-import net.sigmabeta.chipbox.player.common.NO_AUDIO_ERROR_MESSAGE
-import net.sigmabeta.chipbox.player.common.RenderCommit
-import net.sigmabeta.chipbox.player.common.RenderCommitGate
+import net.sigmabeta.chipbox.player.emulators.ChunkedRender
 import net.sigmabeta.chipbox.player.emulators.Emulator
 import okio.FileSystem
 import okio.Path
@@ -18,8 +16,9 @@ import org.khronos.webgl.Int8Array
 
 /**
  * The worker's renders: each one stages a track, loads it on its core and renders it ahead for the
- * page's PCM cache, putting every buffer through the shared [RenderCommitGate] — the same commit
- * rule the in-process cache writer applies — and posting the committed PCM in chunks.
+ * page's PCM cache through [ChunkedRender], which puts every buffer through the shared
+ * `RenderCommitGate` (the same commit rule the in-process cache writer applies) and batches the
+ * committed PCM into the chunks posted here.
  *
  * Flow control is credit based: a render starts with `window` credits, spends one per chunk it
  * posts and stops rendering at zero until a `render-ack` returns some. So at most `window` chunks
@@ -126,7 +125,7 @@ class WorkerRenders(
         } catch (t: Throwable) {
             val message = t.message ?: t.toString()
             if (render.opened) {
-                post(end(request, error = message, crashed = true, gate = null))
+                post(crashed(request, message))
             } else {
                 post(openFailure(request, message, null))
             }
@@ -157,35 +156,24 @@ class WorkerRenders(
         return directory / request.mainFile
     }
 
-    /** One render's loop: generate, gate, batch into chunks, spend credit. */
-    private inner class RenderLoop(private val render: Render, private val emulator: Emulator) {
+    /**
+     * One render's loop: [ChunkedRender] decides (generate, gate, batch into chunks, end); this
+     * posts what it produces and spends credit.
+     */
+    private inner class RenderLoop(private val render: Render, emulator: Emulator) {
         private val request = render.request
-        private val chunkFrames = request.chunkFrames.coerceAtLeast(BUFFER_FRAMES)
-        private val gate = RenderCommitGate(emulator.getSampleRateInternal())
-        private val scratch = ShortArray(BUFFER_FRAMES * SHORTS_PER_FRAME)
-        private var pending = ShortArray(chunkFrames * SHORTS_PER_FRAME)
-        private var pendingFrames = 0
-        private var pendingZeros = 0L
+        private val chunked = ChunkedRender(emulator, request.chunkFrames)
         private var seq = 0
-        private var diagnostics: String? = null
 
         suspend fun run() {
             var buffersSinceYield = 0
-            while (!render.closeRequested) {
-                val frames = emulator.generateBuffer(scratch)
-                diagnostics = emulator.getDiagnostics()
-                if (frames <= 0) {
-                    // As the in-process writer decides: over, or failed with the core's error.
-                    val error = emulator.getLastError()
-                    if (emulator.trackOver || error == null) {
-                        flush()
-                        post(end(request, error = null, crashed = false, gate = gate))
-                    } else {
-                        post(end(request, error = error, crashed = false, gate = gate))
+            while (!render.closeRequested && !chunked.ended) {
+                for (output in chunked.step()) {
+                    when (output) {
+                        is ChunkedRender.Output.Chunk -> send(output)
+                        is ChunkedRender.Output.End -> post(endOf(output))
                     }
-                    return
                 }
-                if (!commit(gate.onBuffer(scratch, frames))) return
                 buffersSinceYield++
                 if (buffersSinceYield >= YIELD_EVERY_BUFFERS) {
                     buffersSinceYield = 0
@@ -194,77 +182,49 @@ class WorkerRenders(
             }
         }
 
-        /** Acts on one gated buffer; false once the render is over. */
-        private suspend fun commit(commit: RenderCommit): Boolean = when (commit) {
-            RenderCommit.Hold -> true
-
-            RenderCommit.NoAudio -> {
-                post(end(request, error = NO_AUDIO_ERROR_MESSAGE, crashed = false, gate = gate))
-                false
-            }
-
-            is RenderCommit.Ended -> {
-                flush()
-                post(end(request, error = null, crashed = false, gate = gate, trimmed = commit))
-                false
-            }
-
-            is RenderCommit.Commit -> {
-                val fits = pendingFrames + commit.frames <= chunkFrames
-                if (pendingFrames > 0 && (commit.zeroFramesBefore > 0 || !fits)) flush()
-                if (pendingFrames == 0) pendingZeros = commit.zeroFramesBefore
-                scratch.copyInto(pending, pendingFrames * SHORTS_PER_FRAME, 0, commit.frames * SHORTS_PER_FRAME)
-                pendingFrames += commit.frames
-                if (pendingFrames + BUFFER_FRAMES > chunkFrames) flush()
-                true
-            }
-        }
-
-        /** Posts the pending chunk, then waits for credit if the window is full. */
-        private suspend fun flush() {
-            if (pendingFrames == 0 && pendingZeros == 0L) return
-            val shorts = pendingFrames * SHORTS_PER_FRAME
-            // A Kotlin/JS ShortArray is an Int16Array; a fresh one owns its whole buffer, so the
-            // buffer is exactly the chunk's PCM and can be transferred.
-            val pcm = if (shorts == pending.size) pending else pending.copyOf(shorts)
+        /** Posts a chunk, then waits for credit if the window is full. */
+        private suspend fun send(chunk: ChunkedRender.Output.Chunk) {
+            // A Kotlin/JS ShortArray is an Int16Array; the chunk's own array owns its whole
+            // buffer, so the buffer is exactly the chunk's PCM and can be transferred.
             post(
                 EmulatorWorkerResponse.RenderChunk(
                     id = request.id,
                     render = request.render,
                     seq = seq++,
-                    zeroFramesBefore = pendingZeros,
-                    frames = pendingFrames,
-                    pcm = pcm.unsafeCast<Int16Array>().buffer,
-                    loudnessLufs = gate.loudnessLufs,
-                    truePeakDbtp = gate.truePeakDbtp,
-                    diagnostics = diagnostics,
+                    zeroFramesBefore = chunk.zeroFramesBefore,
+                    frames = chunk.frames,
+                    pcm = chunk.pcm.unsafeCast<Int16Array>().buffer,
+                    loudnessLufs = chunk.loudnessLufs,
+                    truePeakDbtp = chunk.truePeakDbtp,
+                    diagnostics = chunked.diagnostics,
                 ),
             )
-            pending = ShortArray(chunkFrames * SHORTS_PER_FRAME)
-            pendingFrames = 0
-            pendingZeros = 0L
             render.credit--
             // Let credit and close messages in, then hold while the window is full.
             yield()
             while (render.credit <= 0 && !render.closeRequested) render.awaitWake()
         }
+
+        private fun endOf(end: ChunkedRender.Output.End) = EmulatorWorkerResponse.RenderEnd(
+            id = request.id,
+            render = request.render,
+            error = end.error,
+            crashed = false,
+            loudnessLufs = end.loudnessLufs,
+            truePeakDbtp = end.truePeakDbtp,
+            droppedFrames = end.trimmed?.droppedFrames,
+            silentFromFrame = end.trimmed?.silentFromFrame,
+        )
     }
 
-    private fun end(
-        request: EmulatorWorkerRequest.OpenRender,
-        error: String?,
-        crashed: Boolean,
-        gate: RenderCommitGate?,
-        trimmed: RenderCommit.Ended? = null,
-    ) = EmulatorWorkerResponse.RenderEnd(
+    /** A render that threw: the core's own error, with no loudness. */
+    private fun crashed(request: EmulatorWorkerRequest.OpenRender, message: String) = EmulatorWorkerResponse.RenderEnd(
         id = request.id,
         render = request.render,
-        error = error,
-        crashed = crashed,
-        loudnessLufs = gate?.loudnessLufs ?: Double.NaN,
-        truePeakDbtp = gate?.truePeakDbtp ?: Double.NEGATIVE_INFINITY,
-        droppedFrames = trimmed?.droppedFrames,
-        silentFromFrame = trimmed?.silentFromFrame,
+        error = message,
+        crashed = true,
+        loudnessLufs = Double.NaN,
+        truePeakDbtp = Double.NEGATIVE_INFINITY,
     )
 
     private fun openFailure(request: EmulatorWorkerRequest.OpenRender, message: String, kind: String?) =
@@ -286,11 +246,7 @@ class WorkerRenders(
 
     private companion object {
         const val RENDER_ROOT = "/render"
-        const val SHORTS_PER_FRAME = 2
         const val WORKER_SOURCE = "worker"
-
-        /** Frames per core call, as the in-process cache writer renders (so the gate sees the same buffers). */
-        const val BUFFER_FRAMES = 4096
 
         /** While silence is held no chunk is posted, so yield on a buffer count too. */
         const val YIELD_EVERY_BUFFERS = 4
