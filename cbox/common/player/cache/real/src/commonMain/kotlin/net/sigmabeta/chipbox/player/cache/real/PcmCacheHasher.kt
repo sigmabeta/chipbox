@@ -1,6 +1,8 @@
 package net.sigmabeta.chipbox.player.cache.real
 
+import net.sigmabeta.chipbox.contentsource.ContentSource
 import net.sigmabeta.chipbox.contentsource.ContentSourceRegistry
+import net.sigmabeta.chipbox.models.ChainFile
 import net.sigmabeta.chipbox.models.Track
 
 /**
@@ -20,7 +22,15 @@ import net.sigmabeta.chipbox.models.Track
 internal class PcmCacheHasher(
     private val contentSourceRegistry: ContentSourceRegistry,
 ) {
-    suspend fun hash(track: Track, mainBytes: ByteArray): String {
+    /**
+     * The key's source hash for [track] with [mainBytes]. [fetchChain] reads one chain file; the
+     * default reads it from its content source, as staging does.
+     */
+    suspend fun hash(
+        track: Track,
+        mainBytes: ByteArray,
+        fetchChain: suspend (ContentSource, ChainFile) -> ByteArray? = { source, chain -> source.openBytes(chain.uri) },
+    ): String {
         var hash = FNV_OFFSET_BASIS
         hash = fold(hash, mainBytes)
 
@@ -29,7 +39,7 @@ internal class PcmCacheHasher(
             val sortedChain = track.chainFiles.sortedBy { it.filename }
             for (chain in sortedChain) {
                 hash = fold(hash, chain.filename.encodeToByteArray())
-                val chainBytes = source?.openBytes(chain.uri)
+                val chainBytes = source?.let { fetchChain(it, chain) }
                 if (chainBytes != null) {
                     hash = fold(hash, chainBytes)
                 }

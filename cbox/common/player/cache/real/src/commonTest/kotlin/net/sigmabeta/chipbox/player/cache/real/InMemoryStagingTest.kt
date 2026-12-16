@@ -51,6 +51,36 @@ class InMemoryStagingTest {
     }
 
     @Test
+    fun eachChainFileIsFetchedOnceForTheKeyAndTheRender() = runTest {
+        val launcher = RecordingLauncher()
+        val track = track(listOf(ChainFile("b.lib", "uri-b"), ChainFile("a.lib", "uri-a")))
+
+        assertFailsWith<Handed> { factory(launcher).open(track, main) }
+
+        assertEquals(mapOf("uri-a" to 1, "uri-b" to 1), source.reads)
+    }
+
+    @Test
+    fun aChainFileTheKeyCouldNotReadIsFetchedAgainForTheRender() = runTest {
+        val flaky = FlakySource(libA)
+        val launcher = RecordingLauncher()
+        val factory = RealPcmTrackSourceFactory(
+            emulators = listOf(FixedEmulator()),
+            stagingDir = STAGING_DIR,
+            pcmCacheDir = "/cache".toPath(),
+            fileSystem = fileSystem,
+            contentSourceRegistry = ContentSourceRegistry(setOf(flaky)),
+            hatchet = BasicHatchet(),
+            renderLauncher = launcher,
+        )
+
+        assertFailsWith<Handed> { factory.open(track(listOf(ChainFile("a.lib", "uri-a"))), main) }
+
+        assertEquals(2, flaky.reads, "a failed read is not remembered")
+        assertContentEquals(libA, launcher.staged!!.files.single { it.name == "a.lib" }.bytes)
+    }
+
+    @Test
     fun anUnreadableChainFileFailsAsStagingDoes() = runTest {
         val launcher = RecordingLauncher()
         val track = track(listOf(ChainFile("gone.lib", "uri-gone")))
@@ -127,6 +157,14 @@ class InMemoryStagingTest {
             reads[identifier] = (reads[identifier] ?: 0) + 1
             return bytesByUri[identifier]
         }
+    }
+
+    /** Fails its first read, then succeeds. */
+    private class FlakySource(private val bytes: ByteArray) : ContentSource {
+        override val sourceId: String = "test"
+        var reads = 0
+
+        override suspend fun openBytes(identifier: String): ByteArray? = if (reads++ == 0) null else bytes
     }
 
     private class FixedEmulator : Emulator() {

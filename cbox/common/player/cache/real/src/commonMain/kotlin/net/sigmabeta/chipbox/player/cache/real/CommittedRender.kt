@@ -109,8 +109,8 @@ interface LiveRenderLauncher {
 
     /**
      * True when this launcher takes a track's files as bytes ([startInMemory]) instead of staged
-     * in a directory ([start]). The factory then never writes the track to its file system.
-     * False by default: the
+     * in a directory ([start]). The factory then never writes the track to its file system, and
+     * fetches each chain file once for both the cache key and the render. False by default: the
      * in-process launcher (Android, desktop) stages to its file system as it always has.
      */
     val takesTrackInMemory: Boolean get() = false

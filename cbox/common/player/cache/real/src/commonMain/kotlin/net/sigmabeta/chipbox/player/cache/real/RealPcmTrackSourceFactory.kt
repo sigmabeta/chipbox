@@ -1,7 +1,9 @@
 package net.sigmabeta.chipbox.player.cache.real
 
 import kotlinx.coroutines.CoroutineDispatcher
+import net.sigmabeta.chipbox.contentsource.ContentSource
 import net.sigmabeta.chipbox.contentsource.ContentSourceRegistry
+import net.sigmabeta.chipbox.models.ChainFile
 import net.sigmabeta.chipbox.models.Track
 import net.sigmabeta.chipbox.player.cache.PcmCacheKey
 import net.sigmabeta.chipbox.player.cache.PcmTrackSource
@@ -65,7 +67,15 @@ class RealPcmTrackSourceFactory(
         val emulator = EmulatorSelector.select(emulators, emuExt)
             ?: throw IllegalArgumentException("No emulator found for extension '$emuExt'.")
 
-        val sourceHash = hasher.hash(track, bytes)
+        // In memory (the web app), each chain file is a network fetch: fetch it once for both the
+        // key and the render, and let the bytes go when this open returns. On a file system both
+        // read it, as they always have, so no chain file is held across the cache check.
+        val chainFiles = if (renderLauncher.takesTrackInMemory) ChainFileMemo() else null
+        val sourceHash = if (chainFiles == null) {
+            hasher.hash(track, bytes)
+        } else {
+            hasher.hash(track, bytes, chainFiles::fetch)
+        }
 
         fileSystem.createDirectories(pcmCacheDir)
 
@@ -93,6 +103,7 @@ class RealPcmTrackSourceFactory(
                 mainBytes = bytes,
                 contentSourceRegistry = contentSourceRegistry,
                 hatchet = hatchet,
+                fetchChain = checkNotNull(chainFiles)::fetch,
             )
             renderLauncher.startInMemory(emulator, track.asStagedPlaybackTrack(), staged)
         } else {
@@ -153,6 +164,19 @@ class RealPcmTrackSourceFactory(
                 janitor.markIdle(writer.finalPath)
             },
         )
+    }
+
+    /**
+     * The chain files one open has fetched, by content source and URI. A read that returned
+     * nothing is not remembered, so staging tries it again as it would have.
+     */
+    private class ChainFileMemo {
+        private val fetched = HashMap<Pair<String, String>, ByteArray>()
+
+        suspend fun fetch(source: ContentSource, chain: ChainFile): ByteArray? {
+            val key = source.sourceId to chain.uri
+            return fetched[key] ?: source.openBytes(chain.uri)?.also { fetched[key] = it }
+        }
     }
 
     /**
