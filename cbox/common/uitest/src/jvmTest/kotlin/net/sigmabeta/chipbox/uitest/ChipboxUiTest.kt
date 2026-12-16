@@ -105,6 +105,9 @@ class ChipboxUiTest internal constructor(compose: ComposeUiTest) : SageUiTest(co
 
     override val viewModelFactory: MetroViewModelFactory get() = graph.metroViewModelFactory
 
+    /** The running Compose test, for device-only specs that measure the scene's semantics bounds. */
+    internal val composeTest: ComposeUiTest get() = compose
+
     /** The real shell, on the Home tab, over the test graph. */
     @OptIn(ExperimentalFoundationApi::class)
     @Composable
