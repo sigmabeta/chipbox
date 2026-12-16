@@ -127,6 +127,9 @@ class EmulatorWorkerClient(
             if (reply is EmulatorWorkerResponse.Pong && reply.protocolVersion == EmulatorWorkerProtocol.VERSION) {
                 hatchet.i("Emulator worker started (${reply.bundle}, protocol ${reply.protocolVersion}).")
                 ready.complete(Unit)
+                // A render registered before this worker existed (registration comes before the
+                // request that started it) is watched from now on.
+                ensureTicking()
             } else {
                 lose("The emulator worker answered ping with $reply, not protocol ${EmulatorWorkerProtocol.VERSION}")
             }

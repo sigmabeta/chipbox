@@ -141,6 +141,26 @@ class EmulatorWorkerClientTest {
     }
 
     @Test
+    fun aRenderRegisteredBeforeTheWorkerStartsIsWatchedOnceItStarts() = runTest {
+        val harness = Harness()
+        val listener = RecordingListener()
+        harness.client.register(1, listener)
+        val id = harness.client.nextRequestId()
+        val call = launch { harness.client.request(EmulatorWorkerRequest.LoadCore(id, "usf"), timeoutMs = 30_000) }
+        runCurrent()
+        val worker = harness.workers.single()
+        worker.answerPings()
+        runCurrent()
+        worker.deliver(EmulatorWorkerResponse.CoreLoaded(id, "usf", 1.0))
+        call.join()
+
+        // The worker now hangs: it answers nothing more.
+        harness.timers.runDue(5_100)
+        assertTrue(worker.terminated, "a hung worker is lost even though the render was registered before it started")
+        assertTrue("stopped answering" in listener.lost.single(), listener.lost.single())
+    }
+
+    @Test
     fun aWorkerThatAnswersPingsIsKeptThroughALongQuietRender() = runTest {
         val harness = Harness().started(this)
         harness.workers[0].autoPong = true
