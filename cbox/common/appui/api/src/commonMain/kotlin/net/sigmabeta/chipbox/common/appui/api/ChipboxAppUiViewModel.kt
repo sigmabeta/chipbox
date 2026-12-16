@@ -1,6 +1,5 @@
 package net.sigmabeta.chipbox.common.appui.api
 
-import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dev.zacsweers.metro.ContributesIntoMap
@@ -19,9 +18,6 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import net.sigmabeta.chipbox.debug.DebugSettingsManager
 import net.sigmabeta.chipbox.debug.ImageLoaderSource
-import net.sigmabeta.chipbox.features.home.Home
-import net.sigmabeta.chipbox.features.library.Library
-import net.sigmabeta.chipbox.features.search.Search
 import net.sigmabeta.chipbox.settings.ChipboxSettingsManager
 import net.sigmabeta.chipbox.telemetry.ChipboxTelemetry
 import net.sigmabeta.chipbox.ui.fonts.ChipboxFont
@@ -74,14 +70,12 @@ class ChipboxAppUiViewModel(
     private val _currentRoute = MutableStateFlow<String?>(null)
 
     /**
-     * The route the user is currently looking at — pushed in by the shell's TabNavigator/
-     * Navigator scope via [setCurrentRoute]. The value is the Voyager route key in the form
-     * `"<tab key>/<deep screen key>"` (e.g. `"LibraryTab/GameDetail:42"`) or just `"<tab key>"`
-     * while the tab root is the active screen. `null` until the first tab Navigator registers.
+     * The route the user is currently looking at — pushed in by the tab shell's route reports via
+     * [setCurrentRoute]: `"<tab key>"` at a tab root (e.g. `"LibraryTab"`) or
+     * `"<tab key>/<screen key>"` above it (e.g. `"LibraryTab/GameDetail:42"`). `null` until the
+     * shell reports its first route.
      *
-     * Lets cross-cutting policy in this VM (e.g. deciding whether to honour a
-     * [net.sigmabeta.chipbox.appcomm.ChipboxEvent.RequestMiniPlayerVisibility] from one screen
-     * while another is on top) consult what's actually on screen without having to know
+     * Lets cross-cutting policy in this VM consult what's actually on screen without having to know
      * about Voyager.
      */
     val currentRoute: StateFlow<String?> = _currentRoute.asStateFlow()
@@ -97,24 +91,13 @@ class ChipboxAppUiViewModel(
     }
 
     /**
-     * Records a `screen_view` for the screen the shell now shows: a tab root as its tab's route
-     * key (`Home`, `Library`, `Search`), a deep screen as the route key that produced it. A screen
-     * pushed without a route key ([target] null) is not recorded. [ChipboxTelemetry] sends only
+     * Records a `screen_view` for the screen the shell now shows, named by its route key: a tab root
+     * as its tab's (`Home`, `Library`, `Search`), a pushed screen as the one that produced it. A
+     * screen with no route key ([destination] null) is not recorded. [ChipboxTelemetry] sends only
      * the route key's class name, never its arguments, and drops a repeat of the previous screen.
      */
-    fun onScreenShown(target: ShellTarget?) {
-        val destination: Any = when (target) {
-            null -> return
-
-            is ShellTarget.Deep -> target.destination
-
-            is ShellTarget.Tab -> when (target.tab) {
-                ShellTab.HOME -> Home
-                ShellTab.LIBRARY -> Library
-                ShellTab.SEARCH -> Search
-            }
-        }
-        telemetry.recordScreenView(destination)
+    fun onScreenShown(destination: Any?) {
+        if (destination != null) telemetry.recordScreenView(destination)
     }
 
     private val _effects = MutableSharedFlow<SageEvent>(
@@ -124,10 +107,10 @@ class ChipboxAppUiViewModel(
     )
 
     /**
-     * Events the host (`ChipboxAppUi`) should apply — navigation, snackbars, chrome
-     * mutations, etc. Populated by [handleEvent] after running any policy. A simple
+     * Events the host (`ChipboxAppUi`) should apply — navigation, snackbars, clipboard,
+     * etc. Populated by [handleEvent] after running any policy. A simple
      * pass-through today; the indirection means future cross-cutting decisions
-     * (e.g. "ignore RequestMiniPlayerVisibility while NowPlaying is on top") live
+     * (e.g. "drop snackbars while NowPlaying is on top") live
      * here, in one place, instead of in the host's event-application layer.
      */
     val effects: SharedFlow<SageEvent> = _effects.asSharedFlow()
@@ -154,14 +137,3 @@ class ChipboxAppUiViewModel(
 }
 
 private const val EFFECTS_BUFFER = 64
-
-/**
- * Exposes the singleton [ChipboxAppUiViewModel] to descendants of [ChipboxAppUi] —
- * specifically the shell ([ChipboxTabsScreen]), which lives inside Voyager and so resolves
- * its own [androidx.lifecycle.ViewModelStoreOwner]; without this local a `metroViewModel<…>()`
- * call from inside the shell would construct a *different* VM instance against that nested
- * store. Provided once in [ChipboxAppUi].
- */
-internal val LocalChipboxAppUiViewModel = staticCompositionLocalOf<ChipboxAppUiViewModel> {
-    error("LocalChipboxAppUiViewModel not provided")
-}

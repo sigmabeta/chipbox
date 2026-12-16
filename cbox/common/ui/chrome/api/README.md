@@ -1,47 +1,33 @@
 # `:cbox:common:ui:chrome:api`
 
-> Top-bar / nav-chrome controllers and the per-screen `ChipboxEvent` sink.
+> The per-screen title report and `ChipboxEvent` sink.
 
-The shared UI-chrome contract: tiny mutable-state controllers that a feature
-screen mutates to drive the app shell's `TopAppBar`, navigation bar, and
-mini-player, plus the composition local screens use to emit navigation/system
-events. As an `:api` module it holds only the public types and composition
-locals; the shell that reads them lives in `:cbox:common:appui:api`.
+The seams a feature screen uses to talk to the app shell without depending on it: where it
+reports its title, and the composition local it emits navigation/system events into. The shell that
+provides them lives in `:cbox:common:appui:api`; top bar, navigation bar and mini-player visibility
+belong to SAGE's tab shell there, not to this module.
 
 ## Contents
 
 | File | What it is |
 | --- | --- |
-| `ScreenChrome.kt` | Immutable `data class ScreenChrome(showTopBar, showNavBar, showPlayerStatus)` with a `Default` (all `true`). The desired shell chrome for the visible screen. |
-| `ChromeController.kt` | `@Stable ChromeController` holding a `ScreenChrome` snapshot state (`set(...)` mutates it) + `LocalChromeController`. A screen sets this to hide bars (e.g. NowPlaying hides the top bar and mini-player). |
-| `TitleBarController.kt` | `@Stable TitleBarController` holding a SAGE `TitleBarModel(title, shouldShowBack)` snapshot state + `LocalTitleBarController`. Drives the `TopAppBar` title text and back/menu icon. |
-| `LocalChipboxEventSink.kt` | `LocalChipboxEventSink: (SageEvent) -> Unit` — the per-screen sink feature VMs emit into (`ChipboxEvent`s plus SAGE's `NavigateBack`/`ShowSnackbar`). Refined per Voyager tab so `ChipboxEvent.NavigateTo`/`SageEvent.NavigateBack` stay in the tab while system events bubble up. |
+| `ScreenTitleReporter.kt` | `ScreenTitleReporter` + `LocalScreenTitleReporter`. Screen entries call `Report(TitleBarModel)` while they compose; the shell's reporter hands it to the top bar. Defaults to `None` (dropped), so screens render outside the shell. |
+| `LocalChipboxEventSink.kt` | `LocalChipboxEventSink: (SageEvent) -> Unit` — the per-screen sink feature VMs emit into (`ChipboxEvent`s plus SAGE's `NavigateBack`/`ShowSnackbar`). The shell provides one per screen: navigation and chrome requests act on the shell, everything else bubbles to the app. |
 
 ## Why depend on this module
 
-Depend on `:cbox:common:ui:chrome:api` when a screen or shell component needs to
-read or mutate the app's chrome (top bar / nav bar / mini-player visibility,
-title-bar text) or needs the `ChipboxEvent` sink. Feature `:real` modules use
-the controllers to customize chrome; the app shell (`:cbox:common:appui:api`)
-provides all four composition locals and renders against their state. The
-controllers are plain `@Stable` classes with no DI — they're hoisted by the
-shell via `remember { … }` and provided through composition locals.
+Depend on `:cbox:common:ui:chrome:api` when a screen entry reports a title or needs the
+`ChipboxEvent` sink. Keeping these seams here keeps feature and list modules free of the
+navigation shell, so they render in previews and tests without it.
 
 ## Using it
 
 ```kotlin
-// Inside a feature Route: hide the top bar and mini-player for this screen,
-// and set the title-bar text + back affordance.
 @Composable
-fun NowPlayingRoute(onEvent: (SageEvent) -> Unit) {
-    val chrome = LocalChromeController.current
-    val titleBar = LocalTitleBarController.current
-    LaunchedEffect(Unit) {
-        chrome.set(ScreenChrome(showTopBar = false, showPlayerStatus = false))
-        titleBar.set(TitleBarModel(title = "Now Playing", shouldShowBack = true))
-    }
+fun SomeEntry(state: SomeState) {
+    LocalScreenTitleReporter.current.Report(state.title)
     // …emit navigation/system events through the per-screen sink:
-    // onEvent(SageEvent.NavigateBack(source = "NowPlaying"))
+    // LocalChipboxEventSink.current(SageEvent.NavigateBack(source = "Some"))
 }
 ```
 

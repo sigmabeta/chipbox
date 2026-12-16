@@ -2,6 +2,8 @@ package net.sigmabeta.chipbox.common.appui.api
 
 import net.sigmabeta.chipbox.capabilities.AppCapabilities
 import net.sigmabeta.chipbox.features.gamedetail.GameDetail
+import net.sigmabeta.chipbox.features.nowplaying.NowPlaying
+import net.sigmabeta.sage.ui.tabshell.ShellTarget
 import net.sigmabeta.sage.webshell.BrowserHistory
 import net.sigmabeta.sage.webshell.ShellNavigation
 import kotlin.test.Test
@@ -20,8 +22,24 @@ class ChipboxBrowserNavigationTest {
 
         chipboxBrowserNavigation(history, AppCapabilities.Default).onShellReady(shell)
 
-        assertEquals(listOf<ShellTarget>(ShellTarget.Deep(GameDetail(7))), shell.visited)
+        assertEquals(listOf<ShellTarget>(ShellTarget(HOME_TAB_KEY, screenFor(GameDetail(7)))), shell.visited)
         assertEquals("/game/7", history.location)
+    }
+
+    @Test
+    fun `a screen's URL opens on the tab the shell is showing`() {
+        val history = FakeHistory("/")
+        val bridge = chipboxBrowserNavigation(history, AppCapabilities.Default)
+        val shell = RecordingShell()
+        bridge.onShellReady(shell)
+        bridge.activeTabKey = LIBRARY_TAB_KEY
+        bridge.onRouteChanged(ShellTarget(LIBRARY_TAB_KEY, screenFor(NowPlaying)), push = true)
+        bridge.onRouteChanged(ShellTarget(LIBRARY_TAB_KEY), push = true)
+        shell.visited.clear()
+
+        history.pop()
+
+        assertEquals(listOf(ShellTarget(LIBRARY_TAB_KEY, NowPlayingScreen)), shell.visited)
     }
 
     @Test
@@ -31,7 +49,7 @@ class ChipboxBrowserNavigationTest {
 
         chipboxBrowserNavigation(history, AppCapabilities.Default).onShellReady(shell)
 
-        assertEquals(listOf<ShellTarget>(ShellTarget.Tab(ShellTab.HOME)), shell.visited)
+        assertEquals(listOf<ShellTarget>(ShellTarget(HOME_TAB_KEY)), shell.visited)
         assertEquals("/", history.location)
     }
 
@@ -42,7 +60,7 @@ class ChipboxBrowserNavigationTest {
 
         chipboxBrowserNavigation(history, AppCapabilities(showErrorLog = false)).onShellReady(shell)
 
-        assertEquals(listOf<ShellTarget>(ShellTarget.Tab(ShellTab.HOME)), shell.visited)
+        assertEquals(listOf<ShellTarget>(ShellTarget(HOME_TAB_KEY)), shell.visited)
         assertEquals("/", history.location)
     }
 
@@ -52,7 +70,7 @@ class ChipboxBrowserNavigationTest {
         val bridge = chipboxBrowserNavigation(history, AppCapabilities.Default)
         bridge.onShellReady(RecordingShell())
 
-        bridge.onRouteChanged(ShellTarget.Tab(ShellTab.SEARCH), push = true)
+        bridge.onRouteChanged(ShellTarget(SEARCH_TAB_KEY), push = true)
 
         assertEquals("/search?api=http%3A%2F%2Fdev%3A8080", history.location)
         assertEquals(2, history.entries.size)
@@ -64,7 +82,7 @@ class ChipboxBrowserNavigationTest {
         val bridge = chipboxBrowserNavigation(history, AppCapabilities.Default)
         bridge.onShellReady(RecordingShell())
 
-        bridge.onRouteChanged(ShellTarget.Deep(GameDetail(3)), push = true)
+        bridge.onRouteChanged(ShellTarget(LIBRARY_TAB_KEY, screenFor(GameDetail(3))), push = true)
 
         assertEquals("/game/3", history.location)
     }
@@ -75,7 +93,7 @@ class ChipboxBrowserNavigationTest {
         val bridge = chipboxBrowserNavigation(history, AppCapabilities.Default)
         bridge.onShellReady(RecordingShell())
 
-        bridge.onRouteChanged(ShellTarget.Tab(ShellTab.LIBRARY), push = true)
+        bridge.onRouteChanged(ShellTarget(LIBRARY_TAB_KEY), push = true)
 
         assertEquals(mapOf<String, Any?>("chipbox" to true, "depth" to 1), history.entries.last().state)
     }
@@ -86,7 +104,7 @@ class ChipboxBrowserNavigationTest {
         val bridge = chipboxBrowserNavigation(history, AppCapabilities.Default)
         bridge.onShellReady(RecordingShell())
 
-        bridge.onRouteChanged(ShellTarget.Deep(object {}), push = true)
+        bridge.onRouteChanged(ShellTarget(HOME_TAB_KEY, HomeTabRoot), push = true)
 
         assertEquals(1, history.entries.size)
         assertEquals("/", history.location)
@@ -99,7 +117,7 @@ class ChipboxBrowserNavigationTest {
         bridge.onShellReady(RecordingShell())
         assertFalse(bridge.onBackRequested())
 
-        bridge.onRouteChanged(ShellTarget.Tab(ShellTab.LIBRARY), push = true)
+        bridge.onRouteChanged(ShellTarget(LIBRARY_TAB_KEY), push = true)
 
         assertTrue(bridge.onBackRequested())
         assertEquals(1, history.backCalls)
@@ -111,12 +129,12 @@ class ChipboxBrowserNavigationTest {
         val bridge = chipboxBrowserNavigation(history, AppCapabilities.Default)
         val shell = RecordingShell()
         bridge.onShellReady(shell)
-        bridge.onRouteChanged(ShellTarget.Tab(ShellTab.LIBRARY), push = true)
+        bridge.onRouteChanged(ShellTarget(LIBRARY_TAB_KEY), push = true)
         shell.visited.clear()
 
         history.pop()
 
-        assertEquals(listOf<ShellTarget>(ShellTarget.Tab(ShellTab.HOME)), shell.visited)
+        assertEquals(listOf<ShellTarget>(ShellTarget(HOME_TAB_KEY)), shell.visited)
         assertEquals(2, history.entries.size)
         assertNull(history.entries.getOrNull(2))
     }

@@ -5,7 +5,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
-import net.sigmabeta.chipbox.common.ui.chrome.api.LocalTitleBarController
+import net.sigmabeta.chipbox.common.ui.chrome.api.LocalScreenTitleReporter
 import net.sigmabeta.sage.ui.voyager.ScreenLifecycleEffect
 import net.sigmabeta.sage.appcomm.ActionSink
 import net.sigmabeta.sage.appcomm.SageEvent
@@ -26,10 +26,7 @@ fun <Model> ChipboxFreeformEntry(
     val state by viewModel.uiStateActual.collectAsState()
     val showDebug by viewModel.showDebug.collectAsState()
 
-    val titleBarController = LocalTitleBarController.current
-    LaunchedEffect(state.title) {
-        titleBarController.set(state.title)
-    }
+    LocalScreenTitleReporter.current.Report(state.title)
 
     content(state.content, viewModel, showDebug, modifier)
 }

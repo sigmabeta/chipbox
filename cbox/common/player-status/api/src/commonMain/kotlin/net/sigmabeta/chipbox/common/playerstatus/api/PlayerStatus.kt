@@ -28,7 +28,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -43,7 +42,6 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import dev.zacsweers.metrox.viewmodel.metroViewModel
 import net.sigmabeta.sage.ui.composables.subs.CrossfadeImage
@@ -65,16 +63,6 @@ private val TEXT_SHADOW_BLUR = 4.dp
 private const val ANIM_DURATION_MS = 300
 
 /**
- * Vertical space the PlayerStatus reserves at the bottom of the screen when visible —
- * card height plus its top and bottom margins. Callers can use this to inset content
- * so it doesn't get hidden behind the bar.
- */
-val PlayerStatusReservedHeight: Dp = CONTAINER_HEIGHT + VERTICAL_MARGIN * 2
-
-/** Animation duration used by the bar's slide-in/out — exposed for syncing parent insets. */
-const val PLAYER_STATUS_ANIM_DURATION_MS: Int = ANIM_DURATION_MS
-
-/**
  * Test tag for the mini-player's play/pause control, so UI tests can target it via the semantics
  * click action — unlike matching by the track title/artist it shares with other surfaces.
  */
@@ -83,15 +71,10 @@ const val PLAYER_STATUS_PLAY_PAUSE_TAG: String = "PlayerStatusPlayPause"
 @Composable
 fun PlayerStatus(
     modifier: Modifier = Modifier,
-    onVisibleChange: (Boolean) -> Unit = {},
     onClick: () -> Unit = {},
     viewModel: PlayerStatusViewModel = metroViewModel(),
 ) {
     val state by viewModel.state.collectAsState()
-
-    LaunchedEffect(state.visible) {
-        onVisibleChange(state.visible)
-    }
 
     // BoxWithConstraints replaces `LocalConfiguration.current.screenWidthDp` (Android-only);
     // gives us the layout's max width in dp on every target the Voyager scaffold runs on.
@@ -102,18 +85,21 @@ fun PlayerStatus(
             Modifier.fillMaxWidth()
         }
 
+        // The margins sit inside the animated content, so a hidden bar measures zero height: the
+        // shell reserves list space from the overlay's measured height. The slide moves the card by
+        // one and a half card heights, margins excluded.
+        val verticalMarginsPx = with(LocalDensity.current) { (VERTICAL_MARGIN * 2).roundToPx() }
         AnimatedVisibility(
             visible = state.visible,
             enter = slideInVertically(
                 animationSpec = tween(ANIM_DURATION_MS),
-                initialOffsetY = { it * 3 / 2 },
+                initialOffsetY = { (it - verticalMarginsPx) * 3 / 2 },
             ),
             exit = slideOutVertically(
                 animationSpec = tween(ANIM_DURATION_MS),
-                targetOffsetY = { it * 3 / 2 },
+                targetOffsetY = { (it - verticalMarginsPx) * 3 / 2 },
             ),
-            modifier = widthModifier
-                .padding(horizontal = HORIZONTAL_MARGIN, vertical = VERTICAL_MARGIN),
+            modifier = widthModifier,
         ) {
             PlayerStatusCard(
                 state = state,
@@ -125,6 +111,7 @@ fun PlayerStatus(
                     viewModel.sendAction(PlayerStatusAction.CardClicked)
                     onClick()
                 },
+                modifier = Modifier.padding(horizontal = HORIZONTAL_MARGIN, vertical = VERTICAL_MARGIN),
             )
         }
     }
@@ -136,6 +123,7 @@ private fun PlayerStatusCard(
     state: PlayerStatusState,
     onPlayPauseClicked: () -> Unit,
     onClick: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     var imageLoaded by remember(state.artwork.info) { mutableStateOf(false) }
 
@@ -164,7 +152,7 @@ private fun PlayerStatusCard(
         shape = RoundedCornerShape(CARD_SHAPE_RADIUS),
         tonalElevation = 3.dp,
         shadowElevation = CARD_SHADOW_ELEVATION,
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .height(CONTAINER_HEIGHT)
             .clickable(onClick = onClick),

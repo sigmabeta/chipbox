@@ -32,8 +32,8 @@ class OuterSinkTest {
         is ChipboxEvent.OpenUrl -> "openUrl"
         ChipboxEvent.PickFolder -> "snackbar"
         is ChipboxEvent.CopyToClipboard -> "copyToClipboard+snackbar"
-        is ChipboxEvent.RequestMiniPlayerVisibility -> "miniPlayer"
-        is ChipboxEvent.RequestTopBarVisibility -> "topBar"
+        // Applies to the screen that asked (its own sink); from outside a screen it is only logged.
+        is ChipboxEvent.RequestMiniPlayerVisibility -> "unhandled"
     }
 
     /** One instance of every [ChipboxEvent] subclass; [expectedHandler] names each one's handler. */
@@ -43,7 +43,6 @@ class OuterSinkTest {
         ChipboxEvent.PickFolder,
         ChipboxEvent.CopyToClipboard(label = "Path", text = "/music"),
         ChipboxEvent.RequestMiniPlayerVisibility(visible = false),
-        ChipboxEvent.RequestTopBarVisibility(visible = false),
     )
 
     @Test
@@ -55,7 +54,7 @@ class OuterSinkTest {
     }
 
     @Test
-    fun `every chipbox event reaches its handler, not the unhandled log`() {
+    fun `every chipbox event reaches the handler named for it`() {
         everyChipboxEvent.forEach { event ->
             assertEquals(listOf(expectedHandler(event)), dispatch(event), "for $event")
         }
@@ -96,8 +95,6 @@ class OuterSinkTest {
                 onNavigateBack = { hits += "navigateBack" },
                 onOpenUrl = { hits += "openUrl" },
                 onCopyToClipboard = { _, _ -> hits += "copyToClipboard" },
-                onRequestMiniPlayerVisibility = { hits += "miniPlayer" },
-                onRequestTopBarVisibility = { hits += "topBar" },
                 onUnhandled = { hits += "unhandled" },
             )
 

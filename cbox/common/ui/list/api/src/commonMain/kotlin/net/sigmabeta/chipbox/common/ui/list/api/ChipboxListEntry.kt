@@ -7,7 +7,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import net.sigmabeta.chipbox.common.ui.chrome.api.LocalTitleBarController
+import net.sigmabeta.chipbox.common.ui.chrome.api.LocalScreenTitleReporter
 import net.sigmabeta.sage.ui.composables.Content
 import net.sigmabeta.sage.ui.list.AdaptiveListScreen
 import net.sigmabeta.sage.ui.list.fromDp
@@ -45,10 +45,7 @@ fun ChipboxListEntry(
 
     val state by viewModel.uiStateActual.collectAsState()
 
-    val titleBarController = LocalTitleBarController.current
-    LaunchedEffect(state.title) {
-        titleBarController.set(state.title)
-    }
+    LocalScreenTitleReporter.current.Report(state.title)
 
     // chipbox sizes the layout from the content area it is given (inside the nav rail and insets),
     // not the window, so it measures that width and passes the class on.

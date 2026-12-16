@@ -16,7 +16,6 @@ import net.sigmabeta.chipbox.debug.DebugSettingsManager
 import net.sigmabeta.chipbox.debug.ImageLoaderSource
 import net.sigmabeta.chipbox.debug.fake.FakeDebugSettingsManager
 import net.sigmabeta.chipbox.features.library.Library
-import net.sigmabeta.chipbox.features.settings.Settings
 import net.sigmabeta.chipbox.settings.ChipboxSettingsManager
 import net.sigmabeta.chipbox.settings.fake.FakeChipboxSettingsManager
 import net.sigmabeta.chipbox.telemetry.fake.FakeChipboxTelemetry
@@ -139,8 +138,8 @@ class ChipboxAppUiViewModelTest {
         val vm = viewModel(FakeChipboxSettingsManager(), FakeDebugSettingsManager(), testAppInfo)
         assertNull(vm.currentRoute.value)
 
-        vm.setCurrentRoute("HomeTab/HomeTabRoot")
-        assertEquals("HomeTab/HomeTabRoot", vm.currentRoute.value)
+        vm.setCurrentRoute("HomeTab")
+        assertEquals("HomeTab", vm.currentRoute.value)
 
         vm.setCurrentRoute("LibraryTab/GameDetail:42")
         assertEquals("LibraryTab/GameDetail:42", vm.currentRoute.value)
@@ -192,23 +191,13 @@ class ChipboxAppUiViewModelTest {
     }
 
     @Test
-    fun `a tab root is sent as that tab's route key`() {
+    fun `a screen is sent as its route key`() {
         val telemetry = FakeChipboxTelemetry()
         val vm = viewModel(FakeChipboxSettingsManager(), FakeDebugSettingsManager(), testAppInfo, telemetry)
 
-        vm.onScreenShown(ShellTarget.Tab(ShellTab.LIBRARY))
+        vm.onScreenShown(Library)
 
         assertEquals(listOf<Any>(Library), telemetry.screenViews)
-    }
-
-    @Test
-    fun `a deep screen is sent as the route key that produced it`() {
-        val telemetry = FakeChipboxTelemetry()
-        val vm = viewModel(FakeChipboxSettingsManager(), FakeDebugSettingsManager(), testAppInfo, telemetry)
-
-        vm.onScreenShown(ShellTarget.Deep(Settings))
-
-        assertEquals(listOf<Any>(Settings), telemetry.screenViews)
     }
 
     @Test
