@@ -15,6 +15,14 @@
 //   load-core gme -> core-loaded
 //   render-probe  -> non-silent PCM at a plausible sample rate, for the file given
 //
+// and that the app's render matches the probe: before the app starts, the page's `Worker` is wrapped
+// so every `render-chunk` the app's worker sends is copied as the page receives it. The chunks must
+// arrive in `seq` order with no gap, and the stream the page appends to the cache file (each chunk's
+// zero frames, then its PCM) must equal the probe's PCM sample for sample over the probe's frames.
+// (That the page's append turns those chunks into the same cache file as an in-process render is
+// `WorkerChunkParityTest`'s job.) Pick a file whose audio starts at once: a held near-silent
+// opening is written as exact zeros, which the raw probe does not do.
+//
 // It also reports, without asserting, whether the GBA core loads in the worker and on the main
 // thread (its loader is a pthreads build with a shared WebAssembly.Memory), and the page's
 // cross-origin isolation. For a GBA file (`--file x.minigsf --sibling y.gsflib`) it also renders
@@ -214,6 +222,28 @@ class Cdp {
   close() { this.socket.close(); }
 }
 
+/**
+ * Installed before the app's scripts: wraps `Worker` so each `render-chunk` the app's worker sends
+ * is copied (its PCM is transferred to, and then owned by, the app) into `self.__smokeChunks`.
+ */
+function tapWorkerChunks() {
+  const Native = self.Worker;
+  const chunks = [];
+  self.__smokeChunks = chunks;
+  self.Worker = class extends Native {
+    constructor(url, options) {
+      super(url, options);
+      this.addEventListener('message', (event) => {
+        const data = event.data;
+        if (data && data.type === 'render-chunk') {
+          chunks.push({ render: data.render, seq: data.seq, zeros: data.zeroFramesBefore, frames: data.frames,
+            pcm: new Int16Array(data.pcm).slice() });
+        }
+      });
+    }
+  };
+}
+
 /** Runs in the page: creates the worker and drives the protocol. Returns a plain report. */
 async function pageProbe({ fileBase64, siblingFiles, core, extension, track, frames }) {
   const report = { crossOriginIsolated: self.crossOriginIsolated, sharedArrayBuffer: typeof SharedArrayBuffer };
@@ -263,13 +293,15 @@ async function pageProbe({ fileBase64, siblingFiles, core, extension, track, fra
   report.renderMs = performance.now() - renderStarted;
   report.bytesTransferred = bytes.byteLength === 0;
   if (rendered.type === 'rendered') {
+    const probePcm = new Int16Array(rendered.pcm);
     report.render = {
       type: rendered.type,
       sampleRate: rendered.sampleRate,
       frames: rendered.frames,
       pcmBytes: rendered.pcm.byteLength,
-      ...pcmStats(new Int16Array(rendered.pcm)),
+      ...pcmStats(probePcm),
     };
+    report.appVsProbe = compareAppRender(self.__smokeChunks ?? [], probePcm);
   } else {
     report.render = rendered;
   }
@@ -336,6 +368,44 @@ async function pageProbe({ fileBase64, siblingFiles, core, extension, track, fra
   return report;
 }
 
+/** Runs in the page: the app's first worker render, as appended, against the probe's PCM. */
+function compareAppRender(allChunks, probePcm) {
+  if (!allChunks.length) return { ok: false, reason: 'the app sent no render-chunk' };
+  const render = Math.min(...allChunks.map((chunk) => chunk.render));
+  const chunks = allChunks.filter((chunk) => chunk.render === render);
+  const seqs = chunks.map((chunk) => chunk.seq);
+  if (seqs.some((seq, index) => seq !== index)) return { ok: false, reason: `chunk seqs out of order: ${seqs.join(',')}` };
+  const appFrames = chunks.reduce((sum, chunk) => sum + chunk.zeros + chunk.frames, 0);
+  const compared = Math.min(appFrames, probePcm.length / 2);
+  // The appended stream, as far as the probe goes: each chunk's zero frames, then its PCM.
+  const app = new Int16Array(compared * 2);
+  let at = 0;
+  for (const chunk of chunks) {
+    if (at >= app.length) break;
+    at += Math.min(chunk.zeros * 2, app.length - at);
+    const take = Math.min(chunk.pcm.length, app.length - at);
+    app.set(chunk.pcm.subarray(0, take), at);
+    at += take;
+  }
+  let firstMismatch = -1;
+  let mismatches = 0;
+  for (let i = 0; i < app.length; i++) {
+    if (app[i] !== probePcm[i]) {
+      if (firstMismatch < 0) firstMismatch = i;
+      mismatches++;
+    }
+  }
+  return {
+    ok: compared > 0 && compared === probePcm.length / 2 && mismatches === 0,
+    render,
+    chunks: chunks.length,
+    appFrames,
+    comparedFrames: compared,
+    mismatchedSamples: mismatches,
+    firstMismatchFrame: firstMismatch < 0 ? null : Math.floor(firstMismatch / 2),
+  };
+}
+
 async function main() {
   const options = parseArgs(process.argv.slice(2));
   const port = await freePort();
@@ -368,6 +438,7 @@ async function main() {
   await cdp.send('Runtime.enable', {}, sessionId);
   await cdp.send('Log.enable', {}, sessionId);
   await cdp.send('Page.enable', {}, sessionId);
+  await cdp.send('Page.addScriptToEvaluateOnNewDocument', { source: `(${tapWorkerChunks.toString()})()` }, sessionId);
   await cdp.send('Emulation.setDeviceMetricsOverride',
     { ...VIEWPORT, deviceScaleFactor: 1, mobile: false }, sessionId);
 
@@ -419,7 +490,7 @@ async function main() {
       `${JSON.stringify(CORE_FACTORY_GLOBALS)}.filter((name) => typeof self[name] !== 'undefined')`);
   }
 
-  const report = await evaluate(`(${pageProbe.toString()})(${JSON.stringify({
+  const report = await evaluate(`${compareAppRender.toString()}; (${pageProbe.toString()})(${JSON.stringify({
     fileBase64: readFileSync(options.file).toString('base64'),
     siblingFiles: options.siblings.map((file) => ({ name: basename(file), base64: readFileSync(file).toString('base64') })),
     core: options.core,
@@ -461,6 +532,9 @@ async function main() {
     if (render.peak < MIN_PEAK) failures.push(`render-probe PCM is silent (peak ${render.peak})`);
   }
   if (!report.bytesTransferred) failures.push('the request bytes were copied, not transferred');
+  if (mounted && render.type === 'rendered' && !report.appVsProbe?.ok) {
+    failures.push(`the app's worker render does not match render-probe: ${JSON.stringify(report.appVsProbe)}`);
+  }
 
   console.log('');
   console.log(`app playback: worker ${play.workerStarted ? 'started' : 'NOT started'}; ` +
@@ -473,6 +547,11 @@ async function main() {
   if (render.type === 'rendered') {
     console.log(`render-probe: ${render.frames} frames at ${render.sampleRate} Hz, peak ${render.peak}, ` +
       `rms ${render.rms.toFixed(1)} in ${report.renderMs.toFixed(1)} ms`);
+    const match = report.appVsProbe ?? {};
+    console.log(`app render vs render-probe: ${match.ok ? 'identical' : 'DIFFERENT'} over ${match.comparedFrames} ` +
+      `frames (render ${match.render}, ${match.chunks} chunk(s), ${match.appFrames} frames appended` +
+      `${match.mismatchedSamples ? `, ${match.mismatchedSamples} samples differ from frame ${match.firstMismatchFrame}` : ''}` +
+      `${match.reason ? `: ${match.reason}` : ''})`);
   }
   console.log(`gba in worker: ${report.workerGba?.type === 'core-loaded' ? 'loads' : 'does not load'} ` +
     `(${JSON.stringify(report.workerGba)})`);
@@ -489,8 +568,8 @@ async function main() {
     console.error(`\nFAILED:\n  ${failures.join('\n  ')}`);
     return 1;
   }
-  console.log('\nOK: the page loads cleanly, the app renders the track in the emulator worker, and the worker ' +
-    'answers ping, load-core and render-probe.');
+  console.log('\nOK: the page loads cleanly, the app renders the track in the emulator worker, its render matches ' +
+    'render-probe, and the worker answers ping, load-core and render-probe.');
   return 0;
 }
 
