@@ -1,6 +1,7 @@
 package net.sigmabeta.chipbox.js.worker
 
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.withTimeout
 import net.sigmabeta.sage.logging.Hatchet
@@ -25,6 +26,9 @@ class EmulatorWorkerException(message: String) : RuntimeException(message)
 class EmulatorWorkerClient(
     private val hatchet: Hatchet,
     private val scriptUrl: String = SCRIPT_URL,
+    // Seams for tests under Node, which has no Worker: what to start and how to wait.
+    private val createWorker: (String) -> Worker = { url -> Worker(url) },
+    private val schedule: (ms: Int, block: () -> Unit) -> Unit = ::setTimeoutOnEventLoop,
 ) {
     /** What a worker render's owner receives. */
     interface RenderListener {
@@ -54,6 +58,7 @@ class EmulatorWorkerClient(
     fun nextRenderNumber(): Int = nextRender++
 
     /** Starts the worker if it is not running and waits until it answers `ping`. */
+    @OptIn(ExperimentalCoroutinesApi::class) // getCompleted() on a deferred known to be complete
     suspend fun ensureStarted() {
         started?.let {
             it.await()
@@ -62,7 +67,7 @@ class EmulatorWorkerClient(
         val ready = CompletableDeferred<Unit>()
         started = ready
         val created = try {
-            Worker(scriptUrl)
+            createWorker(scriptUrl)
         } catch (@Suppress("TooGenericExceptionCaught") t: Throwable) {
             started = null
             throw EmulatorWorkerException("The emulator worker ($scriptUrl) could not be created: ${t.message}")
@@ -81,26 +86,32 @@ class EmulatorWorkerClient(
             )
         }
         created.asDynamic().onmessageerror = { _: dynamic -> lose("The emulator worker sent a message that could not be read") }
+        // The start completes or fails on its own (the pong, or the timer), not in the caller's
+        // coroutine: a caller cancelled while waiting (a skip during the first play) only stops
+        // waiting, and the worker it started stays usable for the next caller.
         val id = nextRequestId()
         val pong = CompletableDeferred<EmulatorWorkerResponse>()
         pending[id] = pong
-        post(EmulatorWorkerRequest.Ping(id))
-        try {
-            val reply = withTimeout(START_TIMEOUT_MS) { pong.await() }
-            check(reply is EmulatorWorkerResponse.Pong && reply.protocolVersion == EmulatorWorkerProtocol.VERSION) {
-                "The emulator worker answered ping with $reply, not protocol ${EmulatorWorkerProtocol.VERSION}"
-            }
-            hatchet.i("Emulator worker started (${reply.bundle}, protocol ${reply.protocolVersion}).")
-            ready.complete(Unit)
-        } catch (timeout: TimeoutCancellationException) {
-            lose("The emulator worker ($scriptUrl) did not answer within $START_TIMEOUT_MS ms")
-            throw EmulatorWorkerException("The emulator worker ($scriptUrl) did not answer within $START_TIMEOUT_MS ms")
-        } catch (@Suppress("TooGenericExceptionCaught") t: Throwable) {
-            if (worker === created) lose(t.message ?: t.toString())
-            throw t
-        } finally {
+        pong.invokeOnCompletion { cause ->
             pending.remove(id)
+            if (cause != null || worker !== created) return@invokeOnCompletion
+            val reply = pong.getCompleted()
+            if (reply is EmulatorWorkerResponse.Pong && reply.protocolVersion == EmulatorWorkerProtocol.VERSION) {
+                hatchet.i("Emulator worker started (${reply.bundle}, protocol ${reply.protocolVersion}).")
+                ready.complete(Unit)
+            } else {
+                lose("The emulator worker answered ping with $reply, not protocol ${EmulatorWorkerProtocol.VERSION}")
+            }
         }
+        schedule(START_TIMEOUT_MS.toInt()) {
+            if (worker === created && !ready.isCompleted) {
+                lose("The emulator worker ($scriptUrl) did not answer within $START_TIMEOUT_MS ms")
+            }
+        }
+        post(EmulatorWorkerRequest.Ping(id))
+        // Cancellation propagates from here without touching the worker; a failed start surfaces
+        // as the EmulatorWorkerException that lose() completed `ready` with.
+        ready.await()
     }
 
     /**
@@ -187,4 +198,9 @@ class EmulatorWorkerClient(
         /** Start to `pong` is ~15 ms when healthy; this only bounds a broken start. */
         const val START_TIMEOUT_MS = 10_000L
     }
+}
+
+/** Runs [block] after [ms] milliseconds on the event loop. */
+private fun setTimeoutOnEventLoop(ms: Int, block: () -> Unit) {
+    js("setTimeout(block, ms)")
 }
