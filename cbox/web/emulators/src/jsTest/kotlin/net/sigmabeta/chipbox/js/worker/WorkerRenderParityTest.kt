@@ -87,6 +87,11 @@ class WorkerRenderParityTest {
     fun aRejectedLoadFailsTheSame() = assertParity(Script(listOf(Segment.Tone(RATE, 7_000.0)), loadError = "Wrong file type"))
 
     @Test
+    fun anEmulatorThatThrowsMidRenderFailsTheSame() = assertParity(
+        Script(listOf(Segment.Tone(4 * RATE, 7_000.0)), throwAfterFrames = 2 * RATE + 300),
+    )
+
+    @Test
     fun randomisedTracks() = assertParity(*randomScripts())
 
     private fun randomScripts(): Array<Script> {

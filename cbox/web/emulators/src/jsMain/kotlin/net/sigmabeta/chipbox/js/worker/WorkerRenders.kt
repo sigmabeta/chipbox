@@ -168,7 +168,15 @@ class WorkerRenders(
         suspend fun run() {
             var buffersSinceYield = 0
             while (!render.closeRequested && !chunked.ended) {
-                for (output in chunked.step()) {
+                val outputs = try {
+                    chunked.step()
+                } catch (@Suppress("TooGenericExceptionCaught") crash: Throwable) {
+                    // What was committed before the failing buffer still reaches the cache, as it
+                    // does in process; run() then reports the crash.
+                    chunked.takePendingAfterFailure()?.let(::postChunk)
+                    throw crash
+                }
+                for (output in outputs) {
                     when (output) {
                         is ChunkedRender.Output.Chunk -> send(output)
                         is ChunkedRender.Output.End -> post(endOf(output))
@@ -184,6 +192,14 @@ class WorkerRenders(
 
         /** Posts a chunk, then waits for credit if the window is full. */
         private suspend fun send(chunk: ChunkedRender.Output.Chunk) {
+            postChunk(chunk)
+            // Let credit and close messages in, then hold while the window is full.
+            yield()
+            while (render.credit <= 0 && !render.closeRequested) render.awaitWake()
+        }
+
+        /** Posts a chunk and spends its credit. */
+        private fun postChunk(chunk: ChunkedRender.Output.Chunk) {
             // A Kotlin/JS ShortArray is an Int16Array; the chunk's own array owns its whole
             // buffer, so the buffer is exactly the chunk's PCM and can be transferred.
             post(
@@ -200,9 +216,6 @@ class WorkerRenders(
                 ),
             )
             render.credit--
-            // Let credit and close messages in, then hold while the window is full.
-            yield()
-            while (render.credit <= 0 && !render.closeRequested) render.awaitWake()
         }
 
         private fun endOf(end: ChunkedRender.Output.End) = EmulatorWorkerResponse.RenderEnd(

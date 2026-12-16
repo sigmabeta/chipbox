@@ -81,6 +81,17 @@ class ChunkedRender(private val emulator: Emulator, chunkFrames: Int) {
         }
     }
 
+    /**
+     * After [step] threw (the core failed inside a buffer): the frames committed before that
+     * buffer as a last chunk, or null when there are none. Ends the render. The in-process writer
+     * has appended those buffers by the time its core throws, so the worker sends this before
+     * reporting the crash, and playback reaches the same point.
+     */
+    fun takePendingAfterFailure(): Output.Chunk? {
+        ended = true
+        return if (pendingFrames > 0 || pendingZeros > 0L) takeChunk() else null
+    }
+
     private fun commit(commit: RenderCommit.Commit): List<Output> {
         var before: Output? = null
         val fits = pendingFrames + commit.frames <= chunkFrames
