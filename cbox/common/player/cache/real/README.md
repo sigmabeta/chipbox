@@ -49,7 +49,9 @@ Grouped by role:
   `Writer`/`Reader`/`Header`: writes the 128-byte little-endian header, appends
   body frames, flips the completion flag, atomically renames temp→final; readers
   reject incomplete/mismatched files) and `PcmCacheHasher` (FNV-1a 64-bit hash of
-  source bytes **plus** sorted chain files → the key's `sourceHash`).
+  source bytes **plus** sorted chain files → the key's `sourceHash`; its fold is an
+  `expect`: the JVM's uses `Long`, the browser's 32-bit halves, since Kotlin/JS `Long`
+  arithmetic made hashing a 10 MB `_lib` a ~250 ms main-thread task, against ~20 ms now).
   `PcmBytes` converts 16-bit samples to and from the file's little-endian bytes:
   an `expect` with a portable loop on the JVM and typed-array views on JS
   (encoding is one view, decoding one `set`), so the web cache doesn't spend
@@ -71,7 +73,8 @@ Grouped by role:
 - **Logging** — `LoudnessLog` (the shared one-line LUFS / true-peak / gain report
   emitted by both cache sources).
 - **Tests** (`commonTest` + `jvmSharedTest`) — `LoudnessLogTest`,
-  `PcmCacheHasherTest`, `PcmBytesTest` (each actual against the portable loop), and
+  `PcmCacheHasherTest` (published FNV-1a vectors; the fold against the `Long` reference),
+  `PcmBytesTest` (each actual against the portable loop), and
   JVM-only `MemoryFileSystemTest`, `CachingPcmSourceTest`,
   `EmulatorPcmSourceConfinementTest`, `EmulatorPcmSourceLoudnessTest`,
   `RealPcmTrackSourceFactoryTest`, `PcmCacheFileTest`, `PcmCacheJanitorTest`, and
@@ -132,7 +135,7 @@ val source = factory.open(track, fileBytes)
 - **Source set:** `commonMain` + `jsMain` + `src/main/java` (`jvmSharedMain`) — the
   `touchLastModified` set-mtime helper is an `expect` in `commonMain` with a
   `java.io.File` `actual` in `src/main/java` (covers both Android and JVM) and a
-  no-op `actual` in `jsMain`. `PcmBytes` follows the same pattern (`PcmBytesJvm.kt`,
-  `PcmBytesJs.kt`). Tests live in `commonTest` and `jvmSharedTest`
+  no-op `actual` in `jsMain`. `PcmBytes` and the hash fold follow the same pattern
+  (`PcmBytesJvm.kt`/`PcmBytesJs.kt`, `Fnv1aJvm.kt`/`Fnv1aJs.kt`). Tests live in `commonTest` and `jvmSharedTest`
   (`src/test/java`).
 - **SAGE/module dependencies:** `:cbox:common:player:cache:api` (`api`), `:cbox:common:player:emulators:api` (`api`), `okio` (`api`), `:cbox:common:contentsource:api`, `:cbox:common:player:common:api`, `:cbox:common:utils:api`, `kotlinx.coroutines.core`, `sage.common.logging` (all `implementation`); `:cbox:common:player:cache:fake` (`jvmSharedTest` only)

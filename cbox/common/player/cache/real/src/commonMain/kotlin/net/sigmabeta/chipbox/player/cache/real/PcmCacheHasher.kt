@@ -39,22 +39,11 @@ internal class PcmCacheHasher(
         return hash.toULong().toString(HASH_RADIX_HEX).padStart(HASH_HEX_WIDTH, HASH_PAD_CHAR)
     }
 
-    private fun fold(seed: Long, bytes: ByteArray): Long {
-        var hash = seed
-        for (b in bytes) {
-            hash = hash xor (b.toLong() and BYTE_MASK)
-            hash *= FNV_PRIME
-        }
-        return hash
-    }
+    private fun fold(seed: Long, bytes: ByteArray): Long = fnv1a64Fold(seed, bytes)
 
     companion object {
-        // 64-bit FNV-1a constants (https://en.wikipedia.org/wiki/Fowler–Noll–Vo_hash_function).
+        // 64-bit FNV-1a offset basis (https://en.wikipedia.org/wiki/Fowler–Noll–Vo_hash_function).
         private const val FNV_OFFSET_BASIS = -3750763034362895579L // 0xCBF29CE484222325
-        private const val FNV_PRIME = 1099511628211L
-
-        /** Mask isolating the low 8 bits of a byte promoted to Long. */
-        private const val BYTE_MASK = 0xFFL
 
         /** Radix for rendering the 64-bit hash as a hex string. */
         private const val HASH_RADIX_HEX = 16
@@ -63,4 +52,28 @@ internal class PcmCacheHasher(
         private const val HASH_HEX_WIDTH = 16
         private const val HASH_PAD_CHAR = '0'
     }
+}
+
+/** 64-bit FNV-1a prime, 0x00000100_000001B3. */
+internal const val FNV_PRIME = 1099511628211L
+
+/** Mask isolating the low 8 bits of a byte promoted to Long. */
+private const val BYTE_MASK = 0xFFL
+
+/**
+ * Folds [bytes] into the 64-bit FNV-1a state [seed]. Every platform must return exactly what
+ * [fnv1a64FoldPortable] does: the result is part of the cache key. The browser's actual avoids
+ * Kotlin/JS's software `Long` arithmetic, which made hashing a multi-megabyte `_lib` one long
+ * main-thread task when a track was selected.
+ */
+internal expect fun fnv1a64Fold(seed: Long, bytes: ByteArray): Long
+
+/** FNV-1a over [bytes] with 64-bit `Long` arithmetic: the reference, and the JVM's actual. */
+internal fun fnv1a64FoldPortable(seed: Long, bytes: ByteArray): Long {
+    var hash = seed
+    for (b in bytes) {
+        hash = hash xor (b.toLong() and BYTE_MASK)
+        hash *= FNV_PRIME
+    }
+    return hash
 }
