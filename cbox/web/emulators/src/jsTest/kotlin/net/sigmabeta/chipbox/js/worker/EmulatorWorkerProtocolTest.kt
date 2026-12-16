@@ -111,6 +111,7 @@ class EmulatorWorkerProtocolTest {
             EmulatorWorkerResponse.RenderClosed(5, render = 4),
             EmulatorWorkerResponse.Failed(6, request = "open-render", message = "libgme: Wrong file type"),
             EmulatorWorkerResponse.Failed(7, request = "load-core", message = "no module", failureKind = "NETWORK"),
+            EmulatorWorkerResponse.WorkerError(-1, "a message from the page could not be deserialized"),
         )
         for (response in responses) assertEquals(response, roundTripResponse(response))
     }

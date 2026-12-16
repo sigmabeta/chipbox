@@ -3,6 +3,7 @@ package net.sigmabeta.chipbox.js.worker
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import net.sigmabeta.sage.logging.BasicHatchet
@@ -126,6 +127,85 @@ class EmulatorWorkerClientTest {
         call.join()
     }
 
+    @Test
+    fun aWorkerThatStopsAnsweringDuringARenderIsLostAndTheRenderToldWithin5s() = runTest {
+        val harness = Harness().started(this)
+        val listener = RecordingListener()
+        harness.client.register(1, listener)
+        harness.timers.runDue(4_900)
+        assertFalse(harness.workers[0].terminated, "a ping only 3.9 s old is not yet a dead worker")
+        harness.timers.runDue(200)
+        assertTrue(harness.workers[0].terminated)
+        assertEquals(1, listener.lost.size)
+        assertTrue("stopped answering" in listener.lost[0], listener.lost[0])
+    }
+
+    @Test
+    fun aWorkerThatAnswersPingsIsKeptThroughALongQuietRender() = runTest {
+        val harness = Harness().started(this)
+        harness.workers[0].autoPong = true
+        val listener = RecordingListener()
+        harness.client.register(1, listener)
+        harness.timers.runDue(60_000)
+        assertFalse(harness.workers[0].terminated)
+        assertEquals(emptyList(), listener.lost)
+        val pings = harness.workers[0].posted.count { it.type == EmulatorWorkerProtocol.PING }
+        assertTrue(pings in 2..61, "about one ping a second while quiet, was $pings")
+    }
+
+    @Test
+    fun chunksCountAsLifeSoAFlowingRenderIsNotPinged() = runTest {
+        val harness = Harness().started(this)
+        val listener = RecordingListener()
+        harness.client.register(1, listener)
+        val before = harness.workers[0].posted.size
+        repeat(20) { seq ->
+            harness.timers.runDue(500)
+            harness.workers[0].deliver(chunk(render = 1, seq = seq))
+        }
+        assertFalse(harness.workers[0].terminated)
+        assertEquals(before, harness.workers[0].posted.size, "no ping while chunks arrive")
+    }
+
+    @Test
+    fun nothingIsWatchedOrScheduledWithNoRenderOpen() = runTest {
+        val harness = Harness().started(this)
+        val listener = RecordingListener()
+        harness.client.register(1, listener)
+        harness.client.unregister(1)
+        harness.timers.runDue(30_000)
+        assertFalse(harness.workers[0].terminated)
+        assertEquals(0, harness.timers.scheduled, "the tick stops once nothing is open")
+    }
+
+    @Test
+    fun aPendingRequestIsBoundedByItsOwnTimeoutAndATimeoutLosesTheWorker() = runTest {
+        val harness = Harness().started(this)
+        harness.client.register(1, RecordingListener())
+        val call = launch {
+            val failure = assertFailsWith<EmulatorWorkerException> {
+                harness.client.request(EmulatorWorkerRequest.LoadCore(harness.client.nextRequestId(), "usf"), 30_000)
+            }
+            assertTrue("within 30000 ms" in (failure.message ?: ""), failure.message)
+        }
+        runCurrent()
+        harness.timers.runDue(20_000)
+        assertFalse(harness.workers[0].terminated, "a synchronous core load is not judged by pings")
+        advanceTimeBy(30_001)
+        call.join()
+        assertTrue(harness.workers[0].terminated, "a request timeout replaces the worker")
+    }
+
+    @Test
+    fun aWorkerErrorLosesTheWorker() = runTest {
+        val harness = Harness().started(this)
+        val listener = RecordingListener()
+        harness.client.register(2, listener)
+        harness.workers[0].deliver(EmulatorWorkerResponse.WorkerError(-1, "could not be deserialized"))
+        assertTrue(harness.workers[0].terminated)
+        assertTrue("could not be deserialized" in listener.lost.single(), listener.lost.single())
+    }
+
     private fun chunk(render: Int, seq: Int) = EmulatorWorkerResponse.RenderChunk(
         id = 0, render = render, seq = seq, zeroFramesBefore = 0, frames = 1,
         pcm = ArrayBuffer(4), loudnessLufs = -20.0, truePeakDbtp = -1.0, diagnostics = null,
@@ -155,6 +235,7 @@ class EmulatorWorkerClientTest {
             hatchet = BasicHatchet(),
             createWorker = { FakeWorker().also { workers += it }.worker },
             schedule = timers::schedule,
+            now = { timers.now },
         )
 
         /** Starts the client's worker and answers its ping. */
@@ -176,14 +257,19 @@ class EmulatorWorkerClientTest {
             due += (now + ms) to block
         }
 
-        /** Advances the clock by [ms] and runs every timer that has come due, in order. */
+        /** Timers waiting to run. */
+        val scheduled: Int get() = due.size
+
+        /** Advances the clock by [ms], running every timer that comes due at its own time, in order. */
         fun runDue(ms: Int) {
-            now += ms
+            val target = now + ms
             while (true) {
-                val next = due.filter { it.first <= now }.minByOrNull { it.first } ?: return
+                val next = due.filter { it.first <= target }.minByOrNull { it.first } ?: break
                 due.remove(next)
+                now = next.first
                 next.second()
             }
+            now = target
         }
     }
 
@@ -191,11 +277,17 @@ class EmulatorWorkerClientTest {
     class FakeWorker {
         val posted = mutableListOf<dynamic>()
         var terminated = false
+
+        /** Answer every ping at once, as a healthy worker would. */
+        var autoPong = false
         val worker: Worker
 
         init {
             val fake: dynamic = js("({})")
-            fake.postMessage = { message: dynamic, _: dynamic -> posted.add(message) }
+            fake.postMessage = { message: dynamic, _: dynamic ->
+                posted.add(message)
+                if (autoPong && message.type == EmulatorWorkerProtocol.PING) answerPings()
+            }
             fake.terminate = { terminated = true }
             worker = fake.unsafeCast<Worker>()
         }

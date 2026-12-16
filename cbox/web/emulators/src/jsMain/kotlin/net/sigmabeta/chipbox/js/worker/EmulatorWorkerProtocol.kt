@@ -42,6 +42,11 @@ import org.khronos.webgl.ArrayBuffer
  * opened; `render-closed` follows once the worker has torn the emulator down and deleted the
  * render's files. Each core renders one track at a time, so a render waits for the previous render
  * on its core to be torn down before it loads.
+ *
+ * ### Unsolicited
+ * `worker-error` (`message`, `id` -1) tells the page the worker could not read a message the page
+ * sent (its `messageerror` event); the page cannot know which request was lost, so it replaces the
+ * worker.
  */
 sealed interface EmulatorWorkerRequest {
     val id: Int
@@ -155,6 +160,9 @@ sealed interface EmulatorWorkerResponse {
     /** Worker render [render] is closed: its emulator is torn down and its files are deleted. */
     data class RenderClosed(override val id: Int, val render: Int) : EmulatorWorkerResponse
 
+    /** The worker could not read a message from the page; [message] says what happened. */
+    data class WorkerError(override val id: Int, val message: String) : EmulatorWorkerResponse
+
     /**
      * The request of `type` [request] failed. [failureKind] names the `WasmLoadFailureKind` when a
      * module load failed, and is null otherwise.
@@ -175,7 +183,7 @@ class MalformedWorkerMessage(message: String) : IllegalArgumentException(message
 
 object EmulatorWorkerProtocol {
     /** Bumped whenever a message's shape changes. */
-    const val VERSION = 2
+    const val VERSION = 3
 
     /** The worker bundle's file name, which is also its identity in [EmulatorWorkerResponse.Pong]. */
     const val BUNDLE = "chipbox-worker.js"
@@ -194,6 +202,7 @@ object EmulatorWorkerProtocol {
     const val RENDER_ACK = "render-ack"
     const val CLOSE_RENDER = "close-render"
     const val RENDER_CLOSED = "render-closed"
+    const val WORKER_ERROR = "worker-error"
 
     fun encode(request: EmulatorWorkerRequest): EncodedWorkerMessage {
         val message = message(request.id)
@@ -314,6 +323,12 @@ object EmulatorWorkerProtocol {
                 EncodedWorkerMessage(message, emptyArray())
             }
 
+            is EmulatorWorkerResponse.WorkerError -> {
+                message.type = WORKER_ERROR
+                message.message = response.message
+                EncodedWorkerMessage(message, emptyArray())
+            }
+
             is EmulatorWorkerResponse.Failed -> {
                 message.type = FAILED
                 message.request = response.request
@@ -406,6 +421,8 @@ object EmulatorWorkerProtocol {
             )
 
             RENDER_CLOSED -> EmulatorWorkerResponse.RenderClosed(id, data.int("render"))
+
+            WORKER_ERROR -> EmulatorWorkerResponse.WorkerError(id, data.string("message"))
 
             FAILED -> EmulatorWorkerResponse.Failed(
                 id = id,

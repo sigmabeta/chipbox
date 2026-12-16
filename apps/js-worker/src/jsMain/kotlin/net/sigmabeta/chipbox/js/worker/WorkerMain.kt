@@ -28,6 +28,11 @@ fun main() {
     val renders = WorkerRenders(fileSystem = fileSystem, cores = cores, post = post)
     val coroutines = CoroutineScope(SupervisorJob() + MessageChannelDispatcher())
 
+    // A message from the page that could not be deserialized never reaches onmessage; the page
+    // cannot tell which request was lost, so it is told and replaces this worker.
+    scope.asDynamic().onmessageerror = { _: dynamic ->
+        post(EmulatorWorkerResponse.WorkerError(-1, "a message from the page could not be deserialized"))
+    }
     scope.onmessage = { event: MessageEvent ->
         val data = event.data
         val request = try {

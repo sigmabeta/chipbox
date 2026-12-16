@@ -24,10 +24,12 @@ class EmulatorWorkerException(message: String) : RuntimeException(message)
  * can close it and free the worker's core. A message that does not decode but carries the id of a
  * pending request fails that request.
  *
- * A worker that fails to start, raises an `error` event or sends a message that cannot be
- * deserialized is terminated and treated as lost: every pending request fails and every listener is
- * told, with an [EmulatorWorkerException] whose message names the cause, so a playback waiting on
- * it ends in an error instead of a hang. The next use starts a fresh worker.
+ * A worker that fails to start, raises an `error` or `messageerror` event, reports `worker-error`,
+ * does not answer a request in time, or stops answering while a render is open ([WorkerLiveness]:
+ * pinged when quiet, lost after [LIVENESS_TIMEOUT_MS] without a reply) is terminated and treated as
+ * lost: every pending request fails and every listener is told, with an [EmulatorWorkerException]
+ * whose message names the cause, so a playback waiting on it ends in an error instead of a hang.
+ * The next use starts a fresh worker.
  *
  * Runs on the page's single thread; nothing here is called concurrently.
  */
@@ -37,6 +39,7 @@ class EmulatorWorkerClient(
     // Seams for tests under Node, which has no Worker: what to start and how to wait.
     private val createWorker: (String) -> Worker = { url -> Worker(url) },
     private val schedule: (ms: Int, block: () -> Unit) -> Unit = ::setTimeoutOnEventLoop,
+    private val now: () -> Double = ::performanceNow,
 ) {
     /** What a worker render's owner receives. */
     interface RenderListener {
@@ -70,6 +73,11 @@ class EmulatorWorkerClient(
     }
 
     private val routes = mutableMapOf<Int, Route>()
+
+    private val liveness = WorkerLiveness(LIVENESS_INTERVAL_MS.toDouble(), LIVENESS_TIMEOUT_MS.toDouble())
+
+    /** Whether a liveness tick is scheduled. */
+    private var ticking = false
 
     /** A fresh request id. */
     fun nextRequestId(): Int = nextId++
@@ -140,16 +148,18 @@ class EmulatorWorkerClient(
      */
     suspend fun request(request: EmulatorWorkerRequest, timeoutMs: Long): EmulatorWorkerResponse {
         ensureStarted()
+        val target = worker
         val reply = CompletableDeferred<EmulatorWorkerResponse>()
         pending[request.id] = reply
         try {
             post(request)
             return withTimeout(timeoutMs) { reply.await() }
         } catch (timeout: TimeoutCancellationException) {
-            throw EmulatorWorkerException(
-                "The emulator worker did not answer ${request::class.simpleName} within $timeoutMs ms " +
-                    "(${timeout.message})",
-            )
+            // A worker that cannot answer within the bound is hung (a request runs synchronously
+            // in it at worst for a core load or a track load): replace it.
+            val message = "The emulator worker did not answer ${request::class.simpleName} within $timeoutMs ms"
+            if (worker === target) lose(message)
+            throw EmulatorWorkerException(message)
         } finally {
             pending.remove(request.id)
         }
@@ -167,6 +177,7 @@ class EmulatorWorkerClient(
 
     fun register(render: Int, listener: RenderListener) {
         routes[render] = Route(listener)
+        ensureTicking()
     }
 
     fun unregister(render: Int) {
@@ -174,6 +185,7 @@ class EmulatorWorkerClient(
     }
 
     private fun onMessage(data: Any?) {
+        liveness.heard(now())
         val response = try {
             EmulatorWorkerProtocol.decodeResponse(data)
         } catch (malformed: MalformedWorkerMessage) {
@@ -186,7 +198,12 @@ class EmulatorWorkerClient(
             is EmulatorWorkerResponse.RenderClosed -> response.render
             else -> null
         }
+        if (response is EmulatorWorkerResponse.WorkerError) {
+            lose("The emulator worker could not read a message from the page: ${response.message}")
+            return
+        }
         if (render == null) {
+            // A liveness ping's pong has no pending request and ends here.
             pending[response.id]?.complete(response)
             return
         }
@@ -229,11 +246,46 @@ class EmulatorWorkerClient(
         route.listener.onRenderBroken(message)
     }
 
+    /** Schedules liveness ticks while a render is registered or a request is pending. */
+    private fun ensureTicking() {
+        if (ticking || worker == null) return
+        ticking = true
+        schedule(LIVENESS_INTERVAL_MS, ::tick)
+    }
+
+    private fun tick() {
+        ticking = false
+        if (worker == null || (routes.isEmpty() && pending.isEmpty())) {
+            liveness.reset()
+            return
+        }
+        if (pending.isNotEmpty()) {
+            // A pending request may run synchronously in the worker; its own timeout bounds it.
+            liveness.reset()
+        } else {
+            when (val action = liveness.tick(now())) {
+                WorkerLiveness.Action.Nothing -> Unit
+
+                WorkerLiveness.Action.Ping -> post(EmulatorWorkerRequest.Ping(nextRequestId()))
+
+                is WorkerLiveness.Action.Lose -> {
+                    lose(
+                        "The emulator worker stopped answering: no reply to a ping for " +
+                            "${action.silentMs.toInt()} ms while a render was open",
+                    )
+                    return
+                }
+            }
+        }
+        ensureTicking()
+    }
+
     /** Terminates the worker and fails everything waiting on it; the next use starts a new one. */
     private fun lose(message: String) {
         val lost = worker ?: return
         hatchet.e(message)
         worker = null
+        liveness.reset()
         lost.terminate()
         val failure = EmulatorWorkerException(message)
         started?.completeExceptionally(failure)
@@ -252,8 +304,20 @@ class EmulatorWorkerClient(
 
         /** Start to `pong` is ~15 ms when healthy; this only bounds a broken start. */
         const val START_TIMEOUT_MS = 10_000L
+
+        /** How often a watched worker is checked, and pinged when it has been quiet this long. */
+        const val LIVENESS_INTERVAL_MS = 1_000
+
+        /**
+         * How long a ping may go unanswered, with nothing else heard, before the worker is lost.
+         * A healthy worker answers between core buffers: ~50 ms at most for the slowest family at
+         * full speed, ~250 ms under 4x CPU throttling.
+         */
+        const val LIVENESS_TIMEOUT_MS = 4_000
     }
 }
+
+private fun performanceNow(): Double = js("performance.now()").unsafeCast<Double>()
 
 /** Runs [block] after [ms] milliseconds on the event loop. */
 private fun setTimeoutOnEventLoop(ms: Int, block: () -> Unit) {
