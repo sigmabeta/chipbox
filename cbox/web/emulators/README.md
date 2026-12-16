@@ -5,8 +5,9 @@
 
 The browser side of every emulator the web app plays: one `Emulator` subclass per format over an
 Emscripten-built core, plus the loader that fetches and instantiates the cores. It is shared by the
-two browser executables: the app (`:apps:js`), which still plays on the main thread, and the
-emulator worker (`:apps:js-worker`), which runs the same classes in a dedicated Web Worker. Neither
+two browser executables: the app (`:apps:js`), which constructs them to identify a track's core
+but renders nothing with them, and the emulator worker (`:apps:js-worker`), which renders every
+cache miss with them in a dedicated Web Worker. Neither
 Compose, Skiko, Coil, Ktor nor Metro is on its graph, which is what lets the worker bundle start in
 a `DedicatedWorkerGlobalScope`.
 
@@ -29,7 +30,7 @@ files here changed no import in the app.
   `ensureNativeLibReady()` (single-flight, a failed load is not cached) and renders through its
   `*WasmCore`. `WasmVgmstreamEmulator` loads its module before answering `supportsExtension`.
   `WasmCores` maps the manifest's core names (`gme`, `vgm`, `ssf`, `usf`, `psf`, `ncsf`, `2sf`,
-  `vgmstream`, `gba`) to new instances.
+  `vgmstream`, `gba`) to new instances, and `WasmCores.nameOf` maps an instance back to its name.
 - **Core bindings** (`wasm/`): per core, `*Wasm.kt` (the `external interface` of the module's
   exports and its `loadChipbox<Name>()`) and `*WasmCore.kt` (heap marshalling: copy the track in,
   render PCM out). `MemfsMirror.kt` copies a staged track directory into a core's MEMFS for the
@@ -46,10 +47,11 @@ files here changed no import in the app.
   names the URL and the likely packaging cause. In a worker, a loader that cannot be fetched (404,
   network, a non-JavaScript MIME type) is `SCRIPT_ERROR`; one that did not parse as JavaScript is
   `FACTORY_MISSING`.
-- **Worker protocol** (`worker/EmulatorWorkerProtocol.kt`): `EmulatorWorkerRequest` (`ping`,
-  `load-core`, `render-probe`) and `EmulatorWorkerResponse` (`pong`, `core-loaded`, `rendered`,
-  `failed`), their plain-object wire format and the transfer list of each message. Its KDoc holds
-  the message table.
+- **Worker protocol** (`worker/EmulatorWorkerProtocol.kt`, version 2): `EmulatorWorkerRequest`
+  (`ping`, `load-core`, `render-probe`, `open-render`, `render-ack`, `close-render`) and
+  `EmulatorWorkerResponse` (`pong`, `core-loaded`, `rendered`, `render-opened`, `render-chunk`,
+  `render-end`, `render-closed`, `failed`), their plain-object wire format and the transfer list of
+  each message. Its KDoc holds the message table.
 
 ## Module facts
 

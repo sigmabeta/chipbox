@@ -132,6 +132,13 @@ the emulator. It returns one of:
   during the write and used by the speaker to normalize.
 - `EmulatorPcmSource` — bare emulator, no caching/seeking.
 
+Where a miss renders is a seam: `CachingPcmSource` consumes a `CommittedRender`
+from a `LiveRenderLauncher`. The default renders in process; the web app's
+`WorkerRenderLauncher` renders in its emulator worker (`chipbox-worker.js`) and
+streams committed chunks back under a credit window, so the page's main thread
+only appends. Both apply the same commit rule, `RenderCommitGate` (silence end
+and loudness), per 4096-frame buffer, so they write identical files.
+
 `PcmTrackSource` interface: `sampleRate`, `totalFrames`, `cachedFrames`,
 `awaitingRender`, `loudnessLufs`/`truePeakDbtp`, `suspend readFrames(buffer): Int`,
 `suspend seek(frame)`, `isOver`, `getLastError()`.
@@ -194,7 +201,7 @@ and now-playing screens observe this. `ChipboxPlaybackState` carries
 |---|---|---|
 | RealDirector | `Default.limitedParallelism(1)` | single thread → lock-free `Model` |
 | Generator loop | IO | one loop coroutine; no concurrent `readFrames` |
-| Cache writer (CachingPcmSource) | IO | separate from the reader |
+| Cache writer (CachingPcmSource) | IO | separate from the reader; on web the render itself runs in the emulator worker |
 | BufferManager | caller's | atomic `Pool` swap; `@Volatile` |
 | Speaker consume loop | `Default` | one loop; no concurrent sink writes |
 

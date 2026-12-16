@@ -27,13 +27,24 @@ Grouped by role:
   random-access reads over a complete file, no emulation), `CachingPcmSource`
   (cache **miss**: a writer coroutine races the emulator into `.pcm.tmp` while the
   reader trails on a separate handle, publishing a `watermark` and `awaitingRender`;
-  owns the shared `SilenceTracker` rule for all playback — fails a track with no
-  audible frame within 5 s and seals the file at a 5 s silent run after audio,
-  keeping shorter gaps as zeros — measures loudness, atomically promotes to `.pcm`
-  on completion), and
+  writes what its `CommittedRender` commits under the shared silence rule — a track
+  with no audible frame within 5 s fails, a 5 s silent run after audio seals the
+  file, shorter gaps stay as zeros — records the loudness, atomically promotes to
+  `.pcm` on completion), and
   `EmulatorPcmSource` (bare live emulator, all native calls
   confined to the emulator dispatcher; `seek` unsupported; `measureLoudness`
   toggles its own BS.1770 pass — off when `CachingPcmSource` is the measurer).
+- **Live render seam** — `CommittedRender` (`next()` returns `RenderStep`s:
+  committed chunks with leading zero frames as a count, then `Finished` with the
+  loudness and any silence trim, or `Failed`), `LiveRenderLauncher`
+  (`prepare(emulator)` before the cache file opens, then `start(...)`), and the
+  default `InProcessRenderLauncher` / `InProcessCommittedRender`, which runs the
+  emulator in process and applies `RenderCommitGate` per 4096-frame buffer, as
+  the writer always did. `CachingPcmSource` consumes a `CommittedRender`; it
+  appends, publishes the watermark and promotes the file, and no longer decides
+  anything about silence or loudness itself. `RealPcmTrackSourceFactory` takes an
+  optional `renderLauncher` (null = in process); the web app passes one that
+  renders in its emulator worker.
 - **On-disk format** — `PcmCacheFile` (okio-backed read/write `object` with nested
   `Writer`/`Reader`/`Header`: writes the 128-byte little-endian header, appends
   body frames, flips the completion flag, atomically renames temp→final; readers
@@ -52,14 +63,19 @@ Grouped by role:
 - **Tests** (`commonTest` + `jvmSharedTest`) — `LoudnessLogTest`,
   `PcmCacheHasherTest`, and JVM-only `CachingPcmSourceTest`,
   `EmulatorPcmSourceConfinementTest`, `EmulatorPcmSourceLoudnessTest`,
-  `RealPcmTrackSourceFactoryTest`, `PcmCacheFileTest`, `PcmCacheJanitorTest`.
+  `RealPcmTrackSourceFactoryTest`, `PcmCacheFileTest`, `PcmCacheJanitorTest`, and
+  `CachingPcmSourceParityTest` (the writer before the seam, kept verbatim as a
+  reference, against the seam over fixed and randomized emulators: same file
+  bytes, frame count, loudness and errors).
 
 ## Silence handling
 
-The app plays every track through `RealPcmTrackSourceFactory`, so
-`CachingPcmSource`'s writer is the one place the trailing half of the shared
-silence rule runs (the generator only trims and aborts on leading silence). The
-writer reads 4096-frame buffers and feeds each to `SilenceTracker`: it holds
+The app plays every track through `RealPcmTrackSourceFactory`, so the cache
+writer's commit rule, `RenderCommitGate` (`:cbox:common:player:common:api`), is
+the one place the trailing half of the shared silence rule runs (the generator
+only trims and aborts on leading silence). It runs wherever the render runs (in
+process, or in the web app's emulator worker). The render reads 4096-frame
+buffers and feeds each to `SilenceTracker`: it holds
 whole silent buffers, writes them back as zeros when audio resumes, and on a
 5 s run drops them and seals the file. An audible buffer is always written
 whole, so the file ends at the end of the last audible buffer.

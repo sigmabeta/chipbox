@@ -170,8 +170,10 @@ removes the `index.html` splash, and mounts `ChipboxAppUi` in a
 - **WASM emulators:** the `Wasm*Emulator` classes, their `*Wasm.kt` / `*WasmCore.kt`
   bindings, `WasmModuleLoader.kt` and `MemfsMirror.kt` live in
   [`:cbox:web:emulators`](../../cbox/web/emulators/README.md) (same packages), shared
-  with the emulator worker; `WebModules` binds them. Emulation runs on the page's
-  main thread: modules load on first use through an injected `<script>`. The loader
+  with the emulator worker; `WebModules` binds them. The page uses them to pick a
+  track's core but renders nothing with them: a cache miss renders in the emulator
+  worker (below). The main-thread loader (an injected `<script>`) is still there
+  for any page-side load; it
   checks the injected factory global is a function, wraps the call,
   bounds the script + module settle with a 10 s timeout, removes the `<script>`,
   evicts failed `pendingLoads` entries (so a retry works without a reload), and
@@ -180,15 +182,28 @@ removes the `index.html` splash, and mounts `ChipboxAppUi` in a
   `WasmVgmstreamEmulator` is the exception whose extension list only exists after
   its module loads: it overrides `Emulator.supportsExtension` to load first, and
   is registered last so shared extensions never pay that load.
-- **Emulator worker bundle (built, not yet used):** `chipbox-worker.js`, built by
+- **Worker renders:** `worker/EmulatorWorkerClient` starts `chipbox-worker.js` on
+  first use (ping/pong within 10 s), routes its replies and, if the worker errors
+  or a message fails to decode, terminates it, fails everything pending and
+  starts a fresh one on the next use. `worker/WorkerRenderLauncher` is the
+  `LiveRenderLauncher` `WebModules` gives `RealGenerator`: `prepare` loads the
+  core in the worker, `start` transfers the staged files (deleting the page's
+  copy) and opens a worker render, and `WorkerCommittedRender` hands each
+  committed chunk to the cache writer and returns one credit for it
+  (65536-frame chunks, a 2-chunk window). It logs `Worker render N (<title>): K
+  chunk(s); main-thread handling per chunk max X ms, total Y ms.` A lost worker
+  or a crashed render surfaces as `Writer crash: …`; there is no main-thread
+  fallback.
+- **Emulator worker bundle:** `chipbox-worker.js`, built by
   [`:apps:js-worker`](../js-worker/README.md), joins `jsBrowserDistribution`
   (production bundle), `jsBrowserDevelopmentExecutableDistribution` (development
   bundle) and the dev server, so `apps/server` serves it at `/chipbox-worker.js`.
   It is resolved as a variant of `:apps:js-worker` (the resolvable
   `productionEmulatorWorkerBundle` / `developmentEmulatorWorkerBundle`
   configurations), not by task or path, and added at the distribution `Sync`, so
-  the compile and webpack tasks stay cacheable. Nothing in the app creates the
-  worker yet; `scripts/ci/web-worker-smoke.mjs` proves it in headless Chrome.
+  the compile and webpack tasks stay cacheable. `scripts/ci/web-worker-smoke.mjs`
+  plays a track through the app in headless Chrome and asserts the worker
+  rendered it and the page loaded no core module.
 - **Resources:** `resources/index.html` (splash + mount point, `<base href="/">`
   so deep links resolve assets at the site root),
   `resources/wasm/chipbox-audio-worklet.js`; `wasm-emulators.txt` (the nine WASM

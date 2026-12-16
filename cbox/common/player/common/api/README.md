@@ -30,6 +30,12 @@ common language. It is a pure types/utilities module: there is **no** matching
   don't depend on buffer size. The cache writer applies all of it (no-audio abort
   and trailing cut), the generator the leading abort, host-bench's uncached drain
   mirrors the writer.
+- **Cache commit rule** — `RenderCommitGate.kt` (`RenderCommitGate`,
+  `RenderCommit`): what the PCM cache writer commits for each rendered buffer —
+  `SilenceTracker` decisions turned into frames to write (held silence written
+  back as zeros, trimmed tails dropped) plus the running EBU R 128 measurement,
+  trimming before measuring. Shared so the in-process writer and the web app's
+  emulator worker commit identical files.
 - **Playback errors** — `PlaybackError.kt` (`PlaybackErrorReason`, `PlaybackError`):
   a failure's user-facing reason plus its diagnostic `detail` for logs. The player
   never carries user-facing wording; the UI resolves the reason through the

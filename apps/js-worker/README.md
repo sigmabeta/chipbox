@@ -3,8 +3,9 @@
 > The emulator worker: a Kotlin/JS bundle, `chipbox-worker.js`, that runs the WASM emulator cores
 > in a dedicated Web Worker. Gated behind `-Psage.js`.
 
-Built, shipped and proven in a browser, but **not used by the app yet**: the app still emulates on
-the main thread. This module is the base the worker render path is built on.
+The app renders every PCM-cache miss here: the page's `WorkerRenderLauncher` (`apps/js`) opens a
+**worker render** and appends the committed PCM it sends back, so no emulation runs on the page's
+main thread.
 
 It has its own bundle because the app's `chipbox.js` carries Skiko, which assigns to `window` as
 it loads and so throws in a `DedicatedWorkerGlobalScope` before `main()` runs. Nothing on this
@@ -13,7 +14,7 @@ module's graph may bring Compose, Skiko, Coil, Ktor or Metro.
 ## What this builds / how to run it
 
 - **Executable:** a Kotlin/JS (IR) browser executable, webpack-bundled to `chipbox-worker.js`
-  (about 250 KB minified; Kotlin stdlib, kotlinx-coroutines and okio are most of it).
+  (about 330 KB minified; Kotlin stdlib, kotlinx-coroutines and okio are most of it).
 - **How it ships:** not as a second browser app. `sage.server.web` serves exactly one
   distribution (`:apps:js`'s), so this module exposes its production and development
   distributions as consumable variants (`productionEmulatorWorkerBundleElements`,
@@ -51,13 +52,30 @@ so the page side uses the same definitions):
   frames and replies `rendered` with the PCM as a **transferred** `ArrayBuffer` and the sample
   rate. The staged files are removed afterwards.
 
-Each core keeps one emulator in static C state, so requests that reach a core run one at a time,
-in order; `ping` is answered at once.
+Worker renders (protocol version 2), identified by a page-chosen `render` number:
+
+- `open-render` (`core`, `mainFile`, transferred `files`, track number and lengths, `chunkFrames`,
+  `window`) → stages the files, loads the track and replies `render-opened` (`sampleRate`), or
+  `failed`. The render then runs on its own: it renders 4096-frame buffers, puts each through
+  `RenderCommitGate` and posts committed PCM as `render-chunk` messages (a transferred `Int16Array`
+  buffer, leading zero frames as a count, the gate's running loudness), at most `window` of them
+  unacknowledged, then `render-end` (the gate's trim, or `error` with `crashed` for a throw).
+- `render-ack` (`render`, `chunks`) returns credit; `close-render` stops the render, tears the
+  track down and replies `render-closed`.
+
+Each core keeps one emulator in static C state, so a per-core lock (`WorkerCores`) is held from a
+track's load to its teardown: a probe or a second render on the same core waits. `ping` is
+answered at once. The worker's coroutines run on `MessageChannelDispatcher`: kotlinx's default
+dispatcher in a worker uses `setTimeout`, whose 4 ms clamping would throttle a render that yields
+after every chunk and every 4 buffers so credit and close messages get in.
 
 ## Contents
 
-- `WorkerMain.kt` — `main()`: the message loop and the core lock.
-- `EmulatorWorkerHandler.kt` — decodes a message and answers it.
+- `WorkerMain.kt` — `main()`: the message loop.
+- `EmulatorWorkerHandler.kt` — decodes a message and answers it, or hands it to `WorkerRenders`.
+- `WorkerRenders.kt` — the open worker renders: staging, the render loop, credit and close.
+- `WorkerCores.kt` — per-core locks and cached emulator instances.
+- `MessageChannelDispatcher.kt` — an unclamped coroutine dispatcher for the worker.
 - `webpack.config.d/okio-node-polyfills.js` — okio's bundle requires Node's `os` at class load
   (when the `FakeFileSystem` is built); this points it at `os-browserify`, as `apps/js` does.
   Without it webpack cannot resolve `os`.
@@ -70,5 +88,6 @@ in order; `ping` is answered at once.
   `index.html` loading `build-info.js` and publishes the bundle `sage.server.web` serves.
 - **Targets:** JS (browser), only when built with `-Psage.js=true`; `settings.gradle.kts` includes
   the module only then.
-- **Dependencies:** `:cbox:web:emulators`, `:cbox:common:player:emulators:api`, okio +
+- **Dependencies:** `:cbox:web:emulators`, `:cbox:common:player:emulators:api` (which brings
+  `RenderCommitGate` from `:cbox:common:player:common:api`), okio +
   okio-fakefilesystem, `kotlinx-browser`, kotlinx-coroutines; npm `os-browserify`.

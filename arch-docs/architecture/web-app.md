@@ -238,16 +238,26 @@ saved snapshot, and reloading a tab restores that snapshot.
   Handler registration, metadata writes, and position writes are wrapped in
   `runCatching`: an unsupported action (Safari `NotSupportedError`) must not
   abort app startup or kill the playback collector.
-- Emulation runs on the Kotlin/JS event loop; there is no Worker offload.
-  An emulator worker bundle exists but is **built, not yet used**:
-  `chipbox-worker.js` (`apps/js-worker`) runs the same `Wasm*Emulator` classes in
-  a dedicated Web Worker and answers a small protocol (`ping`, `load-core`,
-  `render-probe`; see `cbox/web/emulators`). The app's own bundle cannot start in
-  a worker (Skiko writes to `window` as it loads), so the worker has a bundle with
-  no Compose, Skiko, Coil, Ktor or Metro. The shared loader runs in both scopes:
-  a `<script>` on the page, `importScripts` plus a `locateFile` pointing at
-  `/wasm/` in the worker. `scripts/ci/web-worker-smoke.mjs` proves it in headless
-  Chrome.
+- Emulation runs in a dedicated Web Worker, not on the page's main thread. On a
+  cache miss, `WorkerRenderLauncher` (`apps/js`) loads the core in the emulator
+  worker, `chipbox-worker.js` (`apps/js-worker`), and opens a **worker render**:
+  the worker stages the track's files (transferred from the page), runs the same
+  `Wasm*Emulator` classes, puts each 4096-frame buffer through the shared
+  `RenderCommitGate` (silence end + loudness, as the in-process writer does) and
+  posts committed PCM back in transferred 65536-frame chunks. The page only
+  appends chunks to the cache file. A credit window of 2 unacknowledged chunks
+  bounds the worker's lead and memory. Cache hits never reach the worker, and the
+  page never loads a core module itself.
+- The app's own bundle cannot start in a worker (Skiko writes to `window` as it
+  loads), so the worker has a bundle with no Compose, Skiko, Coil, Ktor or Metro.
+  The shared loader runs in both scopes: a `<script>` on the page,
+  `importScripts` plus a `locateFile` pointing at `/wasm/` in the worker.
+- There is no main-thread fallback: a worker that cannot start or dies fails the
+  playback with an error (`Writer crash: …`), and the next play restarts it.
+  `scripts/ci/web-worker-smoke.mjs` proves the path in headless Chrome, by
+  playing a track through the app.
+- Resampling, the speaker's sink writes and `playbackState` updates still run on
+  the main thread.
 
 ## Navigation and UI surface
 

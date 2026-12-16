@@ -70,6 +70,12 @@ existing WASM groundwork. The cost is that emulation and resampling compete with
 the UI event loop, the server cannot serve a client that lacks WebAssembly, and
 the browser must download the emulator modules.
 
+*Amended:* emulation no longer competes with the UI event loop. A cache miss
+renders in a dedicated emulator worker (`chipbox-worker.js`) and the page only
+appends the committed PCM it sends back; resampling and the speaker still run
+on the main thread. Browsers without dedicated workers are not supported (none
+that has `AudioWorklet` lacks them), so there is no main-thread fallback.
+
 Browser-local state keeps the server stateless and simple, at the price of no
 cross-device sync and a hard dependency on track-ID stability. Because RSN
 extraction re-keys tracks by extracted path, changing `CHIPBOX_WORK_DIR` or
