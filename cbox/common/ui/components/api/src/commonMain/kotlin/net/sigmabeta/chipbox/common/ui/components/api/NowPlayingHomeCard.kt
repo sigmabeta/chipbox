@@ -57,9 +57,10 @@ private const val TEXT_SHADOW_ALPHA = 1f
 private val TEXT_SHADOW_OFFSET_Y = 2.dp
 private val TEXT_SHADOW_BLUR = 4.dp
 
-// Mirrors the navigation rail breakpoint in ChipboxNavHost — below this the layout shows a
-// bottom nav bar (no rail), so the card has roughly screen-width to render. Drop the title
-// down a typography step at that size so it doesn't crowd two lines + caption + button.
+// Card-local narrow-width breakpoint: below this the card has roughly screen-width to render.
+// (The shell's navigation layout is separate: SAGE's width class shows a bottom bar below 600dp
+// and a rail from medium widths up.) Drop the title down a typography step at this narrow size
+// so it doesn't crowd two lines + caption + button.
 private val COMPACT_WIDTH_BREAKPOINT = 480.dp
 
 // Wide-screen affordance: at or above this width the card has room for a progress bar

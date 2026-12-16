@@ -101,6 +101,9 @@ kotlin {
                 harnessDependencies()
                 // Drives the system permission UI the folder picker's prompt opens on a device.
                 implementation(libs.androidx.test.uiautomator)
+                // Edge-to-edge window setup and root-window IME insets for the device IME spec.
+                implementation(libs.androidx.activity.compose)
+                implementation(libs.androidx.core.ktx)
             }
         }
     }

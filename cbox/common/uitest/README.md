@@ -28,11 +28,13 @@ both places.
 
 - `harness/DeviceContext.kt` (`androidDeviceTest` only) — chipbox's own binding: contributes the instrumentation's target `Context` to the test graph, which the Android-only bindings on the device classpath (the folder picker's storage-volume provider) need.
 - `harness/DeviceStorageAccess.kt` (`androidDeviceTest` only) — grants the storage access the folder picker checks before each device spec (`MANAGE_EXTERNAL_STORAGE` on API 30+, `READ_EXTERNAL_STORAGE` below) so specs normally see the picker rather than its permission prompt. Exposes helpers to suspend that up-front grant and to grant access mid-spec, for specs that exercise the permission flow itself. It never revokes: the test APK shares the instrumentation's process, and Android kills a package whose storage access is taken away (API 30+ `MANAGE_EXTERNAL_STORAGE` leaving "allow", or a `READ_EXTERNAL_STORAGE` revoke below 30). Granting does not kill.
+- `harness/DeviceImeWindow.kt` (`androidDeviceTest` only) — configures Compose's test activity edge-to-edge like the app's `MainActivity` before the shell is hosted, and reads the real IME inset and window geometry from the root window insets so device-only specs can assert keyboard clearance.
 
 **Test specs** (`src/jvmTest/*Test.kt`, mirrored to `androidDeviceTest`)
 - The actual UI test cases — do not modify them. They cover browse flows (`BrowseAllTracksTest`, `BrowseByArtistTest`, `BrowseByGameTest`, `BrowseByPlatformTest`, `GamesForPlatformTest`, `GameDetailHarnessTest`), playlists (`PlaylistsTest`, `PlaylistDetailTest`, `AddToPlaylistTest`), playback (`NowPlayingTest`, `NowPlayingTransportTest`, `MiniPlayerTransportTest`, `PlaybackStatusTest`, `DirectorRequestTest`), `SearchTest`, `FavoritesTest`, `SettingsTest`, library/management (`LibraryTest`, `ManageLibraryTest`, `FolderPickerTest`), scan status (`RescanStatusTest`, `ScanStatusModuleTest`), debug screens (`CrashLogTest`, `ErrorLogTest`, `ComponentLibraryTest`), the full shell (`FullShellHarnessTest`, `StartAtScreenTest`, `SmokeTest`), and supporting fixtures (`SectionHeaderTest`, `ClickItemTest`, `SecondScreenDataTest`, `RandomMemoryRepositoryTest`).
 
 **Device-only specs** (`src/androidDeviceTest/*Test.kt`, not mirrored to desktop)
+- `KeyboardOverlayTest` — on Search with a playing session and the real soft keyboard open, asserts the IME inset is visible and the mini-player and every bottom-bar tab sit at or above the keyboard top, with the search field and results visible above the mini-player. Checks the bottom bar on the compact phone layout; desktop `jvmTest` does not compile or run it (IME insets are zero on the host).
 - `FolderPickerPermissionTest` — drives the folder picker's storage-access prompt: denied and granted paths on API 30+ (system All Files Access screen; the app op is granted through the instrumentation, so the Settings toggle tap itself is not exercised) and API < 30 (legacy runtime permission dialog answered through UiAutomator; compiled, but no phone below API 30 has run it yet). Each spec needs storage access revoked when it starts, which only the host can do, so run them with `scripts/dev/uitest-permission-specs.sh`. Run any other way (for example inside the full `connectedAndroidDeviceTest`) after access was granted, they skip. Desktop `jvmTest` does not compile or run it.
 
 ## Why depend on this module
@@ -81,8 +83,9 @@ instrumentation arg on-device). On desktop, failure artifacts land in
   `chipbox.plugins.kmp.test`
 - **Targets:** Android device-test (`androidDeviceTest`) + JVM (`jvmTest`); no JS
 - **Source set:** `jvmTest` (canonical specs + harness, mirrored to
-  `androidDeviceTest`), `androidDeviceTest` (device harness bindings + device-only permission
-  specs; adds `androidx.test.uiautomator`)
+  `androidDeviceTest`), `androidDeviceTest` (device harness bindings + device-only IME and
+  permission specs; adds `androidx.test.uiautomator`, `androidx.activity.compose`,
+  `androidx.core.ktx`)
 - **SAGE/module dependencies:** `appui.api`; `capabilities.api`; feature `:real`/`:api`
   (`gameDetail`, `artistDetail`, `favorites`, `playlists`, `playlistDetail`);
   the `:api` + `:fake` pairs for repository, history, favorites, playlists,

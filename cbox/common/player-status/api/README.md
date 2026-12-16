@@ -14,9 +14,9 @@ multibinding. It depends on `:cbox:common:player:director:api` and observes the
 
 - **Composables** — `PlayerStatus.kt`: the public `PlayerStatus()` entry point
   (resolves its VM via `metroViewModel()`, animates slide-in/out and artwork
-  crossfade, renders the private `PlayerStatusCard`) plus the exported layout
-  constants `PlayerStatusReservedHeight` and `PLAYER_STATUS_ANIM_DURATION_MS` for
-  insetting host content. The play/pause `IconButton` carries the exported
+  crossfade, renders the private `PlayerStatusCard`). Its margins sit inside the animated
+  content, so a hidden bar measures zero height and a host can reserve space from
+  the measured height alone. The play/pause `IconButton` carries the exported
   `PLAYER_STATUS_PLAY_PAUSE_TAG` test tag and a "Play"/"Pause" content description
   that names the action (so it stays "Play" on the error/warning and "Pause"
   while buffering). `PlayerStatusInfo.kt`: the internal title/caption block.
@@ -34,26 +34,22 @@ Tests (`commonTest`): `PlayerStatusViewModelTest` drives the VM over `FakeDirect
 ## Why depend on this module
 
 Depend on `:cbox:common:player-status:api` from the app shell that hosts the
-mini-player (the shared `ChipboxAppUi`). Drop `PlayerStatus()` into the scaffold,
-wire its `onClick` to navigate to Now Playing and `onVisibleChange` to inset
-content by `PlayerStatusReservedHeight`. The ViewModel is provided by Metro — no
+mini-player (the shared `ChipboxAppUi`). Drop `PlayerStatus()` into the shell's
+bottom overlay and wire its `onClick` to navigate to Now Playing; the shell
+measures the overlay to reserve list space. The ViewModel is provided by Metro — no
 manual construction. It consumes the director through `:director:api`, so the app
 must also wire `:director:di`.
 
 ## Using it
 
 ```kotlin
-Scaffold { padding ->
-    var reserve by remember { mutableStateOf(false) }
-    Box(Modifier.padding(padding)) {
-        content(if (reserve) PlayerStatusReservedHeight else 0.dp)
-        PlayerStatus(
-            modifier = Modifier.align(Alignment.BottomCenter),
-            onVisibleChange = { reserve = it },
-            onClick = { navigator.push(NowPlayingScreen) },
-        )
-    }
-}
+SageTabShell(
+    // …tabs, widthClass, topBar…
+    bottomOverlay = {
+        val navigator = LocalShellNavigator.current
+        PlayerStatus(onClick = { navigator.push(NowPlayingScreen) })
+    },
+)
 ```
 
 ## Module facts
