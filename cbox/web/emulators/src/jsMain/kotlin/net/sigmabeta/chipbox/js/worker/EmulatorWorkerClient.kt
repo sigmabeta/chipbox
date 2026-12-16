@@ -22,7 +22,8 @@ class EmulatorWorkerException(message: String) : RuntimeException(message)
  * `render-end` would otherwise leave a cache file with audio missing, or a writer waiting forever.
  * A broken render's later chunks are dropped; its `render-closed` is still delivered, so its owner
  * can close it and free the worker's core. A message that does not decode but carries the id of a
- * pending request fails that request.
+ * pending request fails that request; one that names a closed render is dropped; one that names
+ * neither a render nor a pending request loses the worker, since it may have been a render's end.
  *
  * A worker that fails to start, raises an `error` or `messageerror` event, reports `worker-error`,
  * does not answer a request in time, or stops answering while a render is open ([WorkerLiveness]:
@@ -244,8 +245,16 @@ class EmulatorWorkerClient(
         val message = "The emulator worker sent a malformed '$type' message: ${malformed.message}"
         when {
             route != null && !route.broken -> breakRoute(render, route, "Worker render $render failed. $message")
+
             request != null -> request.completeExceptionally(EmulatorWorkerException(message))
-            else -> hatchet.w("Dropped: $message")
+
+            // A render that is closed or already broken: nobody waits for this message.
+            render != null -> hatchet.w("Dropped: $message")
+
+            // Nothing says whom it was for, and it may have been a render's end, which that render
+            // would otherwise wait for forever while the worker keeps answering pings. A worker of
+            // the right protocol version never sends this, so it is a broken worker: replace it.
+            else -> lose(message)
         }
     }
 

@@ -111,6 +111,26 @@ class EmulatorWorkerClientTest {
     }
 
     @Test
+    fun aMalformedMessageNamingNoRenderAndNoRequestLosesTheWorker() = runTest {
+        val harness = Harness().started(this)
+        val listener = RecordingListener()
+        harness.client.register(1, listener)
+        // It could have been render 1's end: the render must not wait for it forever.
+        harness.workers[0].deliverRaw(js("({ type: 'render-end', id: 0 })"))
+        assertTrue(harness.workers[0].terminated)
+        assertTrue("malformed 'render-end'" in listener.lost.single(), listener.lost.single())
+    }
+
+    @Test
+    fun aMalformedMessageForAClosedRenderIsDropped() = runTest {
+        val harness = Harness().started(this)
+        harness.client.register(1, RecordingListener())
+        harness.client.unregister(1)
+        harness.workers[0].deliverRaw(js("({ type: 'render-chunk', id: 0, render: 1 })"))
+        assertFalse(harness.workers[0].terminated, "a late message for a closed render concerns nobody")
+    }
+
+    @Test
     fun aMalformedReplyFailsThePendingRequestWithItsId() = runTest {
         val harness = Harness().started(this)
         val id = harness.client.nextRequestId()
