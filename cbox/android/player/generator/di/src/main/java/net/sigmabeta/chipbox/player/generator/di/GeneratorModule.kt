@@ -17,6 +17,7 @@ import net.sigmabeta.chipbox.player.generator.Generator
 import net.sigmabeta.chipbox.player.generator.fake.SynthGenerator
 import net.sigmabeta.chipbox.player.generator.real.RealGenerator
 import net.sigmabeta.chipbox.repository.Repository
+import net.sigmabeta.sage.coroutines.SageDispatchers
 import net.sigmabeta.sage.di.AppScope
 import net.sigmabeta.sage.logging.Hatchet
 import okio.FileSystem
@@ -34,6 +35,7 @@ object GeneratorModule {
         contentSourceRegistry: ContentSourceRegistry,
         context: Context,
         hatchet: Hatchet,
+        dispatchers: SageDispatchers,
     ): RealGenerator = RealGenerator(
         repository,
         contentSourceRegistry,
@@ -43,6 +45,7 @@ object GeneratorModule {
         File(context.cacheDir, "pcm-cache").absolutePath.toPath(),
         FileSystem.SYSTEM,
         hatchet,
+        dispatchers.disk,
     )
 
     @Provides
@@ -52,7 +55,8 @@ object GeneratorModule {
         bufferManager: ProducerBufferManager,
         contentSourceRegistry: ContentSourceRegistry,
         hatchet: Hatchet,
-    ): SynthGenerator = SynthGenerator(repository, contentSourceRegistry, bufferManager, hatchet)
+        dispatchers: SageDispatchers,
+    ): SynthGenerator = SynthGenerator(repository, contentSourceRegistry, bufferManager, hatchet, dispatchers.disk)
 
     // Pick the Generator impl from the debug "generator source" setting, read once at graph build
     // (app launch); the switch takes effect on the next launch. FAKE = the in-process synth.

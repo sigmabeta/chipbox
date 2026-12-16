@@ -37,6 +37,7 @@ import net.sigmabeta.chipbox.telemetry.TelemetryDetail
 import net.sigmabeta.chipbox.common.ui.freeform.api.ChipboxFreeformViewModel
 import net.sigmabeta.sage.appcomm.SageAction
 import net.sigmabeta.sage.appcomm.SageEvent
+import net.sigmabeta.sage.coroutines.SageDispatchers
 import net.sigmabeta.sage.di.AppScope
 import net.sigmabeta.sage.logging.Hatchet
 import net.sigmabeta.sage.ui.StringProvider
@@ -68,10 +69,12 @@ class NowPlayingViewModel(
     private val telemetry: ChipboxTelemetry,
     private val stringProvider: StringProvider,
     hatchet: Hatchet,
+    dispatchers: SageDispatchers,
 ) : ChipboxFreeformViewModel<NowPlayingState, NowPlayingModel>(
     NowPlayingState(),
     stringProvider,
     hatchet,
+    dispatchers.computation,
 ) {
     /** Monotonic id source for error rows, so each is stably keyed and individually dismissable. */
     private var nextErrorId = 0L

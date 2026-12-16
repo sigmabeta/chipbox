@@ -1,5 +1,6 @@
 package net.sigmabeta.chipbox.server
 
+import kotlinx.coroutines.Dispatchers
 import io.ktor.client.request.get
 import io.ktor.client.request.post
 import io.ktor.client.statement.bodyAsText
@@ -156,6 +157,7 @@ private fun withServer(block: suspend io.ktor.server.testing.ApplicationTestBuil
         trackArtistDao = db.trackArtistDao,
         searchHistoryDao = db.searchHistoryDao,
         hatchet = BluntHatchet(),
+        dispatcher = Dispatchers.IO,
     )
     testApplication {
         application {

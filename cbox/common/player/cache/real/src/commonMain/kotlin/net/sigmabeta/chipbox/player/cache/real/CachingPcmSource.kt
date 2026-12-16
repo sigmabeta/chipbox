@@ -17,7 +17,6 @@ import net.sigmabeta.chipbox.player.common.NO_AUDIO_ERROR_MESSAGE
 import net.sigmabeta.chipbox.player.common.SilenceDecision
 import net.sigmabeta.chipbox.player.common.SilenceTracker
 import net.sigmabeta.chipbox.utils.formatDecimal
-import net.sigmabeta.chipbox.utils.ioDispatcher
 import net.sigmabeta.sage.logging.Hatchet
 import kotlin.concurrent.Volatile
 import kotlin.time.DurationUnit
@@ -52,7 +51,7 @@ internal class CachingPcmSource(
     private val hatchet: Hatchet,
     private val onWriteComplete: () -> Unit = {},
     private val onWriteAbort: () -> Unit = {},
-    dispatcher: CoroutineDispatcher = ioDispatcher,
+    dispatcher: CoroutineDispatcher,
 ) : PcmTrackSource {
 
     override val sampleRate: Int = emulatorSource.sampleRate

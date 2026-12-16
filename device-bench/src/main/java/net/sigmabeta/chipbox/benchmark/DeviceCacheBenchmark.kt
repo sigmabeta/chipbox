@@ -1,5 +1,7 @@
 package net.sigmabeta.chipbox.benchmark
 
+import net.sigmabeta.sage.coroutines.SageDispatchers
+import net.sigmabeta.sage.coroutines.jvm
 import android.os.Debug
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -549,6 +551,7 @@ class DeviceCacheBenchmark {
             fileSystem = FileSystem.SYSTEM,
             contentSourceRegistry = registry,
             hatchet = hatchet,
+            diskDispatcher = SageDispatchers.jvm().disk,
         )
     }
 

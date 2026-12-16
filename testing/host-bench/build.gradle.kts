@@ -83,6 +83,7 @@ dependencies {
     implementation(projects.cbox.common.telemetry.api)
     implementation(libs.sage.common.logging)
     implementation(libs.kotlinx.coroutines.core)
+    implementation(libs.sage.common.coroutines)
     implementation(libs.okio)
 
     testImplementation(kotlin("test"))

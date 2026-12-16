@@ -9,7 +9,6 @@ import net.sigmabeta.chipbox.player.emulators.fake.FakeEmulator
 import net.sigmabeta.chipbox.player.generator.BaseGenerator
 import net.sigmabeta.chipbox.player.generator.Generator
 import net.sigmabeta.chipbox.repository.Repository
-import net.sigmabeta.chipbox.utils.ioDispatcher
 import net.sigmabeta.sage.logging.Hatchet
 
 /**
@@ -30,7 +29,7 @@ class SynthGenerator(
     contentSourceRegistry: ContentSourceRegistry,
     bufferManager: ProducerBufferManager,
     hatchet: Hatchet,
-    dispatcher: CoroutineDispatcher = ioDispatcher
+    dispatcher: CoroutineDispatcher
 ) : BaseGenerator(repository, contentSourceRegistry, bufferManager, hatchet, dispatcher) {
 
     override val pcmSourceFactory: PcmTrackSource.Factory = SynthPcmTrackSourceFactory(hatchet)

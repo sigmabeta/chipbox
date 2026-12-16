@@ -6,7 +6,6 @@ import net.sigmabeta.chipbox.player.buffer.ConsumerBufferManager
 import net.sigmabeta.chipbox.player.common.BYTES_PER_SAMPLE
 import net.sigmabeta.chipbox.player.common.CHANNELS_STEREO
 import net.sigmabeta.chipbox.player.speaker.BaseSpeaker
-import net.sigmabeta.chipbox.utils.ioDispatcher
 import net.sigmabeta.sage.logging.Hatchet
 import okio.Buffer
 import okio.BufferedSink
@@ -28,7 +27,7 @@ class FileSpeaker(
     private val fileSystem: FileSystem,
     hatchet: Hatchet,
     bufferManager: ConsumerBufferManager,
-    dispatcher: CoroutineDispatcher = ioDispatcher
+    dispatcher: CoroutineDispatcher
 ) : BaseSpeaker(bufferManager, hatchet, dispatcher) {
     private var bytesWritten = 0
 

@@ -1,5 +1,6 @@
 package net.sigmabeta.chipbox.scanner.real
 
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -52,6 +53,7 @@ class RealScannerSkipTest {
             source,
             Readers(BluntHatchet()),
             hatchet,
+            Dispatchers.IO,
         )
 
         scanner.startScan()
@@ -99,6 +101,7 @@ class RealScannerSkipTest {
             source,
             Readers(BluntHatchet()),
             hatchet,
+            Dispatchers.IO,
         )
 
         scanner.startScan()

@@ -12,7 +12,6 @@ import net.sigmabeta.sage.ui.MapStringProvider
 import java.io.File
 import javax.sound.sampled.AudioSystem
 import javax.sound.sampled.DataLine
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import net.sigmabeta.chipbox.contentsource.ContentSource
@@ -74,6 +73,7 @@ import net.sigmabeta.chipbox.settings.ChipboxSettingsManager
 import net.sigmabeta.chipbox.settings.ResamplerMode
 import net.sigmabeta.chipbox.settings.real.RealChipboxSettingsManager
 import net.sigmabeta.sage.appinfo.AppInfo
+import net.sigmabeta.sage.coroutines.SageDispatchers
 import net.sigmabeta.sage.di.AppScope
 import net.sigmabeta.sage.logging.Hatchet
 import net.sigmabeta.sage.storage.common.PropertiesFileStorage
@@ -133,10 +133,13 @@ object JvmHomeConfigModule {
 @ContributesTo(AppScope::class)
 object JvmDatabaseModule {
     @Provides @SingleIn(AppScope::class)
-    fun provideDatabase(@Named("dbPath") path: String): ChipboxDatabase = Room
+    fun provideDatabase(
+        @Named("dbPath") path: String,
+        dispatchers: SageDispatchers,
+    ): ChipboxDatabase = Room
         .databaseBuilder<ChipboxDatabase>(name = path)
         .setDriver(BundledSQLiteDriver())
-        .setQueryCoroutineContext(Dispatchers.IO)
+        .setQueryCoroutineContext(dispatchers.disk)
         .addMigrations(MIGRATION_11_12, MIGRATION_12_13)
         // The library is a derived cache; on an unhandled schema bump just rebuild it on the next
         // scan rather than ship migrations. Versioned column changes get a real migration (above).
@@ -150,10 +153,13 @@ object JvmHistoryModule {
     // Separate file from the library DB so playback history survives library rebuilds. The repo +
     // recorder that consume this are provided by the shared cbox/common/history/di module.
     @Provides @SingleIn(AppScope::class)
-    fun provideHistoryDatabase(@Named("dbPath") path: String): HistoryDatabase = Room
+    fun provideHistoryDatabase(
+        @Named("dbPath") path: String,
+        dispatchers: SageDispatchers,
+    ): HistoryDatabase = Room
         .databaseBuilder<HistoryDatabase>(name = "$path.history")
         .setDriver(BundledSQLiteDriver())
-        .setQueryCoroutineContext(Dispatchers.IO)
+        .setQueryCoroutineContext(dispatchers.disk)
         .fallbackToDestructiveMigration(dropAllTables = true)
         .build()
 }
@@ -164,10 +170,13 @@ object JvmFavoritesModule {
     // Separate file from the library DB so favorites survive library rebuilds. The repository that
     // consumes this is provided by the shared cbox/common/favorites/di module.
     @Provides @SingleIn(AppScope::class)
-    fun provideFavoritesDatabase(@Named("dbPath") path: String): FavoritesDatabase = Room
+    fun provideFavoritesDatabase(
+        @Named("dbPath") path: String,
+        dispatchers: SageDispatchers,
+    ): FavoritesDatabase = Room
         .databaseBuilder<FavoritesDatabase>(name = "$path.favorites")
         .setDriver(BundledSQLiteDriver())
-        .setQueryCoroutineContext(Dispatchers.IO)
+        .setQueryCoroutineContext(dispatchers.disk)
         .fallbackToDestructiveMigration(dropAllTables = true)
         .build()
 }
@@ -178,10 +187,13 @@ object JvmPlaylistsModule {
     // Separate file from the library DB so playlists survive library rebuilds. The repository that
     // consumes this is provided by the shared cbox/common/playlists/di module.
     @Provides @SingleIn(AppScope::class)
-    fun providePlaylistsDatabase(@Named("dbPath") path: String): PlaylistsDatabase = Room
+    fun providePlaylistsDatabase(
+        @Named("dbPath") path: String,
+        dispatchers: SageDispatchers,
+    ): PlaylistsDatabase = Room
         .databaseBuilder<PlaylistsDatabase>(name = "$path.playlists")
         .setDriver(BundledSQLiteDriver())
-        .setQueryCoroutineContext(Dispatchers.IO)
+        .setQueryCoroutineContext(dispatchers.disk)
         .fallbackToDestructiveMigration(dropAllTables = true)
         .build()
 }
@@ -190,7 +202,11 @@ object JvmPlaylistsModule {
 @ContributesTo(AppScope::class)
 object JvmRepositoryModule {
     @Provides @SingleIn(AppScope::class)
-    fun provideDatabaseRepository(database: ChipboxDatabase, hatchet: Hatchet): DatabaseRepository =
+    fun provideDatabaseRepository(
+        database: ChipboxDatabase,
+        hatchet: Hatchet,
+        dispatchers: SageDispatchers,
+    ): DatabaseRepository =
         DatabaseRepository(
             database.artistDao(),
             database.gameDao(),
@@ -199,6 +215,7 @@ object JvmRepositoryModule {
             database.trackArtistDao(),
             database.searchHistoryDao(),
             hatchet,
+            dispatchers.disk,
         )
 
     // Pick the Repository impl from the debug "repository source" setting, read once at graph build
@@ -304,7 +321,15 @@ object JvmScannerModule {
         readers: Readers,
         hatchet: Hatchet,
         telemetry: ChipboxTelemetry,
-    ): RealScanner = RealScanner(repository, librarySource, readers, hatchet, telemetry = telemetry)
+        dispatchers: SageDispatchers,
+    ): RealScanner = RealScanner(
+        repository,
+        librarySource,
+        readers,
+        hatchet,
+        dispatcher = dispatchers.disk,
+        telemetry = telemetry,
+    )
 
     @Provides @SingleIn(AppScope::class)
     fun provideScanner(impl: RealScanner): Scanner = impl
@@ -321,6 +346,7 @@ object JvmGeneratorModule {
         emulatorProvider: EmulatorProvider,
         @Named("workDir") workDir: File,
         hatchet: Hatchet,
+        dispatchers: SageDispatchers,
     ): RealGenerator = RealGenerator(
         repository,
         contentSources,
@@ -330,6 +356,7 @@ object JvmGeneratorModule {
         File(workDir, "pcm-cache").absolutePath.toPath(),
         FileSystem.SYSTEM,
         hatchet,
+        dispatchers.disk,
     )
 
     @Provides @SingleIn(AppScope::class)
@@ -338,7 +365,8 @@ object JvmGeneratorModule {
         contentSources: ContentSourceRegistry,
         bufferManager: ProducerBufferManager,
         hatchet: Hatchet,
-    ): SynthGenerator = SynthGenerator(repository, contentSources, bufferManager, hatchet)
+        dispatchers: SageDispatchers,
+    ): SynthGenerator = SynthGenerator(repository, contentSources, bufferManager, hatchet, dispatchers.disk)
 
     // Pick the Generator impl from the debug "generator source" setting, read once at graph build
     // (app launch); the switch takes effect on the next launch. FAKE = the in-process synth.
@@ -367,11 +395,13 @@ object JvmSpeakerModule {
         bufferManager: ConsumerBufferManager,
         settingsManager: ChipboxSettingsManager,
         resamplers: Map<ResamplerMode, Resampler>,
+        dispatchers: SageDispatchers,
     ): SourceDataLineSpeaker = SourceDataLineSpeaker(
         bufferManager,
         hatchet,
         resamplerFor(settingsManager, resamplers),
         deviceOutputSampleRate(hatchet),
+        dispatchers.computation,
     )
 
     // Debug speaker sources: FILE writes WAV under the work dir; TEXT logs each buffer.
@@ -380,18 +410,21 @@ object JvmSpeakerModule {
         @Named("workDir") workDir: File,
         hatchet: Hatchet,
         bufferManager: ConsumerBufferManager,
+        dispatchers: SageDispatchers,
     ): FileSpeaker = FileSpeaker(
         File(workDir, "speaker-output").absolutePath.toPath(),
         FileSystem.SYSTEM,
         hatchet,
         bufferManager,
+        dispatchers.disk,
     )
 
     @Provides @SingleIn(AppScope::class)
     fun provideTextSpeaker(
         hatchet: Hatchet,
         bufferManager: ConsumerBufferManager,
-    ): TextSpeaker = TextSpeaker(hatchet, bufferManager)
+        dispatchers: SageDispatchers,
+    ): TextSpeaker = TextSpeaker(hatchet, bufferManager, dispatchers.disk)
 
     // Pick the Speaker impl from the debug "speaker source" setting, read once at graph build
     // (app launch); the switch takes effect on the next launch.

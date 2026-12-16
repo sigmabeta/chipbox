@@ -21,4 +21,5 @@ dependencies {
     implementation(projects.cbox.common.telemetry.api)
     implementation(libs.kotlinx.coroutines.core)
     implementation(libs.sage.common.logging)
+    implementation(libs.sage.common.coroutines)
 }

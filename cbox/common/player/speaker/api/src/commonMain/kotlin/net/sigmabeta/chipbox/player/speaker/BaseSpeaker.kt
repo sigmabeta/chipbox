@@ -3,7 +3,6 @@ package net.sigmabeta.chipbox.player.speaker
 import kotlin.concurrent.Volatile
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
@@ -49,7 +48,7 @@ import net.sigmabeta.sage.logging.Hatchet
 abstract class BaseSpeaker(
         private val bufferManager: ConsumerBufferManager,
         protected val hatchet: Hatchet,
-        dispatcher: CoroutineDispatcher = Dispatchers.Default
+        dispatcher: CoroutineDispatcher
 ) : Speaker {
     private val speakerScope = CoroutineScope(SupervisorJob() + dispatcher)
 

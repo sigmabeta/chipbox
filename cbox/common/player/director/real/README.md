@@ -28,14 +28,15 @@ a `Generator`, `Speaker`, `Repository`, `PlaylistsRepository`,
 
 ## Using it
 
-`RealDirector` runs on a single-threaded dispatcher
-(`Dispatchers.Default.limitedParallelism(1)`) so its `Model` mutates without locks.
+`RealDirector` runs on the single-threaded dispatcher it is given (the graphs pass
+`SageDispatchers.computation.limitedParallelism(1)`) so its `Model` mutates without locks.
 Construction is normally Metro's job; the shape is:
 
 ```kotlin
 val director: Director = RealDirector(
     generator, speaker, repository,
     playlistsRepository, favoritesRepository, settingsManager, hatchet,
+    dispatchers.computation.limitedParallelism(1),
 )
 director.request(SessionRequest.Start(session))
 ```

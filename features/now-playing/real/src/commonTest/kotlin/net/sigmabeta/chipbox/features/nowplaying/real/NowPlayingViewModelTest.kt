@@ -36,6 +36,7 @@ import net.sigmabeta.chipbox.telemetry.TelemetryDetail
 import net.sigmabeta.chipbox.telemetry.fake.FakeChipboxTelemetry
 import net.sigmabeta.chipbox.telemetry.fake.FakeChipboxTelemetry.Call
 import net.sigmabeta.sage.appcomm.SageEvent
+import net.sigmabeta.sage.coroutines.SageDispatchers
 import net.sigmabeta.sage.logging.BluntHatchet
 import net.sigmabeta.sage.testing.FakeStringProvider
 import kotlin.test.AfterTest
@@ -456,6 +457,7 @@ class NowPlayingViewModelTest {
         stringProvider = FakeStringProvider.ids(),
         hatchet = BluntHatchet(),
         telemetry = telemetry,
+        dispatchers = SageDispatchers.allDefault(),
     )
 
     private suspend fun emitError(director: FakeDirector, reason: PlaybackErrorReason, track: Track?) {

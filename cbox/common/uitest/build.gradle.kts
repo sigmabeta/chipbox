@@ -69,6 +69,7 @@ val harnessDependencies: KotlinDependencyHandler.() -> Unit = {
     implementation(projects.cbox.common.strings.real)
     implementation(libs.sage.testing.uitestHarness)
     implementation(libs.sage.common.di)
+    implementation(libs.sage.common.coroutines)
     implementation(libs.sage.common.viewmodel.factory)
     implementation(libs.sage.common.logging)
     implementation(libs.sage.common.appinfo)

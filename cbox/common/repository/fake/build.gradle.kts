@@ -14,7 +14,6 @@ kotlin {
             dependencies {
                 api(projects.cbox.common.repository.api)
                 api(projects.cbox.common.models.api)
-                implementation(projects.cbox.common.utils.api)
             }
         }
     }

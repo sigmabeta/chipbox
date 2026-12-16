@@ -2,7 +2,7 @@ package net.sigmabeta.chipbox.common.ui.freeform.api
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -36,6 +36,7 @@ abstract class ChipboxFreeformViewModel<S : FreeformState<Model>, Model>(
     initialState: S,
     private val stringProvider: StringProvider,
     private val hatchet: Hatchet,
+    computationDispatcher: CoroutineDispatcher,
 ) : ViewModel(),
     ActionSink {
 
@@ -49,11 +50,12 @@ abstract class ChipboxFreeformViewModel<S : FreeformState<Model>, Model>(
      * [FreeformState.toActual] on every emission. Collected by [ChipboxFreeformEntry], which
      * wires the title bar and hands [FreeformStateActual.content] to the screen's `content` slot.
      *
-     * Derivation runs on [Dispatchers.Default] so a screen's `toActual` can't stall the frame.
+     * Derivation runs on the computation dispatcher (`SageDispatchers.computation`, passed in by
+     * the subclass) so a screen's `toActual` can't stall the frame.
      */
     val uiStateActual: StateFlow<FreeformStateActual<Model>> = _state
         .map { it.toActual(stringProvider) }
-        .flowOn(Dispatchers.Default)
+        .flowOn(computationDispatcher)
         .stateIn(
             scope = viewModelScope,
             started = SharingStarted.Eagerly,
