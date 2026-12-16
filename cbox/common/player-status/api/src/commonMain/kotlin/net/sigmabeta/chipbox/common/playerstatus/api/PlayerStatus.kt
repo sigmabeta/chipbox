@@ -68,6 +68,9 @@ private const val ANIM_DURATION_MS = 300
  */
 const val PLAYER_STATUS_PLAY_PAUSE_TAG: String = "PlayerStatusPlayPause"
 
+/** Test tag for the mini-player's card, so UI tests can read where the bar sits on screen. */
+const val PLAYER_STATUS_TAG: String = "PlayerStatus"
+
 @Composable
 fun PlayerStatus(
     modifier: Modifier = Modifier,
@@ -153,6 +156,7 @@ private fun PlayerStatusCard(
         tonalElevation = 3.dp,
         shadowElevation = CARD_SHADOW_ELEVATION,
         modifier = modifier
+            .testTag(PLAYER_STATUS_TAG)
             .fillMaxWidth()
             .height(CONTAINER_HEIGHT)
             .clickable(onClick = onClick),

@@ -6,6 +6,7 @@ import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ComposeTimeoutException
@@ -36,6 +37,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import net.sigmabeta.chipbox.common.appui.api.ChipboxAppUi
+import net.sigmabeta.chipbox.common.playerstatus.api.PLAYER_STATUS_TAG
 import net.sigmabeta.chipbox.common.ui.components.api.ProvideChipboxText
 import net.sigmabeta.chipbox.models.Artist
 import net.sigmabeta.chipbox.models.Game
@@ -488,6 +490,40 @@ class ChipboxUiTest internal constructor(compose: ComposeUiTest) : SageUiTest(co
         compose.waitForIdle()
     }
 
+    /** Asserts the mini-player and every tab's navigation item (bottom bar or rail) are on screen. */
+    fun assertMiniPlayerAndTabsShown() {
+        compose.onNode(hasTestTag(PLAYER_STATUS_TAG)).assertIsDisplayed()
+        for (label in TAB_LABELS) {
+            compose.onNode(hasText(label) and SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab))
+                .assertIsDisplayed()
+        }
+    }
+
+    /** Scrolls the outermost vertical list to its end, as a user flinging to the bottom would. */
+    fun scrollListToEnd() {
+        val list = compose.onAllNodes(VERTICAL_SCROLLER).onFirst()
+        repeat(MAX_SCROLL_TO_END_STEPS) {
+            val range = list.fetchSemanticsNode().config[SemanticsProperties.VerticalScrollAxisRange]
+            if (range.value() >= range.maxValue()) return
+            list.performSemanticsAction(SemanticsActions.ScrollBy) { scrollBy ->
+                val _ = scrollBy(0f, SCROLL_TO_END_STEP_PX)
+            }
+            compose.waitForIdle()
+        }
+        error("The list did not reach its end in $MAX_SCROLL_TO_END_STEPS steps")
+    }
+
+    /** Asserts the outermost vertical list's last visible row ends above the mini-player's card. */
+    fun assertListEndsAboveMiniPlayer() {
+        val miniPlayerTop = compose.onNode(hasTestTag(PLAYER_STATUS_TAG)).fetchSemanticsNode().boundsInRoot.top
+        val rows = compose.onAllNodes(VERTICAL_SCROLLER).onFirst().onChildren().fetchSemanticsNodes()
+        check(rows.isNotEmpty()) { "The list shows no rows" }
+        val lastBottom = rows.maxOf { it.boundsInRoot.bottom }
+        check(lastBottom <= miniPlayerTop) {
+            "The list's last row ends at $lastBottom px, below the mini-player's top at $miniPlayerTop px"
+        }
+    }
+
     /**
      * Scrolls the outermost vertical list until a node displaying [text] is on screen, whatever kind
      * of row it is. On a phone most of a detail screen is below the fold; prefer
@@ -720,5 +756,12 @@ class ChipboxUiTest internal constructor(compose: ComposeUiTest) : SageUiTest(co
          *  scan-status card's 500ms `sample(REFRESH_MS)` window so the input is collected and a fresh
          *  card render is sampled before the next verb or assertion. */
         const val SCAN_SETTLE_MS = 1_000L
+
+        /** The tab labels (strings-appui.xml), shown on the bottom bar or the rail. */
+        val TAB_LABELS = listOf("Home", "Library", "Search")
+
+        /** Far more than a screen per step, so each [scrollListToEnd] step moves as far as lazy layout allows. */
+        const val SCROLL_TO_END_STEP_PX = 100_000f
+        const val MAX_SCROLL_TO_END_STEPS = 50
     }
 }
