@@ -85,7 +85,8 @@ sealed interface RenderStep {
 
 /**
  * How a platform produces the [CommittedRender] for a cache miss. [RealPcmTrackSourceFactory]
- * calls [prepare] before staging the track and [start] once it is staged; everything else (the
+ * calls [prepare] before staging the track and [start] once it is staged (or [startInMemory],
+ * for a launcher that [takesTrackInMemory]); everything else (the
  * cache key, the warm-hit path, the re-check after staging, the janitor) stays in the factory.
  *
  * The default, [InProcessRenderLauncher], is what Android and desktop run.
@@ -105,4 +106,21 @@ interface LiveRenderLauncher {
         stagedFile: Path,
         stagingTrackDir: Path,
     ): CommittedRender
+
+    /**
+     * True when this launcher takes a track's files as bytes ([startInMemory]) instead of staged
+     * in a directory ([start]). The factory then never writes the track to its file system.
+     * False by default: the
+     * in-process launcher (Android, desktop) stages to its file system as it always has.
+     */
+    val takesTrackInMemory: Boolean get() = false
+
+    /**
+     * Starts rendering [track] (as the emulator should see it) from [staged], the files
+     * [stageTrack] would have written. Called instead of [start] when [takesTrackInMemory]. The
+     * launcher may take over a file's bytes when [StagedTrackFile.exclusive], and must not
+     * change the others.
+     */
+    suspend fun startInMemory(emulator: Emulator, track: Track, staged: StagedTrack): CommittedRender =
+        throw UnsupportedOperationException("${this::class.simpleName} renders tracks staged on a file system")
 }

@@ -10,10 +10,12 @@ import net.sigmabeta.chipbox.models.Track
 import net.sigmabeta.chipbox.player.cache.real.CommittedRender
 import net.sigmabeta.chipbox.player.cache.real.LiveRenderLauncher
 import net.sigmabeta.chipbox.player.cache.real.RenderStep
+import net.sigmabeta.chipbox.player.cache.real.StagedTrack
 import net.sigmabeta.chipbox.player.emulators.Emulator
 import net.sigmabeta.sage.logging.Hatchet
 import okio.FileSystem
 import okio.Path
+import org.khronos.webgl.ArrayBuffer
 import org.khronos.webgl.Int16Array
 import org.khronos.webgl.Int8Array
 
@@ -24,9 +26,11 @@ import org.khronos.webgl.Int8Array
  * [prepare] starts the worker if needed and loads the emulator's core there (the page never
  * fetches a core's module itself: selection reads vgmstream's extensions through
  * [workerExtensions] too); a missing or broken module fails here with the shared
- * classified `WasmLoadFailure` message, as it would in process. [start] reads the track's staged
- * files out of the page's [fileSystem], deletes them, transfers them to the worker and opens a
- * worker render; the page then only appends committed chunks to the cache file.
+ * classified `WasmLoadFailure` message, as it would in process. The factory hands it a track's
+ * files as bytes ([startInMemory]), which it transfers to the worker to open a worker render
+ * without staging them on the page; [start] still takes a track staged in the page's
+ * [fileSystem] (it reads the files back and deletes them). Either way the page then only appends
+ * committed chunks to the cache file.
  *
  * Flow control: chunks of up to [chunkFrames] frames, at most [window] unacknowledged. The worker
  * renders at full speed until the window is full; the page returns one credit per chunk as the
@@ -71,13 +75,43 @@ class WorkerRenderLauncher(
             // The worker stages its own copy; nothing reads the page's copy after this.
             fileSystem.deleteRecursively(stagingTrackDir, mustExist = false)
         }
+        return open(core, track, stagedFile.name, files)
+    }
+
+    /** The web app's path: the factory hands the track's files over as bytes, never staged on the page. */
+    override val takesTrackInMemory: Boolean get() = true
+
+    /**
+     * Sends [staged]'s files to the worker without writing them to the page's file system. An
+     * exclusive file's buffer is transferred as it is (the fetched `_lib` is not copied at all);
+     * the caller's main-file bytes, and any buffer already being transferred, go as a copy.
+     */
+    override suspend fun startInMemory(emulator: Emulator, track: Track, staged: StagedTrack): CommittedRender {
+        val core = coreOf(emulator)
+        val transferred = mutableListOf<ArrayBuffer>()
+        val files = staged.files.map { file ->
+            val view = file.bytes.unsafeCast<Int8Array>()
+            val whole = view.byteOffset == 0 && view.byteLength == view.buffer.byteLength
+            // A transfer list may name a buffer only once.
+            val buffer = if (file.exclusive && whole && transferred.none { it === view.buffer }) {
+                view.buffer
+            } else {
+                copyOf(file.bytes)
+            }
+            transferred += buffer
+            StagedFile(file.name, buffer)
+        }
+        return open(core, track, staged.mainFile, files)
+    }
+
+    private suspend fun open(core: String, track: Track, mainFile: String, files: List<StagedFile>): CommittedRender {
         val render = WorkerCommittedRender(client, client.nextRenderNumber(), track, hatchet, clock)
         render.open(
             EmulatorWorkerRequest.OpenRender(
                 id = client.nextRequestId(),
                 render = render.number,
                 core = core,
-                mainFile = stagedFile.name,
+                mainFile = mainFile,
                 files = files,
                 trackNumber = track.trackNumber,
                 trackLengthMs = track.trackLengthMs,
@@ -94,13 +128,19 @@ class WorkerRenderLauncher(
         ?: throw EmulatorWorkerException("${emulator::class.simpleName} has no core in the emulator worker")
 
     /** The bytes as an ArrayBuffer that holds exactly them, so it can be transferred. */
-    private fun transferable(bytes: ByteArray): org.khronos.webgl.ArrayBuffer {
+    private fun transferable(bytes: ByteArray): ArrayBuffer {
         val view = bytes.unsafeCast<Int8Array>()
         return if (view.byteOffset == 0 && view.byteLength == view.buffer.byteLength) {
             view.buffer
         } else {
-            Int8Array(view.buffer.slice(view.byteOffset, view.byteOffset + view.byteLength)).buffer
+            copyOf(bytes)
         }
+    }
+
+    /** A new ArrayBuffer holding a copy of exactly [bytes]. */
+    private fun copyOf(bytes: ByteArray): ArrayBuffer {
+        val view = bytes.unsafeCast<Int8Array>()
+        return view.buffer.slice(view.byteOffset, view.byteOffset + view.byteLength)
     }
 
     companion object {

@@ -33,7 +33,8 @@ import okio.Path
  * A miss's live render comes from [renderLauncher]. The default, [InProcessRenderLauncher], runs
  * the emulator in this process on [emulatorDispatcher] (Android and desktop); the web app supplies
  * one that renders in its emulator worker. The launcher readies the backend before staging and owns
- * the staging directory once the track is staged.
+ * the staging directory once the track is staged. A launcher that [LiveRenderLauncher.takesTrackInMemory]
+ * (the web worker's) gets the staged files as bytes instead, and nothing is written to [stagingDir].
  */
 class RealPcmTrackSourceFactory(
     private val emulators: List<Emulator>,
@@ -83,23 +84,36 @@ class RealPcmTrackSourceFactory(
         // of upfront WASM transfer. A warm hit above never needs it.
         renderLauncher.prepare(emulator)
 
-        val stagingTrackDir = stagingDir / "track-${track.id}"
-        val stagedFile = stageTrack(
-            track = track,
-            ext = ext,
-            mainBytes = bytes,
-            stagingTrackDir = stagingTrackDir,
-            fileSystem = fileSystem,
-            contentSourceRegistry = contentSourceRegistry,
-            hatchet = hatchet,
-        )
+        val render = if (renderLauncher.takesTrackInMemory) {
+            // The web app's worker stages its own copy: writing the track to the page's file
+            // system only to read it back would cost the main thread a copy each way.
+            val staged = stageTrackInMemory(
+                track = track,
+                ext = ext,
+                mainBytes = bytes,
+                contentSourceRegistry = contentSourceRegistry,
+                hatchet = hatchet,
+            )
+            renderLauncher.startInMemory(emulator, track.asStagedPlaybackTrack(), staged)
+        } else {
+            val stagingTrackDir = stagingDir / "track-${track.id}"
+            val stagedFile = stageTrack(
+                track = track,
+                ext = ext,
+                mainBytes = bytes,
+                stagingTrackDir = stagingTrackDir,
+                fileSystem = fileSystem,
+                contentSourceRegistry = contentSourceRegistry,
+                hatchet = hatchet,
+            )
 
-        val render = renderLauncher.start(
-            emulator = emulator,
-            track = track.asStagedPlaybackTrack(),
-            stagedFile = stagedFile,
-            stagingTrackDir = stagingTrackDir,
-        )
+            renderLauncher.start(
+                emulator = emulator,
+                track = track.asStagedPlaybackTrack(),
+                stagedFile = stagedFile,
+                stagingTrackDir = stagingTrackDir,
+            )
+        }
         // Re-check: a concurrent writer may have sealed the entry while we were staging.
         val reader = closingOnFailure(render) { PcmCacheFile.openForRead(fileSystem, pcmCacheDir, key) }
         if (reader != null) {
