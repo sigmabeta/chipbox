@@ -1,6 +1,6 @@
 # `:features:home:api`
 
-> The Home screen's Voyager route key — the navigable destination for the app's landing tab.
+> The Home tab's route key — the navigable destination for the app's landing tab.
 
 The public surface other features depend on to navigate to Home. As a feature
 `:api` module it exports the `@Serializable` route key, the screen's
@@ -11,7 +11,7 @@ lives in `:features:home:real`.
 
 | File | What it is |
 | --- | --- |
-| `Home.kt` | `@Serializable data object Home` — the Voyager route key for the Home screen. `ChipboxScreens.screenFor(Home)` maps it to the `Screen` that renders `HomeRoute`. |
+| `Home.kt` | `@Serializable data object Home` — the route key for the Home tab root. Tab roots are not screens (`ChipboxScreens.screenFor(Home)` throws); Home selects its tab through `tabKeyFor`. |
 | `HomeState.kt` | `HomeState : ListState` plus `HomeSectionState` — assembles the section rows and first-run empty state. |
 | `HomeAction.kt` | `HomeAction : ChipboxAction` — game/artist/song clicks, RNG actions, folder/rescan CTAs, and now-playing card events. |
 | `module/HomeModule.kt` | The `HomeModule` extension point and its `HomeModuleSection` result type; concrete modules implement this from `:real`. |
@@ -19,9 +19,9 @@ lives in `:features:home:real`.
 ## Why depend on this module
 
 Depend on `:features:home:api` whenever you need to *navigate to* Home without
-pulling in its implementation — e.g. emitting `ChipboxEvent.NavigateTo(Home)`, or
-registering the route in `ChipboxScreens`. It carries no UI, ViewModel, or DI, so
-it stays a cheap, leaf-ish dependency. The app wires the screen itself via
+pulling in its implementation — e.g. emitting `ChipboxEvent.NavigateTo(Home)`,
+which the shell maps to the Home tab. It carries no UI, ViewModel, or DI, so it
+stays a cheap, leaf-ish dependency. The app wires the screen itself via
 `:features:home:real`.
 
 ## Using it

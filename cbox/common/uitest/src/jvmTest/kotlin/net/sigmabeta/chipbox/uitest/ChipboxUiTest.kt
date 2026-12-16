@@ -91,6 +91,13 @@ fun runChipboxUiTest(block: ChipboxUiTest.() -> Unit) = runSageUiTest(
     block = block,
 )
 
+/** The tab labels (strings-appui.xml), shown on the bottom bar or the rail. */
+internal val TAB_LABELS = listOf("Home", "Library", "Search")
+
+/** Matches the navigation item (bottom bar or rail) for the tab labelled [label]. */
+internal fun tabNode(label: String): SemanticsMatcher =
+    hasText(label) and SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab)
+
 @OptIn(ExperimentalTestApi::class)
 class ChipboxUiTest internal constructor(compose: ComposeUiTest) : SageUiTest(compose) {
     private val graph = createTestAppGraph()
@@ -497,9 +504,23 @@ class ChipboxUiTest internal constructor(compose: ComposeUiTest) : SageUiTest(co
     fun assertMiniPlayerAndTabsShown() {
         compose.onNode(hasTestTag(PLAYER_STATUS_TAG)).assertIsDisplayed()
         for (label in TAB_LABELS) {
-            compose.onNode(hasText(label) and SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab))
-                .assertIsDisplayed()
+            compose.onNode(tabNode(label)).assertIsDisplayed()
         }
+    }
+
+    /**
+     * Clicks the node announced with the accessibility content description [description], e.g. a
+     * top-bar button.
+     */
+    fun clickContentDescription(description: String) {
+        pauseForObservation()
+        compose.onNode(hasContentDescription(description)).performClick()
+        compose.waitForIdle()
+    }
+
+    /** Asserts a node announced with the accessibility content description [description] is on screen. */
+    fun assertContentDescriptionShown(description: String) {
+        compose.onNode(hasContentDescription(description)).assertIsDisplayed()
     }
 
     /** Scrolls the outermost vertical list to its end, as a user flinging to the bottom would. */
@@ -759,9 +780,6 @@ class ChipboxUiTest internal constructor(compose: ComposeUiTest) : SageUiTest(co
          *  scan-status card's 500ms `sample(REFRESH_MS)` window so the input is collected and a fresh
          *  card render is sampled before the next verb or assertion. */
         const val SCAN_SETTLE_MS = 1_000L
-
-        /** The tab labels (strings-appui.xml), shown on the bottom bar or the rail. */
-        val TAB_LABELS = listOf("Home", "Library", "Search")
 
         /** Far more than a screen per step, so each [scrollListToEnd] step moves as far as lazy layout allows. */
         const val SCROLL_TO_END_STEP_PX = 100_000f

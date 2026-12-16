@@ -2,8 +2,6 @@ package net.sigmabeta.chipbox.uitest
 
 import android.os.SystemClock
 import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.click
@@ -101,10 +99,7 @@ class KeyboardOverlayTest {
         }
 
         for (label in TAB_LABELS) {
-            val tabRect = boundsOf(
-                hasText(label) and SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab),
-                "$label tab",
-            )
+            val tabRect = boundsOf(tabNode(label), "$label tab")
             checkOnScreen("$label tab", tabRect, ime)
             checkAboveIme("$label tab", tabRect, ime)
         }
@@ -185,8 +180,5 @@ class KeyboardOverlayTest {
         const val POLL_MS = 100L
         const val STABLE_SAMPLES = 3
         const val TOLERANCE_PX = 1.5f
-
-        /** The tab labels (strings-appui.xml), the same set the shared harness asserts. */
-        val TAB_LABELS = listOf("Home", "Library", "Search")
     }
 }
