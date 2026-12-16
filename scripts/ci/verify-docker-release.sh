@@ -27,6 +27,7 @@
 #       from the runner's installDist, smoked through the shared script, emsdk outside the workspace
 #     - its gradle-tasks expression runs the bundle + server tasks on every event and jsNodeTest
 #       only outside pull requests (main pushes and workflow_dispatch)
+#     - it does not override either daemon's 4 GB JVM args and caps JS test-executable links at two
 #   Dockerfile
 #     - CHIPBOX_BUILD_* args carry deterministic build identity (the context has no .git)
 #
@@ -349,9 +350,12 @@ check(!pr_tasks.include?('jsNodeTest'),
       "(got #{pr_tasks.join(' ')})")
 check(w['extra-gradle-args'].to_s.split.include?('-Pchipbox.skipNative'),
       'CI web job must build with -Pchipbox.skipNative')
-check(w['extra-gradle-args'].to_s.split.include?('-Pkotlin.daemon.jvmargs=-Xmx6g'),
-      "CI web job must give the Kotlin daemon 6 GB (-Pkotlin.daemon.jvmargs=-Xmx6g) so the JS " \
-      'test-executable links do not OOM')
+web_extra = w['extra-gradle-args'].to_s.split
+check(!web_extra.any? { |a| a =~ /\A-[DP](?:org\.gradle\.jvmargs|kotlin\.daemon\.jvmargs)(?:=|\z)/ },
+      'CI web job must not override the daemon JVM args: both are capped at 4 GB in gradle.properties')
+check(web_extra.include?('-Psage.js.testLinkParallelism=2'),
+      'CI web job must cap concurrent JS test-executable links at two ' \
+      '(-Psage.js.testLinkParallelism=2) so peak heap fits the 4 GB Kotlin daemon')
 check(w['extra-gradle-args'].to_s.split.include?('-Pkotlin.incremental.js.ir=false'),
       "CI web job must disable Kotlin/JS IR incremental linking (-Pkotlin.incremental.js.ir=false), " \
       'whose per-executable caches a fresh runner never reuses')
