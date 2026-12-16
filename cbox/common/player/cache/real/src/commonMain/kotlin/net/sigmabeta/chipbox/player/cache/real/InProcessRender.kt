@@ -1,6 +1,7 @@
 package net.sigmabeta.chipbox.player.cache.real
 
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.yield
 import net.sigmabeta.chipbox.models.Track
@@ -40,10 +41,11 @@ class InProcessRenderLauncher(
         // Construct on the emulator thread: the constructor calls into the native core
         // (loadTrack), which must not run concurrently with another track's generate/teardown of
         // the shared singleton.
-        var constructed = false
+        var built: EmulatorPcmSource? = null
+        var handedOver = false
         try {
-            val source = withContext(emulatorDispatcher) {
-                EmulatorPcmSource(
+            withContext(emulatorDispatcher) {
+                built = EmulatorPcmSource(
                     emulator = emulator,
                     track = track,
                     stagedFile = stagedFile,
@@ -58,11 +60,21 @@ class InProcessRenderLauncher(
                     measureLoudness = false,
                 )
             }
-            constructed = true
-            return InProcessCommittedRender(source)
+            val render = InProcessCommittedRender(checkNotNull(built))
+            handedOver = true
+            return render
         } finally {
-            // The source deletes the directory when it closes; if it was never built, nothing will.
-            if (!constructed) fileSystem.deleteRecursively(stagingTrackDir, mustExist = false)
+            if (!handedOver) {
+                // withContext throws if the caller was cancelled while the source was being built,
+                // even when it was built: tear it down (which also deletes the directory). A source
+                // that was never built leaves only the directory to delete.
+                val orphan = built
+                if (orphan != null) {
+                    withContext(NonCancellable) { orphan.close() }
+                } else {
+                    fileSystem.deleteRecursively(stagingTrackDir, mustExist = false)
+                }
+            }
         }
     }
 }
