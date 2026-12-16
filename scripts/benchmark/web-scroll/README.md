@@ -4,7 +4,7 @@ A repeatable, scripted measurement of **scroll smoothness in the web app while a
 core renders a track into the in-memory PCM cache**. It drives the real app in headless
 Chrome over the DevTools Protocol (CDP) with zero npm dependencies, and records the browser
 console alongside the metrics. It is a **measurement, not a CI gate**: use it to compare
-changes (for example moving emulation into a Web Worker) on the same machine.
+changes (such as the emulator worker's render path) on the same machine.
 
 ## What it measures
 
@@ -149,32 +149,35 @@ that window.
   The script enables SwiftShader software WebGL (`--use-angle=swiftshader
   --enable-unsafe-swiftshader`), because Skiko's Compose canvas needs a WebGL context and
   the headless shell has no GPU.
-- A library corpus (default `$CHIPBOX_CORPUS` or `~/projects/chipbox-tools/corpus`; pass
-  `--corpus <dir>`). The corpus is read-only.
-- For the default build step: the Emscripten SDK at `$EMSDK`/`$HOME/emsdk` and
-  `gradle-lane` (the build runs `gradle-lane chipbox ./gradlew :apps:js:verifyWebBundle
-  :apps:server:installDist -Psage.js=true …`).
+- A library corpus (`$CHIPBOX_CORPUS` or `--corpus <dir>`). It is required whenever the script
+  starts the server (the default build or `--dist`) and is not needed with `--url`; the script
+  fails with exit 2 if neither is set. The corpus is read-only.
+- For the default build step: the Emscripten SDK at `$EMSDK`/`$HOME/emsdk`. The build runs
+  `./gradlew :apps:js:verifyWebBundle :apps:server:installDist -Psage.js=true …` (override the
+  Gradle command with `GRADLE_CMD`).
 
 ## Running
 
 ```sh
 # Build the bundle + server distribution, then measure with the defaults:
-scripts/benchmark/web-scroll.sh --label baseline-main
+scripts/benchmark/web-scroll.sh --corpus /path/to/library --label baseline-main
 
 # Reuse an already-built server installDist (no Gradle invocation):
-scripts/benchmark/web-scroll.sh --dist apps/server/build/install/chipbox-server \
+scripts/benchmark/web-scroll.sh --corpus /path/to/library \
+  --dist apps/server/build/install/chipbox-server \
   --label baseline-dist --repeat 3 --track-ext miniusf
 
-# Measure an already-running app (no build, no server started):
+# Measure an already-running app (no build, no server started; no corpus needed):
 scripts/benchmark/web-scroll.sh --url http://127.0.0.1:8080 --label against-dev \
   --seconds 5 --repeat 1
 
 # Heavy core vs light core, 3 repeats:
-scripts/benchmark/web-scroll.sh --label baseline-main --repeat 3 --track-ext miniusf
-scripts/benchmark/web-scroll.sh --label baseline-main-light --repeat 3 --track-ext spc --seconds 1
+scripts/benchmark/web-scroll.sh --corpus /path/to/library --label baseline-main --repeat 3 --track-ext miniusf
+scripts/benchmark/web-scroll.sh --corpus /path/to/library --label baseline-main-light --repeat 3 --track-ext spc --seconds 1
 
 # Exact track, 4x CPU throttle, strict exit code:
-scripts/benchmark/web-scroll.sh --dist apps/server/build/install/chipbox-server \
+scripts/benchmark/web-scroll.sh --corpus /path/to/library \
+  --dist apps/server/build/install/chipbox-server \
   --label survey-miniusf-t4 --track-id 359 --cpu-throttle 4 --seconds 5 --strict
 ```
 
@@ -182,7 +185,7 @@ Options:
 
 | Option | Default | Meaning |
 | --- | --- | --- |
-| `--corpus <dir>` | `$CHIPBOX_CORPUS` or `~/projects/chipbox-tools/corpus` | Library root for the server the script starts. |
+| `--corpus <dir>` | `$CHIPBOX_CORPUS` | Library root for the server the script starts; required when the script starts a server (not with `--url`). |
 | `--dist <dir>` | — | Server `installDist` dir; skips the Gradle build and starts that server. Accepts either the distribution dir or its parent. |
 | `--url <base url>` | — | Use an already-running app; skips build and server. |
 | `--label <name>` | `default` | Run name, also the default output folder name. |
@@ -287,9 +290,9 @@ commits — absolute numbers include the host's CPU and software WebGL renderer.
 - `Emulation.setCPUThrottlingRate` throttles the page **main thread** (a fixed 200M-iteration
   loop took ~102 ms at rate 1 and ~390 ms at rate 4). Dedicated `Worker` and `AudioWorklet`
   threads were not throttled in the same test (fixed work took the same wall time at rates
-  1 and 4). A future slice that moves emulation into a dedicated Worker therefore needs to
-  keep that in mind: page-throttled runs would slow canvas/main-thread work but not the
-  worker's emulation.
+  1 and 4). Cache misses render in the emulator worker (`chipbox-worker.js`), a dedicated
+  `Worker`, so page-throttled runs slow canvas/main-thread work but not the worker's
+  emulation; keep that in mind when comparing throttled runs.
 - The forced 60 Hz compositor rAF can hide main-thread work between 8.3 and 16.7 ms that a
   120 Hz display would miss; the heartbeat and derived 120 Hz columns expose that work.
 - Skia renders through software WebGL in the headless shell, so frame times are those of

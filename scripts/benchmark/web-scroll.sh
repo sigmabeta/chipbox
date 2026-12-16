@@ -2,9 +2,10 @@
 #
 # web-scroll.sh — headless-Chrome scroll-smoothness measurement for the web app.
 #
-# Measures requestAnimationFrame cadence and long tasks while scrolling the long track list,
-# first with nothing rendering (idle) and then while an emulator core renders a chosen track
-# into the PCM cache (render). A measurement tool, not a CI gate.
+# Measures requestAnimationFrame cadence and long tasks while scrolling the long track list in
+# several windows: idle (information only), while an emulator core renders a chosen track into the
+# PCM cache (render), while the track plays from its completed cache (playing, the verdict's
+# baseline), and while it is paused (information only). A measurement tool, not a CI gate.
 #
 # Usage:
 #   CHROME_BIN=/path/to/chrome-headless-shell scripts/benchmark/web-scroll.sh [options]
@@ -23,9 +24,9 @@ Measures web-app scroll smoothness in headless Chrome while an emulator core ren
 Requires CHROME_BIN to point at a headless Chrome binary (no npm dependencies are used).
 
 Options:
-  --corpus <dir>       Library corpus directory (default: $CHIPBOX_CORPUS or
-                       ~/projects/chipbox-tools/corpus). Only used when this script starts
-                       the server.
+  --corpus <dir>       Library corpus directory (default: $CHIPBOX_CORPUS). Required when this
+                       script starts the server, either the default build or with --dist; not
+                       needed with --url. Fails with exit 2 if neither is set.
   --dist <dir>         Use an already-built apps/server installDist directory and skip the
                        Gradle build (e.g. apps/server/build/install/chipbox-server).
   --url <base url>     Measure an already-running app at this base URL (skip build and server).
@@ -58,7 +59,9 @@ Options:
 Environment:
   CHROME_BIN           Required. Headless Chrome binary. Example:
                          export CHROME_BIN="$HOME/Library/Caches/ms-playwright/chromium_headless_shell-<build>/chrome-headless-shell-mac-arm64/chrome-headless-shell"
-  CHIPBOX_CORPUS       Default corpus directory.
+  CHIPBOX_CORPUS       Corpus directory when --corpus is not passed (required when the script
+                       starts the server).
+  GRADLE_CMD           Gradle command for the default build step (default: ./gradlew).
   EMSDK                Emscripten SDK for the bundle build (default: $HOME/emsdk).
 
 Outputs written under --out: results.json, console.log, server.log (if started),
@@ -68,7 +71,7 @@ EOF
 
 URL=""
 DIST_DIR=""
-CORPUS=""
+CORPUS="${CHIPBOX_CORPUS:-}"
 CORPUS_EXPLICIT=0
 LABEL="default"
 OUT_OPT=""
@@ -184,8 +187,12 @@ fi
 mkdir -p "$OUT"
 
 if [ -z "$URL" ]; then
-  if [ "$CORPUS_EXPLICIT" -eq 0 ]; then
-    CORPUS="${CHIPBOX_CORPUS:-$HOME/projects/chipbox-tools/corpus}"
+  if [ -z "$CORPUS" ]; then
+    cat >&2 <<'EOF'
+web-scroll: no corpus directory set.
+Pass --corpus <dir> or set CHIPBOX_CORPUS; a server started by this script needs the library corpus.
+EOF
+    exit 2
   fi
   if [ ! -d "$CORPUS" ]; then
     echo "web-scroll: corpus directory not found: $CORPUS (pass --corpus <dir>)" >&2
@@ -260,12 +267,9 @@ if [ -n "$URL" ]; then
   WAIT_FLAG=""
 else
   if [ -z "$DIST_DIR" ]; then
-    if ! command -v gradle-lane >/dev/null 2>&1; then
-      echo "web-scroll: gradle-lane is required for the build step (or pass --dist/--url)" >&2
-      exit 2
-    fi
+    read -r -a GRADLE <<< "${GRADLE_CMD:-./gradlew}"
     echo "web-scroll: building web bundle + server distribution (log: $OUT/build.log)"
-    if ! ( cd "$REPO_ROOT" && EMSDK="${EMSDK:-$HOME/emsdk}" gradle-lane chipbox ./gradlew \
+    if ! ( cd "$REPO_ROOT" && EMSDK="${EMSDK:-$HOME/emsdk}" "${GRADLE[@]}" \
         :apps:js:verifyWebBundle :apps:server:installDist \
         -Psage.js=true -Dorg.gradle.isolated-projects=false \
         -Dorg.gradle.configureondemand=false --no-parallel ) > "$OUT/build.log" 2>&1; then
