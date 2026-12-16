@@ -10,13 +10,13 @@ export const BLOCKED_MS_FLOOR_PER_5S = 5;
 
 /**
  * How much more main-thread task time per second the paused page may show than the freshly loaded
- * one before its control window is invalid. The paused page should do no playback work, and in
- * earlier runs the two measured within about 1% of each other (paused 888-895, fresh 887-895 task
- * ms/s, a spread under 10 ms/s). 25 ms/s is well above that noise, and a page still feeding audio
- * or rendering would exceed it; such a control would carry playback work into the reference and
- * make the render look better than it is.
+ * one before its control window is invalid. Both are measured with the heartbeat stopped, so they
+ * are the page's own work. A diagnostic run measured fresh 2.9, paused 3.3 and the same page
+ * playing the cached track 46.7 task ms/s: playback adds about 44 ms/s, and a paused page differs
+ * from a fresh one by well under 1. 15 ms/s sits far above that noise and well below playback; a
+ * control still doing playback work would carry it into the reference and flatter the render.
  */
-export const PAUSED_ACTIVITY_MARGIN_MS_PER_S = 25;
+export const PAUSED_ACTIVITY_MARGIN_MS_PER_S = 15;
 
 const finite = (value) => (typeof value === 'number' && Number.isFinite(value) ? value : null);
 

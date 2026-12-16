@@ -12,7 +12,7 @@ const windowOf = ({ gaps = 0, blocked = 0, raf = 0, longTasks = 0, valid = true 
     longTasks: { supported: true, count: longTasks },
   },
   // Read for control windows only: the paused page's and the fresh page's still activity.
-  control: { pausedActivity: { taskMsPerSec: 890 }, freshActivity: { taskMsPerSec: 889 } },
+  control: { pausedActivity: { taskMsPerSec: 3.3 }, freshActivity: { taskMsPerSec: 2.9 } },
 });
 
 const repeatsOf = (render, control, extra = {}) => render.map((gaps, index) => ({
@@ -123,12 +123,12 @@ test('a missing figure makes the repeat invalid instead of reading as 0', () => 
 
 test('a control whose paused page still did playback work does not count', () => {
   const busy = passingRepeats();
-  busy[3].control.control.pausedActivity.taskMsPerSec = 889 + PAUSED_ACTIVITY_MARGIN_MS_PER_S + 1;
+  busy[3].control.control.pausedActivity.taskMsPerSec = 2.9 + PAUSED_ACTIVITY_MARGIN_MS_PER_S + 1;
   const result = computeMatchedVerdict(busy, 5);
   assert.equal(result.validRepeats, 4);
   assert.match(result.invalid[0].problems.join(), /control: paused page still did work/);
   const within = passingRepeats();
-  within[3].control.control.pausedActivity.taskMsPerSec = 889 + PAUSED_ACTIVITY_MARGIN_MS_PER_S;
+  within[3].control.control.pausedActivity.taskMsPerSec = 2.9 + PAUSED_ACTIVITY_MARGIN_MS_PER_S;
   assert.equal(computeMatchedVerdict(within, 5).validRepeats, 5);
   const unmeasured = passingRepeats();
   delete unmeasured[3].control.control;
@@ -157,4 +157,17 @@ test('a strict run exits non-zero unless the verdict is PASS; any invalid window
   assert.equal(exitCodeFor({ allValid: true, strict: true, verdict: 'PASS' }), 0);
   assert.equal(exitCodeFor({ allValid: false, strict: false, verdict: 'PASS' }), 1);
   assert.equal(exitCodeFor({ allValid: true, strict: false, verdict: 'INCONCLUSIVE' }), 0);
+});
+
+test('the paused check separates the measured fresh, paused and playing pages', () => {
+  // A diagnostic run's still activity with the heartbeat stopped (task ms/s): fresh 2.9, paused
+  // 3.3, playing 46.7. A paused page that read like the playing one must be rejected with margin.
+  const asMeasured = (paused) => {
+    const repeats = passingRepeats();
+    repeats[0].control.control = { pausedActivity: { taskMsPerSec: paused }, freshActivity: { taskMsPerSec: 2.9 } };
+    return computeMatchedVerdict(repeats, 5).validRepeats;
+  };
+  assert.equal(asMeasured(3.3), 5, 'the paused page counts');
+  assert.equal(asMeasured(46.7), 4, 'a page still playing does not');
+  assert.ok(46.7 - 2.9 > 2 * PAUSED_ACTIVITY_MARGIN_MS_PER_S, 'playing clears the margin at least twice over');
 });

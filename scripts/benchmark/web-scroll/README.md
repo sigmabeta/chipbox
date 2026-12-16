@@ -93,10 +93,12 @@ Any window is also `INVALID` when (`windowProblems` in `verdict.mjs`):
 - a figure the verdict reads (gaps and blocked time over 8.3 ms, rAF intervals over 33.3 ms,
   long tasks) is missing. A missing figure is never read as 0;
 - for a control: the paused page's still activity, measured just before the window, is
-  missing or more than **25 task ms/s** above the freshly loaded page's. A paused page should do
-  no playback work; earlier runs measured the two within about 1% (a spread under 10 ms/s), so
-  25 ms/s is clear of that noise, and a control still feeding audio would carry playback work into
-  the reference.
+  missing or more than **15 task ms/s** above the freshly loaded page's. Still activity is
+  Chrome's `TaskDuration` over 2 s with the heartbeat stopped (the heartbeat fills every idle
+  moment, so with it running a page reads ~890 ms/s whatever it does). A diagnostic run measured
+  fresh 2.9, paused 3.3 and playing 46.7 task ms/s; 15 is far above the paused page's noise and
+  well below playback. The playing figure is recorded on every control
+  (`control.playingActivity`, information only).
 
 A long task counts for every window it overlaps, including one that began just before the
 window and ran into it (`longTasksInWindow`, tested by

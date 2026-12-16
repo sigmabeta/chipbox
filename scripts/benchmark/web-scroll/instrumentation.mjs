@@ -64,12 +64,29 @@ export const INSTRUMENTATION_SOURCE = String.raw`
 
   // Main-thread heartbeat: a MessageChannel ping-pong runs as fast as the event loop
   // allows (no timer clamping). Consecutive callback gaps reveal main-thread blocks even
-  // when the 60 Hz rAF cadence is unchanged.
+  // when the 60 Hz rAF cadence is unchanged. It fills every idle moment, so it is stopped
+  // (stopHeartbeat) while the page's own still activity is measured: with it running, extra
+  // work mostly displaces heartbeat time instead of adding to the page's task time.
+  state.heartbeatOn = true;
   try {
     if (typeof MessageChannel !== 'undefined') {
       const channel = new MessageChannel();
-      const postPing = () => channel.port2.postMessage(0);
+      let pingInFlight = false;
+      const postPing = () => {
+        pingInFlight = true;
+        channel.port2.postMessage(0);
+      };
+      state.stopHeartbeat = () => {
+        state.heartbeatOn = false;
+      };
+      state.startHeartbeat = () => {
+        state.heartbeatOn = true;
+        state.lastPing = null;
+        if (!pingInFlight) postPing();
+      };
       channel.port1.onmessage = () => {
+        pingInFlight = false;
+        if (!state.heartbeatOn) return;
         const now = performance.now();
         if (state.recording && state.lastPing != null) {
           const gap = Math.max(0, now - state.lastPing);

@@ -53,6 +53,7 @@ const PLAY_PAUSE_RE = /PlayPauseClicked/;
 const PAUSE_SETTLE_MS = 2000;
 // How long the page is left still to read its main-thread activity.
 const STILL_ACTIVITY_MS = 2000;
+const STILL_SETTLE_MS = 100;
 const CACHE_COMPLETE_RE = /Cache write complete for (.*): (\d+) frames \(([\d.]+)s audio\) in ([\d.]+)s \(([\d.]+)x realtime\)\./;
 
 class RetryableError extends Error {}
@@ -1056,7 +1057,9 @@ async function main() {
 
     /**
      * The page's main-thread work over [ms] with no input: Chrome's cumulative task and script
-     * durations, per second. Shows whether a paused track still does playback work.
+     * durations, per second. Shows whether a paused track still does playback work. The
+     * heartbeat is stopped meanwhile: it fills every idle moment, so with it running the page
+     * reads ~890 task ms/s whatever it does, and extra work only displaces heartbeat time.
      */
     async function stillActivity(ms) {
       const read = async () => {
@@ -1064,9 +1067,13 @@ async function main() {
         const byName = Object.fromEntries(metrics.map((metric) => [metric.name, metric.value]));
         return { task: byName.TaskDuration ?? 0, script: byName.ScriptDuration ?? 0 };
       };
+      await evaluateValue(session, 'window.__webScrollMetrics.stopHeartbeat?.(), true');
+      // Let a ping already queued run out before the first reading.
+      await sleep(STILL_SETTLE_MS);
       const before = await read();
       await sleep(ms);
       const after = await read();
+      await evaluateValue(session, 'window.__webScrollMetrics.startHeartbeat?.(), true');
       const perSecond = (key) => ((after[key] - before[key]) * 1000) / (ms / 1000);
       return { taskMsPerSec: perSecond('task'), scriptMsPerSec: perSecond('script') };
     }
@@ -1209,6 +1216,9 @@ async function main() {
      * scrolled from the same position, the same way, for the same time as the render window.
      */
     async function controlWindowFor(repeatNo, renderComplete, freshActivity) {
+      // Information: the same page while the cached track plays, the work the paused check
+      // must be able to see.
+      const playingActivity = await stillActivity(STILL_ACTIVITY_MS);
       const paused = await pauseTarget();
       const pausedActivity = await stillActivity(STILL_ACTIVITY_MS);
       await scrollToTop();
@@ -1233,6 +1243,7 @@ async function main() {
           `gaps>8.3ms=${gaps} blocked=${run.metrics.mainThreadGapMs.blockedOver8_3Ms}ms ` +
           `still activity paused ${pausedActivity.taskMsPerSec.toFixed(1)} task / ${pausedActivity.scriptMsPerSec.toFixed(1)} script ms/s ` +
           `vs fresh page ${freshActivity.taskMsPerSec.toFixed(1)} / ${freshActivity.scriptMsPerSec.toFixed(1)} ` +
+          `(playing ${playingActivity.taskMsPerSec.toFixed(1)} / ${playingActivity.scriptMsPerSec.toFixed(1)}) ` +
           `load1=${run.load.oneMinuteStart.toFixed(2)}/${run.load.oneMinuteEnd.toFixed(2)}`,
       );
       return {
@@ -1243,7 +1254,7 @@ async function main() {
         metrics: run.metrics,
         load: run.load,
         scroll: run.scroll,
-        control: { paused, pausedActivity, freshActivity, startOffset: position.desiredScroll },
+        control: { paused, pausedActivity, freshActivity, playingActivity, startOffset: position.desiredScroll },
       };
     }
 
