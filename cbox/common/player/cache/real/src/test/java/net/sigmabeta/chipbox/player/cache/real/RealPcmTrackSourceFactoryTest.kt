@@ -13,13 +13,17 @@ import net.sigmabeta.chipbox.models.Track
 import net.sigmabeta.chipbox.player.cache.PcmCacheKey
 import net.sigmabeta.chipbox.player.emulators.Emulator
 import net.sigmabeta.sage.logging.BluntHatchet
+import okio.FileMetadata
 import okio.FileSystem
+import okio.ForwardingFileSystem
+import okio.IOException
 import okio.Path
 import okio.Path.Companion.toOkioPath
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
 
@@ -136,6 +140,32 @@ internal class RealPcmTrackSourceFactoryTest {
         source.close()
     }
 
+    @Test
+    fun `a render whose cache re-check throws is closed`() = runBlocking {
+        val bytes = "main-bytes".toByteArray()
+        val track = trackOf()
+        val registry = registryOf()
+        val emulator = counting(renderVersion = RENDER_VERSION, reportedSampleRate = SAMPLE_RATE)
+        val key = PcmCacheKey(hashOf(registry, track, bytes), track.trackNumber, RENDER_VERSION)
+        val finalPath = cacheDir / key.filename()
+        // The first look at the entry is the warm check (a miss); the second is the re-check after
+        // the render has started, which fails.
+        var looks = 0
+        val failing = object : ForwardingFileSystem(FileSystem.SYSTEM) {
+            override fun metadataOrNull(path: Path): FileMetadata? {
+                if (path == finalPath && ++looks == 2) throw IOException("cache directory went away")
+                return super.metadataOrNull(path)
+            }
+        }
+        val factory = factoryOf(emulator, registry, failing)
+
+        assertFailsWith<IOException> { factory.open(track, bytes) }
+
+        assertEquals(2, looks)
+        assertEquals(1, emulator.loads, "the miss started a render")
+        assertEquals(1, emulator.teardowns, "nothing owns the started render, so open must close it")
+    }
+
     // ---- helpers ----
 
     private suspend fun hashOf(
@@ -147,6 +177,7 @@ internal class RealPcmTrackSourceFactoryTest {
     private fun factoryOf(
         emulator: Emulator,
         registry: ContentSourceRegistry,
+        fileSystem: FileSystem = this.fileSystem,
     ): RealPcmTrackSourceFactory = RealPcmTrackSourceFactory(
         emulators = listOf(emulator),
         stagingDir = stagingDir,

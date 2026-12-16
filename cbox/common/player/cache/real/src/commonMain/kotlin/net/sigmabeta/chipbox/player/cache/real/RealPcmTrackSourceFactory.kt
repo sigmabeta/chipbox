@@ -101,7 +101,7 @@ class RealPcmTrackSourceFactory(
             stagingTrackDir = stagingTrackDir,
         )
         // Re-check: a concurrent writer may have sealed the entry while we were staging.
-        val reader = PcmCacheFile.openForRead(fileSystem, pcmCacheDir, key)
+        val reader = closingOnFailure(render) { PcmCacheFile.openForRead(fileSystem, pcmCacheDir, key) }
         if (reader != null) {
             hatchet.i("Cache hit for ${track.title} (${key.filename()}); using CachedFilePcmSource.")
             try {
@@ -113,7 +113,7 @@ class RealPcmTrackSourceFactory(
         }
 
         hatchet.i("Cache miss for ${track.title}; starting render-ahead.")
-        val writer = try {
+        val writer = closingOnFailure(render) {
             PcmCacheFile.openForWrite(
                 fileSystem = fileSystem,
                 cacheDir = pcmCacheDir,
@@ -122,10 +122,6 @@ class RealPcmTrackSourceFactory(
                 trackId = track.id,
                 trackLengthMs = track.trackLengthMs,
             )
-        } catch (t: Throwable) {
-            // Nothing owns the render yet; a leaked worker render would hold its core.
-            render.close()
-            throw t
         }
         janitor.markInUse(writer.finalPath)
         return CachingPcmSource(
@@ -143,5 +139,16 @@ class RealPcmTrackSourceFactory(
                 janitor.markIdle(writer.finalPath)
             },
         )
+    }
+
+    /**
+     * Runs [block]; if it throws, closes [render] first. Until a source owns the render nothing
+     * else would close it, and a leaked worker render would hold its core.
+     */
+    private suspend inline fun <T> closingOnFailure(render: CommittedRender, block: () -> T): T = try {
+        block()
+    } catch (@Suppress("TooGenericExceptionCaught") t: Throwable) {
+        render.close()
+        throw t
     }
 }
