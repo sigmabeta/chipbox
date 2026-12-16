@@ -16,12 +16,12 @@ types — no `:real`/`:di`/`:fake`.
 | File | What it is |
 | --- | --- |
 | `ChipboxAction.kt` | `open class ChipboxAction : SageAction()` — the Chipbox-side base for inbound actions, inheriting SAGE's full `SageAction` set so feature reducers can subclass with their own actions. |
-| `ChipboxEvent.kt` | `sealed class ChipboxEvent : SageEvent()` of chipbox-only one-shot events: `NavigateTo` (a typed route key), `OpenUrl`, `PickFolder`, `CopyToClipboard`, and the host-chrome *requests* `RequestMiniPlayerVisibility` / `RequestTopBarVisibility` (requests, not commands — the collector decides whether to honour them). |
+| `ChipboxEvent.kt` | `sealed class ChipboxEvent : SageEvent()` of chipbox-only one-shot events: `NavigateTo` (a typed route key), `OpenUrl`, `PickFolder`, `CopyToClipboard`, and `RequestMiniPlayerVisibility`, which hides or shows the mini-player while the emitting screen is on top. |
 
 ## Why depend on this module
 
 Depend on `:cbox:common:appcomm:api` from any feature ViewModel that needs to emit
-host-level events (navigate, snackbar, toggle chrome) or that subclasses
+host-level events (navigate, snackbar, hide the mini-player) or that subclasses
 `ChipboxAction`, and from the app shell that collects `ChipboxEvent`. It re-exports
 `sage.common.appcomm`, so consumers get `SageAction` too.
 
@@ -36,7 +36,7 @@ emit(
         source = "PlaylistDetail",
     ),
 )
-emit(ChipboxEvent.RequestTopBarVisibility(visible = false))
+emit(ChipboxEvent.RequestMiniPlayerVisibility(visible = false))
 
 // the host shell collects SageEvents and reacts (SageEvent is open, so log what it doesn't know):
 when (event) {

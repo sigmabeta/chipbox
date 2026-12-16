@@ -53,7 +53,7 @@ necessary (test bootstrap).
 | DSL verb | Seam | Readiness |
 |---|---|---|
 | `startAtScreen(GameDetail(1980))` | Route keys are `@Serializable data class GameDetail(val id: Long)` (feature `:api`); `screenFor(key)` → Voyager `Screen`; VM built via assisted factory from a fake/in-memory repository | exists |
-| `assertTitle("Metal Slug")` | `GameDetailState.title()` → `TitleBarModel(game.title)` → real `LocalTitleBarController` | exists |
+| `assertTitle("Metal Slug")` | `GameDetailState.title()` → `TitleBarModel(game.title)` → `LocalScreenTitleReporter` → the real shell top bar | exists |
 | `clickWideItem` / `clickNameCaptionValueItem` | 16 item composables dispatched by `ListModel.Content()`'s `when(model)`; click → `ActionSink.sendAction` → `VM.handleAction`. **No testTags/semantics today.** | needs a semantics seam |
 | `assertNavigationEvent(ArtistDetail(3023))` | Central seam: every nav flows through `ChipboxAppUiViewModel.handleEvent` → `effects: SharedFlow<ChipboxEvent.NavigateTo(destination)>`, carrying the typed route key | exists |
 | `assertDirectorReceived(DirectorCommand.Play)` | `Director` is an interface of imperative methods (`play()`, `start(...)`). **No `DirectorCommand` type exists.** | net-new — deferred to Phase 4 |
@@ -170,7 +170,7 @@ Metro processes test compilations. It binds fakes (`MemoryRepository` exposed fo
 `FakeDirector`, stub `StringProvider`/`Hatchet`). `GameDetailHarnessTest` seeds a game via
 `upsertGame`, hosts the real `GameDetailRoute` in `runComposeUiTest` (providing
 `LocalMetroViewModelFactory`, a plain `LocalViewModelStoreOwner` — the app gets one from the
-Compose Window/Voyager, absent here — plus `LocalTitleBarController`/`LocalChipboxStringProvider`/
+Compose Window/Voyager, absent here — plus `LocalScreenTitleReporter`/`LocalChipboxStringProvider`/
 `LocalLogger`), and asserts the seeded "Metal Slug"/"Stage 1" surface. The real
 `GameDetailViewModel` (assisted) resolves through the ViewModel factory. Lives in `jvmTest` for
 now.
@@ -307,7 +307,7 @@ binding containers, so `MemoryRepository` is the bound `Repository` and `RealDir
 the `Director`. Host real `ChipboxAppUi` with `LocalMetroViewModelFactory` from it.
 A fixture-seeding DSL (`fixtures { game(1980, "Metal Slug") { artist(3023, "JIM");
 track("Stage 1") } }`) loads `MemoryRepository` before `startAtScreen` drives Voyager to
-the screen. `assertTitle` reads the real `TitleBarController`. Risk: every `AppScope`
+the screen. `assertTitle` reads the real shell top bar. Risk: every `AppScope`
 contribution must be KMP-safe (no Android-only binding leaking in).
 
 **Phase 2 — Semantics seam + item selectors.** Add the `Modifier.semantics`
