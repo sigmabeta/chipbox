@@ -232,8 +232,12 @@ saved snapshot, and reloading a tab restores that snapshot.
   checks `window.isSecureContext` at startup and posts a one-time `ERROR`
   notification on Home; LAN deployments must terminate TLS or use an SSH tunnel
   to localhost (see `docs/build.md`).
-- The cache and staging file system is in-memory (`FakeFileSystem`); a reload
-  re-renders tracks. There is no persistent PCM cache on web.
+- The cache and staging file system is in memory; a reload re-renders tracks.
+  There is no persistent PCM cache on web. `PathRoutingFileSystem` sends the
+  PCM cache directory to a `MemoryFileSystem` (64 KiB blocks, so a growing
+  cache file is never copied) and staging and everything else to okio's
+  `FakeFileSystem`. Samples convert to and from the file's bytes through
+  typed-array views (`PcmBytes`), not a per-sample loop.
 - The Web Media Session exposes play/pause/next/previous/seek and metadata.
   Handler registration, metadata writes, and position writes are wrapped in
   `runCatching`: an unsupported action (Safari `NotSupportedError`) must not

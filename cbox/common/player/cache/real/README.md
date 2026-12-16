@@ -50,6 +50,16 @@ Grouped by role:
   body frames, flips the completion flag, atomically renames temp→final; readers
   reject incomplete/mismatched files) and `PcmCacheHasher` (FNV-1a 64-bit hash of
   source bytes **plus** sorted chain files → the key's `sourceHash`).
+  `PcmBytes` converts 16-bit samples to and from the file's little-endian bytes:
+  an `expect` with a portable loop on the JVM and typed-array views on JS
+  (encoding is one view, decoding one `set`), so the web cache doesn't spend
+  main-thread time per sample.
+- **Web file systems** — `MemoryFileSystem` (an okio `FileSystem` held in memory
+  in 64 KiB blocks, so appends grow a file in place instead of copying it) and
+  `PathRoutingFileSystem` (sends one directory tree to one file system and the
+  rest to another). The web app routes its PCM cache directory to a
+  `MemoryFileSystem` and everything else to okio's `FakeFileSystem`. Nothing
+  here is persisted: a reload starts with an empty cache.
 - **Cache maintenance** — `PcmCacheJanitor` (startup sweep of partial/corrupt
   files, lock-free `inUse` protection set, mtime-LRU cap enforcement) and the
   `CacheFileTouch` `expect`/`actual` set-mtime helper (see source-set facts).
@@ -61,7 +71,8 @@ Grouped by role:
 - **Logging** — `LoudnessLog` (the shared one-line LUFS / true-peak / gain report
   emitted by both cache sources).
 - **Tests** (`commonTest` + `jvmSharedTest`) — `LoudnessLogTest`,
-  `PcmCacheHasherTest`, and JVM-only `CachingPcmSourceTest`,
+  `PcmCacheHasherTest`, `PcmBytesTest` (each actual against the portable loop), and
+  JVM-only `MemoryFileSystemTest`, `CachingPcmSourceTest`,
   `EmulatorPcmSourceConfinementTest`, `EmulatorPcmSourceLoudnessTest`,
   `RealPcmTrackSourceFactoryTest`, `PcmCacheFileTest`, `PcmCacheJanitorTest`, and
   `CachingPcmSourceParityTest` (the writer before the seam, kept verbatim as a
@@ -121,6 +132,7 @@ val source = factory.open(track, fileBytes)
 - **Source set:** `commonMain` + `jsMain` + `src/main/java` (`jvmSharedMain`) — the
   `touchLastModified` set-mtime helper is an `expect` in `commonMain` with a
   `java.io.File` `actual` in `src/main/java` (covers both Android and JVM) and a
-  no-op `actual` in `jsMain`. Tests live in `commonTest` and `jvmSharedTest`
+  no-op `actual` in `jsMain`. `PcmBytes` follows the same pattern (`PcmBytesJvm.kt`,
+  `PcmBytesJs.kt`). Tests live in `commonTest` and `jvmSharedTest`
   (`src/test/java`).
 - **SAGE/module dependencies:** `:cbox:common:player:cache:api` (`api`), `:cbox:common:player:emulators:api` (`api`), `okio` (`api`), `:cbox:common:contentsource:api`, `:cbox:common:player:common:api`, `:cbox:common:utils:api`, `kotlinx.coroutines.core`, `sage.common.logging` (all `implementation`); `:cbox:common:player:cache:fake` (`jvmSharedTest` only)
