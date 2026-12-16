@@ -166,7 +166,7 @@ class ChipboxAppUiViewModelTest {
         val ordered = listOf<SageEvent>(
             SageEvent.NavigateBack(source = "Test"),
             ChipboxEvent.OpenUrl("https://example.com"),
-            ChipboxEvent.RequestTopBarVisibility(visible = false),
+            ChipboxEvent.PickFolder,
             ChipboxEvent.RequestMiniPlayerVisibility(visible = true),
         )
         val collected = async(start = CoroutineStart.UNDISPATCHED) {
