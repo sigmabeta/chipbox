@@ -4,7 +4,7 @@ package net.sigmabeta.chipbox.js.worker
  * Decides when an emulator worker that ought to be answering has stopped: the page's liveness
  * check for its worker renders. Pure; the caller supplies the clock and acts on the result.
  *
- * The caller [tick]s every [intervalMs] while it is *watching* (a worker render is registered and
+ * The caller [tick]s every [intervalMs] while it is *watching* (a worker render is in flight and
  * no request is pending) and reports every message from the worker with [heard]. Anything the
  * worker sends counts as a sign of life, so while chunks flow no ping is needed; when the worker
  * has been quiet for an interval the check asks for a ping, and declares the worker dead when

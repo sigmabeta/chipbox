@@ -26,7 +26,7 @@ class EmulatorWorkerException(message: String) : RuntimeException(message)
  * neither a render nor a pending request loses the worker, since it may have been a render's end.
  *
  * A worker that fails to start, raises an `error` or `messageerror` event, reports `worker-error`,
- * does not answer a request in time, or stops answering while a render is open ([WorkerLiveness]:
+ * does not answer a request in time, or stops answering while a render is in flight ([WorkerLiveness]:
  * pinged when quiet, lost after [LIVENESS_TIMEOUT_MS] without a reply) is terminated and treated as
  * lost: every pending request fails and every listener is told, with an [EmulatorWorkerException]
  * whose message names the cause, so a playback waiting on it ends in an error instead of a hang.
@@ -67,10 +67,17 @@ class EmulatorWorkerClient(
 
     private val pending = mutableMapOf<Int, CompletableDeferred<EmulatorWorkerResponse>>()
 
-    /** A registered render: its listener, the next chunk `seq` it expects, whether it broke. */
+    /**
+     * A registered render: its listener, the next chunk `seq` it expects, whether it broke, and
+     * whether its `render-end` arrived.
+     */
     private class Route(val listener: RenderListener) {
         var nextSeq = 0
         var broken = false
+        var ended = false
+
+        /** Still owed chunks or an end by the worker, so worth watching. */
+        val inFlight: Boolean get() = !broken && !ended
     }
 
     private val routes = mutableMapOf<Int, Route>()
@@ -232,6 +239,7 @@ class EmulatorWorkerClient(
 
             else -> {
                 if (response is EmulatorWorkerResponse.RenderChunk) route.nextSeq++
+                if (response is EmulatorWorkerResponse.RenderEnd) route.ended = true
                 route.listener.onMessage(response)
             }
         }
@@ -264,16 +272,23 @@ class EmulatorWorkerClient(
         route.listener.onRenderBroken(message)
     }
 
-    /** Schedules liveness ticks while a render is registered or a request is pending. */
+    /**
+     * Schedules liveness ticks while a render is in flight: registered, and neither ended nor
+     * broken. A render that has ended stays registered until it is closed (a paused track keeps
+     * it open for as long as it is paused), but the worker owes it nothing more, so nothing is
+     * watched and no timer runs. A render still in flight is watched even while the page is
+     * paused and grants no credit: a worker that died meanwhile would otherwise leave the writer
+     * waiting forever when playback resumes.
+     */
     private fun ensureTicking() {
-        if (ticking || worker == null) return
+        if (ticking || worker == null || routes.values.none { it.inFlight }) return
         ticking = true
         schedule(LIVENESS_INTERVAL_MS, ::tick)
     }
 
     private fun tick() {
         ticking = false
-        if (worker == null || (routes.isEmpty() && pending.isEmpty())) {
+        if (worker == null || routes.values.none { it.inFlight }) {
             liveness.reset()
             return
         }
@@ -289,7 +304,7 @@ class EmulatorWorkerClient(
                 is WorkerLiveness.Action.Lose -> {
                     lose(
                         "The emulator worker stopped answering: no reply to a ping for " +
-                            "${action.silentMs.toInt()} ms while a render was open",
+                            "${action.silentMs.toInt()} ms while a render was in flight",
                     )
                     return
                 }

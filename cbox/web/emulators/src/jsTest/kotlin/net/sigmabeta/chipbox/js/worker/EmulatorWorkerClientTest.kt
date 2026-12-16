@@ -234,6 +234,32 @@ class EmulatorWorkerClientTest {
     }
 
     @Test
+    fun aFinishedRenderIsNotWatchedThoughItStaysRegistered() = runTest {
+        val harness = Harness().started(this)
+        val worker = harness.workers[0]
+        harness.client.register(1, RecordingListener())
+        worker.deliver(chunk(render = 1, seq = 0))
+        worker.deliver(EmulatorWorkerResponse.RenderEnd(0, 1, null, false, -20.0, -1.0))
+        val posted = worker.posted.size
+        // The render stays registered until it is closed (a paused track keeps it open), but with
+        // nothing left to render the worker owes it nothing: no ticks, no pings, no loss.
+        harness.timers.runDue(30_000)
+        assertEquals(posted, worker.posted.size, "no ping after the render ended")
+        assertEquals(0, harness.timers.scheduled, "no timer after the render ended")
+        assertFalse(worker.terminated)
+    }
+
+    @Test
+    fun aBrokenRenderIsNotWatched() = runTest {
+        val harness = Harness().started(this)
+        harness.client.register(1, RecordingListener())
+        harness.workers[0].deliver(chunk(render = 1, seq = 1))
+        harness.timers.runDue(30_000)
+        assertEquals(0, harness.timers.scheduled)
+        assertFalse(harness.workers[0].terminated)
+    }
+
+    @Test
     fun aPendingRequestIsBoundedByItsOwnTimeoutAndATimeoutLosesTheWorker() = runTest {
         val harness = Harness().started(this)
         harness.client.register(1, RecordingListener())
