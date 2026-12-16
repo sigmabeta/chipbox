@@ -263,6 +263,10 @@ class EmulatorWorkerProtocolTest {
         assertEquals("unknown", EmulatorWorkerProtocol.typeOf(obj("type" to 4)))
         assertEquals(-1, EmulatorWorkerProtocol.idOf("text"))
         assertEquals(-1, EmulatorWorkerProtocol.idOf(obj("id" to "3")))
+        assertEquals(4, EmulatorWorkerProtocol.renderOf(obj("render" to 4, "type" to "render-chunk")))
+        assertEquals(null, EmulatorWorkerProtocol.renderOf(obj("render" to 4.5)))
+        assertEquals(null, EmulatorWorkerProtocol.renderOf(obj("render" to "4")))
+        assertEquals(null, EmulatorWorkerProtocol.renderOf(null))
     }
 
     /** A plain JS object with [fields], as a page or worker would post. */

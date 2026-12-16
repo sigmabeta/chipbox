@@ -421,6 +421,13 @@ object EmulatorWorkerProtocol {
     /** The `type` of [data] when it has one, for a failure reply to a message that did not decode. */
     fun typeOf(data: Any?): String = data.field("type") as? String ?: "unknown"
 
+    /** The `render` number of [data] when it has a whole one, even if the rest does not decode. */
+    fun renderOf(data: Any?): Int? = data.field("render").let { value ->
+        if (jsTypeOf(value) != "number") return@let null
+        val number = value.unsafeCast<Double>()
+        if (number == number.toInt().toDouble()) number.toInt() else null
+    }
+
     /** The `id` of [data] when it has one, for a failure reply to a message that did not decode. */
     fun idOf(data: Any?): Int = data.field("id").let { if (jsTypeOf(it) == "number") it.unsafeCast<Int>() else -1 }
 

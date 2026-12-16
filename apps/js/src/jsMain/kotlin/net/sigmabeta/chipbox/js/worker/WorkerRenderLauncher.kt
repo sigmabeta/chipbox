@@ -213,6 +213,11 @@ internal class WorkerCommittedRender(
         events.trySend(Event.Lost(message))
     }
 
+    // The worker still runs: next() fails, and close() still asks the worker to free the core.
+    override fun onRenderBroken(message: String) {
+        events.trySend(Event.Lost(message))
+    }
+
     override suspend fun next(): RenderStep {
         if (!handedOutAt.isNaN()) {
             val handling = clock() - handedOutAt

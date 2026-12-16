@@ -16,6 +16,14 @@ class EmulatorWorkerException(message: String) : RuntimeException(message)
  * for its render number. A message for a render nobody listens to any more (one already closed) is
  * dropped.
  *
+ * A render's chunks must arrive in order with no gap (`seq` 0, 1, 2, …), and every message must
+ * decode: a gap, or a message that does not decode but names a render, breaks that render
+ * ([RenderListener.onRenderBroken]) instead of being skipped, because a skipped chunk or a lost
+ * `render-end` would otherwise leave a cache file with audio missing, or a writer waiting forever.
+ * A broken render's later chunks are dropped; its `render-closed` is still delivered, so its owner
+ * can close it and free the worker's core. A message that does not decode but carries the id of a
+ * pending request fails that request.
+ *
  * A worker that fails to start, raises an `error` event or sends a message that cannot be
  * deserialized is terminated and treated as lost: every pending request fails and every listener is
  * told, with an [EmulatorWorkerException] whose message names the cause, so a playback waiting on
@@ -32,8 +40,14 @@ class EmulatorWorkerClient(
 ) {
     /** What a worker render's owner receives. */
     interface RenderListener {
-        /** A `render-chunk`, `render-end` or `render-closed` for this render. */
+        /** A `render-chunk` (in order), `render-end` or `render-closed` for this render. */
         fun onMessage(response: EmulatorWorkerResponse)
+
+        /**
+         * The render's message stream is broken ([message] says how): no more chunks or end will
+         * be delivered, though the worker still runs and answers `close-render`.
+         */
+        fun onRenderBroken(message: String)
 
         /** The worker is gone; nothing more will arrive. */
         fun onWorkerLost(message: String)
@@ -49,7 +63,13 @@ class EmulatorWorkerClient(
 
     private val pending = mutableMapOf<Int, CompletableDeferred<EmulatorWorkerResponse>>()
 
-    private val listeners = mutableMapOf<Int, RenderListener>()
+    /** A registered render: its listener, the next chunk `seq` it expects, whether it broke. */
+    private class Route(val listener: RenderListener) {
+        var nextSeq = 0
+        var broken = false
+    }
+
+    private val routes = mutableMapOf<Int, Route>()
 
     /** A fresh request id. */
     fun nextRequestId(): Int = nextId++
@@ -146,18 +166,18 @@ class EmulatorWorkerClient(
     val isRunning: Boolean get() = worker != null
 
     fun register(render: Int, listener: RenderListener) {
-        listeners[render] = listener
+        routes[render] = Route(listener)
     }
 
     fun unregister(render: Int) {
-        listeners.remove(render)
+        routes.remove(render)
     }
 
     private fun onMessage(data: Any?) {
         val response = try {
             EmulatorWorkerProtocol.decodeResponse(data)
         } catch (malformed: MalformedWorkerMessage) {
-            hatchet.w("Dropped a malformed emulator worker message: ${malformed.message}")
+            onMalformed(data, malformed)
             return
         }
         val render = when (response) {
@@ -166,12 +186,47 @@ class EmulatorWorkerClient(
             is EmulatorWorkerResponse.RenderClosed -> response.render
             else -> null
         }
-        if (render != null) {
-            // A closed render's late messages land here with no listener and are dropped.
-            listeners[render]?.onMessage(response)
-        } else {
+        if (render == null) {
             pending[response.id]?.complete(response)
+            return
         }
+        // A closed render's late messages land here with no route and are dropped.
+        val route = routes[render] ?: return
+        when {
+            response is EmulatorWorkerResponse.RenderClosed -> route.listener.onMessage(response)
+
+            route.broken -> Unit
+
+            response is EmulatorWorkerResponse.RenderChunk && response.seq != route.nextSeq -> breakRoute(
+                render,
+                route,
+                "Worker render $render lost audio: expected chunk ${route.nextSeq}, received chunk ${response.seq}",
+            )
+
+            else -> {
+                if (response is EmulatorWorkerResponse.RenderChunk) route.nextSeq++
+                route.listener.onMessage(response)
+            }
+        }
+    }
+
+    private fun onMalformed(data: Any?, malformed: MalformedWorkerMessage) {
+        val type = EmulatorWorkerProtocol.typeOf(data)
+        val render = EmulatorWorkerProtocol.renderOf(data)
+        val route = render?.let { routes[it] }
+        val request = pending[EmulatorWorkerProtocol.idOf(data)]
+        val message = "The emulator worker sent a malformed '$type' message: ${malformed.message}"
+        when {
+            route != null && !route.broken -> breakRoute(render, route, "Worker render $render failed. $message")
+            request != null -> request.completeExceptionally(EmulatorWorkerException(message))
+            else -> hatchet.w("Dropped: $message")
+        }
+    }
+
+    private fun breakRoute(render: Int, route: Route, message: String) {
+        hatchet.e(message)
+        route.broken = true
+        route.listener.onRenderBroken(message)
     }
 
     /** Terminates the worker and fails everything waiting on it; the next use starts a new one. */
@@ -186,8 +241,8 @@ class EmulatorWorkerClient(
         val waiting = pending.values.toList()
         pending.clear()
         waiting.forEach { it.completeExceptionally(failure) }
-        val owners = listeners.values.toList()
-        listeners.clear()
+        val owners = routes.values.map { it.listener }
+        routes.clear()
         owners.forEach { it.onWorkerLost(message) }
     }
 
