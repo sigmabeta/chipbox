@@ -31,6 +31,7 @@ import net.sigmabeta.sage.logging.Hatchet
 import org.khronos.webgl.Float32Array
 import org.w3c.dom.MessagePort
 import org.w3c.dom.MessageEvent
+import org.w3c.dom.events.Event
 
 /**
  * [BaseSpeaker] backed by Web Audio. Resamples each [AudioBuffer]'s S16 PCM to the AudioContext's
@@ -42,6 +43,13 @@ import org.w3c.dom.MessageEvent
  * `resume()` call being inside the click handler. [prepareForPlayback] creates the context and
  * resumes it synchronously from [net.sigmabeta.chipbox.player.director.Director.request], so the
  * first play is audible without a second click.
+ *
+ * ### Prewarm
+ * The first `new AudioContext()` in a browser process is a ~50 ms main-thread task. Once the browser
+ * lets the page start audio (a user activation, or Firefox's autoplay policy), the context is
+ * created while the page is idle and suspended at once, so the first play's gesture only resumes
+ * it. Before that, nothing is created early (Chrome warns in the console about a context created
+ * without activation), and a play that comes first creates the context in its gesture as before.
  *
  * ### Worklet lifecycle
  * The node/context survive [teardown] (a stop only flushes the FIFO) — rebuilding them on every
@@ -99,6 +107,15 @@ class WebAudioSpeaker(
     // queue depth `awaitSinkCapacity` keeps below [MAX_QUEUE_DEPTH_FRAMES].
     private var postedOutputFrames: Long = 0L
     private val consumedOutputFrames = MutableStateFlow(0L)
+
+    // Prewarm: the first `new AudioContext()` in a browser process is a ~50 ms main-thread task.
+    // Done while the page is idle, the click that starts playback only resumes the context.
+    private var released = false
+    private var activationListener: ((Event) -> Unit)? = null
+
+    init {
+        schedulePrewarm()
+    }
 
     override fun prepareForPlayback() {
         val ctx = ensureContext() ?: return
@@ -275,6 +292,8 @@ class WebAudioSpeaker(
 
     override fun release() {
         super.release()
+        released = true
+        removeActivationListener()
         initJob?.cancel()
         initJob = null
         initScope.cancel()
@@ -406,6 +425,49 @@ class WebAudioSpeaker(
         }
     }
 
+    // ---- prewarm ----
+
+    /**
+     * Creates the context ahead of the first play, while the page is idle, but only once the
+     * browser lets the page start audio: a context created before that starts suspended and Chrome
+     * logs a console warning about it. Until then this waits for the first user activation. If
+     * neither happens before the first play, [ensureContext] creates it in the gesture as before.
+     */
+    private fun schedulePrewarm() {
+        if (mayStartAudio()) {
+            whenIdle(::prewarm)
+            return
+        }
+        val listener: (Event) -> Unit = {
+            removeActivationListener()
+            whenIdle(::prewarm)
+        }
+        activationListener = listener
+        for (type in ACTIVATION_EVENTS) window.addEventListener(type, listener, ACTIVATION_LISTENER_CAPTURE)
+    }
+
+    private fun removeActivationListener() {
+        val listener = activationListener ?: return
+        activationListener = null
+        for (type in ACTIVATION_EVENTS) window.removeEventListener(type, listener, ACTIVATION_LISTENER_CAPTURE)
+    }
+
+    private fun prewarm() {
+        if (released || audioContext != null || !mayStartAudio()) return
+        val ctx = try {
+            AudioContext()
+        } catch (t: Throwable) {
+            // The first play creates it in its gesture, and reports a failure there.
+            hatchet.w("WebAudioSpeaker: could not prewarm the AudioContext (${t.message ?: t}); creating it on play.")
+            return
+        }
+        audioContext = ctx
+        installPageHide(ctx)
+        // Hold it until the first play: prepareForPlayback resumes it inside that gesture.
+        if (ctx.state == "running") ctx.suspend().ignoreFailure("suspend", hatchet)
+        hatchet.d("WebAudioSpeaker: AudioContext prewarmed (rate=${ctx.sampleRate}).")
+    }
+
     private fun resumeContext(ctx: AudioContext) {
         if (ctx.state == "suspended") ctx.resume().ignoreFailure("resume", hatchet)
     }
@@ -426,6 +488,12 @@ class WebAudioSpeaker(
 
     private companion object {
         const val WORKLET_URL = "/wasm/chipbox-audio-worklet.js"
+
+        /** Events that give the page user activation (the HTML spec's activation-triggering events). */
+        val ACTIVATION_EVENTS = listOf("keydown", "mousedown", "pointerdown", "pointerup", "touchend")
+
+        /** Capture phase, so a handler that stops propagation cannot hide the activation. */
+        const val ACTIVATION_LISTENER_CAPTURE = true
         const val MILLIS_PER_SECOND = 1_000L
         const val SHORTS_PER_FRAME = 2
 
@@ -495,3 +563,32 @@ private fun Promise<*>.ignoreFailure(label: String, hatchet: Hatchet) {
         },
     )
 }
+
+/**
+ * Whether the browser lets this page start audio now: Firefox answers through its autoplay policy
+ * API; elsewhere, the page has had a user activation (sticky activation, which Chrome and Safari
+ * accept for an AudioContext). Unknown means no, so nothing is created early.
+ */
+private fun mayStartAudio(): Boolean {
+    val navigator = window.navigator.asDynamic()
+    if (jsTypeOf(navigator.getAutoplayPolicy) == "function") {
+        return navigator.getAutoplayPolicy("audiocontext") == "allowed"
+    }
+    val activation = navigator.userActivation
+    return activation != null && activation.hasBeenActive == true
+}
+
+/** Runs [block] when the page is idle (or after a bounded wait); a timer where idle callbacks don't exist. */
+private fun whenIdle(block: () -> Unit) {
+    val target = window.asDynamic()
+    if (jsTypeOf(target.requestIdleCallback) == "function") {
+        val options: dynamic = js("({})")
+        options.timeout = PREWARM_IDLE_TIMEOUT
+        target.requestIdleCallback({ _: dynamic -> block() }, options)
+    } else {
+        window.setTimeout({ block() }, 0)
+    }
+}
+
+/** How long an idle callback may wait before it runs anyway, in ms. */
+private const val PREWARM_IDLE_TIMEOUT = 2_000

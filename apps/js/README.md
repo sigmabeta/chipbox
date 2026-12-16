@@ -132,7 +132,13 @@ removes the `index.html` splash, and mounts `ChipboxAppUi` in a
   `image/WebImageLoader.kt`, `speaker/WebAudioSpeaker.kt`.
   - `WebAudioSpeaker` implements `Speaker.prepareForPlayback()`, called
     synchronously from `RealDirector.request` for Start/Play/PlayPosition, to
-    create and resume the `AudioContext` inside the user gesture (Safari). Its
+    create and resume the `AudioContext` inside the user gesture (Safari). The
+    first `new AudioContext()` in a browser process is a ~50 ms main-thread
+    task, so the speaker prewarms it: once the browser lets the page start
+    audio (sticky user activation, or Firefox's `getAutoplayPolicy`), it creates
+    the context while the page is idle and suspends it, and the first play only
+    resumes it. Before that nothing is created early (Chrome would warn in the
+    console), and a play that comes first creates it in its gesture as before. Its
     worklet lifecycle is the shared pure `AudioInitState` reducer
     (`Idle → Preparing → Ready`/`Failed`, one retry, 4 s per attempt); the
     consume loop waits for it via `BaseSpeaker.awaitSinkReady()` before
