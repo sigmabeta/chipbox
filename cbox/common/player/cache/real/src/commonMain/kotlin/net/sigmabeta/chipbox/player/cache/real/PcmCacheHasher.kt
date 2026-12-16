@@ -32,7 +32,7 @@ internal class PcmCacheHasher(
         fetchChain: suspend (ContentSource, ChainFile) -> ByteArray? = { source, chain -> source.openBytes(chain.uri) },
     ): String {
         var hash = FNV_OFFSET_BASIS
-        hash = fold(hash, mainBytes)
+        hash = fnv1a64FoldYielding(hash, mainBytes)
 
         if (track.chainFiles.isNotEmpty()) {
             val source = contentSourceRegistry.get(track.source)
@@ -41,7 +41,7 @@ internal class PcmCacheHasher(
                 hash = fold(hash, chain.filename.encodeToByteArray())
                 val chainBytes = source?.let { fetchChain(it, chain) }
                 if (chainBytes != null) {
-                    hash = fold(hash, chainBytes)
+                    hash = fnv1a64FoldYielding(hash, chainBytes)
                 }
             }
         }
@@ -77,6 +77,14 @@ private const val BYTE_MASK = 0xFFL
  * main-thread task when a track was selected.
  */
 internal expect fun fnv1a64Fold(seed: Long, bytes: ByteArray): Long
+
+/**
+ * [fnv1a64Fold], for the source bytes of a track being selected: the same result, but the browser's
+ * actual folds a large input in slices and lets the page run between them, so hashing a 10 MB
+ * `_lib` is not one long main-thread task. Cancellable between slices. The JVM's actual is
+ * [fnv1a64Fold] itself.
+ */
+internal expect suspend fun fnv1a64FoldYielding(seed: Long, bytes: ByteArray): Long
 
 /** FNV-1a over [bytes] with 64-bit `Long` arithmetic: the reference, and the JVM's actual. */
 internal fun fnv1a64FoldPortable(seed: Long, bytes: ByteArray): Long {

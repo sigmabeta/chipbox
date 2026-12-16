@@ -192,8 +192,9 @@ removes the `index.html` splash, and mounts `ChipboxAppUi` in a
   terminated: everything pending fails and the next use starts a fresh one. `WorkerRenderLauncher`
   (in `:cbox:web:emulators`, as the client is) is the
   `LiveRenderLauncher` `WebModules` gives `RealGenerator`: `prepare` loads the
-  core in the worker, `start` transfers the staged files (deleting the page's
-  copy) and opens a worker render, and `WorkerCommittedRender` hands each
+  core in the worker, `startInMemory` transfers the track's files straight from
+  the bytes the factory fetched (nothing is staged on the page, and each chain
+  file is fetched once per selection) and opens a worker render, and `WorkerCommittedRender` hands each
   committed chunk to the cache writer and returns one credit for it
   (65536-frame chunks, a 2-chunk window). It logs `Worker render N (<title>): K
   chunk(s); main-thread handling per chunk max X ms, total Y ms.` A lost worker

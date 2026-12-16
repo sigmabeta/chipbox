@@ -44,14 +44,23 @@ Grouped by role:
   appends, publishes the watermark and promotes the file, and no longer decides
   anything about silence or loudness itself. `RealPcmTrackSourceFactory` takes a
   `renderLauncher`, defaulting to an `InProcessRenderLauncher`; the web app
-  passes one that renders in its emulator worker.
+  passes one that renders in its emulator worker. A launcher whose
+  `takesTrackInMemory` is true (the worker's; the default is false) gets the
+  track's files as a `StagedTrack` of `StagedTrackFile`s through `startInMemory`
+  instead of a staged directory: nothing is written to the factory's file
+  system, and each chain file is fetched once per open for both the hash and
+  the render (a memo local to the open). The in-process launcher keeps the
+  defaults, so Android and desktop stage and fetch exactly as before.
 - **On-disk format** — `PcmCacheFile` (okio-backed read/write `object` with nested
   `Writer`/`Reader`/`Header`: writes the 128-byte little-endian header, appends
   body frames, flips the completion flag, atomically renames temp→final; readers
   reject incomplete/mismatched files) and `PcmCacheHasher` (FNV-1a 64-bit hash of
   source bytes **plus** sorted chain files → the key's `sourceHash`; its fold is an
   `expect`: the JVM's uses `Long`, the browser's 32-bit halves, since Kotlin/JS `Long`
-  arithmetic made hashing a 10 MB `_lib` a ~250 ms main-thread task, against ~20 ms now).
+  arithmetic made hashing a 10 MB `_lib` a ~250 ms main-thread task, against ~20 ms now.
+  The hasher folds source bytes with `fnv1a64FoldYielding`: the same fold on the JVM,
+  and on the browser 1 MB slices with a timer-task yield between them, so the page
+  can paint while a large `_lib` hashes).
   `PcmBytes` converts 16-bit samples to and from the file's little-endian bytes:
   an `expect` with a portable loop on the JVM and typed-array views on JS
   (encoding is one view, decoding one `set`), so the web cache doesn't spend
@@ -67,13 +76,18 @@ Grouped by role:
   `CacheFileTouch` `expect`/`actual` set-mtime helper (see source-set facts).
 - **Input staging** — `TrackStager` (`stageTrack`: writes source + chain files
   into a per-track dir the native emulator can read; unpacks RSN archive members
-  to a staged `.spc`) and `ArchiveStaging` (`playbackExtension` /
+  to a staged `.spc`; `stageTrackInMemory` returns the same files, names and
+  errors as bytes for an in-memory launcher) and `ArchiveStaging` (`playbackExtension` /
   `asStagedPlaybackTrack` helpers keeping RSN's archive-vs-member identity in
   lockstep).
 - **Logging** — `LoudnessLog` (the shared one-line LUFS / true-peak / gain report
   emitted by both cache sources).
-- **Tests** (`commonTest` + `jvmSharedTest`) — `LoudnessLogTest`,
+- **Tests** (`commonTest` + `jsTest` + `jvmSharedTest`) — `LoudnessLogTest`,
   `PcmCacheHasherTest` (published FNV-1a vectors; the fold against the `Long` reference),
+  `InMemoryStagingTest` (an in-memory launcher gets the staged files with nothing
+  written, each chain file fetched once, and staging's errors), JS-only
+  `Fnv1aSlicedJsTest` (the sliced fold against the reference around slice
+  boundaries, and that it lets a waiting task run),
   `PcmBytesTest` (each actual against the portable loop), and
   JVM-only `MemoryFileSystemTest`, `CachingPcmSourceTest`,
   `EmulatorPcmSourceConfinementTest`, `EmulatorPcmSourceLoudnessTest`,
@@ -136,6 +150,6 @@ val source = factory.open(track, fileBytes)
   `touchLastModified` set-mtime helper is an `expect` in `commonMain` with a
   `java.io.File` `actual` in `src/main/java` (covers both Android and JVM) and a
   no-op `actual` in `jsMain`. `PcmBytes` and the hash fold follow the same pattern
-  (`PcmBytesJvm.kt`/`PcmBytesJs.kt`, `Fnv1aJvm.kt`/`Fnv1aJs.kt`). Tests live in `commonTest` and `jvmSharedTest`
-  (`src/test/java`).
+  (`PcmBytesJvm.kt`/`PcmBytesJs.kt`, `Fnv1aJvm.kt`/`Fnv1aJs.kt`). Tests live in `commonTest`, `jsTest`
+  (run by `jsNodeTest`) and `jvmSharedTest` (`src/test/java`).
 - **SAGE/module dependencies:** `:cbox:common:player:cache:api` (`api`), `:cbox:common:player:emulators:api` (`api`), `okio` (`api`), `:cbox:common:contentsource:api`, `:cbox:common:player:common:api`, `:cbox:common:utils:api`, `kotlinx.coroutines.core`, `sage.common.logging` (all `implementation`); `:cbox:common:player:cache:fake` (`jvmSharedTest` only)

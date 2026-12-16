@@ -112,8 +112,8 @@ import okio.fakefilesystem.FakeFileSystem
  *   ([WasmGmeEmulator], [WasmPsfEmulator], [WasmSsfEmulator], [WasmUsfEmulator], [WasmNcsfEmulator],
  *   [WasmTwosfEmulator], [WasmVgmEmulator], [WasmGbaEmulator], [WasmVgmstreamEmulator]) through the
  *   standard `RealPcmTrackSourceFactory` chain. A cache miss renders in the emulator worker
- *   ([WorkerRenderLauncher]): the track is staged in `FakeFileSystem`, its files go to the worker,
- *   and the page appends the committed PCM the worker sends back.
+ *   ([WorkerRenderLauncher]): the track's files go to the worker as the bytes the page fetched (not
+ *   staged in `FakeFileSystem`), and the page appends the committed PCM the worker sends back.
  *   `WebAudioSpeaker` pumps PCM to an AudioWorkletNode. `RealDirector` orchestrates the lot.
  * - **Scanner** — [NoopScanner] (inert; scans run on the server, not in the browser).
  * - **Settings / DebugSettings / DebugInfo** — real localStorage-backed managers + the real
@@ -263,7 +263,7 @@ object WebGeneratorModule {
     // persist across reloads, which is fine: every browser session restages and re-renders.
     //
     // A cache miss renders in the emulator worker (`chipbox-worker.js`), not on the page's main
-    // thread: [WorkerRenderLauncher] loads the core there, hands it the staged files and appends
+    // thread: [WorkerRenderLauncher] loads the core there, hands it the track's files and appends
     // the committed PCM it sends back. Cache hits never reach the worker.
     @Provides @SingleIn(AppScope::class)
     fun provideEmulatorWorkerClient(hatchet: Hatchet): EmulatorWorkerClient = EmulatorWorkerClient(hatchet)

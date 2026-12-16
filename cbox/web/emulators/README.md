@@ -68,8 +68,10 @@ files here changed no import in the app.
   once every render has ended). Events from a worker it already replaced are ignored. The worker
   factory, timer and clock are injectable for tests.
 - **Worker renders** (`worker/WorkerRenderLauncher.kt`, `worker/WorkerRenders.kt`,
-  `worker/WorkerCores.kt`): the page's launcher loads the core in the worker, transfers the staged
-  files and opens a render, and its `WorkerCommittedRender` hands each chunk to the cache writer
+  `worker/WorkerCores.kt`): the page's launcher loads the core in the worker, transfers the track's
+  files and opens a render (the factory hands them over in memory, `startInMemory`: fetched chain
+  bytes are transferred without a copy, the caller's main bytes are copied; `start` still reads a
+  directory staged on the page), and its `WorkerCommittedRender` hands each chunk to the cache writer
   and returns a credit. The worker's `WorkerRenders` stages the files, runs `ChunkedRender` and
   posts chunks within the credit window; `WorkerCores` holds one emulator and one lock per core.
   The core naming and the worker's emulators are injectable for tests.
@@ -93,7 +95,9 @@ files here changed no import in the app.
   source. `WorkerRenderParityTest` plays scripted tracks through the production
   `RealPcmTrackSourceFactory` in process and through `WorkerRenderLauncher` over an in-memory worker
   running the real `WorkerRenders` (every message encoded, structured-cloned and decoded), and
-  compares the cache files and outcomes.
+  compares the cache files and outcomes. `WorkerRenderLauncherInMemoryTest` checks what
+  `startInMemory` posts: the files and names, which buffers are transferred, and that nothing is
+  staged on the page.
 - **Dependencies:** `:cbox:common:player:emulators:api` (api), `:cbox:common:player:cache:real`
   (api; `LiveRenderLauncher`, `CommittedRender`), okio (api), `kotlinx-browser` (api; DOM and
   typed-array externals, from the `chipbox` catalog), kotlinx-coroutines, `sage` logging;
