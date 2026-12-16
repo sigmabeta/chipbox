@@ -362,13 +362,11 @@ dependencies {
 
     // OS media-control integration (net.sigmabeta.chipbox.jvm.mediasession). dbus-java speaks the
     // session-bus MPRIS protocol the Linux desktop uses for media keys / the system media widget.
-    // Inline coordinates (not the catalog) because the version catalog lives in the `sage`
-    // submodule and this is a chipbox-only, desktop-only dependency — same pattern as the
-    // kotlinx-datetime deps in cbox/common/*. The native-unixsocket transport uses JDK 17's
-    // UnixDomainSocketAddress (no JNI). Other OSes have no backend yet, so neither artifact is
-    // touched outside Linux.
-    implementation("com.github.hypfvieh:dbus-java-core:5.0.0")
-    implementation("com.github.hypfvieh:dbus-java-transport-native-unixsocket:5.0.0")
+    // Versions come from the SAGE catalog aliases (sage/gradle/libs.versions.toml). The
+    // native-unixsocket transport uses JDK 17's UnixDomainSocketAddress (no JNI). Other OSes have
+    // no backend yet, so neither artifact is touched outside Linux.
+    implementation(libs.dbus.java.core)
+    implementation(libs.dbus.java.transport.native.unixsocket)
 
     // Unit tests for the media-session bridge (MprisState / MprisMediaControls). kotlin-test
     // resolves to its JUnit 4 variant via the junit4 dep below; the director fake feeds the
