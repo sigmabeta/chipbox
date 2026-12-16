@@ -42,7 +42,6 @@ class InProcessRenderLauncher(
         // (loadTrack), which must not run concurrently with another track's generate/teardown of
         // the shared singleton.
         var built: EmulatorPcmSource? = null
-        var handedOver = false
         try {
             withContext(emulatorDispatcher) {
                 built = EmulatorPcmSource(
@@ -60,21 +59,31 @@ class InProcessRenderLauncher(
                     measureLoudness = false,
                 )
             }
-            val render = InProcessCommittedRender(checkNotNull(built))
-            handedOver = true
-            return render
-        } finally {
-            if (!handedOver) {
-                // withContext throws if the caller was cancelled while the source was being built,
-                // even when it was built: tear it down (which also deletes the directory). A source
-                // that was never built leaves only the directory to delete.
-                val orphan = built
-                if (orphan != null) {
-                    withContext(NonCancellable) { orphan.close() }
-                } else {
-                    fileSystem.deleteRecursively(stagingTrackDir, mustExist = false)
-                }
+            return InProcessCommittedRender(checkNotNull(built))
+        } catch (@Suppress("TooGenericExceptionCaught") failure: Throwable) {
+            // withContext throws if the caller was cancelled while the source was being built,
+            // even when it was built: tear it down (which also deletes the directory). A source
+            // that was never built leaves only the directory to delete.
+            val orphan = built
+            if (orphan != null) {
+                tearDownOrphan(orphan, failure)
+            } else {
+                fileSystem.deleteRecursively(stagingTrackDir, mustExist = false)
             }
+            throw failure
+        }
+    }
+
+    /**
+     * Closes a source nobody will own. A teardown that fails is logged and kept as suppressed on
+     * [failure], which the caller still receives: a cancelled caller must see its cancellation.
+     */
+    private suspend fun tearDownOrphan(orphan: EmulatorPcmSource, failure: Throwable) {
+        try {
+            withContext(NonCancellable) { orphan.close() }
+        } catch (@Suppress("TooGenericExceptionCaught") teardown: Throwable) {
+            hatchet.e("Tearing down an abandoned render's emulator failed: ${teardown.message}")
+            failure.addSuppressed(teardown)
         }
     }
 }
