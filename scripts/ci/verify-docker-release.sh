@@ -25,8 +25,10 @@
 #   .github/workflows/ci.yml
 #     - the web job calls SAGE's web workflow: bundle assertion, the Dockerfile's smoke target
 #       from the runner's installDist, smoked through the shared script, emsdk outside the workspace
-#     - its gradle-tasks expression runs the bundle + server tasks on every event and jsNodeTest
-#       only outside pull requests (main pushes and workflow_dispatch)
+#     - its gradle-tasks expression runs the bundle + server tasks on every event; pull requests run
+#       only the two module-qualified jsNodeTest tasks for the modules with JS-only tests
+#       (:cbox:web:emulators, :cbox:common:player:cache:real), and the bare jsNodeTest runs only
+#       outside pull requests (main pushes and workflow_dispatch)
 #     - it does not override either daemon's 4 GB JVM args and caps JS test-executable links at two
 #   Dockerfile
 #     - CHIPBOX_BUILD_* args carry deterministic build identity (the context has no .git)
@@ -345,8 +347,13 @@ check(!unit_run.include?('testDebugUnitTest'),
 check(non_pr_tasks.include?('jsNodeTest'),
       "CI web job's non-PR gradle-tasks (push to main / workflow_dispatch) must include jsNodeTest " \
       "(got #{non_pr_tasks.join(' ')})")
+%w[:cbox:web:emulators:jsNodeTest :cbox:common:player:cache:real:jsNodeTest].each do |t|
+  check(pr_tasks.include?(t),
+        "CI web job's pull_request gradle-tasks must include #{t} " \
+        "(got #{pr_tasks.join(' ')})")
+end
 check(!pr_tasks.include?('jsNodeTest'),
-      "CI web job's pull_request gradle-tasks must not include jsNodeTest " \
+      "CI web job's pull_request gradle-tasks must not include the bare jsNodeTest token " \
       "(got #{pr_tasks.join(' ')})")
 check(w['extra-gradle-args'].to_s.split.include?('-Pchipbox.skipNative'),
       'CI web job must build with -Pchipbox.skipNative')
@@ -443,7 +450,7 @@ publish = job!(release, 'publish')
 check(Array(publish['needs']).include?('web-image'),
       'release publish must need web-image, so a failed image build blocks the release')
 
-puts 'Workflow wiring OK: web-job amd64 smoke (jsNodeTest outside PRs) + release amd64/arm64 OCI build, no registry/public artifact'
+puts 'Workflow wiring OK: web-job amd64 smoke (module-qualified jsNodeTest on PRs, full jsNodeTest outside PRs) + release amd64/arm64 OCI build, no registry/public artifact'
 RUBY
 [ $? -eq 0 ] || failures=$((failures + 1))
 

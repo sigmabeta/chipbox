@@ -232,12 +232,14 @@ saved snapshot, and reloading a tab restores that snapshot.
   checks `window.isSecureContext` at startup and posts a one-time `ERROR`
   notification on Home; LAN deployments must terminate TLS or use an SSH tunnel
   to localhost (see `docs/build.md`).
-- The cache and staging file system is in memory; a reload re-renders tracks.
-  There is no persistent PCM cache on web. `PathRoutingFileSystem` sends the
-  PCM cache directory to a `MemoryFileSystem` (64 KiB blocks, so a growing
-  cache file is never copied) and staging and everything else to okio's
-  `FakeFileSystem`. Samples convert to and from the file's bytes through
-  typed-array views (`PcmBytes`), not a per-sample loop.
+- The page's file system is in memory; a reload re-renders tracks. There is no
+  persistent PCM cache on web. `PathRoutingFileSystem` sends the PCM cache
+  directory to a `MemoryFileSystem` (64 KiB blocks, so a growing cache file is
+  never copied) and everything else to the page's okio `FakeFileSystem`.
+  Track-file staging happens in the emulator worker, which writes the files
+  (transferred from the page) into its own in-memory `FakeFileSystem`; the page
+  never stages a track file. Samples convert to and from the file's bytes
+  through typed-array views (`PcmBytes`), not a per-sample loop.
 - The Web Media Session exposes play/pause/next/previous/seek and metadata.
   Handler registration, metadata writes, and position writes are wrapped in
   `runCatching`: an unsupported action (Safari `NotSupportedError`) must not
@@ -268,8 +270,9 @@ saved snapshot, and reloading a tab restores that snapshot.
   open the page pings a quiet worker every second and replaces one that leaves a
   ping unanswered for 4 s; a request (core load, track load) is bounded by its
   own timeout instead, which also replaces the worker.
-  `scripts/ci/web-worker-smoke.mjs` proves the path in headless Chrome, by
-  playing a track through the app.
+  `scripts/ci/web-worker-smoke.mjs` is a manual headless-Chrome check (not part
+  of CI): run it by hand against a built server distribution to play a track
+  through the app and assert the worker rendered it.
 - Resampling, the speaker's sink writes and `playbackState` updates still run on
   the main thread.
 

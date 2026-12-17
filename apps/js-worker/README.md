@@ -29,9 +29,9 @@ module's graph may bring Compose, Skiko, Coil, Ktor or Metro.
   ```
   `:apps:js:jsBrowserDistribution` and `:apps:server:installDist` build it on their own.
 - **Lint:** `./gradlew :apps:js-worker:ktlintCheck :apps:js-worker:detekt` with the flags above.
-- **Runtime proof:** `scripts/ci/web-worker-smoke.mjs` (no npm packages; Chrome from
-  `CHROME_BIN`) starts a built server distribution, opens the app in headless Chrome and drives
-  the worker:
+- **Runtime proof (manual check, not wired into CI):** `scripts/ci/web-worker-smoke.mjs` (no npm
+  packages; Chrome from `CHROME_BIN`) starts a built server distribution, opens the app in
+  headless Chrome and drives the worker:
   ```sh
   CHROME_BIN=/path/to/chrome scripts/ci/web-worker-smoke.mjs \
     --dist apps/server/build/install/chipbox-server --file <track.spc|.nsf> \

@@ -27,10 +27,10 @@ class InProcessRenderLauncher(
     private val emulatorDispatcher: CoroutineDispatcher,
 ) : LiveRenderLauncher {
 
-    // JS emulators fetch + instantiate their WASM module here on first use; deferring lets the
-    // page load skip ~4 MB of upfront WASM transfer. No-op on JVM/Android. Selection may already
-    // have done this for a backend whose extension list needs the module (vgmstream); the call is
-    // idempotent.
+    // Loads the emulator's native library before a render starts. The in-process (JVM/Android)
+    // cores load up front, so this is the default no-op there; selection may already have loaded a
+    // backend whose extension list needs the module (vgmstream), and the call is idempotent. (Web
+    // renders do not use this launcher: WorkerRenderLauncher loads the WASM module in the worker.)
     override suspend fun prepare(emulator: Emulator) = emulator.ensureNativeLibReady()
 
     override suspend fun start(
