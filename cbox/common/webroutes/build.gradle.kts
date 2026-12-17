@@ -25,6 +25,10 @@ kotlin {
                 api(projects.cbox.common.capabilities.api)
                 api(projects.cbox.common.models.api)
 
+                // SAGE's pure route <-> URL codec: the URL grammar, typed arg codecs and
+                // deep-link parser live there; this module supplies only the app's URL table.
+                implementation(libs.sage.common.route.url)
+
                 // Route keys (each feature's @Serializable data object/data class). The codec only
                 // maps them to paths; it never imports the feature UI or Voyager.
                 implementation(projects.features.home.api)
@@ -45,9 +49,9 @@ kotlin {
                 implementation(projects.features.tracksForArtist.api)
                 implementation(projects.features.nowPlaying.api)
 
-                // Admin/debug-only route keys are deliberately *not* mapped. They are dependencies
-                // so `encode` can recognise and refuse them explicitly (rather than falling into a
-                // silent catch-all), matching the shell's capability guard.
+                // Admin/debug-only route keys are deliberately *not* mapped by any rule: `encode`
+                // returns null and no path decodes to them. They stay dependencies so the policy
+                // tests can assert those refusals against the real route keys.
                 implementation(projects.features.manageLibrary.api)
                 implementation(projects.features.folderPicker.api)
                 implementation(projects.features.rescanStatus.api)

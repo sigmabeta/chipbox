@@ -137,8 +137,8 @@ class HomeViewModel(
             HomeAction.NowPlayingPlayPauseClicked -> togglePlayPause()
 
             // The VM doesn't decide what "card visible" means for the rest of the app — it
-            // just publishes the request. Someone upstream listens and chooses whether to
-            // honour it (in practice, the chrome controller in ChipboxAppUi).
+            // just publishes the request. The screen's own sink (buildScreenSink in
+            // ChipboxScreens) listens and hides or shows the shell's bottom overlay.
             HomeAction.NowPlayingCardAppeared ->
                 emit(ChipboxEvent.RequestMiniPlayerVisibility(visible = false))
 

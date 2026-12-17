@@ -1,5 +1,6 @@
 package net.sigmabeta.chipbox.player.cache.real
 
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.test.runTest
 import net.sigmabeta.chipbox.contentsource.ContentSource
 import net.sigmabeta.chipbox.contentsource.ContentSourceRegistry
@@ -71,6 +72,7 @@ class InMemoryStagingTest {
             fileSystem = fileSystem,
             contentSourceRegistry = ContentSourceRegistry(setOf(flaky)),
             hatchet = BasicHatchet(),
+            diskDispatcher = Dispatchers.Default,
             renderLauncher = launcher,
         )
 
@@ -108,6 +110,7 @@ class InMemoryStagingTest {
         fileSystem = fileSystem,
         contentSourceRegistry = ContentSourceRegistry(setOf(source)),
         hatchet = BasicHatchet(),
+        diskDispatcher = Dispatchers.Default,
         renderLauncher = launcher,
     )
 

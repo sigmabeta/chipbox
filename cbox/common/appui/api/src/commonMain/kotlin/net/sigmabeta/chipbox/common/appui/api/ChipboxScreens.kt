@@ -2,17 +2,13 @@ package net.sigmabeta.chipbox.common.appui.api
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.graphics.vector.rememberVectorPainter
+import androidx.compose.runtime.setValue
 import cafe.adriel.voyager.core.screen.Screen
 import cafe.adriel.voyager.core.screen.ScreenKey
-import cafe.adriel.voyager.navigator.Navigator
-import cafe.adriel.voyager.navigator.tab.Tab
-import cafe.adriel.voyager.navigator.tab.TabOptions
-import cafe.adriel.voyager.transitions.SlideTransition
 import net.sigmabeta.chipbox.appcomm.ChipboxEvent
 import net.sigmabeta.chipbox.features.artistdetail.ArtistDetail
 import net.sigmabeta.chipbox.features.artistdetail.ArtistDetailRoute
@@ -61,33 +57,31 @@ import net.sigmabeta.chipbox.features.search.real.SearchRoute
 import net.sigmabeta.chipbox.features.settings.Settings
 import net.sigmabeta.chipbox.features.settings.SettingsRoute
 import net.sigmabeta.chipbox.models.Platform
-import net.sigmabeta.chipbox.webroutes.allowsNavigation
 import net.sigmabeta.chipbox.capabilities.AppCapabilities
-import net.sigmabeta.sage.appcomm.ActionSink
-import net.sigmabeta.sage.appcomm.SageAction
-import net.sigmabeta.sage.ui.Icon as SageIcon
-import net.sigmabeta.sage.ui.vector
-import net.sigmabeta.chipbox.strings.api.ChipboxStringId
-import net.sigmabeta.chipbox.strings.api.text
+import net.sigmabeta.chipbox.webroutes.allowsNavigation
 import net.sigmabeta.chipbox.common.ui.chrome.api.LocalChipboxEventSink
-import net.sigmabeta.chipbox.common.ui.chrome.api.LocalChromeController
-import net.sigmabeta.chipbox.common.ui.chrome.api.ScreenChrome
+import net.sigmabeta.chipbox.common.ui.chrome.api.LocalScreenTitleReporter
+import net.sigmabeta.chipbox.common.ui.chrome.api.ScreenTitleReporter
 import net.sigmabeta.sage.appcomm.SageEvent
-import net.sigmabeta.sage.ui.voyager.WithPerScreenViewModelStore
+import net.sigmabeta.sage.components.TitleBarModel
+import net.sigmabeta.sage.ui.navscaffold.ShellChrome
+import net.sigmabeta.sage.ui.tabshell.LocalShellNavigator
+import net.sigmabeta.sage.ui.tabshell.ReportShellTitle
+import net.sigmabeta.sage.ui.tabshell.RequestShellChrome
+import net.sigmabeta.sage.ui.tabshell.ShellChromeScreen
+import net.sigmabeta.sage.ui.tabshell.ShellNavigator
+import net.sigmabeta.sage.ui.tabshell.ShellTarget
+import net.sigmabeta.sage.ui.tabshell.TablessScreen
 
 /**
- * Maps a `ChipboxEvent.NavigateTo(destination)` payload (still the existing `data object` /
- * `data class` markers in each feature's `:api`) to a Voyager [Screen]. Each anonymous
- * wrapper pulls [LocalChipboxEventSink] from the local tab Navigator scope and threads it
- * to the per-feature `XxxRoute` composable.
+ * Maps a `ChipboxEvent.NavigateTo(destination)` payload (the `data object` / `data class` route
+ * keys in each feature's `:api`) to the Voyager [Screen] pushed onto the active tab. The tab roots
+ * (`Home`, `Library`, `Search`) are not screens: they select their tab (see [tabKeyFor]).
  *
  * Throws on unknown destinations rather than no-op'ing — silent navigation drops were a
  * frequent source of confusion under the AndroidX nav graph.
  */
-internal fun screenFor(destination: Any): Screen = when (destination) {
-    Home -> HomeDeepScreen
-    Library -> LibraryDeepScreen
-    Search -> SearchDeepScreen
+internal fun screenFor(destination: Any): DestinationScreen = when (destination) {
     Settings -> SettingsDeepScreen
     ManageLibrary -> ManageLibraryScreen
     FolderPicker -> FolderPickerScreen
@@ -111,254 +105,113 @@ internal fun screenFor(destination: Any): Screen = when (destination) {
     else -> error("No Voyager Screen registered for destination $destination")
 }
 
+/** The tab a tab-root route key (`Home`, `Library`, `Search`) selects; null for every other key. */
+internal fun tabKeyFor(destination: Any): String? = when (destination) {
+    Home -> HOME_TAB_KEY
+    Library -> LIBRARY_TAB_KEY
+    Search -> SEARCH_TAB_KEY
+    else -> null
+}
+
+/** The tab-root route key for [tabKey], the inverse of [tabKeyFor]. */
+internal fun rootDestinationFor(tabKey: String): Any = when (tabKey) {
+    LIBRARY_TAB_KEY -> Library
+    SEARCH_TAB_KEY -> Search
+    else -> Home
+}
+
 /**
- * Composable scaffolding shared by every tab root and pushed screen: reset [ScreenChrome]
- * to its default on entry so a screen that wants non-default chrome can override it inside
- * `content` and its `LaunchedEffect` composes after this one (deterministic order across
- * navigation + config change — same invariant the AndroidX `chipboxComposable` wrapper kept).
+ * Opens the route key [destination] if this host's [capabilities] allow it: a tab root selects its
+ * tab, anything else is pushed onto the active tab. [observer] hears every destination opened.
+ */
+internal fun ShellNavigator.open(
+    destination: Any,
+    capabilities: AppCapabilities,
+    observer: ((Any) -> Unit)?,
+) {
+    if (!capabilities.allowsNavigation(destination)) return
+    observer?.invoke(destination)
+    val tabKey = tabKeyFor(destination)
+    if (tabKey != null) navigateTo(ShellTarget(tabKey)) else push(screenFor(destination))
+}
+
+/**
+ * A pushed screen built from a feature route key. [destination] lets the URL codec and telemetry
+ * name the screen; it is computed from the screen's own arguments rather than stored, so the screen
+ * saves with Voyager's navigator state as before.
+ */
+internal interface DestinationScreen : Screen {
+    val destination: Any
+}
+
+/**
+ * Builds a screen's event sink: [ChipboxEvent.NavigateTo] and [SageEvent.NavigateBack] drive the
+ * shell through [navigator], a mini-player request applies to this screen alone
+ * ([onMiniPlayerVisibility]), and everything else bubbles to the app ([ChipboxShellHost.outerSink]).
+ */
+internal fun buildScreenSink(
+    navigator: ShellNavigator,
+    host: ChipboxShellHost,
+    onMiniPlayerVisibility: (Boolean) -> Unit,
+): (SageEvent) -> Unit = { event ->
+    when (event) {
+        is ChipboxEvent.NavigateTo ->
+            navigator.open(event.destination, host.capabilities, host.navigationObserver)
+
+        // The shell's one Back policy: pop the tab, else a non-home tab root returns Home; on the
+        // web the browser's history owns Back first.
+        is SageEvent.NavigateBack -> navigator.back()
+
+        is ChipboxEvent.RequestMiniPlayerVisibility -> onMiniPlayerVisibility(event.visible)
+
+        else -> host.outerSink(event)
+    }
+}
+
+/**
+ * Scaffolding shared by every tab root and pushed screen. It runs inside the tab shell, which
+ * already gives each screen its own ViewModel store and resets the chrome to the screen's own on
+ * every route change. Here the screen gets its event sink ([buildScreenSink]) and its title report
+ * goes to the shell's top bar; a mini-player request hides the bottom overlay while this screen is
+ * on top.
  */
 @Composable
 private fun Screen.ScreenScaffold(content: @Composable () -> Unit) {
-    val controller = LocalChromeController.current
-    LaunchedEffect(Unit) { controller.set(ScreenChrome.Default) }
-    // [WithPerScreenViewModelStore] gives each Screen its own ViewModelStore on JVM/JS (where
-    // Voyager doesn't); androidMain is a passthrough since Voyager already does it via
-    // AndroidScreenLifecycleOwner. Without this, all screens in the JVM Navigator share the
-    // Window's ViewModelStore and `metroViewModel<VM>()` returns the same cached instance —
-    // pushing GamesForPlatform(DREAMCAST) then GamesForPlatform(GENESIS) reuses Dreamcast.
-    // Passing `this` (the Screen) lets the JVM/JS actual scope the store to the screen's
-    // back-stack lifetime, so state survives navigating away and back (e.g. Home's modules,
-    // Search's query) instead of being torn down the moment the screen stops being on top.
-    WithPerScreenViewModelStore(this) {
-        content()
+    val navigator = LocalShellNavigator.current
+    val host = LocalChipboxShellHost.current
+    SideEffect { host.navigatorRef.current = navigator }
+
+    var miniPlayerHidden by remember { mutableStateOf(false) }
+    val declared = (this as? ShellChromeScreen)?.shellChrome ?: ShellChrome.Default
+    if (miniPlayerHidden) {
+        RequestShellChrome(declared.copy(showBottomOverlay = false))
     }
-}
 
-// region Tabs ----------------------------------------------------------------------------------
-
-/**
- * Each [Tab] hosts its own [Navigator] so per-tab back stacks are preserved when the user
- * switches between tabs (AndroidX equivalent: `popUpTo(start) + saveState + restoreState`).
- * The tab rebinds [LocalChipboxEventSink] so feature VMs emitting `NavigateTo` / `NavigateBack`
- * push/pop the *local* tab Navigator while system events (snackbar/clipboard/openUrl/picker)
- * bubble to the app-level sink set up in [ChipboxTabsScreen].
- */
-internal object HomeTab : Tab {
-
-    override val key: ScreenKey = "HomeTab"
-
-    override val options: TabOptions
-        @Composable get() = TabOptions(
-            index = HOME_TAB_INDEX,
-            title = ChipboxStringId.APPUI_TAB_HOME.text(),
-            icon = rememberTabIcon(SageIcon.Home.vector()),
+    val sink = remember(navigator, host) {
+        buildScreenSink(navigator, host) { visible -> miniPlayerHidden = !visible }
+    }
+    CompositionLocalProvider(
+        LocalChipboxEventSink provides sink,
+        LocalScreenTitleReporter provides ShellTitleReporter,
+    ) {
+        // Replaces the shell's animated overlay inset with one that moves in a single step.
+        PlayerStatusListInset(
+            playerStatusVisible = LocalPlayerStatusVisible.current,
+            showPlayerStatus = declared.showBottomOverlay && !miniPlayerHidden,
+            content = content,
         )
+    }
+}
 
+/** Hands a screen's title report to the tab shell's top bar. */
+private object ShellTitleReporter : ScreenTitleReporter {
     @Composable
-    override fun Content() {
-        TabNavigatorContent(HomeTabRoot, ShellTab.HOME)
-    }
+    override fun Report(model: TitleBarModel) = ReportShellTitle(model)
 }
 
-internal object LibraryTab : Tab {
+// region Tab root screens (bottom of each tab's stack) ------------------------------------------
 
-    override val key: ScreenKey = "LibraryTab"
-
-    override val options: TabOptions
-        @Composable get() = TabOptions(
-            index = LIBRARY_TAB_INDEX,
-            title = ChipboxStringId.APPUI_TAB_LIBRARY.text(),
-            icon = rememberTabIcon(SageIcon.Library.vector()),
-        )
-
-    @Composable
-    override fun Content() {
-        TabNavigatorContent(LibraryTabRoot, ShellTab.LIBRARY)
-    }
-}
-
-internal object SearchTab : Tab {
-
-    override val key: ScreenKey = "SearchTab"
-
-    override val options: TabOptions
-        @Composable get() = TabOptions(
-            index = SEARCH_TAB_INDEX,
-            title = ChipboxStringId.APPUI_TAB_SEARCH.text(),
-            icon = rememberTabIcon(SageIcon.Search.vector()),
-        )
-
-    @Composable
-    override fun Content() {
-        TabNavigatorContent(SearchTabRoot, ShellTab.SEARCH)
-    }
-}
-
-internal val AllTabs: List<Tab> = listOf(HomeTab, LibraryTab, SearchTab)
-
-private const val HOME_TAB_INDEX: UShort = 0u
-private const val LIBRARY_TAB_INDEX: UShort = 1u
-private const val SEARCH_TAB_INDEX: UShort = 2u
-
-@Composable
-private fun rememberTabIcon(imageVector: ImageVector) = rememberVectorPainter(imageVector)
-
-/**
- * Per-tab Navigator that bridges [LocalChipboxEventSink] from the app-level outer sink
- * (provided in [ChipboxTabsScreen]) to one that pushes/pops the local tab Navigator.
- * `SlideTransition` matches the AndroidX nav-compose default forward/backward animation.
- *
- * `onBackPressed` routes the Android system back through [LocalAppActionSink] as a
- * `DeviceBack` instead of letting Voyager pop directly — so device back and the app-bar up
- * arrow (`AppBack`) share one handler. Returning `false` declines Voyager's built-in pop,
- * leaving the actual navigation to that handler. Voyager only invokes this while the tab
- * (or its parent) `canPop`, so at a tab root the system back still falls through to exit.
- */
-@Composable
-private fun TabNavigatorContent(root: Screen, shellTab: ShellTab) {
-    val appActionSink = LocalAppActionSink.current
-    Navigator(
-        root,
-        onBackPressed = {
-            appActionSink.sendAction(SageAction.DeviceBack)
-            false
-        },
-    ) { navigator ->
-        val outerSink = LocalChipboxEventSink.current
-        val activeTabNavigator = LocalActiveTabNavigator.current
-        val navigationObserver = LocalNavigationObserver.current
-        val browserNavigation = LocalBrowserNavigation.current
-        val capabilities = LocalAppCapabilities.current
-
-        // Expose this tab's Navigator to the chrome ([ChipboxTabsScreen]) so the shell's
-        // back handler ([LocalAppActionSink]) can pop the deep stack from outside the tab's
-        // scope. On tab switch, Voyager unmounts the old tab's UI (firing onDispose) before
-        // mounting the new tab's, so the registration tracks the currently-rendered tab.
-        DisposableEffect(navigator) {
-            activeTabNavigator.navigator = navigator
-            onDispose {
-                if (activeTabNavigator.navigator === navigator) {
-                    activeTabNavigator.navigator = null
-                }
-            }
-        }
-
-        // Report an in-app pop that the shell performed itself (the browser had no entry to go
-        // back to). The host replaces the current history entry instead of adding one.
-        val notifyPopped: () -> Unit = remember(
-            browserNavigation,
-            navigator,
-            shellTab,
-            activeTabNavigator,
-            root,
-        ) {
-            {
-                if (browserNavigation != null) {
-                    val top = navigator.lastItem
-                    val target = if (top.key == root.key) {
-                        ShellTarget.Tab(shellTab)
-                    } else {
-                        activeTabNavigator.destinations[top.key]?.let(ShellTarget::Deep)
-                    }
-                    if (target != null) browserNavigation.onRouteChanged(target, push = false)
-                }
-            }
-        }
-
-        val sink: (SageEvent) -> Unit = remember(
-            navigator,
-            outerSink,
-            appActionSink,
-            navigationObserver,
-            browserNavigation,
-            notifyPopped,
-            capabilities,
-        ) {
-            buildTabSink(
-                navigator = navigator,
-                activeTabNavigator = activeTabNavigator,
-                outerSink = outerSink,
-                appActionSink = appActionSink,
-                navigationObserver = navigationObserver,
-                browserNavigation = browserNavigation,
-                notifyPopped = notifyPopped,
-                capabilities = capabilities,
-            )
-        }
-        CompositionLocalProvider(LocalChipboxEventSink provides sink) {
-            SlideTransition(navigator)
-        }
-    }
-}
-
-/**
- * Builds a tab's event sink: [ChipboxEvent.NavigateTo] and [SageEvent.NavigateBack] push and pop
- * this tab's [navigator]; everything else bubbles to [outerSink].
- *
- * A top bar request only passes while this tab is the active one ([activeTabNavigator]). A tab
- * switch clears the tab being left while it is still on screen for the exit animation, so a root
- * that was under a deep screen composes again there; the Search root then asks to hide the top bar.
- * That request travels through the app's effects and lands after the arriving tab has reset the
- * chrome, so it would leave Home with no top bar. The arriving tab registers its navigator before
- * any screen's effect runs, so by the time the old root asks, its tab is no longer the active one.
- */
-@Suppress("LongParameterList")
-internal fun buildTabSink(
-    navigator: Navigator,
-    activeTabNavigator: ActiveTabNavigator,
-    outerSink: (SageEvent) -> Unit,
-    appActionSink: ActionSink,
-    navigationObserver: ((Any) -> Unit)?,
-    browserNavigation: BrowserNavigation?,
-    notifyPopped: () -> Unit,
-    capabilities: AppCapabilities,
-): (SageEvent) -> Unit = { event ->
-        when (event) {
-            is ChipboxEvent.NavigateTo -> {
-                if (capabilities.allowsNavigation(event.destination)) {
-                    val screen = screenFor(event.destination)
-                    activeTabNavigator.destinations[screen.key] = event.destination
-                    navigationObserver?.invoke(event.destination)
-                    navigator.push(screen)
-                    // Mirror the push into the browser URL. The host skips the report when
-                    // it is itself applying a popstate (see BrowserNavigation).
-                    browserNavigation?.onRouteChanged(
-                        ShellTarget.Deep(event.destination),
-                        push = true,
-                    )
-                }
-            }
-
-            // VM-driven back: pop the deep stack if we can; otherwise escalate to
-            // the shell back handler so we share its logic with system back / the
-            // TopAppBar up arrow (Search tab root → Home, every other tab root → outer).
-            // On web, browser history is the source of truth: if it has an app entry
-            // behind us, the host runs history.back() and the popstate applies the pop.
-            is SageEvent.NavigateBack -> {
-                val browserHandled = browserNavigation?.onBackRequested() == true
-                if (!browserHandled) {
-                    if (navigator.pop()) {
-                        notifyPopped()
-                    } else {
-                        appActionSink.sendAction(SageAction.AppBack)
-                    }
-                }
-            }
-
-            // Chrome belongs to the screen on show: drop a request from a tab that is leaving.
-            is ChipboxEvent.RequestTopBarVisibility -> {
-                if (activeTabNavigator.navigator === navigator) outerSink(event)
-            }
-
-            else -> outerSink(event)
-        }
-    }
-
-// endregion
-
-// region Tab root screens (top of each tab's per-tab back stack) -------------------------------
-
-private object HomeTabRoot : Screen {
+internal object HomeTabRoot : Screen {
     override val key: ScreenKey = "HomeTabRoot"
 
     @Composable
@@ -367,7 +220,7 @@ private object HomeTabRoot : Screen {
     }
 }
 
-private object LibraryTabRoot : Screen {
+internal object LibraryTabRoot : Screen {
     override val key: ScreenKey = "LibraryTabRoot"
 
     @Composable
@@ -376,8 +229,11 @@ private object LibraryTabRoot : Screen {
     }
 }
 
-private object SearchTabRoot : Screen {
+/** Search draws its own search bar in place of the app's top bar. */
+internal object SearchTabRoot : Screen, ShellChromeScreen {
     override val key: ScreenKey = "SearchTabRoot"
+
+    override val shellChrome: ShellChrome = ShellChrome(showTopBar = false)
 
     @Composable
     override fun Content() = ScreenScaffold {
@@ -387,60 +243,15 @@ private object SearchTabRoot : Screen {
 
 // endregion
 
-// region Shell tab mapping ----------------------------------------------------------------------
-
-/** The Voyager [Tab] for a host-facing [ShellTab]. */
-internal fun ShellTab.toTab(): Tab = when (this) {
-    ShellTab.HOME -> HomeTab
-    ShellTab.LIBRARY -> LibraryTab
-    ShellTab.SEARCH -> SearchTab
-}
-
-/** The host-facing tab for a Voyager [Tab] (only the three shell tabs exist). */
-internal fun Tab.asShellTab(): ShellTab = when (key) {
-    LibraryTab.key -> ShellTab.LIBRARY
-    SearchTab.key -> ShellTab.SEARCH
-    else -> ShellTab.HOME
-}
-
-/** The [ScreenKey] of a tab's root screen, used to tell "at tab root" from "on a deep screen". */
-internal fun tabRootKey(tab: ShellTab): ScreenKey = when (tab) {
-    ShellTab.HOME -> HomeTabRoot.key
-    ShellTab.LIBRARY -> LibraryTabRoot.key
-    ShellTab.SEARCH -> SearchTabRoot.key
-}
-
-// endregion
-
 // region Deep screens — pushed by `screenFor()` --------------------------------------------------
 
 /**
- * `Home`/`Library`/`Search` as a *deep push* (not a tab switch): a VM emits
- * `NavigateTo(Library)` and the current tab's Navigator stacks the same root composable.
- * Rare in practice (TopLevelDestinations are usually reached via the tab bar), but kept
- * for parity with the AndroidX graph that registered them as composables. `Settings`
- * isn't a tab anymore — it's reached via the top-bar hamburger button, which pushes
- * [SettingsDeepScreen] onto the active tab's stack.
+ * `Settings` isn't a tab: it's reached via the top-bar menu button, which pushes it onto the active
+ * tab's stack.
  */
-private object HomeDeepScreen : Screen {
-    @Composable override fun Content() = ScreenScaffold {
-        HomeRoute(onEvent = LocalChipboxEventSink.current)
-    }
-}
+internal object SettingsDeepScreen : DestinationScreen {
+    override val destination: Any get() = Settings
 
-private object LibraryDeepScreen : Screen {
-    @Composable override fun Content() = ScreenScaffold {
-        LibraryRoute(onEvent = LocalChipboxEventSink.current)
-    }
-}
-
-private object SearchDeepScreen : Screen {
-    @Composable override fun Content() = ScreenScaffold {
-        SearchRoute(onEvent = LocalChipboxEventSink.current)
-    }
-}
-
-internal object SettingsDeepScreen : Screen {
     @Composable override fun Content() = ScreenScaffold {
         SettingsRoute(onEvent = LocalChipboxEventSink.current)
     }
@@ -451,7 +262,9 @@ internal object SettingsDeepScreen : Screen {
  * "Add folder to library" row once at least one folder exists). Lists the user's folders and
  * removes one on tap; its own "Add folder to library" CTA reuses the SAF/Swing picker.
  */
-private object ManageLibraryScreen : Screen {
+private object ManageLibraryScreen : DestinationScreen {
+    override val destination: Any get() = ManageLibrary
+
     @Composable override fun Content() = ScreenScaffold {
         ManageLibraryRoute(onEvent = LocalChipboxEventSink.current)
     }
@@ -462,7 +275,9 @@ private object ManageLibraryScreen : Screen {
  * pre-SAF Android. Self-contained: on "Add this folder" it commits the picked path to
  * [LibrarySource] and routes to [RescanStatusScreen] like ManageLibrary's `FolderPicked` flow.
  */
-private object FolderPickerScreen : Screen {
+private object FolderPickerScreen : DestinationScreen {
+    override val destination: Any get() = FolderPicker
+
     @Composable override fun Content() = ScreenScaffold {
         FolderPickerRoute(onEvent = LocalChipboxEventSink.current)
     }
@@ -472,7 +287,9 @@ private object FolderPickerScreen : Screen {
  * Live scan progress, auto-pushed when a folder is added (from Settings or Manage Library, both of
  * which kick off a scan) and reachable from the Settings "scan in progress" row while a scan runs.
  */
-private object RescanStatusScreen : Screen {
+private object RescanStatusScreen : DestinationScreen {
+    override val destination: Any get() = RescanStatus
+
     @Composable override fun Content() = ScreenScaffold {
         RescanStatusRoute(onEvent = LocalChipboxEventSink.current)
     }
@@ -483,7 +300,9 @@ private object RescanStatusScreen : Screen {
  * gated behind the `shouldShowDebug` toggle). Always registered here — the route is only
  * reachable when the gated Settings row emits `NavigateTo(PlaybackStatus)`.
  */
-private object PlaybackStatusScreen : Screen {
+private object PlaybackStatusScreen : DestinationScreen {
+    override val destination: Any get() = PlaybackStatus
+
     @Composable override fun Content() = ScreenScaffold {
         PlaybackStatusRoute(onEvent = LocalChipboxEventSink.current)
     }
@@ -494,7 +313,9 @@ private object PlaybackStatusScreen : Screen {
  * Surfaces the Hatchet's in-memory recent-errors buffer; the route is only reachable when the
  * gated Settings row emits `NavigateTo(ErrorLog)`.
  */
-private object ErrorLogScreen : Screen {
+private object ErrorLogScreen : DestinationScreen {
+    override val destination: Any get() = ErrorLog
+
     @Composable override fun Content() = ScreenScaffold {
         ErrorLogRoute(onEvent = LocalChipboxEventSink.current)
     }
@@ -505,7 +326,9 @@ private object ErrorLogScreen : Screen {
  * Surfaces the fatal-exception reports RealCrashReporter persisted to disk; the route is only
  * reachable when the gated Settings row emits `NavigateTo(CrashLog)`.
  */
-private object CrashLogScreen : Screen {
+private object CrashLogScreen : DestinationScreen {
+    override val destination: Any get() = CrashLog
+
     @Composable override fun Content() = ScreenScaffold {
         CrashLogRoute(onEvent = LocalChipboxEventSink.current)
     }
@@ -516,61 +339,66 @@ private object CrashLogScreen : Screen {
  * `shouldShowDebug`). A single screen: SAGE's component library switches list, grid and columns in
  * place, with Chipbox's own cards appended.
  */
-private object ComponentLibraryScreen : Screen {
+private object ComponentLibraryScreen : DestinationScreen {
+    override val destination: Any get() = ComponentLibrary
+
     @Composable override fun Content() = ScreenScaffold {
         ComponentLibraryRoute(onEvent = LocalChipboxEventSink.current)
     }
 }
 
 /**
- * Marker for a pushed [Screen] that isn't owned by any tab. While one is on top of the
- * active tab's stack, the navigation bar shows no tab as selected (see `navItems` in
- * [ChipboxTabsScreen]) — the screen still lives in that tab's back stack; this only clears
- * the selected highlight.
+ * Pushed onto the active tab's stack from the mini-player (or Home's now-playing card), so it renders
+ * inside the shell with the nav bar in place. It draws its own header and transport, so the shell's
+ * top bar and the mini-player are hidden while it is on top; as a [TablessScreen] it selects no tab.
  */
-internal interface TablessScreen
+internal object NowPlayingScreen : DestinationScreen, TablessScreen, ShellChromeScreen {
+    override val destination: Any get() = NowPlaying
 
-/**
- * Pushed onto the *active tab's* inner Navigator (see `PlayerStatus.onClick` in
- * [ChipboxTabsScreen]) so it renders inside the tabs' Scaffold content — the pre-Voyager
- * shape. `NowPlayingRoute` sets [ScreenChrome] to hide the top bar + PlayerStatus while
- * leaving the nav bar, and the Scaffold's own snackbar slot renders snackbars, so this
- * screen needs neither its own bars nor its own host. As a [TablessScreen] it deselects all
- * tabs in the nav bar while it's on top.
- */
-internal object NowPlayingScreen : Screen, TablessScreen {
     override val key: ScreenKey = "NowPlaying"
+
+    override val shellChrome: ShellChrome = ShellChrome(showTopBar = false, showBottomOverlay = false)
 
     @Composable override fun Content() = ScreenScaffold {
         NowPlayingRoute(onEvent = LocalChipboxEventSink.current)
     }
 }
 
-private object BrowseByGameScreen : Screen {
+private object BrowseByGameScreen : DestinationScreen {
+    override val destination: Any get() = BrowseByGame
+
     @Composable override fun Content() = ScreenScaffold {
         BrowseByGameRoute(onEvent = LocalChipboxEventSink.current)
     }
 }
 
-private object BrowseByPlatformScreen : Screen {
+private object BrowseByPlatformScreen : DestinationScreen {
+    override val destination: Any get() = BrowseByPlatform
+
     @Composable override fun Content() = ScreenScaffold {
         BrowseByPlatformRoute(onEvent = LocalChipboxEventSink.current)
     }
 }
 
-private object BrowseAllTracksScreen : Screen {
+private object BrowseAllTracksScreen : DestinationScreen {
+    override val destination: Any get() = BrowseAllTracks
+
     @Composable override fun Content() = ScreenScaffold {
         BrowseAllTracksRoute(onEvent = LocalChipboxEventSink.current)
     }
 }
 
-private object BrowseByArtistScreen : Screen {
+private object BrowseByArtistScreen : DestinationScreen {
+    override val destination: Any get() = BrowseByArtist
+
     @Composable override fun Content() = ScreenScaffold {
         BrowseByArtistRoute(onEvent = LocalChipboxEventSink.current)
     }
 }
 
-private object FavoritesScreen : Screen {
+private object FavoritesScreen : DestinationScreen {
+    override val destination: Any get() = Favorites
+
     @Composable override fun Content() = ScreenScaffold {
         FavoritesRoute(onEvent = LocalChipboxEventSink.current)
     }
@@ -581,7 +409,9 @@ private object FavoritesScreen : Screen {
 private data class PlaylistsDeepScreen(
     val pendingTrackIds: List<Long>,
     val suggestedName: String?,
-) : Screen {
+) : DestinationScreen {
+    override val destination: Any get() = Playlists(pendingTrackIds, suggestedName)
+
     override val key: ScreenKey = "Playlists:${pendingTrackIds.hashCode()}:${suggestedName.hashCode()}"
 
     @Composable override fun Content() = ScreenScaffold {
@@ -593,7 +423,9 @@ private data class PlaylistsDeepScreen(
     }
 }
 
-private data class PlaylistDetailDeepScreen(val playlistId: Long) : Screen {
+private data class PlaylistDetailDeepScreen(val playlistId: Long) : DestinationScreen {
+    override val destination: Any get() = PlaylistDetail(playlistId)
+
     override val key: ScreenKey = "PlaylistDetail:$playlistId"
 
     @Composable override fun Content() = ScreenScaffold {
@@ -607,7 +439,9 @@ private data class PlaylistDetailDeepScreen(val playlistId: Long) : Screen {
 // Result: pushing the second instance reuses the first's VM and its baked-in `@Assisted
 // gameId`. Override `key` for every parameterized screen to embed the args so each instance
 // gets its own store + its own VM.
-private data class GameDetailDeepScreen(val gameId: Long) : Screen {
+private data class GameDetailDeepScreen(val gameId: Long) : DestinationScreen {
+    override val destination: Any get() = GameDetail(gameId)
+
     override val key: ScreenKey = "GameDetail:$gameId"
 
     @Composable override fun Content() = ScreenScaffold {
@@ -615,7 +449,9 @@ private data class GameDetailDeepScreen(val gameId: Long) : Screen {
     }
 }
 
-private data class ArtistDetailDeepScreen(val artistId: Long) : Screen {
+private data class ArtistDetailDeepScreen(val artistId: Long) : DestinationScreen {
+    override val destination: Any get() = ArtistDetail(artistId)
+
     override val key: ScreenKey = "ArtistDetail:$artistId"
 
     @Composable override fun Content() = ScreenScaffold {
@@ -623,7 +459,9 @@ private data class ArtistDetailDeepScreen(val artistId: Long) : Screen {
     }
 }
 
-private data class GamesForPlatformDeepScreen(val platform: Platform) : Screen {
+private data class GamesForPlatformDeepScreen(val platform: Platform) : DestinationScreen {
+    override val destination: Any get() = GamesForPlatform(platform)
+
     override val key: ScreenKey = "GamesForPlatform:${platform.name}"
 
     @Composable override fun Content() = ScreenScaffold {
@@ -631,7 +469,12 @@ private data class GamesForPlatformDeepScreen(val platform: Platform) : Screen {
     }
 }
 
-private data class TracksForArtistDeepScreen(val artistId: Long, val artistName: String) : Screen {
+private data class TracksForArtistDeepScreen(
+    val artistId: Long,
+    val artistName: String,
+) : DestinationScreen {
+    override val destination: Any get() = TracksForArtist(artistId, artistName)
+
     override val key: ScreenKey = "TracksForArtist:$artistId"
 
     @Composable override fun Content() = ScreenScaffold {

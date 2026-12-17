@@ -22,6 +22,7 @@ kotlin {
         named("commonMain") {
             dependencies {
                 api(projects.cbox.common.ui.fonts.real)
+                implementation(libs.sage.common.ui.theme)
                 implementation(libs.sage.common.ui.typography)
             }
         }

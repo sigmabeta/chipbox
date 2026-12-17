@@ -4,9 +4,11 @@
 > `window.history`, plus the shared `allowsNavigation` capability policy.
 
 `apps/js` is a browser client with path-based URLs (ADR-0003): `/game/42`, `/library/favorites`,
-`/settings/errors`. This module owns the rules that turn a feature route key into that path and
-back. It is pure `commonMain` — no Compose, no Voyager, no `kotlinx.browser`, no DOM — so the same
-rules run as Node tests (`jsNodeTest`) and JVM tests (`jvmTest`) without a browser.
+`/settings/errors`. This module owns the app's URL table over SAGE's `:common:route-url` codec
+(`RouteUrlCodec`): `RouteUrl` is a thin facade whose rules map the feature route keys to paths and
+back, with the URL syntax policy and capability filter explicit. It is pure `commonMain` — no Compose,
+no Voyager, no `kotlinx.browser`, no DOM — so the same rules run as Node tests (`jsNodeTest`) and JVM
+tests (`jvmTest`) without a browser.
 
 It also hosts `AppCapabilities.allowsNavigation(destination)`, the single capability policy the
 in-app event sinks **and** the URL decoder consult. The decoder must never publish a deep link to a
@@ -79,7 +81,7 @@ them would pull Compose into this pure module, so only do it if the layers genui
 
 | File | What it is |
 | --- | --- |
-| `RouteUrl.kt` | `ChipboxTab`, `ChipboxTarget` (`Tab` / `Deep`), and `RouteUrl.encode` / `RouteUrl.decode` plus the path/query/percent codecs. |
+| `RouteUrl.kt` | `ChipboxTab`, `ChipboxTarget` (`Tab` / `Deep`), the SAGE `RouteUrlCodec` rule table, and the `RouteUrl.encode` / `RouteUrl.decode` facade. |
 | `NavigationPolicy.kt` | `AppCapabilities.allowsNavigation(destination)` — the shared shell/decoder policy. |
 
 ## Module facts
@@ -87,12 +89,13 @@ them would pull Compose into this pure module, so only do it if the layers genui
 - **Plugin:** `sage.kmp` + `sage.kmp.js` + `chipbox.plugins.kmp.test`
 - **Targets:** Android + JVM; JS (Node) when built with `-Psage.js`
 - **Source set:** `commonMain` (codec) / `commonTest` (Node + JVM tests)
-- **Dependencies:** `:cbox:common:capabilities:api`, `:cbox:common:models:api`, and the feature
-  `:api` modules whose route keys appear in the table (home, library, search, settings, error-log,
-  favorites, playlists, playlist-detail, browse-by-*, game/artist-detail, games-for-platform,
-  tracks-for-artist, now-playing). Admin/debug `:api` modules are present only so `encode` can
-  refuse their keys explicitly. `playlist-detail` and `component-library` come in as `:route`
-  (key only), because their `:api` reaches Coil.
+- **Dependencies:** SAGE's `libs.sage.common.route.url` (`:common:route-url` codec),
+  `:cbox:common:capabilities:api`, `:cbox:common:models:api`, and the feature `:api` modules whose
+  route keys appear in the table (home, library, search, settings, error-log, favorites, playlists,
+  playlist-detail, browse-by-*, game/artist-detail, games-for-platform, tracks-for-artist,
+  now-playing). Admin/debug `:api` modules stay for the policy tests that assert their keys have no
+  URL. `playlist-detail` and `component-library` come in as `:route` (key only), because their
+  `:api` reaches Coil.
 - **Keep Coil off the graph:** `coil-core-js` initialises eagerly and imports Skiko's browser-only
   runtime, so a Node test fails with `Cannot find module './js-reexport-symbols.mjs'`.
 - **Do not apply `sage.compose.kmp`:** Compose's JS distribution ships Skiko only for browsers/WASM,

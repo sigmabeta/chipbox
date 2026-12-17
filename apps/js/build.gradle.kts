@@ -179,6 +179,7 @@ kotlin {
                 implementation(projects.cbox.common.strings.real)
                 implementation(projects.cbox.common.strings.api)
                 implementation(libs.sage.common.ui.strings)
+                implementation(libs.sage.common.ui.stringResources)
 
                 // Library data comes from the chipbox-server JSON API via RemoteRepository (see
                 // jsMain/.../repository/RemoteRepository.kt). The other fakes stay because the

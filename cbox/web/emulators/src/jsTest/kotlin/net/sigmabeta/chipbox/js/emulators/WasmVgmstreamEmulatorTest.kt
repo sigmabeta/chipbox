@@ -1,5 +1,6 @@
 package net.sigmabeta.chipbox.js.emulators
 
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.test.runTest
 import okio.FileSystem
 import kotlin.test.Test
@@ -16,7 +17,7 @@ class WasmVgmstreamEmulatorTest {
     @Test
     fun anExtensionSourceAnswersSelectionAndIsAskedOnce() = runTest {
         var asked = 0
-        val emulator = WasmVgmstreamEmulator(unusedFileSystem) {
+        val emulator = WasmVgmstreamEmulator(unusedFileSystem, Dispatchers.Default) {
             asked++
             listOf("adx", "hca")
         }
@@ -29,7 +30,7 @@ class WasmVgmstreamEmulatorTest {
     @Test
     fun aFailedFetchIsNotKeptSoTheNextSelectionRetries() = runTest {
         var asked = 0
-        val emulator = WasmVgmstreamEmulator(unusedFileSystem) {
+        val emulator = WasmVgmstreamEmulator(unusedFileSystem, Dispatchers.Default) {
             asked++
             if (asked == 1) error("worker gone")
             listOf("adx")

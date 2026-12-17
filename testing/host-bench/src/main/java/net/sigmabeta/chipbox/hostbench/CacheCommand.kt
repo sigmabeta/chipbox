@@ -1,5 +1,7 @@
 package net.sigmabeta.chipbox.hostbench
 
+import net.sigmabeta.sage.coroutines.SageDispatchers
+import net.sigmabeta.sage.coroutines.jvm
 import java.io.File
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.yield
@@ -150,6 +152,7 @@ private fun measureCachedTrack(
             fileSystem = FileSystem.SYSTEM,
             contentSourceRegistry = registry,
             hatchet = hatchet,
+            diskDispatcher = SageDispatchers.jvm().disk,
         )
         val (cold, coldPcm) = runBlocking { measurePhase(factory, counting, track, bytes, buffer) }
         require(cold.sourceClass == CACHE_MISS_CLASS) {

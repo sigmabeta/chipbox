@@ -140,7 +140,12 @@ class WorkerRenderParityTest {
         init {
             val fake: dynamic = js("({})")
             worker = fake.unsafeCast<Worker>()
-            val cores = WorkerCores(fileSystem, knownCores = listOf(CORE), emulatorFor = { emulator })
+            val cores = WorkerCores(
+                fileSystem,
+                loadDispatcher = Dispatchers.Default,
+                knownCores = listOf(CORE),
+                emulatorFor = { emulator },
+            )
             renders = WorkerRenders(fileSystem, cores, ::reply)
             fake.postMessage = { message: Any, transfer: Array<Any> ->
                 val data = clone(message, transfer)
@@ -186,8 +191,8 @@ class WorkerRenderParityTest {
     private class Outcome(val cacheFile: ByteArray?, val error: String?, val loudnessLufs: Double, val truePeakDbtp: Double)
 
     private fun assertParity(vararg scripts: Script, lengthMs: Long = 600_000L) = runTest(timeout = TEST_TIMEOUT) {
-        // The cache writer runs on the real dispatcher (ioDispatcher), so the whole comparison
-        // does, waiting in real time.
+        // The cache writer runs on a real dispatcher (Default, as the web graph's disk dispatcher
+        // is), so the whole comparison does, waiting in real time.
         withContext(Dispatchers.Default) {
             for (script in scripts) {
                 val inProcess = play(script, lengthMs, launcher = null)
@@ -243,6 +248,7 @@ class WorkerRenderParityTest {
             fileSystem = fileSystem,
             contentSourceRegistry = ContentSourceRegistry(emptySet()),
             hatchet = hatchet,
+            diskDispatcher = Dispatchers.Default,
             emulatorDispatcher = Dispatchers.Default,
             renderLauncher = launcher ?: InProcessRenderLauncher(fileSystem, hatchet, Dispatchers.Default),
         )

@@ -1,6 +1,7 @@
 package net.sigmabeta.chipbox.js.worker
 
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import okio.fakefilesystem.FakeFileSystem
@@ -19,7 +20,9 @@ import org.w3c.dom.MessageEvent
 fun main() {
     val scope = js("self").unsafeCast<DedicatedWorkerGlobalScope>()
     val fileSystem = FakeFileSystem()
-    val cores = WorkerCores(fileSystem)
+    // Module loads are awaited JS promises; they run on Default as they did before the app graph
+    // started injecting dispatchers (the worker has no graph of its own).
+    val cores = WorkerCores(fileSystem, loadDispatcher = Dispatchers.Default)
     val post: (EmulatorWorkerResponse) -> Unit = { response ->
         val encoded = EmulatorWorkerProtocol.encode(response)
         scope.postMessage(encoded.message, encoded.transfer)

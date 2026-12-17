@@ -10,6 +10,9 @@ it does not drag paparazzi/metro/AGP onto the build script classpath of
 `:apps:android` and `:device-bench` — both of which need nothing else from
 chipbox's convention layer. It therefore declares **no dependencies**.
 
+Why these stay in chipbox rather than SAGE, and what would retire them, is in
+`docs/adr/0005-app-local-build-logic.md`.
+
 ## Use
 
 ```kotlin

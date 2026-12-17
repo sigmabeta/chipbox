@@ -1,5 +1,6 @@
 package net.sigmabeta.chipbox.js.worker
 
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import net.sigmabeta.chipbox.js.emulators.WasmCores
@@ -16,10 +17,12 @@ import okio.FileSystem
  */
 class WorkerCores(
     private val fileSystem: FileSystem,
+    // Where each core's module load runs. The worker has no app graph, so its entry point picks it.
+    private val loadDispatcher: CoroutineDispatcher,
     // Seams for tests under Node, which load no WASM module: which names are cores, and each
     // core's emulator.
     private val knownCores: Collection<String> = WasmCores.names,
-    private val emulatorFor: (String) -> Emulator? = { core -> WasmCores.emulatorFor(core, fileSystem) },
+    private val emulatorFor: (String) -> Emulator? = { core -> WasmCores.emulatorFor(core, fileSystem, loadDispatcher) },
 ) {
     private val emulators = mutableMapOf<String, Emulator>()
 

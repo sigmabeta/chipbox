@@ -50,7 +50,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import dev.zacsweers.metrox.viewmodel.metroViewModel
 import net.sigmabeta.sage.ui.composables.subs.CrossfadeImage
-import net.sigmabeta.chipbox.strings.api.playPauseContentDescription
+import net.sigmabeta.chipbox.common.ui.components.api.playPauseContentDescription
 import net.sigmabeta.sage.ui.Icon as SageIcon
 import net.sigmabeta.sage.ui.vector
 
@@ -68,9 +68,9 @@ private val TEXT_SHADOW_BLUR = 4.dp
 private const val ANIM_DURATION_MS = 300
 
 /**
- * Vertical space the PlayerStatus reserves at the bottom of the screen when visible —
- * card height plus its top and bottom margins. Callers can use this to inset content
- * so it doesn't get hidden behind the bar.
+ * Height the PlayerStatus measures while shown — card height plus its top and bottom margins, the
+ * same height the shell's bottom-overlay slot measures. Callers that reserve list space in one step,
+ * instead of following the slot's animated measurement, use this as the target.
  */
 val PlayerStatusReservedHeight: Dp = CONTAINER_HEIGHT + VERTICAL_MARGIN * 2
 
@@ -79,6 +79,9 @@ val PlayerStatusReservedHeight: Dp = CONTAINER_HEIGHT + VERTICAL_MARGIN * 2
  * click action — unlike matching by the track title/artist it shares with other surfaces.
  */
 const val PLAYER_STATUS_PLAY_PAUSE_TAG: String = "PlayerStatusPlayPause"
+
+/** Test tag for the mini-player's card, so UI tests can read where the bar sits on screen. */
+const val PLAYER_STATUS_TAG: String = "PlayerStatus"
 
 @Composable
 fun PlayerStatus(
@@ -106,18 +109,21 @@ fun PlayerStatus(
             Modifier.fillMaxWidth()
         }
 
+        // The margins sit inside the animated content, so a hidden bar measures zero height: the
+        // shell reserves list space from the overlay's measured height. The slide moves the card by
+        // one and a half card heights, margins excluded.
+        val verticalMarginsPx = with(LocalDensity.current) { (VERTICAL_MARGIN * 2).roundToPx() }
         AnimatedVisibility(
             visible = visible,
             enter = slideInVertically(
                 animationSpec = tween(ANIM_DURATION_MS),
-                initialOffsetY = { it * 3 / 2 },
+                initialOffsetY = { (it - verticalMarginsPx) * 3 / 2 },
             ),
             exit = slideOutVertically(
                 animationSpec = tween(ANIM_DURATION_MS),
-                targetOffsetY = { it * 3 / 2 },
+                targetOffsetY = { (it - verticalMarginsPx) * 3 / 2 },
             ),
-            modifier = widthModifier
-                .padding(horizontal = HORIZONTAL_MARGIN, vertical = VERTICAL_MARGIN),
+            modifier = widthModifier,
         ) {
             PlayerStatusCard(
                 state = state,
@@ -129,6 +135,7 @@ fun PlayerStatus(
                     viewModel.sendAction(PlayerStatusAction.CardClicked)
                     onClick()
                 },
+                modifier = Modifier.padding(horizontal = HORIZONTAL_MARGIN, vertical = VERTICAL_MARGIN),
             )
         }
     }
@@ -148,6 +155,7 @@ private fun PlayerStatusCard(
     state: State<PlayerStatusState>,
     onPlayPauseClicked: () -> Unit,
     onClick: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val targetArtwork by state.select { it.artwork }
     var imageLoaded by remember(targetArtwork.info) { mutableStateOf(false) }
@@ -172,7 +180,8 @@ private fun PlayerStatusCard(
         shape = RoundedCornerShape(CARD_SHAPE_RADIUS),
         tonalElevation = 3.dp,
         shadowElevation = CARD_SHADOW_ELEVATION,
-        modifier = Modifier
+        modifier = modifier
+            .testTag(PLAYER_STATUS_TAG)
             .fillMaxWidth()
             .height(CONTAINER_HEIGHT)
             .clickable(onClick = onClick),

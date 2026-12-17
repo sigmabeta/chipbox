@@ -33,10 +33,14 @@ import okio.Path
  * hit performs no native track load, emulator reset or teardown.
  *
  * A miss's live render comes from [renderLauncher]. The default, [InProcessRenderLauncher], runs
- * the emulator in this process on [emulatorDispatcher] (Android and desktop); the web app supplies
- * one that renders in its emulator worker. The launcher readies the backend before staging and owns
- * the staging directory once the track is staged. A launcher that [LiveRenderLauncher.takesTrackInMemory]
- * (the web worker's) gets the staged files as bytes instead, and nothing is written to [stagingDir].
+ * the emulator in this process on [emulatorDispatcher] (Android and desktop), the one thread the
+ * process-wide emulator cores are confined to; the web app supplies one that renders in its
+ * emulator worker. The launcher readies the backend before staging and owns the staging directory
+ * once the track is staged. A launcher that [LiveRenderLauncher.takesTrackInMemory] (the web
+ * worker's) gets the staged files as bytes instead, and nothing is written to [stagingDir].
+ *
+ * [diskDispatcher] runs the render-ahead writer that fills the cache file (the graph passes
+ * `SageDispatchers.disk`).
  */
 class RealPcmTrackSourceFactory(
     private val emulators: List<Emulator>,
@@ -45,6 +49,7 @@ class RealPcmTrackSourceFactory(
     private val fileSystem: FileSystem,
     private val contentSourceRegistry: ContentSourceRegistry,
     private val hatchet: Hatchet,
+    private val diskDispatcher: CoroutineDispatcher,
     cacheCapBytes: Long = PcmCacheJanitor.DEFAULT_CAP_BYTES,
     emulatorDispatcher: CoroutineDispatcher =
         net.sigmabeta.chipbox.utils.emulatorDispatcher,
@@ -156,6 +161,7 @@ class RealPcmTrackSourceFactory(
             track = track,
             key = key,
             hatchet = hatchet,
+            dispatcher = diskDispatcher,
             onWriteComplete = {
                 janitor.markIdle(writer.finalPath)
                 janitor.enforceCap()

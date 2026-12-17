@@ -2,6 +2,8 @@ package net.sigmabeta.chipbox.cli
 
 import com.github.ajalt.mordant.input.interactiveSelectList
 import com.github.ajalt.mordant.terminal.Terminal
+import net.sigmabeta.chipbox.strings.api.ChipboxStringId
+import net.sigmabeta.sage.ui.StringProvider
 import java.io.File
 
 /**
@@ -10,7 +12,10 @@ import java.io.File
  * directory as the library — and re-renders after each choice until the user commits a folder or
  * aborts (q / Esc, which Mordant reports as a null selection).
  */
-class LibraryFolderPicker(private val terminal: Terminal) {
+class LibraryFolderPicker(
+    private val terminal: Terminal,
+    private val strings: StringProvider = cliStringProvider,
+) {
     /** Returns the chosen library folder, or `null` if the user aborted the picker. */
     fun choose(start: File = defaultStartDirectory()): File? {
         var current = start
@@ -19,18 +24,23 @@ class LibraryFolderPicker(private val terminal: Terminal) {
 
         while (chosen == null && !aborted) {
             val subDirs = current.readableSubDirectories()
-            val parentRow = if (current.parentFile != null) PARENT_ROW else null
-            val entries = listOfNotNull(parentRow, USE_ROW) + subDirs.map { it.name + DIR_SUFFIX }
+            val parentRow = if (current.parentFile != null) {
+                strings.getString(ChipboxStringId.CLI_FOLDER_PICKER_PARENT)
+            } else {
+                null
+            }
+            val useRow = strings.getString(ChipboxStringId.CLI_FOLDER_PICKER_USE)
+            val entries = listOfNotNull(parentRow, useRow) + subDirs.map { it.name + DIR_SUFFIX }
 
             val choice = terminal.interactiveSelectList(
                 entries,
-                title = "Choose your library folder — ${current.path}",
+                title = strings.getStringOneArg(ChipboxStringId.CLI_FOLDER_PICKER_TITLE, current.path),
             )
 
-            when (choice) {
-                null -> aborted = true
-                PARENT_ROW -> current = current.parentFile ?: current
-                USE_ROW -> chosen = current
+            when {
+                choice == null -> aborted = true
+                choice == parentRow -> current = current.parentFile ?: current
+                choice == useRow -> chosen = current
                 else -> current = subDirs.first { it.name + DIR_SUFFIX == choice }
             }
         }
@@ -45,8 +55,6 @@ class LibraryFolderPicker(private val terminal: Terminal) {
             .orEmpty()
 
     private companion object {
-        const val PARENT_ROW = ".. (parent)"
-        const val USE_ROW = "[ Use this folder ]"
         const val DIR_SUFFIX = "/"
 
         /** Start at the user's home directory, falling back to the process working directory. */

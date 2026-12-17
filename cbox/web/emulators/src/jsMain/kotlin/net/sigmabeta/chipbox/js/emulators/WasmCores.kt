@@ -1,5 +1,6 @@
 package net.sigmabeta.chipbox.js.emulators
 
+import kotlinx.coroutines.CoroutineDispatcher
 import net.sigmabeta.chipbox.player.emulators.Emulator
 import okio.FileSystem
 
@@ -19,21 +20,23 @@ object WasmCores {
     val names: List<String> = listOf("gme", "vgm", "ssf", "usf", "psf", "ncsf", "2sf", "vgmstream", "gba")
 
     /**
-     * A new [Emulator] for [core], reading staged tracks from [fileSystem], or null for an unknown
-     * name. Every instance of one core shares that core's single WASM module.
+     * A new [Emulator] for [core], reading staged tracks from [fileSystem] and loading its module
+     * on [loadDispatcher], or null for an unknown name. Every instance of one core shares that
+     * core's single WASM module.
      */
-    fun emulatorFor(core: String, fileSystem: FileSystem): Emulator? = when (core) {
-        "gme" -> WasmGmeEmulator(fileSystem)
-        "vgm" -> WasmVgmEmulator(fileSystem)
-        "ssf" -> WasmSsfEmulator(fileSystem)
-        "usf" -> WasmUsfEmulator(fileSystem)
-        "psf" -> WasmPsfEmulator(fileSystem)
-        "ncsf" -> WasmNcsfEmulator(fileSystem)
-        "2sf" -> WasmTwosfEmulator(fileSystem)
-        VGMSTREAM -> WasmVgmstreamEmulator(fileSystem)
-        "gba" -> WasmGbaEmulator(fileSystem)
-        else -> null
-    }
+    fun emulatorFor(core: String, fileSystem: FileSystem, loadDispatcher: CoroutineDispatcher): Emulator? =
+        when (core) {
+            "gme" -> WasmGmeEmulator(fileSystem, loadDispatcher)
+            "vgm" -> WasmVgmEmulator(fileSystem, loadDispatcher)
+            "ssf" -> WasmSsfEmulator(fileSystem, loadDispatcher)
+            "usf" -> WasmUsfEmulator(fileSystem, loadDispatcher)
+            "psf" -> WasmPsfEmulator(fileSystem, loadDispatcher)
+            "ncsf" -> WasmNcsfEmulator(fileSystem, loadDispatcher)
+            "2sf" -> WasmTwosfEmulator(fileSystem, loadDispatcher)
+            VGMSTREAM -> WasmVgmstreamEmulator(fileSystem, loadDispatcher)
+            "gba" -> WasmGbaEmulator(fileSystem, loadDispatcher)
+            else -> null
+        }
 
     /**
      * The core name of [emulator] (one of [names]), or null when it is not a browser WASM emulator.

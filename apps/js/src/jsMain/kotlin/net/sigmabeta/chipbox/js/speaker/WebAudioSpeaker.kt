@@ -8,7 +8,6 @@ import kotlin.js.Promise
 import kotlinx.browser.window
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.awaitCancellation
@@ -28,6 +27,7 @@ import net.sigmabeta.chipbox.player.speaker.AudioInitPhase
 import net.sigmabeta.chipbox.player.speaker.AudioInitState
 import net.sigmabeta.chipbox.player.speaker.BaseSpeaker
 import net.sigmabeta.chipbox.player.speaker.reduce
+import net.sigmabeta.sage.coroutines.SageDispatchers
 import net.sigmabeta.sage.logging.Hatchet
 import org.khronos.webgl.Float32Array
 import org.w3c.dom.MessagePort
@@ -75,9 +75,10 @@ class WebAudioSpeaker(
     bufferManager: ConsumerBufferManager,
     hatchet: Hatchet,
     private val resampler: Resampler?,
-) : BaseSpeaker(bufferManager, hatchet, Dispatchers.Default) {
+    dispatchers: SageDispatchers,
+) : BaseSpeaker(bufferManager, hatchet, dispatchers.computation) {
 
-    private val initScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private val initScope = CoroutineScope(SupervisorJob() + dispatchers.computation)
     private var initJob: Job? = null
     private val initState = MutableStateFlow(AudioInitState())
 

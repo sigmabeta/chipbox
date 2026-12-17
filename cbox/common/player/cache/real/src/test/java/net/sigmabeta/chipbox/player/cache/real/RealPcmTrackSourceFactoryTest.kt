@@ -185,6 +185,7 @@ internal class RealPcmTrackSourceFactoryTest {
         fileSystem = fileSystem,
         contentSourceRegistry = registry,
         hatchet = BluntHatchet(),
+        diskDispatcher = Dispatchers.IO,
         emulatorDispatcher = Dispatchers.Unconfined,
     )
 

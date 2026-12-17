@@ -13,7 +13,6 @@ import net.sigmabeta.chipbox.player.cache.PcmCacheKey
 import net.sigmabeta.chipbox.player.cache.PcmTrackSource
 import net.sigmabeta.chipbox.player.emulators.RENDER_BUFFER_FRAMES
 import net.sigmabeta.chipbox.utils.formatDecimal
-import net.sigmabeta.chipbox.utils.ioDispatcher
 import net.sigmabeta.sage.logging.Hatchet
 import kotlin.concurrent.Volatile
 import kotlin.time.DurationUnit
@@ -50,7 +49,7 @@ internal class CachingPcmSource(
     private val hatchet: Hatchet,
     private val onWriteComplete: () -> Unit = {},
     private val onWriteAbort: () -> Unit = {},
-    dispatcher: CoroutineDispatcher = ioDispatcher,
+    dispatcher: CoroutineDispatcher,
 ) : PcmTrackSource {
 
     /** Render-ahead over an in-process live [emulatorSource], gated where the writer runs. */
@@ -63,7 +62,7 @@ internal class CachingPcmSource(
         hatchet: Hatchet,
         onWriteComplete: () -> Unit = {},
         onWriteAbort: () -> Unit = {},
-        dispatcher: CoroutineDispatcher = ioDispatcher,
+        dispatcher: CoroutineDispatcher,
     ) : this(
         render = InProcessCommittedRender(emulatorSource),
         writer = writer,

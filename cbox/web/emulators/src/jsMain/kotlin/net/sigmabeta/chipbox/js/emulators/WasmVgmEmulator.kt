@@ -1,8 +1,8 @@
 package net.sigmabeta.chipbox.js.emulators
 
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import net.sigmabeta.chipbox.js.wasm.ChipboxVgmModule
@@ -21,7 +21,13 @@ import okio.Path.Companion.toPath
  * libvgm covers VGM + VGZ (the gzip-wrapped subset); the chipbox scanner emits both as
  * `Track.extension = "vgm" | "vgz"` so the registry matches either one here.
  */
-class WasmVgmEmulator(private val fileSystem: FileSystem) : Emulator() {
+class WasmVgmEmulator(
+    private val fileSystem: FileSystem,
+    loadDispatcher: CoroutineDispatcher,
+) : Emulator() {
+    // App-lifetime: the module load outlives any one playback session, so it is not tied to a
+    // Director call. The graph passes `SageDispatchers.computation`.
+    private val loadScope = CoroutineScope(SupervisorJob() + loadDispatcher)
 
     private var core: VgmWasmCore? = null
     private var lastErrorMessage: String? = null
@@ -98,8 +104,5 @@ class WasmVgmEmulator(private val fileSystem: FileSystem) : Emulator() {
 
         @Suppress("ObjectPropertyName")
         private var loadInProgress: Deferred<ChipboxVgmModule>? = null
-
-        @Suppress("OPT_IN_USAGE")
-        private val loadScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     }
 }

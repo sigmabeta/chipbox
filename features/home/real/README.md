@@ -67,8 +67,9 @@ This is a large module; files are grouped by role.
 ## Why depend on this module
 
 The app (`apps/android`, `apps/jvm`) depends on `:features:home:real` so the Home
-screen and its ViewModel get contributed into the `AppScope` graph and can be
-rendered by `ChipboxScreens.screenFor(Home)`. To merely *navigate* to Home,
+screen and its ViewModel get contributed into the `AppScope` graph and are rendered
+by the shell's Home tab, which Home selects through `tabKeyFor` (Home is a tab root,
+not a screen: `ChipboxScreens.screenFor(Home)` throws). To merely *navigate* to Home,
 depend on `:features:home:api` instead — `:real` `api`-exposes `:api`, so it pulls
 the route key along transitively. Adding a new Home card means adding a
 `HomeModule` here and binding it in `HomeModuleBindings`; nothing else needs to

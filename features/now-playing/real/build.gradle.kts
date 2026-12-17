@@ -28,6 +28,7 @@ kotlin {
                 implementation(projects.cbox.common.favorites.api)
 
                 implementation(libs.sage.common.appcomm)
+                implementation(libs.sage.common.coroutines)
                 implementation(libs.sage.common.freeform)
                 implementation(libs.sage.common.images)
                 implementation(libs.sage.common.ui.components)

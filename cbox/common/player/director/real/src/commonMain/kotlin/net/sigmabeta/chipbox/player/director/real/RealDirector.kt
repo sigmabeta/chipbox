@@ -2,7 +2,6 @@ package net.sigmabeta.chipbox.player.director.real
 
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
@@ -75,10 +74,11 @@ private const val MILLIS_PER_SECOND = 1_000L
  * `SETLIST` replays an explicit list and `SINGLE_TRACK` plays its one `contentId`.
  *
  * ### Threading
- * The default [dispatcher] is single-threaded ([CoroutineDispatcher.limitedParallelism]`(1)` over
- * [Dispatchers.Default]). A single consumer processes one event at a time, and the single thread
- * keeps transport methods from racing the consumer, so the unguarded [model] mutations are safe
- * without a lock. Tests inject a single-threaded test dispatcher, which models the same guarantee.
+ * [dispatcher] must be single-threaded: the graphs pass
+ * `SageDispatchers.computation.limitedParallelism(1)`. A single consumer processes one event at a
+ * time, and the single thread keeps transport methods from racing the consumer, so the unguarded
+ * [model] mutations are safe without a lock. Tests inject a single-threaded test dispatcher, which
+ * models the same guarantee.
  *
  * @param stallClockMs the monotonic millisecond clock the stall watchdog measures its deadline on;
  *   it must share a time base with [dispatcher]'s `delay`, so a test with a test dispatcher passes
@@ -93,7 +93,7 @@ class RealDirector(
     private val favoritesRepository: FavoritesRepository,
     private val settingsManager: ChipboxSettingsManager,
     private val hatchet: Hatchet,
-    dispatcher: CoroutineDispatcher = Dispatchers.Default.limitedParallelism(1),
+    dispatcher: CoroutineDispatcher,
     stallClockMs: () -> Long = StallWatchdog.monotonicClock(),
 ) : Director {
     private val directorScope = CoroutineScope(SupervisorJob() + dispatcher)

@@ -17,7 +17,7 @@ import okio.FileSystem
 import okio.Path
 
 /**
- * Persistent cache of IGDB cover-art lookups, keyed on the inputs to [IgdbClient.lookupCover] (game
+ * Persistent cache of IGDB cover-art lookups, keyed on the inputs to [CoverArtIgdb.lookupCover] (game
  * title + platform set). Lets repeated runs skip the rate-limited IGDB search API for games already
  * looked up. Stored as a small JSON file on [fileSystem]; entries older than [COVER_ART_TTL_DAYS] are
  * treated as misses and re-queried, so titles IGDB adds later eventually get picked up.

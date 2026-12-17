@@ -1,8 +1,8 @@
 package net.sigmabeta.chipbox.js.emulators
 
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import net.sigmabeta.chipbox.js.wasm.ChipboxGmeModule
@@ -35,7 +35,13 @@ import okio.Path.Companion.toPath
  * once [loadedModule] is set. Concurrent first-uses dedupe via [loadInProgress] so we don't fire
  * the script-tag fetch twice.
  */
-class WasmGmeEmulator(private val fileSystem: FileSystem) : Emulator() {
+class WasmGmeEmulator(
+    private val fileSystem: FileSystem,
+    loadDispatcher: CoroutineDispatcher,
+) : Emulator() {
+    // App-lifetime: the module load outlives any one playback session, so it is not tied to a
+    // Director call. The graph passes `SageDispatchers.computation`.
+    private val loadScope = CoroutineScope(SupervisorJob() + loadDispatcher)
 
     private var core: GmeWasmCore? = null
 
@@ -126,10 +132,5 @@ class WasmGmeEmulator(private val fileSystem: FileSystem) : Emulator() {
         // back-to-back). Kotlin/JS is single-threaded, so a simple check-and-assign is safe.
         @Suppress("ObjectPropertyName")
         private var loadInProgress: Deferred<ChipboxGmeModule>? = null
-
-        // Lifecycle-scoped to the app session — the load coroutines outlive any single
-        // playback session and don't need cancellation tied to a particular Director call.
-        @Suppress("OPT_IN_USAGE")
-        private val loadScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     }
 }

@@ -1,8 +1,8 @@
 package net.sigmabeta.chipbox.js.emulators
 
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import net.sigmabeta.chipbox.js.wasm.ChipboxVgmstreamModule
@@ -33,8 +33,12 @@ import okio.Path.Companion.toPath
  */
 class WasmVgmstreamEmulator(
     private val fileSystem: FileSystem,
+    loadDispatcher: CoroutineDispatcher,
     private val extensionSource: (suspend () -> List<String>)? = null,
 ) : Emulator() {
+    // App-lifetime: the module load outlives any one playback session, so it is not tied to a
+    // Director call. The graph passes `SageDispatchers.computation`.
+    private val loadScope = CoroutineScope(SupervisorJob() + loadDispatcher)
 
     private var core: VgmstreamWasmCore? = null
     private var lastErrorMessage: String? = null
@@ -145,8 +149,5 @@ class WasmVgmstreamEmulator(
 
         @Suppress("ObjectPropertyName")
         private var loadInProgress: Deferred<ChipboxVgmstreamModule>? = null
-
-        @Suppress("OPT_IN_USAGE")
-        private val loadScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     }
 }

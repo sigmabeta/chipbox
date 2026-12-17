@@ -104,7 +104,7 @@ Chipbox uses two of `sage/common/audio/*`, both on every target including JS:
   browser implementation.
 
 `sage/android/*` — Android impls: `AndroidHatchet` (logging), `ui/themes`
-(`SageMaterial`), `ui/strings`, `analytics` (Firebase), `coroutines`,
+(`ThemedSystemBars`, `SageMaterial`), `ui/strings`, `analytics` (Firebase), `coroutines`,
 `resources`, `ui/icons-real`. `sage/fake/*` — no-op `analytics`/`perf` for the
 JVM classpath.
 
@@ -122,9 +122,11 @@ JVM classpath.
   through to SAGE's built-in renderers for the rest).
   See `feature-screens.md`.
 - **Strings**: chipbox defines `ChipboxStringId` (enum) and injects sage's
-  `StringProvider`. Android, JVM and web all build a
-  `MapStringProvider(loadChipboxStrings())` from the compiled Compose Multiplatform
-  `Res.string.*` (`:cbox:common:strings:real`); the CLI reads the same strings
+  `StringProvider`. Android, JVM and web all build a `MapStringProvider` with SAGE's
+  shared `loadStringTable(ChipboxStringId.entries + SageComponentStringId.entries,
+  Res.allStringResources)` from the compiled Compose Multiplatform resources
+  (`:cbox:common:strings:real`); composables resolve text through SAGE's
+  `LocalSageStringProvider` / `.text()` helpers. The CLI reads the same strings
   from the classpath (`CliStringLoader`).
 - **Icons**: feature rows pass `Icon.*` (sage `icons-api`) into `IconNameListModel`.
 - **DI scope**: everything is scoped to sage's `AppScope`.
@@ -166,4 +168,4 @@ JVM classpath.
 | List UI | `ListState`, `ListModel`, `ListScreen`/`GridScreen`, the `ui/composables` renderer suite, `StringProvider`, `Icon` | `ChipboxListViewModel`, `<Name>State/Action`, `ChipboxListEntry`, `ChipboxStringId`, `ChipboxRenderers` (own rows via `contentFor`) |
 | DI | `AppScope` marker | `ChipboxAppGraph` + 21 binding containers (Metro) |
 | Nav | `RouteDescriptor`/`ArgType` contracts | Voyager wiring in `ChipboxScreens.kt` |
-| Theme | `SageMaterial` | `ChipboxTheme` (palette + pixel fonts) |
+| Theme | `SageTheme` (multiplatform wrapper), `ThemedSystemBars` | `ChipboxTheme` (palette, pixel fonts, swap + ripple) |

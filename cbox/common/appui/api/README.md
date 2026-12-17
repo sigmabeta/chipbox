@@ -1,112 +1,96 @@
 # `:cbox:common:appui:api`
 
-> The Chipbox app shell — the cross-platform `ChipboxAppUi()` composable, its
-> chrome/tab scaffold, and the Voyager screen registry that maps every feature
+> The Chipbox app shell — the cross-platform `ChipboxAppUi()` composable over
+> SAGE's tab shell, and the Voyager screen registry that maps every feature
 > route key to a `Screen`.
 
-This is the host UI module shared by Android `MainActivity` and JVM
-`DesktopMain`. It owns the outer Voyager `Navigator`, the three root tabs
-(Home / Library / Search) with their per-tab back stacks, the top bar (SAGE's `SageTopBar`) +
-`NavigationSuiteScaffold` + mini-player chrome, the back-routing logic (system
-back, up arrow, mouse back-button, keyboard Escape/Backspace), and the
-`screenFor(destination)` table that turns each feature's route key into a
-Voyager `Screen`. Despite the `:api` suffix this is mostly composables and shell
-logic, not pure types; it's the single place all features are wired together for
-DI aggregation and navigation.
+This is the host UI module shared by Android `MainActivity`, JVM `DesktopMain`
+and the web entry point. It configures SAGE's `SageTabShell` (`:common:ui:tab-shell`)
+with Chipbox's three tabs (Home / Library / Search), its top bar options and the
+mini-player as the bottom overlay, and holds the `screenFor(destination)` table
+that turns each feature's route key into a Voyager `Screen`. The shell itself —
+per-tab back stacks, rail vs. bottom bar, insets, chrome, the Back policy, tab and
+push animations — is SAGE's. Despite the `:api` suffix this is mostly composables
+and wiring, not pure types; it's the single place all features are wired together
+for DI aggregation and navigation.
 
 ## Contents
 
 Grouped by role (commonMain unless noted):
 
 - **App composable** — `ChipboxAppUi.kt`: the public `ChipboxAppUi(...)` entry
-  point. Resolves `ChipboxAppUiViewModel`, applies `AppTheme`, provides every
-  composition local, owns the outer `Navigator(ChipboxTabsScreen)`, and drains
-  the VM's `effects` flow into `buildOuterSink(...)` (snackbars, open-URL,
-  clipboard, chrome toggles). Platform side effects (open URL, copy to clipboard)
-  arrive as host-supplied callbacks so the composable stays in `commonMain`.
-  Its `capabilities: AppCapabilities` parameter (default: the full desktop
-  surface) sets the host's visible surface.
+  point. Resolves `ChipboxAppUiViewModel`, applies `AppTheme`, provides the
+  platform Back input, browser bridge and lifecycle locals, renders `ChipboxShell`,
+  and drains the VM's `effects` flow into `buildOuterSink(...)` (snackbars,
+  open-URL, clipboard, and navigation sent from outside a screen). Platform side
+  effects (open URL, copy to clipboard) arrive as host-supplied callbacks so the
+  composable stays in `commonMain`. Its `capabilities: AppCapabilities` parameter
+  (default: the full desktop surface) sets the host's visible surface; the snackbar
+  copy for a `PickFolder` on a host that does not manage its own library is
+  `ChipboxStringId.APPUI_SERVER_MANAGED_LIBRARY`. The `allowsNavigation(destination)`
+  guard lives in `:cbox:common:webroutes` (`NavigationPolicy.kt`) so the browser's URL
+  decoder and the in-app sinks share one policy. Route changes reported by the shell
+  feed `setCurrentRoute`, Telemetry's `screen_view` and the browser bridge's active tab.
 
-- **Capability policy** — `AppCapabilitiesPolicy.kt`: `LocalAppCapabilities`. The
-  snackbar copy shown when a `PickFolder` event reaches a host that does not manage
-  its own library is the localized `ChipboxStringId.APPUI_SERVER_MANAGED_LIBRARY`
-  (same string-resource path as Home's copy). The `allowsNavigation(destination)` guard itself lives in
-  `:cbox:common:webroutes` (`NavigationPolicy.kt`) so the browser's URL decoder and the
-  in-app sinks share one policy: library-administration destinations require
-  `canManageLibrary`; Playback Status / Crash Log / Component Library require
-  `showDebugSection`; Error Log requires `showErrorLog` only. Component Library is a single
-  route key (`ComponentLibrary`) mapped to one screen: SAGE's gallery switches layouts in place.
+- **Shell** — `ChipboxShell.kt`: `ChipboxShell` builds the three `ShellTab`s (keys
+  `HomeTab` / `LibraryTab` / `SearchTab`), a centred top bar whose menu button pushes
+  Settings, and the mini-player (`PlayerStatus`, pushing Now Playing) as the shell's
+  `bottomOverlay`; the shell measures it and reserves its height for lists. Also
+  `ChipboxShellHost` (what screens need from the app), `ShellNavigatorRef` (the shell's
+  navigator for callers outside its screens), the route → route-key mapping used by
+  telemetry, and `buildOuterSink(...)`.
 
-- **Browser-history seam** — `BrowserNavigation.kt`: `ShellTab`, `ShellTarget`
-  (`Tab` / `Deep`), and typealiases of SAGE's web-shell interfaces over `ShellTarget`:
-  `ShellNavigation` (host → shell: apply a decoded target) and `BrowserNavigation`
-  (shell → host: `onRouteChanged` reports a forward push or an in-place pop, ask
-  whether browser history owns an in-app Back, announce readiness).
-  `ChipboxBrowserNavigation.kt`: `chipboxBrowserNavigation(history, capabilities)` builds the
-  bridge, SAGE's `BrowserHistoryBridge` with Chipbox's route codec (`:cbox:common:webroutes`),
-  the `chipbox` state tag and `?api=` kept on every written URL; the web host passes it in. Provided by
-  `ChipboxAppUi(browserNavigation = …)`; null on desktop/Android and in UI tests that
-  don't assert URLs, so their behaviour is unchanged.
+- **List inset** — `PlayerStatusListInset.kt`: the shell animates its reserved overlay
+  height, which relaid out the visible list on every frame of the mini-player's slide-in as
+  playback starts. Each `ScreenScaffold` instead provides `LocalListBottomInset` through
+  `PlayerStatusListInset`, which snaps between `PlayerStatusReservedHeight` and zero from the
+  mini-player's reported visibility (`LocalPlayerStatusVisible`, a `State` only that provider
+  reads). `PlayerStatusListInsetTest` pins the one-step change.
 
-- **Shell / chrome** — `ChipboxNavHost.kt`: `ChipboxTabsScreen` (root of the
-  outer Navigator) renders `ChipboxTopBar`, `NavigationSuiteScaffold`
-  (bar vs. rail by width), mini-player overlay, the `TabNavigator`, the single
-  `LocalAppActionSink` back handler, tab-switch animation (`AnimatedCurrentTab`, SAGE's tab-switch spec stretched by `LocalAnimationScale`),
-  the nav items, and `buildOuterSink(...)`. The bar re-expands on every route change through
-  SAGE's `ReExpandTopBarOnRouteChange`.
+- **Navigation / screen registration** — `ChipboxScreens.kt`: `screenFor(destination)`
+  (the route-key → `Screen` table, `error()`s on unknown), `tabKeyFor` (the tab-root
+  route keys select their tab rather than push a copy), `ShellNavigator.open`, the
+  per-screen `ScreenScaffold` and its sink (`buildScreenSink`: `NavigateTo` opens,
+  `NavigateBack` runs the shell's Back, a mini-player request hides the overlay for that
+  screen only, everything else goes to the app), the tab roots and pushed screens.
+  Pushed screens are `DestinationScreen`s that can name their route key; parameterized
+  ones have distinct keys (`GameDetail:$id`, etc.) and value equality. Search's root
+  hides the top bar and Now Playing hides the top bar and mini-player
+  (`ShellChromeScreen`); Now Playing is a `TablessScreen`.
 
-- **Top bar** — `ChipboxTopBar.kt`: SAGE's `SageTopBar` with a centred title, a back arrow or
-  the menu button at the start, both named for accessibility
-  (`ACCY_CDESC_TOPBAR_BACK` / `ACCY_CDESC_TOPBAR_MENU`). `ChipboxTopBarTest` pins the names
-  and the centring.
+- **Browser-history seam** — `ChipboxBrowserNavigation.kt`: `ChipboxBrowserNavigation`
+  (built by `chipboxBrowserNavigation(history, capabilities)`), SAGE's
+  `BrowserHistoryBridge` over the shell's `ShellTarget` with Chipbox's route codec
+  (`:cbox:common:webroutes`), the `chipbox` state tag and `?api=` kept on every written URL.
+  A screen's URL names no tab, so it opens on the tab the shell is showing. The web host
+  passes it as `ChipboxAppUi(browserNavigation = …)`; null on desktop/Android and in UI
+  tests that don't assert URLs.
+
+- **Platform Back** — `PlatformShellBack.kt` + actuals: the host's Escape/Backspace stream
+  added to the platform's Back input (`BackKeysShellPlatformBack` over Android's system Back
+  and the web's no-op); on JVM, SAGE's `DesktopShellPlatformBack`, which adds the mouse
+  back button.
 
 - **ViewModel** — `ChipboxAppUiViewModel.kt`: `@ContributesIntoMap` singleton VM
   that exposes theme mode, brand/plain fonts, `isDebugBuild`, and
   `forceFakeImages` as `StateFlow`s for the theme, tracks `currentRoute`, records
-  Telemetry's `screen_view` through `onScreenShown(target)` (called from `ChipboxNavHost`'s
-  route-change effect with the shell's current `ShellTarget`: a tab root as `Home` /
-  `Library` / `Search`, a deep screen as its route key; the one observation point for list
-  and freeform screens alike), and
-  forwards screen events (`SageEvent`s; chipbox's own are `ChipboxEvent`s) through
-  `handleEvent` → `effects`. Also
-  declares `LocalChipboxAppUiViewModel` so the shell reaches the same instance.
-
-- **Navigation / screen registration** — `ChipboxScreens.kt`: `screenFor(destination)`
-  (the route-key → `Screen` table, `error()`s on unknown), the three `Tab`s and
-  their `TabNavigatorContent` (each owns a `Navigator`, rebinds the event sink,
-  routes `DeviceBack`), the tab-root and "deep" `Screen` objects, parameterized
-  `Screen`s with distinct keys (`GameDetail:$id`, etc.), and the `TablessScreen`
-  marker (NowPlaying).
-
-- **Composition locals / state holders** — `ActiveTabNavigator.kt`
-  (`ActiveTabNavigator` + `TabRouter`, exposing the active tab's `Navigator` /
-  the `TabNavigator` to the shell back handler; the former also records the route
-  key behind each pushed `Screen` so an in-app pop can name its new top),
-  `AppActionSink.kt`
-  (`LocalAppActionSink`), `AppSnackbarHostState.kt` (`LocalAppSnackbarHostState`),
-  `BrowserNavigation.kt` (`LocalBrowserNavigation` + the browser seam above),
-  `ActiveTabDestinations.kt` (`LocalActiveTabDestinations` + `LocalNavigationObserver`
-  — programmatic-navigation / observation seams for UI tests + future deep-links),
-  `PlatformBackKeys.kt` (`LocalPlatformBackKeys`).
-
-- **Platform expect/actual** — `BackMouseButton.kt` (`Modifier.backMouseButton`;
-  JVM is SAGE's `backMouseButton` (`:common:ui:desktop-window`), JS watches the pointer
-  back-button itself, Android is a passthrough since it arrives as `KEYCODE_BACK`).
-  Actuals live in `androidMain` / `jvmMain` / `jsMain`.
-  The per-screen `ViewModelStore` (`WithPerScreenViewModelStore`) and
-  `LocalScreenLifecycleOwner` come from SAGE's `:common:ui:voyager`.
+  Telemetry's `screen_view` through `onScreenShown(destination)` (a tab root as `Home` /
+  `Library` / `Search`, a pushed screen as its route key), and forwards screen events
+  (`SageEvent`s; chipbox's own are `ChipboxEvent`s) through `handleEvent` → `effects`.
 
 - **Tests** — `commonTest/ChipboxAppUiViewModelTest.kt` covers the VM's flows,
-  `handleEvent` and the `screen_view` mapping; `commonTest/AppCapabilitiesPolicyTest.kt` covers the
-  capability → destination policy (defaults allow everything; the web policy
-  blocks library/debug destinations but keeps Error Log). `jsTest` is
-  **disabled** (see the long note in `build.gradle.kts`): the top-level
-  `staticCompositionLocalOf` declarations drag in Skiko, whose JS distribution
-  has no Node loader; the VM is covered on JVM.
+  `handleEvent` and `screen_view`; `commonTest/AppCapabilitiesPolicyTest.kt` covers the
+  capability → destination policy. `jvmTest`: `ScreenSinkTest` (a screen's sink and the
+  route → route-key mapping), `OuterSinkTest` (every `ChipboxEvent` reaches a named
+  handler), `ChipboxBrowserNavigationTest` (URLs, `?api=`, history entries) and
+  `PlayerStatusListInsetTest` (the list inset moves in one step). The full
+  shell is driven by `:cbox:common:uitest`. `jsTest` is **disabled** (see the note in
+  `build.gradle.kts`): Compose types drag in Skiko, whose JS distribution has no Node
+  loader; the VM is covered on JVM.
 
 ## Why depend on this module
 
-The two host apps (`apps/android`, `apps/jvm`) depend on this module and call
+The host apps (`apps/android`, `apps/jvm`, `apps/js`) depend on this module and call
 `ChipboxAppUi(...)`. Beyond the composable, this module is the **Metro aggregation
 hub**: it pulls in every feature's `:real` module as `api()` (not
 `implementation()`) so each feature's `@ContributesIntoMap` ViewModel binding is
@@ -141,8 +125,8 @@ setContent {
 Registering a new screen is a one-line `when` arm in `screenFor(...)`:
 
 ```kotlin
-internal fun screenFor(destination: Any): Screen = when (destination) {
-    Home -> HomeDeepScreen
+internal fun screenFor(destination: Any): DestinationScreen = when (destination) {
+    Settings -> SettingsDeepScreen
     is GameDetail -> GameDetailDeepScreen(destination.id) // parameterized → distinct key
     // …
     else -> error("No Voyager Screen registered for destination $destination")
@@ -156,7 +140,7 @@ internal fun screenFor(destination: Any): Screen = when (destination) {
 - **Targets:** Android + JVM; JS (Node) when built with `-Psage.js` (`jsTest`
   disabled — Skiko/Node, see `build.gradle.kts`)
 - **Source set:** `commonMain` (most code) + `androidMain` / `jvmMain` / `jsMain`
-  (`backMouseButton` actuals) + `commonTest`
+  (`rememberPlatformShellBack` actuals) + `commonTest` + `jvmTest`
 - **SAGE/module dependencies:** every feature `:real` wired as `api()` (home,
   library, search, settings, nowplaying, browse-*, favorites, playlists,
   game/artist-detail, manage-library, folder-picker, rescan-status, and the
@@ -168,7 +152,7 @@ internal fun screenFor(destination: Any): Screen = when (destination) {
   targets + the shared `allowsNavigation` policy), `:cbox:common:strings:api`,
   `:cbox:common:settings:api`, `:cbox:common:debug:api`, `:cbox:common:models:api`;
   `sage.common.di`, `sage.common.appinfo`, `sage.common.ui.listScreens`,
-  `sage.common.ui.iconsReal`; Voyager (navigator / tab-navigator / transitions /
-  screenmodel), Metro-X viewmodel, JetBrains Compose adaptive navigation-suite.
+  `sage.common.ui.iconsReal`, `sage.common.ui.tabShell` + `sage.common.ui.navScaffold`
+  (the shell), `sage.common.ui.voyager`; Voyager navigator (screens), Metro-X viewmodel.
   Also `:cbox:common:telemetry:api` (`ChipboxTelemetry`, for `screen_view`).
   Test: `:cbox:common:settings:fake`, `:cbox:common:debug:fake`, `:cbox:common:telemetry:fake`.

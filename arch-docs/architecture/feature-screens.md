@@ -134,18 +134,20 @@ Rendering/action flow: `ListModel.Content(...)` calls `actionSink.sendAction(act
 All wiring is in
 `cbox/common/appui/api/src/commonMain/kotlin/.../ChipboxScreens.kt`.
 
-- `screenFor(destination: Any): Screen` maps each feature's route key to a
+- `screenFor(destination: Any): DestinationScreen` maps each feature's route key to a
   Voyager `Screen`. Add a `when` arm here for a new screen; it `error()`s on
-  unknown destinations (no silent drops).
-- Each `Screen` wraps its `Route` in `ScreenScaffold { … }` (resets `ScreenChrome`,
-  applies SAGE's `WithPerScreenViewModelStore`) and pulls `LocalChipboxEventSink.current`
-  as the `onEvent` sink.
-- Three root tabs (`Home`, `Library`, `Search`) each own a Voyager `Navigator`,
-  so per-tab back stacks survive tab switches. VMs emit `ChipboxEvent.NavigateTo`/
-  `SageEvent.NavigateBack` → the tab's local sink push/pops the local Navigator; system
-  events (snackbar, openUrl, clipboard, picker) bubble to the app-level sink.
-- **Parameterized `Screen`s must give a distinct `key`** (e.g. `GameDetail:$id`),
-  and on JVM/JS SAGE's `WithPerScreenViewModelStore` gives each Screen its own
+  unknown destinations (no silent drops). The tab-root keys (`Home`, `Library`,
+  `Search`) select their tab instead (`tabKeyFor`).
+- Each `Screen` wraps its `Route` in `ScreenScaffold { … }` (gives it its event sink and
+  sends its title to the shell's top bar) and pulls `LocalChipboxEventSink.current` as the
+  `onEvent` sink. A screen that hides chrome declares it as a SAGE `ShellChromeScreen`.
+- The app runs in SAGE's tab shell (`SageTabShell`): three root tabs (`Home`, `Library`,
+  `Search`) each own a Voyager `Navigator`, and the shell applies SAGE's
+  `WithPerScreenViewModelStore` to every screen. VMs emit `ChipboxEvent.NavigateTo`/
+  `SageEvent.NavigateBack` → the screen's sink pushes onto the active tab or runs the shell's
+  Back policy; system events (snackbar, openUrl, clipboard, picker) bubble to the app-level sink.
+- **Parameterized `Screen`s must give a distinct `key`** (e.g. `GameDetail:$id`) and be data
+  classes (browser history matches screens by equality), and on JVM/JS SAGE's `WithPerScreenViewModelStore` gives each Screen its own
   `ViewModelStore` — otherwise `metroViewModel<VM>()` returns the same cached
   instance across different args (e.g. `GamesForPlatform(GENESIS)` reusing the
   Dreamcast VM).

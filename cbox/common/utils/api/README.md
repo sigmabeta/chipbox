@@ -1,6 +1,6 @@
 # `:cbox:common:utils:api`
 
-> Shared low-level utilities: byte/number helpers, coroutine dispatchers, and RSN/RAR archive unpacking.
+> Shared low-level utilities: byte/number helpers, the emulator dispatcher, and RSN/RAR archive unpacking.
 
 A leaf-ish utility module of small, broadly-shared helpers. Despite the `:api`
 suffix it is mostly concrete code (with `expect`/`actual` declarations for the
@@ -14,9 +14,16 @@ scanner, playback, and app layers reuse. It does **not** apply `sage.compose.kmp
 - `ByteArrayExtensions.kt` — `ByteArray.convert()` (Latin-1 / ISO-8859-1 decode, by hand since the common stdlib has none) and `ByteArray.convertUtf()` (UTF-8).
 - `NumberFormatting.kt` — `formatDecimal(value, decimals)`, a multiplatform stand-in for `String.format("%.Nf")` (round half-up).
 
-**Coroutine dispatchers** (`expect`/`actual`)
+**Emulator dispatcher** (`expect`/`actual`)
 - `EmulatorDispatcher.kt` — `expect val emulatorDispatcher`: a single dedicated thread every native-emulator call is confined to (the cores are global C state with no locking, so loads/renders/teardowns must never overlap). JVM/Android actual = one daemon thread (`src/main/java`); JS actual = `Dispatchers.Default` (single event loop already serialises).
-- `IoDispatcher.kt` — `expect val ioDispatcher`: blocking-I/O dispatcher. JVM/Android actual = `Dispatchers.IO`; JS actual = `Dispatchers.Default` (no dedicated I/O pool).
+
+General-purpose dispatchers are not here: blocking I/O, computation and main come from SAGE's
+injected `SageDispatchers` (`disk`, `computation`, `main`), which every app graph binds. The emulator
+dispatcher stays app-local because `SageDispatchers` has no slot for it and its contract is
+different: one named OS thread that every native-core call is confined to, not a pool. The native
+cores are process-wide singletons over global C state with no locking, and some keep thread-local
+state, so `limitedParallelism(1)` over a SAGE pool would not do. Factories take it as a constructor
+parameter (tests pass their own) and default to this one.
 
 **RAR / RSN archive handling** (`expect`/`actual`)
 - `RarEntry.kt` — `class RarEntry(name, bytes)` and `expect fun unrar(bytes): List<RarEntry>?` (null when not a readable RAR / no decoder on this platform). JVM/Android actual (`Rar.kt`, `src/main/java`) decodes via **junrar** (JVM-only, RAR 4.x including solid archives, in iteration order); JS actual (`Rar.kt`, `jsMain`) is a null stub.
@@ -27,7 +34,7 @@ scanner, playback, and app layers reuse. It does **not** apply `sage.compose.kmp
 ## Why depend on this module
 
 Depend on `:cbox:common:utils:api` when you need any of these primitives: the
-emulator/IO dispatchers (playback + scanning code), RSN unpacking
+emulator dispatcher (playback code), RSN unpacking
 (`rsnSpcMembers` in the scanner and playback staging), the byte/number decoders,
 or the JVM app data dir (desktop/CLI apps). It is a leaf — no Chipbox/SAGE module
 dependencies, only kotlinx-coroutines (common) and junrar (JVM).
@@ -51,7 +58,7 @@ val spcAtIndex = members[subsong].bytes
 - **Plugin:** `sage.kmp` + `sage.kmp.js`
 - **Targets:** Android + JVM; JS (Node) when built with `-Psage.js`
 - **Source set:** `commonMain` (helpers + `expect`), `src/main/java`
-  (`jvmSharedMain` actuals: dispatchers, `unrar`), `jsMain`
+  (`jvmSharedMain` actuals: emulator dispatcher, `unrar`), `jsMain`
   (JS actuals / stubs)
 - **SAGE/module dependencies:** none (leaf). External libs:
   `api(libs.kotlinx.coroutines.core)` (common); `chipbox.junrar` (`jvmSharedMain`)

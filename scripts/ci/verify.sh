@@ -88,9 +88,10 @@ VERIFY_GRADLE_FLAGS=(--build-cache --configuration-cache --console=plain)
 # jvmTest), so static-analysis adds the root buildLogicLint task and unit-test adds buildLogicTest,
 # :cbox:android:services:api:testDebugUnitTest (the Android library's Robolectric test),
 # :testing:host-bench:test (the host benchmark CLI's tests), :apps:jvm:test (the desktop app's tests),
-# :apps:server:test (the Ktor server's plain-JVM tests) and :apps:android:testDebugUnitTest (the
-# Android app's Robolectric tests) — explicit task paths, because a bare testDebugUnitTest selector
-# would re-record Paparazzi goldens on screenshot modules.
+# :apps:server:test (the Ktor server's plain-JVM tests), :apps:cli:test (the terminal CLI's
+# plain-JVM tests) and :apps:android:testDebugUnitTest (the Android app's Robolectric tests) —
+# explicit task paths, because a bare testDebugUnitTest selector would re-record Paparazzi goldens
+# on screenshot modules.
 # web, web-image and the device-* axes are opt-in (VERIFY_OPT_IN, and verify_device_tasks for the
 # axes): they SKIP (exit 3) when their toolchain, daemon or device is unavailable, so a bare machine
 # stays green.
@@ -107,7 +108,7 @@ VERIFY_TASKS=(
   # abrender's device renderer against stub adb + gradlew: --serial reaches Gradle, no phone, no build.
   "abrender-serial-test|shell|scripts/tests/abrender-serial-test.sh"
   "benchmark|gradle|:device-bench:compileBenchmarkKotlin -Pchipbox.skipNative"
-  "unit-test|gradle|jvmTest buildLogicTest :cbox:android:services:api:testDebugUnitTest :testing:host-bench:test :apps:jvm:test :apps:server:test :apps:android:testDebugUnitTest --continue -Pchipbox.skipNative"
+  "unit-test|gradle|jvmTest buildLogicTest :cbox:android:services:api:testDebugUnitTest :testing:host-bench:test :apps:jvm:test :apps:server:test :apps:cli:test :apps:android:testDebugUnitTest --continue -Pchipbox.skipNative"
   "screenshot|gradle|verifyPaparazziDebug --continue"
   "shared-build|gradle|:apps:jvm:classes"
   "web|shell|scripts/ci/web.sh"

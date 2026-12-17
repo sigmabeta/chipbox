@@ -28,10 +28,9 @@ import net.sigmabeta.chipbox.repository.Repository
 import net.sigmabeta.chipbox.repository.memory.models.MemoryArtist
 import net.sigmabeta.chipbox.repository.memory.models.MemoryGame
 import net.sigmabeta.chipbox.repository.memory.models.MemoryTrack
-import net.sigmabeta.chipbox.utils.ioDispatcher
 
 open class MemoryRepository(
-    dispatcher: CoroutineDispatcher = ioDispatcher
+    dispatcher: CoroutineDispatcher
 ) : Repository {
     private val repositoryScope = CoroutineScope(dispatcher)
 

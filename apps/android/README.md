@@ -64,8 +64,8 @@ produces the installable app.
   `ContentProvider` / playback service cast to.
 - `MainActivity` — the single `ComponentActivity`. Installs the splash, enables
   edge-to-edge (`ThemedSystemBars`, whose icon colours follow the app's own
-  theme setting via `ChipboxAppUiViewModel.themeMode`), provides `LocalMetroViewModelFactory` / `LocalChipboxStringProvider`
-  / `LocalLogger`, mounts `ChipboxAppUi`, binds the `MediaController` to
+  theme setting via `ChipboxAppUiViewModel.themeMode`), provides `LocalMetroViewModelFactory` / `LocalLogger`, installs the string
+  and renderer locals via `ProvideChipboxText`, mounts `ChipboxAppUi`, binds the `MediaController` to
   `ChipboxPlaybackService` in `onStart`, and routes hardware back keys
   (Escape/Backspace) into the shell. Its manifest declares
   `android:configChanges="allKnown"` so configuration changes are handled in

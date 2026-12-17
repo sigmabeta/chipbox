@@ -1,5 +1,6 @@
 package net.sigmabeta.chipbox.server.http
 
+import kotlinx.coroutines.Dispatchers
 import io.ktor.client.HttpClient
 import io.ktor.client.request.get
 import io.ktor.client.statement.bodyAsText
@@ -240,6 +241,7 @@ private fun withLibrary(
         trackArtistDao = db.trackArtistDao,
         searchHistoryDao = db.searchHistoryDao,
         hatchet = BluntHatchet(),
+        dispatcher = Dispatchers.IO,
     )
     block(repository)
 }

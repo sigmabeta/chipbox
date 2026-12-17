@@ -4,6 +4,10 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
@@ -14,14 +18,15 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performScrollToNode
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
-import net.sigmabeta.chipbox.common.ui.chrome.api.LocalTitleBarController
-import net.sigmabeta.chipbox.common.ui.chrome.api.TitleBarController
+import net.sigmabeta.chipbox.common.ui.chrome.api.LocalScreenTitleReporter
+import net.sigmabeta.chipbox.common.ui.chrome.api.ScreenTitleReporter
 import net.sigmabeta.chipbox.common.ui.components.api.ProvideChipboxText
 import net.sigmabeta.chipbox.features.gamedetail.GameDetailRoute
 import net.sigmabeta.chipbox.models.Game
 import net.sigmabeta.chipbox.repository.Data
 import net.sigmabeta.chipbox.ui.theme.api.ChipboxTheme
 import net.sigmabeta.chipbox.uitest.harness.createTestAppGraph
+import net.sigmabeta.sage.components.TitleBarModel
 import net.sigmabeta.sage.logging.Hatchet
 import net.sigmabeta.sage.testing.uitest.SageUiTest
 import net.sigmabeta.sage.testing.uitest.UiTestConfig
@@ -49,7 +54,7 @@ class GameDetailHarnessTest {
 @OptIn(ExperimentalTestApi::class)
 private class GameDetailHarnessUiTest(compose: ComposeUiTest) : SageUiTest(compose) {
     private val graph = createTestAppGraph()
-    private val titleBarController = TitleBarController()
+    private val titleReporter = RecordingTitleReporter()
 
     // "Iron Quest" — a known game in the deterministic library (seed 1234).
     private val gameId = runBlocking {
@@ -67,11 +72,11 @@ private class GameDetailHarnessUiTest(compose: ComposeUiTest) : SageUiTest(compo
     override fun Content() {
         ChipboxTheme {
             ProvideChipboxText(stringProvider = graph.stringProvider) {
-                CompositionLocalProvider(LocalTitleBarController provides titleBarController) {
+                CompositionLocalProvider(LocalScreenTitleReporter provides titleReporter) {
                     Column {
-                        // The screen pushes its title to the TitleBarController (no top bar here),
-                        // so render it as a node the assertion can find.
-                        Text(titleBarController.state.title.orEmpty())
+                        // The screen reports its title (no top bar here), so render it as a node the
+                        // assertion can find.
+                        Text(titleReporter.title.orEmpty())
                         GameDetailRoute(gameId = gameId, onEvent = {})
                     }
                 }
@@ -85,5 +90,16 @@ private class GameDetailHarnessUiTest(compose: ComposeUiTest) : SageUiTest(compo
         // On a phone the songs are below the fold.
         compose.onAllNodes(hasScrollToNodeAction()).onFirst().performScrollToNode(hasText("Castle 36"))
         compose.onNodeWithText("Castle 36").assertIsDisplayed()
+    }
+}
+
+/** Keeps the last title a screen reported, as the shell's top bar would show it. */
+private class RecordingTitleReporter : ScreenTitleReporter {
+    var title: String? by mutableStateOf(null)
+        private set
+
+    @Composable
+    override fun Report(model: TitleBarModel) {
+        SideEffect { title = model.title }
     }
 }

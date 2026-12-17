@@ -36,6 +36,7 @@ class DirectorPlayer(
 ) : SimpleBasePlayer(Looper.getMainLooper()),
     AudioFocusHelper.Callbacks {
 
+    // Main, matching the looper this SimpleBasePlayer is bound to: state updates must land there.
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private val audioFocusHelper = AudioFocusHelper(context, this)
 

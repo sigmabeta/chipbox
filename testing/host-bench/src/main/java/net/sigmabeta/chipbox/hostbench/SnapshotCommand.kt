@@ -1,5 +1,7 @@
 package net.sigmabeta.chipbox.hostbench
 
+import net.sigmabeta.sage.coroutines.SageDispatchers
+import net.sigmabeta.sage.coroutines.jvm
 import java.io.File
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -36,7 +38,7 @@ fun runSnapshot(args: SnapshotArgs): LibrarySnapshot {
     val source = LocalFileContentSource(FileSystem.SYSTEM, locationsFile.toOkioPath())
     source.addLocation(args.corpusDir.toOkioPath())
     val readers = Readers(BluntHatchet())
-    val scanner = RealScanner(repository, source, readers, BluntHatchet())
+    val scanner = RealScanner(repository, source, readers, BluntHatchet(), SageDispatchers.jvm().disk)
 
     val terminal = runBlocking {
         scanner.startScan()

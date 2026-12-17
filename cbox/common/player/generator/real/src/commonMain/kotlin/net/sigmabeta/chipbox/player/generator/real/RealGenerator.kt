@@ -11,7 +11,6 @@ import net.sigmabeta.chipbox.player.emulators.Emulator
 import net.sigmabeta.chipbox.player.generator.BaseGenerator
 import net.sigmabeta.chipbox.repository.Repository
 import net.sigmabeta.chipbox.utils.emulatorDispatcher
-import net.sigmabeta.chipbox.utils.ioDispatcher
 import net.sigmabeta.sage.logging.Hatchet
 import okio.FileSystem
 import okio.Path
@@ -41,7 +40,7 @@ class RealGenerator(
     pcmCacheDir: Path,
     fileSystem: FileSystem,
     hatchet: Hatchet,
-    dispatcher: CoroutineDispatcher = ioDispatcher,
+    dispatcher: CoroutineDispatcher,
     renderLauncher: LiveRenderLauncher = InProcessRenderLauncher(fileSystem, hatchet, emulatorDispatcher),
 ) : BaseGenerator(repository, contentSourceRegistry, bufferManager, hatchet, dispatcher) {
 
@@ -52,6 +51,7 @@ class RealGenerator(
         fileSystem = fileSystem,
         contentSourceRegistry = contentSourceRegistry,
         hatchet = hatchet,
+        diskDispatcher = dispatcher,
         renderLauncher = renderLauncher,
     )
 }
