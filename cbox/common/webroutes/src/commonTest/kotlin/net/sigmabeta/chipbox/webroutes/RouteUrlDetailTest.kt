@@ -74,6 +74,18 @@ class RouteUrlDetailTest {
     }
 
     @Test
+    fun `a malformed artist name escape does not decode`() {
+        assertNull(decode("/artist/3/tracks?name=bad%ZZ"))
+        assertNull(decode("/artist/3/tracks?name=bad%"))
+        assertNull(decode("/artist/3/tracks?name=%FF"))
+    }
+
+    @Test
+    fun `surrounding whitespace is trimmed before decoding`() {
+        assertEquals(GameDetail(42L), decode("  /game/42  "))
+    }
+
+    @Test
     fun `query overrides for the api base url are ignored, not treated as route arguments`() {
         assertEquals(GameDetail(42L), decode("/game/42?api=http://localhost:8080"))
         assertEquals(TracksForArtist(9L, "Nobuo Uematsu"), decode("/artist/9/tracks?name=Nobuo%20Uematsu&api=http://board:8080"))
