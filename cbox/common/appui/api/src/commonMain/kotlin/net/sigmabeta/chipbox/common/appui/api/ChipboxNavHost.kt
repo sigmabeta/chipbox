@@ -2,8 +2,6 @@ package net.sigmabeta.chipbox.common.appui.api
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.layout.Box
@@ -31,6 +29,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -54,7 +53,6 @@ import net.sigmabeta.sage.appcomm.ActionSink
 import net.sigmabeta.sage.appcomm.SageAction
 import net.sigmabeta.sage.ui.Icon as SageIcon
 import net.sigmabeta.sage.ui.vector
-import net.sigmabeta.chipbox.common.playerstatus.api.PLAYER_STATUS_ANIM_DURATION_MS
 import net.sigmabeta.chipbox.common.playerstatus.api.PlayerStatus
 import net.sigmabeta.chipbox.common.playerstatus.api.PlayerStatusReservedHeight
 import net.sigmabeta.chipbox.common.ui.chrome.api.LocalChipboxEventSink
@@ -250,18 +248,9 @@ internal object ChipboxTabsScreen : Screen {
 
         val topBarScroll = rememberTopBarScroll()
 
-        var playerStatusVisible by remember { mutableStateOf(false) }
-        val navBarBottomInset =
-            WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-        val navHostBottomInset by animateDpAsState(
-            targetValue = if (playerStatusVisible && chrome.showPlayerStatus) {
-                PlayerStatusReservedHeight + navBarBottomInset
-            } else {
-                0.dp
-            },
-            animationSpec = tween(PLAYER_STATUS_ANIM_DURATION_MS),
-            label = "ChipboxTabsScreen.navHostBottomInset",
-        )
+        // Held as a State object, not read here: only [PlayerStatusListInset] reads it, so the mini
+        // player appearing or hiding recomposes that provider and the lists under it, not this shell.
+        val playerStatusVisible = remember { mutableStateOf(false) }
 
         // `BoxWithConstraints` is the cross-platform replacement for
         // `LocalConfiguration.current.screenWidthDp` (Android-only) — the latter has no
@@ -374,48 +363,50 @@ internal object ChipboxTabsScreen : Screen {
                             val sideInsets = WindowInsets.safeDrawing.only(
                                 if (railShowing) WindowInsetsSides.End else WindowInsetsSides.Horizontal,
                             )
-                            CompositionLocalProvider(
-                                LocalListBottomInset provides navHostBottomInset,
-                                LocalListSideInsets provides sideInsets,
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxSize()
-                                        .padding(padding),
+                            CompositionLocalProvider(LocalListSideInsets provides sideInsets) {
+                                PlayerStatusListInset(
+                                    playerStatusVisible = playerStatusVisible,
+                                    showPlayerStatus = chrome.showPlayerStatus,
                                 ) {
-                                    AnimatedCurrentTab(tabNavigator)
-                                    AnimatedVisibility(
-                                        visible = chrome.showPlayerStatus,
-                                        enter = slideInVertically(initialOffsetY = { it }),
-                                        exit = slideOutVertically(targetOffsetY = { it }),
+                                    Box(
                                         modifier = Modifier
-                                            .align(Alignment.BottomCenter)
-                                            // Clears the bottom bar and any side cutout or
-                                            // landscape nav bar. Beside a rail, the Start inset the
-                                            // scaffold already consumed isn't applied twice.
-                                            .windowInsetsPadding(
-                                                WindowInsets.safeDrawing.only(
-                                                    WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom,
-                                                ),
-                                            ),
+                                            .fillMaxSize()
+                                            .padding(padding),
                                     ) {
-                                        PlayerStatus(
-                                            onVisibleChange = { playerStatusVisible = it },
-                                            // Push onto the *active tab's* inner Navigator so
-                                            // NowPlaying renders inside this Scaffold's content
-                                            // (nav bar stays; the chrome controller hides the
-                                            // top bar + PlayerStatus) — the pre-Voyager shape.
-                                            // No-op if no tab is registered yet.
-                                            onClick = {
-                                                activeTabNavigator.navigator
-                                                    ?.push(NowPlayingScreen)
-                                                activeTabNavigator.destinations[NowPlayingScreen.key] = NowPlaying
-                                                browserNavigation?.onRouteChanged(
-                                                    ShellTarget.Deep(NowPlaying),
-                                                    push = true,
-                                                )
-                                            },
-                                        )
+                                        AnimatedCurrentTab(tabNavigator)
+                                        AnimatedVisibility(
+                                            visible = chrome.showPlayerStatus,
+                                            enter = slideInVertically(initialOffsetY = { it }),
+                                            exit = slideOutVertically(targetOffsetY = { it }),
+                                            modifier = Modifier
+                                                .align(Alignment.BottomCenter)
+                                                // Clears the bottom bar and any side cutout or
+                                                // landscape nav bar. Beside a rail, the Start inset the
+                                                // scaffold already consumed isn't applied twice.
+                                                .windowInsetsPadding(
+                                                    WindowInsets.safeDrawing.only(
+                                                        WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom,
+                                                    ),
+                                                ),
+                                        ) {
+                                            PlayerStatus(
+                                                onVisibleChange = { playerStatusVisible.value = it },
+                                                // Push onto the *active tab's* inner Navigator so
+                                                // NowPlaying renders inside this Scaffold's content
+                                                // (nav bar stays; the chrome controller hides the
+                                                // top bar + PlayerStatus) — the pre-Voyager shape.
+                                                // No-op if no tab is registered yet.
+                                                onClick = {
+                                                    activeTabNavigator.navigator
+                                                        ?.push(NowPlayingScreen)
+                                                    activeTabNavigator.destinations[NowPlayingScreen.key] = NowPlaying
+                                                    browserNavigation?.onRouteChanged(
+                                                        ShellTarget.Deep(NowPlaying),
+                                                        push = true,
+                                                    )
+                                                },
+                                            )
+                                        }
                                     }
                                 }
                             }
@@ -425,6 +416,30 @@ internal object ChipboxTabsScreen : Screen {
             }
         }
     }
+}
+
+/**
+ * Provides [LocalListBottomInset] for [content]: room for the mini player (and the navigation bar
+ * under it) while it is visible and [showPlayerStatus] allows it, otherwise none.
+ *
+ * The inset changes in one step, not in an animation. An animated inset relaid out every list
+ * on each frame of the mini player's slide-in, at the moment playback starts. The visibility is
+ * read here, from [playerStatusVisible], so a change recomposes this provider and the lists that
+ * read the inset rather than the shell around it.
+ */
+@Composable
+internal fun PlayerStatusListInset(
+    playerStatusVisible: State<Boolean>,
+    showPlayerStatus: Boolean,
+    content: @Composable () -> Unit,
+) {
+    val navBarBottomInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    val bottomInset = if (playerStatusVisible.value && showPlayerStatus) {
+        PlayerStatusReservedHeight + navBarBottomInset
+    } else {
+        0.dp
+    }
+    CompositionLocalProvider(LocalListBottomInset provides bottomInset, content = content)
 }
 
 /**
