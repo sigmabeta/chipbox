@@ -14,6 +14,7 @@ import net.sigmabeta.chipbox.repository.SampleSeed
 import net.sigmabeta.chipbox.repository.database.DatabaseRepository
 import net.sigmabeta.chipbox.repository.memory.MemoryRepository
 import net.sigmabeta.chipbox.repository.memory.RandomMemoryRepository
+import net.sigmabeta.sage.coroutines.SageDispatchers
 import net.sigmabeta.sage.di.AppScope
 import net.sigmabeta.sage.logging.Hatchet
 
@@ -42,6 +43,7 @@ object DatabaseRepositoryModule {
         database: ChipboxDatabase,
         hatchet: Hatchet,
         sampleSeed: SampleSeed,
+        dispatchers: SageDispatchers,
     ): DatabaseRepository =
         DatabaseRepository(
             database.artistDao(),
@@ -51,6 +53,7 @@ object DatabaseRepositoryModule {
             database.trackArtistDao(),
             database.searchHistoryDao(),
             hatchet,
+            dispatchers.disk,
             sampleSeed = sampleSeed,
         )
 }

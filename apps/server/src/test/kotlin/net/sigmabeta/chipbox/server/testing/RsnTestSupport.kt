@@ -1,5 +1,6 @@
 package net.sigmabeta.chipbox.server.testing
 
+import kotlinx.coroutines.Dispatchers
 import androidx.room.Room
 import androidx.sqlite.driver.bundled.BundledSQLiteDriver
 import java.io.ByteArrayOutputStream
@@ -136,6 +137,7 @@ internal fun scanCorpus(
         source,
         Readers(hatchet),
         hatchet,
+        Dispatchers.IO,
         rsnExtractor = extractor,
     )
     val state = runBlocking {
@@ -203,6 +205,7 @@ internal fun newRepository(
     trackArtistDao = trackArtistDao,
     searchHistoryDao = searchHistoryDao,
     hatchet = BluntHatchet(),
+    dispatcher = Dispatchers.IO,
 )
 
 internal fun Repository.allTracks(): List<Track> = runBlocking {

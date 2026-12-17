@@ -104,7 +104,9 @@ Chipbox plugins (in `build-logic/convention/src/main/kotlin/`, applied as
   them into a generated asset the app reads at runtime. Use it instead of
   `providers.exec { git … }` or a `buildConfigField`: a value read while
   configuring invalidates the configuration cache on every commit, and one in
-  generated code makes every commit recompile.
+  generated code makes every commit recompile. The desktop and web apps take
+  their build info from SAGE (`DesktopBuildInfo`, `WebBuildInfo`); this plugin
+  serves Android and the device benchmark until SAGE covers them (ADR-0005).
 
 `build-logic` is an included build, so the root `ktlintCheck`/`detekt`/`jvmTest`
 selectors don't reach it. Its lint (ktlint + detekt, the app's rules, a
@@ -163,9 +165,10 @@ not a top-level `dependencies {}` block (the common KMP gotcha). For
   headless CLI render modes (`scan`/`play`/single-file). `sage.jvm + application`.
   Host-builds native libs via CMake into `apps/jvm/libs`. Has its own Metro graph
   + JVM impls (`JvmModules`, etc.).
-- `apps/cli` — Mordant TUI scanner/organizer; scanning is pure Kotlin and the
-  distribution neither ships nor loads `libvgmstream` (ticket 13 removed the
-  last native-lib staging). See `apps/cli/README.md`.
+- `apps/cli` — terminal scanner/organizer on SAGE's shared `:common:tui` module
+  (Mordant widgets, picker/string vocabulary/list-state); scanning is pure Kotlin
+  and the distribution neither ships nor loads `libvgmstream` (ticket 13 removed
+  the last native-lib staging). See `apps/cli/README.md`.
 - `apps/js` — browser client: Compose UI + client-side WASM emulation, talking to
   `apps/server` over HTTP. Gated behind `-Psage.js=true`. See
   [web-app.md](web-app.md) and ADR-0003.

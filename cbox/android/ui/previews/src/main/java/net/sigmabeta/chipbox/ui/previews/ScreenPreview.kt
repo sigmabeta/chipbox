@@ -4,7 +4,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalConfiguration
 import net.sigmabeta.chipbox.common.ui.components.api.ProvideChipboxText
-import net.sigmabeta.chipbox.strings.real.rememberChipboxStringProvider
 import net.sigmabeta.chipbox.ui.theme.api.AppTheme
 import net.sigmabeta.sage.list.ListState
 import net.sigmabeta.sage.list.WidthClass

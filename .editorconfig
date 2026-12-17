@@ -1,3 +1,7 @@
+# The consuming app owns its ktlint ruleset, mirroring SAGE so both builds lint identically and
+# @Composable functions keep PascalCase names.
+root = true
+
 [*.{kt,kts}]
 ktlint_code_style = android_studio
 indent_size = 4

@@ -20,6 +20,7 @@ import net.sigmabeta.chipbox.player.speaker.text.TextSpeaker
 import net.sigmabeta.chipbox.player.resampler.Resampler
 import net.sigmabeta.chipbox.settings.ChipboxSettingsManager
 import net.sigmabeta.chipbox.settings.ResamplerMode
+import net.sigmabeta.sage.coroutines.SageDispatchers
 import net.sigmabeta.sage.di.AppScope
 import net.sigmabeta.sage.logging.Hatchet
 import okio.FileSystem
@@ -36,15 +37,23 @@ object SpeakerModule {
     fun provideFileSpeaker(
         externalStorageDir: File,
         hatchet: Hatchet,
-        bufferManager: ConsumerBufferManager
-    ): FileSpeaker = FileSpeaker(externalStorageDir.absolutePath.toPath(), FileSystem.SYSTEM, hatchet, bufferManager)
+        bufferManager: ConsumerBufferManager,
+        dispatchers: SageDispatchers,
+    ): FileSpeaker = FileSpeaker(
+        externalStorageDir.absolutePath.toPath(),
+        FileSystem.SYSTEM,
+        hatchet,
+        bufferManager,
+        dispatchers.disk,
+    )
 
     @Provides
     @SingleIn(AppScope::class)
     fun provideTextSpeaker(
         hatchet: Hatchet,
         bufferManager: ConsumerBufferManager,
-    ): TextSpeaker = TextSpeaker(hatchet, bufferManager)
+        dispatchers: SageDispatchers,
+    ): TextSpeaker = TextSpeaker(hatchet, bufferManager, dispatchers.disk)
 
     @Provides
     @SingleIn(AppScope::class)

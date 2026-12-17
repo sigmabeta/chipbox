@@ -1,8 +1,8 @@
 package net.sigmabeta.chipbox.js.emulators
 
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import net.sigmabeta.chipbox.js.wasm.ChipboxGbaModule
@@ -17,7 +17,13 @@ import okio.Path.Companion.toPath
  * [Emulator] driving GSF (Game Boy Advance Sound Format) via the Emscripten-built
  * `chipbox_gba.wasm` — backed by mgba's full GBA core. PSF-family lifecycle.
  */
-class WasmGbaEmulator(private val fileSystem: FileSystem) : Emulator() {
+class WasmGbaEmulator(
+    private val fileSystem: FileSystem,
+    loadDispatcher: CoroutineDispatcher,
+) : Emulator() {
+    // App-lifetime: the module load outlives any one playback session, so it is not tied to a
+    // Director call. The graph passes `SageDispatchers.computation`.
+    private val loadScope = CoroutineScope(SupervisorJob() + loadDispatcher)
 
     private var core: GbaWasmCore? = null
     private var lastErrorMessage: String? = null
@@ -109,8 +115,5 @@ class WasmGbaEmulator(private val fileSystem: FileSystem) : Emulator() {
 
         @Suppress("ObjectPropertyName")
         private var loadInProgress: Deferred<ChipboxGbaModule>? = null
-
-        @Suppress("OPT_IN_USAGE")
-        private val loadScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     }
 }

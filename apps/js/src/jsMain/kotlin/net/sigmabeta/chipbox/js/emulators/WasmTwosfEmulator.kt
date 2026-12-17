@@ -1,8 +1,8 @@
 package net.sigmabeta.chipbox.js.emulators
 
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import net.sigmabeta.chipbox.js.wasm.ChipboxTwosfModule
@@ -17,7 +17,13 @@ import okio.Path.Companion.toPath
  * [Emulator] driving 2SF (NDS Sound Format) via the Emscripten-built `chipbox_twosf.wasm`
  * — vio2sf, a DeSmuME-derived NDS core. PSF-family lifecycle.
  */
-class WasmTwosfEmulator(private val fileSystem: FileSystem) : Emulator() {
+class WasmTwosfEmulator(
+    private val fileSystem: FileSystem,
+    loadDispatcher: CoroutineDispatcher,
+) : Emulator() {
+    // App-lifetime: the module load outlives any one playback session, so it is not tied to a
+    // Director call. The graph passes `SageDispatchers.computation`.
+    private val loadScope = CoroutineScope(SupervisorJob() + loadDispatcher)
 
     private var core: TwosfWasmCore? = null
     private var lastErrorMessage: String? = null
@@ -103,8 +109,5 @@ class WasmTwosfEmulator(private val fileSystem: FileSystem) : Emulator() {
 
         @Suppress("ObjectPropertyName")
         private var loadInProgress: Deferred<ChipboxTwosfModule>? = null
-
-        @Suppress("OPT_IN_USAGE")
-        private val loadScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     }
 }

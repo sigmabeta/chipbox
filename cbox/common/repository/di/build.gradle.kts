@@ -6,4 +6,5 @@ plugins {
 dependencies {
     api(projects.cbox.common.repository.api)
     api(projects.cbox.common.repository.fake)
+    implementation(libs.sage.common.coroutines)
 }

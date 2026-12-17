@@ -1,5 +1,6 @@
 package net.sigmabeta.chipbox.scanner.real
 
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asFlow
@@ -43,6 +44,7 @@ class RealScannerTelemetryTest {
             ),
             readers = Readers(BluntHatchet()),
             hatchet = BluntHatchet(),
+            dispatcher = Dispatchers.Default,
             telemetry = telemetry,
         )
 
@@ -74,6 +76,7 @@ class RealScannerTelemetryTest {
             librarySource = OneFolderSource(folder = null, contents = emptyMap()),
             readers = Readers(BluntHatchet()),
             hatchet = BluntHatchet(),
+            dispatcher = Dispatchers.Default,
             telemetry = telemetry,
         )
 
@@ -97,6 +100,7 @@ class RealScannerTelemetryTest {
             ),
             readers = Readers(BluntHatchet()),
             hatchet = BluntHatchet(),
+            dispatcher = Dispatchers.Default,
             telemetry = telemetry,
         )
 

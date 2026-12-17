@@ -7,6 +7,9 @@ import kotlinx.coroutines.runBlocking
 import net.sigmabeta.chipbox.organizer.FolderMove
 import net.sigmabeta.chipbox.organizer.INVALID_CATEGORY
 import net.sigmabeta.chipbox.organizer.real.LibraryOrganizer
+import net.sigmabeta.chipbox.strings.api.ChipboxStringId
+import net.sigmabeta.sage.tui.TuiStringId
+import net.sigmabeta.sage.ui.StringProvider
 import okio.FileSystem
 import okio.Path
 import okio.Path.Companion.toPath
@@ -19,8 +22,9 @@ import okio.Path.Companion.toPath
 class OrganizeLibrary(
     private val terminal: Terminal,
     private val library: ChipboxLibrary,
+    private val strings: StringProvider = cliStringProvider,
 ) {
-    private val organizer = LibraryOrganizer(FileSystem.SYSTEM, cliStringProvider)
+    private val organizer = LibraryOrganizer(FileSystem.SYSTEM, strings)
 
     fun run() {
         val destination = chooseDestination() ?: return
@@ -28,17 +32,25 @@ class OrganizeLibrary(
             organizer.plan(library.gamesWithTracks(), destination, library.savedLocations().toSet())
         }
         if (moves.isEmpty()) {
-            terminal.println("Nothing to organize.")
+            terminal.println(strings.getString(ChipboxStringId.CLI_ORGANIZE_NOTHING))
             return
         }
-        LibraryBrowser(terminal).browse(proposalTree(moves), title = PROPOSAL_TITLE, exitLabel = CANCEL_ROW)
+        LibraryBrowser(terminal, strings).browse(
+            proposalTree(moves),
+            title = strings.getString(ChipboxStringId.CLI_ORGANIZE_PROPOSAL_TITLE),
+            exitLabel = strings.getString(TuiStringId.CANCEL),
+        )
     }
 
     private fun chooseDestination(): Path? {
         val locations = library.savedLocations()
         if (locations.size == 1) return locations.first().toPath()
-        val choice = terminal.interactiveSelectList(locations + CANCEL_ROW, title = DESTINATION_TITLE)
-        return if (choice == null || choice == CANCEL_ROW) null else choice.toPath()
+        val cancel = strings.getString(TuiStringId.CANCEL)
+        val choice = terminal.interactiveSelectList(
+            locations + cancel,
+            title = strings.getString(ChipboxStringId.CLI_ORGANIZE_DESTINATION_TITLE),
+        )
+        return if (choice == null || choice == cancel) null else choice.toPath()
     }
 
     private fun proposalTree(moves: List<FolderMove>): List<MenuNode> {
@@ -47,41 +59,43 @@ class OrganizeLibrary(
         val sortedKeys = grouped.keys.sortedWith(compareBy({ it == INVALID_CATEGORY }, { it }))
         val categories = sortedKeys.map { category ->
             val group = grouped.getValue(category)
-            MenuNode("$category (${group.size})") { group.map { folderNode(it) } }
+            MenuNode(sectionLabel(category, group.size)) { group.map { folderNode(it) } }
         }
         return listOf(commitNode(moves)) + categories
     }
 
     private fun folderNode(move: FolderMove): MenuNode =
-        MenuNode("${move.folderName} (${move.entries.size})") {
+        MenuNode(sectionLabel(move.folderName, move.entries.size)) {
             move.entries.map { MenuNode(it.name) }
         }
 
+    private fun sectionLabel(name: String, count: Int): String =
+        strings.getStringTwoArgs(ChipboxStringId.CLI_SECTION_COUNT, name, count.toString())
+
     private fun commitNode(moves: List<FolderMove>): MenuNode =
-        MenuNode(COMMIT_ROW, onSelect = { confirmAndCommit(moves) })
+        MenuNode(strings.getString(ChipboxStringId.CLI_ORGANIZE_COMMIT_ROW), onSelect = { confirmAndCommit(moves) })
 
     private fun confirmAndCommit(moves: List<FolderMove>): Boolean {
+        val confirmNo = strings.getString(ChipboxStringId.CLI_ORGANIZE_CONFIRM_NO)
+        val confirmYes = strings.getString(ChipboxStringId.CLI_ORGANIZE_CONFIRM_YES)
         val choice = terminal.interactiveSelectList(
-            listOf(CONFIRM_NO, CONFIRM_YES),
-            title = "Move ${moves.size} folder(s) now? Back up your library first — this can't be undone.",
+            listOf(confirmNo, confirmYes),
+            title = strings.getStringOneInt(ChipboxStringId.CLI_ORGANIZE_CONFIRM_TITLE, moves.size),
         )
-        if (choice != CONFIRM_YES) return false
+        if (choice != confirmYes) return false
 
         val result = organizer.commit(moves)
-        val failure = if (result.failedFolders > 0) ", ${result.failedFolders} failed" else ""
-        terminal.println("Organized ${result.movedFolders} folder(s)$failure.")
+        val failure = if (result.failedFolders > 0) {
+            strings.getStringOneInt(ChipboxStringId.CLI_ORGANIZE_FAILED_SUFFIX, result.failedFolders)
+        } else {
+            ""
+        }
+        terminal.println(
+            strings.getStringTwoArgs(ChipboxStringId.CLI_ORGANIZE_DONE, result.movedFolders.toString(), failure),
+        )
         // Files moved, so the database paths are now stale; rescan to pick up the new locations.
-        terminal.println(gray("Refreshing the database with the new paths…"))
-        LibraryScan(terminal, library).run()
+        terminal.println(gray(strings.getString(ChipboxStringId.CLI_ORGANIZE_REFRESHING)))
+        LibraryScan(terminal, library, strings).run()
         return true
-    }
-
-    private companion object {
-        const val PROPOSAL_TITLE = "Proposed layout — choose Commit to apply"
-        const val DESTINATION_TITLE = "Choose destination library location"
-        const val COMMIT_ROW = "✓ Commit organization"
-        const val CANCEL_ROW = "← Cancel"
-        const val CONFIRM_NO = "No, cancel"
-        const val CONFIRM_YES = "Yes — I have a backup, move the files"
     }
 }

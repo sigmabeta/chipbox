@@ -1,11 +1,18 @@
 # `:apps:cli`
 
-> Headless Mordant TUI for scanning, browsing, and organizing a Chipbox library on the desktop.
+> Headless terminal TUI for scanning, browsing, and organizing a Chipbox library on the desktop.
 
 A JVM command-line app that drives the real Chipbox scan + library stack from an
 interactive terminal menu. Unlike the GUI apps it does **not** use Metro — it
 hand-assembles the slice it needs (`ChipboxLibrary`). It's a leaf at the top of
 the graph: nothing depends on it.
+
+The menus use SAGE's shared `:common:tui` pieces: `TuiStrings`/`TuiStringId` for
+terminal chrome (Back, Cancel, Exit), `TuiPicker` for the numbered game picker,
+and `TuiListState` for the browser's row window. App-specific menu labels,
+actions, and dispatch stay here, with labels in `:cbox:common:strings` and the
+menu flows resolving them through the CLI's `StringProvider`; Mordant itself is
+re-exported by `:common:tui`.
 
 ## What this builds / how to run it
 
@@ -39,11 +46,11 @@ Remove / Exit are always offered).
 | `Main.kt` | Entry point: terminal + `appDataDir` + `ChipboxLibrary` + `MainMenu`. |
 | `ChipboxLibrary.kt` | Hand-wired scan/library stack: Room (bundled SQLite) → `DatabaseRepository`, `LocalFileContentSource`, `RealScanner`. Exposes scan + query helpers. |
 | `MainMenu.kt` | Top-level menu loop; dispatches to the action handlers. |
-| `LibraryMenu.kt`, `LibraryBrowser.kt`, `LibraryFolderPicker.kt` | Browse games / artists / platforms / tracks; the interactive folder picker. |
+| `LibraryMenu.kt`, `LibraryBrowser.kt`, `LibraryFolderPicker.kt` | Browse games / artists / platforms / tracks; the interactive folder picker. `LibraryBrowser`'s row window uses SAGE `TuiListState`, and `LibraryMenu` builds section counts/module labels from the string provider. |
 | `LibraryScan.kt` | Runs a scan, reporting per-game progress. |
-| `GetCoverArt.kt`, `OverrideCoverArt.kt` | IGDB cover-art fetch and manual game→IGDB link override (build the OkHttp client/IGDB client). |
+| `GetCoverArt.kt`, `OverrideCoverArt.kt` | IGDB cover-art fetch and manual game→IGDB link override (build the Ktor OkHttp client, SAGE's IGDB client, and the cover-art fetcher); the game picker uses SAGE `Terminal.pick`/`TuiPicker`. |
 | `OrganizeLibrary.kt` | Plans/applies an on-disk library reorganization via the shared organizer. |
-| `CliStrings.kt`, `CliStringLoader.kt` | Reads platform/section display names straight from the packaged `.cvr` string resources (no Compose `getString`). |
+| `CliStrings.kt`, `CliStringLoader.kt` | Builds the CLI's `StringProvider` from the packaged `.cvr` string resources (no Compose `getString`) and merges SAGE's `TuiStrings.english`; menu labels live in `cbox/common/strings`' `strings-cli.xml`. |
 
 ## Using it
 
@@ -65,6 +72,11 @@ library.close()
 - **Source set:** `src/main/java` (`jvmSharedMain`).
 - **SAGE/module dependencies:** `cbox/common` `scanner`, `repository`,
   `database`, `contentsource(.file)`, `readers`, `models`, `utils`, `strings`,
-  `coverart`, `organizer`; `sage.common.logging` / `ui.strings`; Mordant,
-  bundled SQLite, kotlinx coroutines, OkHttp, okio. No emulator or native
-  library dependency: scanning is pure Kotlin and the CLI does not play audio.
+  `coverart`, `organizer`; `sage.common.tui` (re-exports Mordant),
+  `sage.common.logging`, `sage.common.ui.strings`, `sage.common.app.dirs`;
+  `sage.common.igdb`; bundled SQLite, kotlinx coroutines, Ktor client (OkHttp
+  engine), okio. No emulator or native library dependency: scanning is pure
+  Kotlin and the CLI does not play audio.
+- **Tests:** `apps/cli/src/test/kotlin` — string-table assembly (app strings +
+  SAGE terminal vocabulary), packaged string loading, and the browser row window
+  (`:apps:cli:test`).

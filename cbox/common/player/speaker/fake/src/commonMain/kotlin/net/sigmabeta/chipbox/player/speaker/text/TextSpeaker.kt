@@ -4,7 +4,6 @@ import kotlinx.coroutines.CoroutineDispatcher
 import net.sigmabeta.chipbox.player.buffer.AudioBuffer
 import net.sigmabeta.chipbox.player.buffer.ConsumerBufferManager
 import net.sigmabeta.chipbox.player.speaker.BaseSpeaker
-import net.sigmabeta.chipbox.utils.ioDispatcher
 import net.sigmabeta.sage.logging.Hatchet
 
 /**
@@ -15,7 +14,7 @@ import net.sigmabeta.sage.logging.Hatchet
 class TextSpeaker(
     hatchet: Hatchet,
         bufferManager: ConsumerBufferManager,
-        dispatcher: CoroutineDispatcher = ioDispatcher
+        dispatcher: CoroutineDispatcher
 ) : BaseSpeaker(bufferManager, hatchet, dispatcher) {
     override fun onAudioReceived(audio: AudioBuffer) {
         logBuffer(audio)

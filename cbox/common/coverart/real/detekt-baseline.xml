@@ -9,6 +9,5 @@
     <ID>MaxLineLength:IgdbLinkFileTest.kt:IgdbLinkFileTest$link.writeInto(folders = listOf(folder), title = "Obscure Title", platforms = emptySet(), match = match, refreshDate = true, now = now)</ID>
     <ID>MaxLineLength:IgdbLinkFileTest.kt:IgdbLinkFileTest$link.writeInto(folders = listOf(folderB), title = "n", platforms = emptySet(), match = match, refreshDate = true, now = now)</ID>
     <ID>StringShouldBeRawString:CoverArtOverridesTest.kt:CoverArtOverridesTest$"\"imageId\": \"i\""</ID>
-    <ID>StringShouldBeRawString:IgdbClient.kt:IgdbClient.Companion$"\\s*\\([^)]*\\)"</ID>
   </CurrentIssues>
 </SmellBaseline>

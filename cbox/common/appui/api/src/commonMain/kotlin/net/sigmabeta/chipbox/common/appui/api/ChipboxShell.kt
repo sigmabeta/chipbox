@@ -19,10 +19,11 @@ import net.sigmabeta.chipbox.appcomm.ChipboxEvent
 import net.sigmabeta.chipbox.capabilities.AppCapabilities
 import net.sigmabeta.chipbox.common.playerstatus.api.PlayerStatus
 import net.sigmabeta.chipbox.strings.api.ChipboxStringId
-import net.sigmabeta.chipbox.strings.api.LocalChipboxStringProvider
 import net.sigmabeta.chipbox.webroutes.allowsNavigation
 import net.sigmabeta.sage.appcomm.SageEvent
 import net.sigmabeta.sage.ui.Icon as SageIcon
+import net.sigmabeta.sage.ui.StringProvider
+import net.sigmabeta.sage.ui.composables.LocalSageStringProvider
 import net.sigmabeta.sage.ui.composables.showSageSnackbar
 import net.sigmabeta.sage.ui.list.currentWindowWidthClass
 import net.sigmabeta.sage.ui.navscaffold.ShellNavItem
@@ -95,7 +96,7 @@ internal fun ChipboxShell(
     onRouteChanged: (ShellTarget) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val strings = LocalChipboxStringProvider.current
+    val strings = LocalSageStringProvider.current
     val tabs = remember(strings) {
         listOf(
             ChipboxTab(HOME_TAB_KEY, strings.getString(ChipboxStringId.APPUI_TAB_HOME), SageIcon.Home, HomeTabRoot),
@@ -171,7 +172,7 @@ internal fun buildOuterSink(
     snackbarHostState: SnackbarHostState,
     snackbarScope: CoroutineScope,
     capabilities: AppCapabilities,
-    serverManagedLibraryMessage: String,
+    stringProvider: StringProvider,
     onNavigateTo: (Any) -> Unit,
     onNavigateBack: () -> Unit,
     onOpenUrl: (String) -> Unit,
@@ -188,17 +189,21 @@ internal fun buildOuterSink(
         is ChipboxEvent.OpenUrl -> onOpenUrl(event.url)
 
         is SageEvent.ShowSnackbar -> snackbarScope.launch {
-            snackbarHostState.showSageSnackbar(event, SnackbarDuration.Short)
+            snackbarHostState.showSageSnackbar(event)
         }
 
         is ChipboxEvent.CopyToClipboard -> {
             onCopyToClipboard(event.label, event.text)
+            val snackbar = SageEvent.ShowSnackbar(
+                message = stringProvider.getStringOneArg(
+                    ChipboxStringId.APPUI_SNACKBAR_COPIED_TO_CLIPBOARD,
+                    event.label,
+                ),
+                withDismissAction = true,
+                source = "ChipboxShell",
+            )
             snackbarScope.launch {
-                snackbarHostState.showSnackbar(
-                    message = "${event.label} copied to clipboard",
-                    withDismissAction = true,
-                    duration = SnackbarDuration.Short,
-                )
+                snackbarHostState.showSageSnackbar(snackbar, SnackbarDuration.Short)
             }
         }
 
@@ -212,7 +217,7 @@ internal fun buildOuterSink(
         ChipboxEvent.PickFolder -> if (!capabilities.canManageLibrary) {
             snackbarScope.launch {
                 snackbarHostState.showSnackbar(
-                    message = serverManagedLibraryMessage,
+                    message = stringProvider.getString(ChipboxStringId.APPUI_SERVER_MANAGED_LIBRARY),
                     duration = SnackbarDuration.Short,
                 )
             }

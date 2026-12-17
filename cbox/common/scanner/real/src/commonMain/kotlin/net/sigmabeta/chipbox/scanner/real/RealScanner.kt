@@ -40,7 +40,6 @@ import net.sigmabeta.chipbox.telemetry.ChipboxTelemetry
 import net.sigmabeta.chipbox.telemetry.TelemetryAction
 import net.sigmabeta.chipbox.utils.RSN_EXTENSION
 import net.sigmabeta.chipbox.utils.RSN_MEMBER_EXTENSION
-import net.sigmabeta.chipbox.utils.ioDispatcher
 import net.sigmabeta.sage.logging.Hatchet
 import okio.ByteString.Companion.toByteString
 import kotlin.concurrent.atomics.AtomicInt
@@ -62,7 +61,7 @@ class RealScanner(
     private val librarySource: LibrarySource,
     private val readers: Readers,
     private val hatchet: Hatchet,
-    dispatcher: CoroutineDispatcher = ioDispatcher,
+    dispatcher: CoroutineDispatcher,
     // Server-only: rewrites RSN archive tracks to standalone extracted .spc files. Null on
     // desktop/Android/CLI, where playback stages the member out of the archive itself.
     private val rsnExtractor: RsnExtractor? = null,

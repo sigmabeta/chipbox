@@ -83,6 +83,7 @@ import net.sigmabeta.chipbox.settings.ResamplerMode
 import net.sigmabeta.chipbox.settings.real.RealChipboxSettingsManager
 import net.sigmabeta.chipbox.telemetry.ChipboxTelemetry
 import net.sigmabeta.sage.appinfo.AppInfo
+import net.sigmabeta.sage.coroutines.SageDispatchers
 import net.sigmabeta.sage.di.AppScope
 import net.sigmabeta.sage.logging.Hatchet
 import net.sigmabeta.sage.storage.common.LocalStorageStorage
@@ -200,31 +201,40 @@ object WebEmulatorsModule {
     // pre-startup `loadChipboxXxx()` resolves each module before the chain hands an Emulator
     // its first track.
     @Provides @SingleIn(AppScope::class)
-    fun provideWasmGmeEmulator(fileSystem: FileSystem): WasmGmeEmulator = WasmGmeEmulator(fileSystem)
+    fun provideWasmGmeEmulator(fileSystem: FileSystem, dispatchers: SageDispatchers): WasmGmeEmulator =
+        WasmGmeEmulator(fileSystem, dispatchers.computation)
 
     @Provides @SingleIn(AppScope::class)
-    fun provideWasmVgmEmulator(fileSystem: FileSystem): WasmVgmEmulator = WasmVgmEmulator(fileSystem)
+    fun provideWasmVgmEmulator(fileSystem: FileSystem, dispatchers: SageDispatchers): WasmVgmEmulator =
+        WasmVgmEmulator(fileSystem, dispatchers.computation)
 
     @Provides @SingleIn(AppScope::class)
-    fun provideWasmSsfEmulator(fileSystem: FileSystem): WasmSsfEmulator = WasmSsfEmulator(fileSystem)
+    fun provideWasmSsfEmulator(fileSystem: FileSystem, dispatchers: SageDispatchers): WasmSsfEmulator =
+        WasmSsfEmulator(fileSystem, dispatchers.computation)
 
     @Provides @SingleIn(AppScope::class)
-    fun provideWasmUsfEmulator(fileSystem: FileSystem): WasmUsfEmulator = WasmUsfEmulator(fileSystem)
+    fun provideWasmUsfEmulator(fileSystem: FileSystem, dispatchers: SageDispatchers): WasmUsfEmulator =
+        WasmUsfEmulator(fileSystem, dispatchers.computation)
 
     @Provides @SingleIn(AppScope::class)
-    fun provideWasmPsfEmulator(fileSystem: FileSystem): WasmPsfEmulator = WasmPsfEmulator(fileSystem)
+    fun provideWasmPsfEmulator(fileSystem: FileSystem, dispatchers: SageDispatchers): WasmPsfEmulator =
+        WasmPsfEmulator(fileSystem, dispatchers.computation)
 
     @Provides @SingleIn(AppScope::class)
-    fun provideWasmNcsfEmulator(fileSystem: FileSystem): WasmNcsfEmulator = WasmNcsfEmulator(fileSystem)
+    fun provideWasmNcsfEmulator(fileSystem: FileSystem, dispatchers: SageDispatchers): WasmNcsfEmulator =
+        WasmNcsfEmulator(fileSystem, dispatchers.computation)
 
     @Provides @SingleIn(AppScope::class)
-    fun provideWasmTwosfEmulator(fileSystem: FileSystem): WasmTwosfEmulator = WasmTwosfEmulator(fileSystem)
+    fun provideWasmTwosfEmulator(fileSystem: FileSystem, dispatchers: SageDispatchers): WasmTwosfEmulator =
+        WasmTwosfEmulator(fileSystem, dispatchers.computation)
 
     @Provides @SingleIn(AppScope::class)
-    fun provideWasmVgmstreamEmulator(fileSystem: FileSystem): WasmVgmstreamEmulator = WasmVgmstreamEmulator(fileSystem)
+    fun provideWasmVgmstreamEmulator(fileSystem: FileSystem, dispatchers: SageDispatchers): WasmVgmstreamEmulator =
+        WasmVgmstreamEmulator(fileSystem, dispatchers.computation)
 
     @Provides @SingleIn(AppScope::class)
-    fun provideWasmGbaEmulator(fileSystem: FileSystem): WasmGbaEmulator = WasmGbaEmulator(fileSystem)
+    fun provideWasmGbaEmulator(fileSystem: FileSystem, dispatchers: SageDispatchers): WasmGbaEmulator =
+        WasmGbaEmulator(fileSystem, dispatchers.computation)
 
     @Provides @SingleIn(AppScope::class)
     fun provideEmulators(
@@ -256,6 +266,7 @@ object WebGeneratorModule {
         emulators: List<Emulator>,
         fileSystem: FileSystem,
         hatchet: Hatchet,
+        dispatchers: SageDispatchers,
     ): RealGenerator {
         // Paths are arbitrary keys into the FakeFS map but must be valid POSIX paths and the
         // parents must exist (FakeFS doesn't auto-mkdir at write time).
@@ -272,6 +283,7 @@ object WebGeneratorModule {
             pcmCacheDir = pcmCacheDir,
             fileSystem = fileSystem,
             hatchet = hatchet,
+            dispatcher = dispatchers.disk,
         )
     }
 
@@ -287,7 +299,8 @@ object WebSpeakerModule {
         bufferManager: ConsumerBufferManager,
         hatchet: Hatchet,
         resamplers: Map<ResamplerMode, Resampler>,
-    ): WebAudioSpeaker = WebAudioSpeaker(bufferManager, hatchet, resamplerFor(resamplers))
+        dispatchers: SageDispatchers,
+    ): WebAudioSpeaker = WebAudioSpeaker(bufferManager, hatchet, resamplerFor(resamplers), dispatchers)
 
     /**
      * The single-technique resampler the worklet should use, resolved once from the saved setting
@@ -326,6 +339,7 @@ object WebDirectorModule {
         favoritesRepository: FavoritesRepository,
         settingsManager: ChipboxSettingsManager,
         hatchet: Hatchet,
+        dispatchers: SageDispatchers,
     ): Director = RealDirector(
         generator,
         speaker,
@@ -334,6 +348,8 @@ object WebDirectorModule {
         favoritesRepository,
         settingsManager,
         hatchet,
+        // One event at a time: the director's model is unguarded and relies on a single thread.
+        dispatchers.computation.limitedParallelism(1),
     )
 }
 
@@ -379,7 +395,7 @@ object WebFolderPickerModule {
 object WebScannerModule {
     // Scans happen on the server, so the graph gets an inert scanner rather than a test fake.
     @Provides @SingleIn(AppScope::class)
-    fun provideScanner(): Scanner = NoopScanner()
+    fun provideScanner(dispatchers: SageDispatchers): Scanner = NoopScanner(dispatchers.disk)
 }
 
 @BindingContainer
@@ -420,12 +436,14 @@ object WebHistoryModule {
         hatchet: Hatchet,
         telemetry: ChipboxTelemetry,
         library: Repository,
+        dispatchers: SageDispatchers,
     ): PlaybackHistoryRecorder = RealPlaybackHistoryRecorder(
         director = director,
         repository = repository,
         hatchet = hatchet,
         telemetry = telemetry,
         library = library,
+        dispatcher = dispatchers.computation,
     )
 }
 
@@ -452,10 +470,12 @@ object WebPlaybackSessionModule {
         store: PlaybackSessionStore,
         repository: Repository,
         hatchet: Hatchet,
+        dispatchers: SageDispatchers,
     ): PlaybackSessionPersister = RealPlaybackSessionPersister(
         director = director,
         store = store,
         hatchet = hatchet,
+        dispatcher = dispatchers.computation,
         filter = SessionSnapshotFilter { snapshot ->
             val known = repository.knownTrackIds(snapshot.referencedTrackIds())
                 ?: return@SessionSnapshotFilter snapshot
@@ -558,11 +578,13 @@ object WebNotifModule {
         notifManager: NotifManager,
         stringProvider: StringProvider,
         hatchet: Hatchet,
+        dispatchers: SageDispatchers,
     ): ScanFailureNotifRecorder = RealScanFailureNotifRecorder(
         scanner = scanner,
         notifManager = notifManager,
         stringProvider = stringProvider,
         hatchet = hatchet,
+        dispatcher = dispatchers.computation,
     )
 
     @Provides @SingleIn(AppScope::class)

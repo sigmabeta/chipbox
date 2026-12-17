@@ -246,6 +246,7 @@ dependencies {
     implementation(projects.testing.benchResults)
     implementation(projects.cbox.common.crash.real)
     implementation(projects.cbox.common.strings.real)
+    implementation(libs.sage.common.ui.stringResources)
     implementation(projects.cbox.android.artworkprovider.api)
     implementation(projects.cbox.common.database.real)
     implementation(projects.cbox.android.database.di)

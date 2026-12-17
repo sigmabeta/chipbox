@@ -1,5 +1,6 @@
 package net.sigmabeta.chipbox.js.inert
 
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import net.sigmabeta.chipbox.scanner.Scanner
 
@@ -10,6 +11,6 @@ import net.sigmabeta.chipbox.scanner.Scanner
  * web ([net.sigmabeta.chipbox.capabilities.AppCapabilities.canManageLibrary] = false), so no UI
  * path starts a scan; if one ever did, this would stay idle rather than scan browser memory.
  */
-class NoopScanner : Scanner() {
+class NoopScanner(dispatcher: CoroutineDispatcher) : Scanner(dispatcher) {
     override suspend fun CoroutineScope.scan() = Unit
 }

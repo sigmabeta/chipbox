@@ -2,7 +2,6 @@ package net.sigmabeta.chipbox.notif.real
 
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -29,7 +28,7 @@ class RealScanFailureNotifRecorder(
     private val notifManager: NotifManager,
     private val stringProvider: StringProvider,
     private val hatchet: Hatchet,
-    dispatcher: CoroutineDispatcher = Dispatchers.Default,
+    dispatcher: CoroutineDispatcher,
 ) : ScanFailureNotifRecorder {
 
     private val scope = CoroutineScope(SupervisorJob() + dispatcher)
