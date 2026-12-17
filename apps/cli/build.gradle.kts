@@ -53,7 +53,9 @@ configurations.runtimeClasspath {
 }
 
 dependencies {
-    implementation(libs.mordant)
+    // SAGE's shared TUI module re-exports Mordant (api) and supplies the terminal string vocabulary,
+    // picker, and list/page state the CLI menus use.
+    implementation(libs.sage.common.tui)
 
     // The real Chipbox scan + library stack — the same modules apps/jvm wires through Metro,
     // assembled by hand in ChipboxLibrary (the CLI needs only this slice, not the desktop graph).
@@ -99,4 +101,7 @@ dependencies {
     implementation(libs.okio)
     // BluntHatchet — the no-op Hatchet logger the scanner/repository/readers need to construct.
     implementation(libs.sage.common.logging)
+
+    testImplementation(kotlin("test"))
+    testImplementation(libs.junit4)
 }

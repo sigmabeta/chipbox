@@ -165,9 +165,10 @@ not a top-level `dependencies {}` block (the common KMP gotcha). For
   headless CLI render modes (`scan`/`play`/single-file). `sage.jvm + application`.
   Host-builds native libs via CMake into `apps/jvm/libs`. Has its own Metro graph
   + JVM impls (`JvmModules`, etc.).
-- `apps/cli` — Mordant TUI scanner/organizer; scanning is pure Kotlin and the
-  distribution neither ships nor loads `libvgmstream` (ticket 13 removed the
-  last native-lib staging). See `apps/cli/README.md`.
+- `apps/cli` — terminal scanner/organizer on SAGE's shared `:common:tui` module
+  (Mordant widgets, picker/string vocabulary/list-state); scanning is pure Kotlin
+  and the distribution neither ships nor loads `libvgmstream` (ticket 13 removed
+  the last native-lib staging). See `apps/cli/README.md`.
 - `apps/js` — browser client: Compose UI + client-side WASM emulation, talking to
   `apps/server` over HTTP. Gated behind `-Psage.js=true`. See
   [web-app.md](web-app.md) and ADR-0003.

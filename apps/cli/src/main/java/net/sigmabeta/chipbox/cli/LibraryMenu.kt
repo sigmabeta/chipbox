@@ -4,6 +4,7 @@ import kotlinx.coroutines.runBlocking
 import net.sigmabeta.chipbox.models.Artist
 import net.sigmabeta.chipbox.models.Game
 import net.sigmabeta.chipbox.models.Platform
+import net.sigmabeta.chipbox.strings.api.ChipboxStringId
 import net.sigmabeta.sage.ui.StringProvider
 
 /**
@@ -19,10 +20,22 @@ class LibraryMenu(
     private val strings: StringProvider = cliStringProvider,
 ) {
     suspend fun root(): List<MenuNode> = listOf(
-        section("Games", library.games().map { gameNode(it) }),
-        section("Artists", library.artists().map { artistNode(it) }),
-        section("Platforms", library.platforms().sortedBy { platformLabel(it) }.map { platformNode(it) }),
-        section("All tracks", library.tracks().map { leaf(it.title) }),
+        section(
+            strings.getString(ChipboxStringId.CLI_LIBRARY_SECTION_GAMES),
+            library.games().map { gameNode(it) },
+        ),
+        section(
+            strings.getString(ChipboxStringId.CLI_LIBRARY_SECTION_ARTISTS),
+            library.artists().map { artistNode(it) },
+        ),
+        section(
+            strings.getString(ChipboxStringId.CLI_LIBRARY_SECTION_PLATFORMS),
+            library.platforms().sortedBy { platformLabel(it) }.map { platformNode(it) },
+        ),
+        section(
+            strings.getString(ChipboxStringId.CLI_LIBRARY_SECTION_ALL_TRACKS),
+            library.tracks().map { leaf(it.title) },
+        ),
     )
 
     private fun gameNode(game: Game): MenuNode = MenuNode(game.title) {
@@ -37,8 +50,10 @@ class LibraryMenu(
         runBlocking { library.gamesForPlatform(platform) }.map { gameNode(it) }
     }
 
-    private fun section(name: String, children: List<MenuNode>): MenuNode =
-        MenuNode("$name (${children.size})") { children }
+    private fun section(name: String, children: List<MenuNode>): MenuNode {
+        val label = strings.getStringTwoArgs(ChipboxStringId.CLI_SECTION_COUNT, name, children.size.toString())
+        return MenuNode(label) { children }
+    }
 
     private fun leaf(label: String): MenuNode = MenuNode(label)
 

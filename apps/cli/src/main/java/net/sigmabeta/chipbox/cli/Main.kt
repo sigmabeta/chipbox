@@ -1,6 +1,7 @@
 package net.sigmabeta.chipbox.cli
 
 import com.github.ajalt.mordant.terminal.Terminal
+import net.sigmabeta.chipbox.strings.api.ChipboxStringId
 import net.sigmabeta.sage.appdirs.appDataDir
 
 /**
@@ -19,8 +20,7 @@ fun main() {
         // Mordant throws this when stdin isn't an interactive TTY (piped input, or the Gradle
         // daemon). The menu can't work there, so point at the installed distribution.
         terminal.println(
-            "Can't show the menu: ${expected.message}. Run the installed CLI in a real " +
-                "terminal — apps/cli/build/install/chipbox-cli/bin/chipbox-cli.",
+            cliStringProvider.getStringOneArg(ChipboxStringId.CLI_MAIN_NON_TTY, expected.message.toString()),
         )
     } finally {
         library.close()
