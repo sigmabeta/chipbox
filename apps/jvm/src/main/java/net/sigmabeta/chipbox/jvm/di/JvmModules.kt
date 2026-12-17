@@ -39,7 +39,11 @@ import net.sigmabeta.chipbox.player.speaker.Speaker
 import net.sigmabeta.chipbox.player.speaker.file.FileSpeaker
 import net.sigmabeta.chipbox.player.speaker.real.SourceDataLineSpeaker
 import net.sigmabeta.chipbox.player.speaker.text.TextSpeaker
-import net.sigmabeta.chipbox.strings.real.loadChipboxStrings
+import net.sigmabeta.chipbox.common.strings.real.generated.resources.Res
+import net.sigmabeta.chipbox.common.strings.real.generated.resources.allStringResources
+import net.sigmabeta.chipbox.strings.api.ChipboxStringId
+import net.sigmabeta.sage.ui.SageComponentStringId
+import net.sigmabeta.sage.ui.strings.loadStringTable
 import net.sigmabeta.chipbox.telemetry.ChipboxTelemetry
 import net.sigmabeta.chipbox.telemetry.real.TelemetryErrorForwarder
 import net.sigmabeta.chipbox.telemetry.real.TelemetryJvmHatchet
@@ -118,7 +122,15 @@ object HatchetModule {
 object JvmStringsModule {
     // Single multiplatform source: cbox/common/strings/real's composeResources, preloaded once.
     @Provides @SingleIn(AppScope::class)
-    fun provideStringProvider(): StringProvider = runBlocking { MapStringProvider(loadChipboxStrings()) }
+    fun provideStringProvider(): StringProvider =
+        runBlocking {
+            MapStringProvider(
+                loadStringTable(
+                    ChipboxStringId.entries + SageComponentStringId.entries,
+                    Res.allStringResources,
+                ),
+            )
+        }
 }
 
 @BindingContainer

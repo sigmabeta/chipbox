@@ -9,7 +9,7 @@ import net.sigmabeta.sage.ui.StringProvider
  * touch it to render platform / section labels.
  *
  * Unlike the apps, the CLI reads the packaged `.cvr` files itself (see [cliClasspathStringProvider])
- * rather than calling strings.real's `loadChipboxStrings()`, which would route through Compose
+ * rather than calling SAGE's Compose-resources string loader, which would route through Compose
  * Resources and pull skiko into a headless process just to probe the system theme.
  */
 val cliStringProvider: StringProvider by lazy { cliClasspathStringProvider() }

@@ -15,7 +15,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import dev.zacsweers.metrox.viewmodel.metroViewModel
 import kotlinx.coroutines.flow.Flow
 import net.sigmabeta.chipbox.capabilities.AppCapabilities
-import net.sigmabeta.chipbox.strings.api.LocalChipboxStringProvider
+import net.sigmabeta.sage.ui.composables.LocalSageStringProvider
 import net.sigmabeta.chipbox.ui.theme.api.AppTheme
 import net.sigmabeta.sage.ui.composables.subs.LocalForceFakeImages
 import net.sigmabeta.sage.ui.tabshell.LocalShellBrowserNavigation
@@ -100,7 +100,7 @@ fun ChipboxAppUi(
         // Single dispatcher for "do the side effect", invoked by a collector on the VM's [effects]
         // flow. Policy decisions (what to honour, what to drop) live in the VM; this layer just
         // executes whatever the VM forwards.
-        val stringProvider = LocalChipboxStringProvider.current
+        val stringProvider = LocalSageStringProvider.current
         val applyEffect = remember(
             snackbarHostState,
             snackbarScope,

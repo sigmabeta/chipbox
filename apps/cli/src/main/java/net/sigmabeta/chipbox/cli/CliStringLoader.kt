@@ -14,7 +14,7 @@ import java.util.jar.JarFile
 
 /**
  * Builds the CLI's [StringProvider] by reading Compose Resources' packaged `.cvr` files directly off
- * the classpath, instead of going through strings.real's `loadChipboxStrings()` -> Compose
+ * the classpath, instead of going through SAGE's Compose-resources string loader -> Compose
  * `getString()`.
  *
  * Why bother: on the JVM, `getString()` decides which qualified variant to return by calling

@@ -60,6 +60,7 @@ dependencies {
     implementation(projects.cbox.common.utils.api)
     implementation(projects.cbox.common.strings.real)
     implementation(libs.sage.common.ui.strings)
+    implementation(libs.sage.common.ui.stringResources)
     implementation(libs.sqlite.bundled)
     implementation(libs.kotlinx.coroutines.core)
     implementation(libs.sage.common.logging)

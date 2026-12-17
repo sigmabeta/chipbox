@@ -171,7 +171,7 @@ Metro processes test compilations. It binds fakes (`MemoryRepository` exposed fo
 `FakeDirector`, stub `StringProvider`/`Hatchet`). `GameDetailHarnessTest` seeds a game via
 `upsertGame`, hosts the real `GameDetailRoute` in `runComposeUiTest` (providing
 `LocalMetroViewModelFactory`, a plain `LocalViewModelStoreOwner` — the app gets one from the
-Compose Window/Voyager, absent here — plus `LocalScreenTitleReporter`/`LocalChipboxStringProvider`/
+Compose Window/Voyager, absent here — plus `LocalScreenTitleReporter`/`LocalSageStringProvider`/
 `LocalLogger`), and asserts the seeded "Metal Slug"/"Stage 1" surface. The real
 `GameDetailViewModel` (assisted) resolves through the ViewModel factory. Lives in `jvmTest` for
 now.
@@ -278,8 +278,8 @@ never sees host system properties) via `compilations.withType(KotlinMultiplatfor
 and device.
 
 Real strings + section-header assertions. **DONE.** The harness now binds the real
-composeResources-backed `MapStringProvider` (preloaded via `runBlocking { loadChipboxStrings() }`
-in `TestAppGraph`, exactly like the production apps — the preload happens outside composition, so
+composeResources-backed `MapStringProvider` (preloaded via SAGE's `loadStringTable` in
+`TestAppGraph`, exactly like the production apps — the preload happens outside composition, so
 `runComposeUiTest` never resolves a composeResource mid-render, which is what the old empty-string stub
 existed to avoid). Screens now render real text, so `assertSectionHeader(text)` can check the detail
 screens' headers (GameDetail → "Songs"/"Artists"; ArtistDetail → "Songs"/"Games"). The verb scrolls the

@@ -122,9 +122,11 @@ JVM classpath.
   through to SAGE's built-in renderers for the rest).
   See `feature-screens.md`.
 - **Strings**: chipbox defines `ChipboxStringId` (enum) and injects sage's
-  `StringProvider`. Android, JVM and web all build a
-  `MapStringProvider(loadChipboxStrings())` from the compiled Compose Multiplatform
-  `Res.string.*` (`:cbox:common:strings:real`); the CLI reads the same strings
+  `StringProvider`. Android, JVM and web all build a `MapStringProvider` with SAGE's
+  shared `loadStringTable(ChipboxStringId.entries + SageComponentStringId.entries,
+  Res.allStringResources)` from the compiled Compose Multiplatform resources
+  (`:cbox:common:strings:real`); composables resolve text through SAGE's
+  `LocalSageStringProvider` / `.text()` helpers. The CLI reads the same strings
   from the classpath (`CliStringLoader`).
 - **Icons**: feature rows pass `Icon.*` (sage `icons-api`) into `IconNameListModel`.
 - **DI scope**: everything is scoped to sage's `AppScope`.

@@ -18,11 +18,12 @@ Chipbox-specific rows and the glue that plugs them into SAGE's `ListModel.Conten
   whose `previewImage` plugs Chipbox's Android `BitmapGenerator` art back into SAGE's
   inspection-mode stand-in. SAGE's `ListModel.Content` consults it before its built-in renderers;
   every other model falls through to SAGE.
-- **`ProvideChipboxText(stringProvider) { }`** — installs both locals the renderers read, in one
-  place: `LocalChipboxStringProvider` (chipbox's own) and SAGE's `LocalSageStringProvider` +
-  `LocalSageRenderers` (via `ProvideSageRenderers`, wired to `ChipboxRenderers`). Every composition
-  root that used to install `LocalChipboxStringProvider` alone (Android, desktop, web, the Paparazzi
-  `ScreenPreview`s, the UI-test harnesses) calls this instead.
+- **`ProvideChipboxText(stringProvider) { }`** — a thin wrapper over SAGE's
+  `ProvideSageRenderers(stringProvider, ChipboxRenderers)` (in `ChipboxText.kt`), installing
+  `LocalSageStringProvider` + `LocalSageRenderers`. Every composition root (Android, desktop, web,
+  the Paparazzi `ScreenPreview`s, the UI-test harnesses) calls this. The same file holds
+  `playPauseContentDescription(isPlaying)`, the one play/pause description both transport surfaces
+  use (it names the action, not the icon), built on SAGE's `.text()` helper.
 - **`chipboxPreviewImage`** — an `expect val` of type `(@Composable (SourceInfo, Modifier) -> Unit)?`
   with an Android `actual` that reuses `BitmapGenerator` (keeps the recorded Paparazzi goldens
   byte-identical) and JVM/JS `actual`s that are `null` (SAGE's default gradient).
@@ -43,5 +44,6 @@ Chipbox-only surface from one dependency.
 - **Source sets:** `commonMain` (rows + renderers + provider helper), `androidMain`/`jvmMain`/`jsMain`
   (the `chipboxPreviewImage` actuals)
 - **SAGE/module dependencies:** `libs.sage.common.ui.composables` (`api`),
-  `libs.sage.common.ui.iconsReal`; project deps `:cbox:common:strings:api`;
+  `libs.sage.common.ui.iconsReal`; project dep `:cbox:common:strings:api` (for `ChipboxStringId` in
+  `playPauseContentDescription`);
   `androidMain` adds `:cbox:android:images:api` (`BitmapGenerator`).

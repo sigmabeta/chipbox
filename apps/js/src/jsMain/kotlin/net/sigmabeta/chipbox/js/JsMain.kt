@@ -55,7 +55,11 @@ import kotlinx.coroutines.flow.merge
 import net.sigmabeta.chipbox.player.director.playbackErrorStringId
 import net.sigmabeta.chipbox.player.persistence.PlaybackSessionPersister
 import net.sigmabeta.chipbox.common.ui.components.api.ProvideChipboxText
-import net.sigmabeta.chipbox.strings.real.loadChipboxStrings
+import net.sigmabeta.chipbox.common.strings.real.generated.resources.Res
+import net.sigmabeta.chipbox.common.strings.real.generated.resources.allStringResources
+import net.sigmabeta.chipbox.strings.api.ChipboxStringId
+import net.sigmabeta.sage.ui.SageComponentStringId
+import net.sigmabeta.sage.ui.strings.loadStringTable
 import net.sigmabeta.chipbox.telemetry.real.PendingCrashes
 import net.sigmabeta.chipbox.telemetry.real.TelemetryErrorForwarder
 import net.sigmabeta.chipbox.telemetry.real.TelemetryHatchet
@@ -72,7 +76,7 @@ import net.sigmabeta.sage.webshell.removeSplashElement
  * Browser entry point. Mirrors `apps/jvm`'s `runDesktop` and `apps/android`'s `MainActivity.onCreate`
  * — load i18n strings, build the Metro graph, mount [ChipboxAppUi] with platform callbacks.
  *
- * Strings are preloaded inside [MainScope.launch] because `loadChipboxStrings()` is suspend
+ * Strings are preloaded inside [MainScope.launch] because SAGE's `loadStringTable` is suspend
  * (Compose's `getString` is suspend on the multiplatform side). The splash element in `index.html`
  * is removed right before [ComposeViewport] takes over so the user sees a transient "Loading…"
  * rather than a blank black page during the ~10-200ms preload.
@@ -105,7 +109,12 @@ fun main() {
         // `Emulator.ensureNativeLibReady()` — the factory awaits it before the source is
         // constructed. Page-load no longer pulls down all ~4 MB of WASM up front.
 
-        val stringProvider = MapStringProvider(loadChipboxStrings())
+        val stringProvider = MapStringProvider(
+            loadStringTable(
+                ChipboxStringId.entries + SageComponentStringId.entries,
+                Res.allStringResources,
+            ),
+        )
         val graph = createGraphFactory<WebChipboxGraph.Factory>().create(
             hatchet = hatchet,
             stringProvider = stringProvider,
