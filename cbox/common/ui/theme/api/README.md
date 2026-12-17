@@ -16,10 +16,12 @@ consume directly.
 is the `ChipboxFont`-typed convenience: it converts the picked `ChipboxFont`s to
 `FontFamily`s via `ChipboxFont.toFontFamily()` (hence the dep on `:fonts:real`,
 not `:api`) and delegates to `ChipboxTheme`. `ChipboxTheme(brand, plain, scale,
-darkTheme, swapPrimaryAndSecondary, content)` is the raw-`FontFamily` Material3
-wrapper: `darkTheme` is `true`/`false`/`null` (follow OS via
-`isSystemInDarkTheme()`); it recolors the ripple state-layer to `colors.primary`
-and builds typography via `buildChipboxTypography`. **`swapPrimaryAndSecondary`**
+darkTheme, swapPrimaryAndSecondary, content)` builds typography via
+`buildChipboxTypography`, then delegates scheme selection and the Material3
+wrapper to SAGE's `SageTheme`: `darkTheme` is `true`/`false`/`null` (follow OS);
+the chosen Chipbox scheme (with the primary/secondary swap applied when requested)
+is passed as `lightColors`/`darkColors`, and the content lambda recolors the
+ripple state-layer to `MaterialTheme.colorScheme.primary`. **`swapPrimaryAndSecondary`**
 is a debug-build marker — `ChipboxAppUi` sets it to `AppInfo.isDebug` so debug
 (and the always-debug desktop/web) builds are instantly distinguishable.
 
@@ -60,4 +62,4 @@ AppTheme(darkTheme = userPickedDark, swapPrimaryAndSecondary = AppInfo.isDebug) 
 - **Plugin:** `sage.kmp` + `sage.kmp.js` + `sage.compose.kmp`
 - **Targets:** Android + JVM; JS (Node) when built with `-Psage.js`
 - **Source set:** `commonMain` (theme, colors, typography, font defaults); `jvmTest` (`ChipboxTypographyTest`).
-- **SAGE/module dependencies:** `:cbox:common:ui:fonts:real` (api — for `ChipboxFont` + `toFontFamily()`); SAGE `:common:ui:typography`.
+- **SAGE/module dependencies:** `:cbox:common:ui:fonts:real` (api — for `ChipboxFont` + `toFontFamily()`); SAGE `:common:ui:theme` (the `SageTheme` wrapper) and `:common:ui:typography` (for `buildChipboxTypography`).
