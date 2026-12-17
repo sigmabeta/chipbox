@@ -233,14 +233,9 @@ internal object PcmCacheFile {
 
         fun appendFrames(buffer: ShortArray, framesToWrite: Int) {
             if (closed || framesToWrite <= 0) return
-            val shortCount = framesToWrite * 2
             val byteCount = framesToWrite * PcmCacheFormat.BYTES_PER_FRAME
-            val bytes = ByteArray(byteCount)
-            for (i in 0 until shortCount) {
-                val sample = buffer[i].toInt()
-                bytes[i * 2] = (sample and 0xFF).toByte()
-                bytes[i * 2 + 1] = ((sample shr 8) and 0xFF).toByte()
-            }
+            // On JS a view of [buffer]: written below, before the caller reuses it.
+            val bytes = littleEndianBytesOf(buffer, framesToWrite * 2)
             val offset = PcmCacheFormat.HEADER_SIZE_BYTES.toLong() +
                 framesWrittenInternal * PcmCacheFormat.BYTES_PER_FRAME
             handle.write(offset, bytes, 0, byteCount)
@@ -343,11 +338,7 @@ internal object PcmCacheFile {
                 totalRead += n
             }
             val shortsRead = totalRead / 2
-            for (i in 0 until shortsRead) {
-                val lo = bytes[i * 2].toInt() and 0xFF
-                val hi = bytes[i * 2 + 1].toInt() and 0xFF
-                buffer[i] = ((hi shl 8) or lo).toShort()
-            }
+            decodeLittleEndianShorts(bytes, shortsRead, buffer)
             return shortsRead / 2
         }
 

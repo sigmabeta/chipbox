@@ -26,8 +26,9 @@ browser (apps/js)                         chipbox-server (apps/server)
 
 The browser and the server share the Compose screens, the repository/model
 types, the playback chain, and the emulator wrappers. Platform differences live
-in `apps/js` (browser services, WASM bindings, localStorage) and `apps/server`
-(headless scan, HTTP routes, static bundle).
+in `apps/js` (browser services, localStorage), `cbox/web/emulators` (the WASM
+emulators, their bindings and loader) and `apps/server` (headless scan, HTTP
+routes, static bundle).
 
 ## Library lifecycle
 
@@ -231,13 +232,49 @@ saved snapshot, and reloading a tab restores that snapshot.
   checks `window.isSecureContext` at startup and posts a one-time `ERROR`
   notification on Home; LAN deployments must terminate TLS or use an SSH tunnel
   to localhost (see `docs/build.md`).
-- The cache and staging file system is in-memory (`FakeFileSystem`); a reload
-  re-renders tracks. There is no persistent PCM cache on web.
+- The page's file system is in memory; a reload re-renders tracks. There is no
+  persistent PCM cache on web. `PathRoutingFileSystem` sends the PCM cache
+  directory to a `MemoryFileSystem` (64 KiB blocks, so a growing cache file is
+  never copied) and everything else to the page's okio `FakeFileSystem`.
+  Track-file staging happens in the emulator worker, which writes the files
+  (transferred from the page) into its own in-memory `FakeFileSystem`; the page
+  never stages a track file. Samples convert to and from the file's bytes
+  through typed-array views (`PcmBytes`), not a per-sample loop.
 - The Web Media Session exposes play/pause/next/previous/seek and metadata.
   Handler registration, metadata writes, and position writes are wrapped in
   `runCatching`: an unsupported action (Safari `NotSupportedError`) must not
   abort app startup or kill the playback collector.
-- Emulation runs on the Kotlin/JS event loop; there is no Worker offload.
+- Emulation runs in a dedicated Web Worker, not on the page's main thread. On a
+  cache miss, `WorkerRenderLauncher` (`cbox/web/emulators`) loads the core in the emulator
+  worker, `chipbox-worker.js` (`apps/js-worker`), and opens a **worker render**:
+  the worker stages the track's files (transferred from the page), runs the same
+  `Wasm*Emulator` classes, puts each 4096-frame buffer through the shared
+  `RenderCommitGate` (silence end + loudness, as the in-process writer does) and
+  posts committed PCM back in transferred 65536-frame chunks. The page only
+  appends chunks to the cache file. A credit window of 2 unacknowledged chunks
+  bounds the worker's lead and memory. Cache hits render nothing in the worker.
+  The page never loads a core module itself: even emulator selection, which
+  needs vgmstream's extension list (readable only from its native library), asks
+  the worker (`list-extensions`) instead of loading vgmstream on the main thread,
+  so the first track with a vgmstream-only extension starts the worker even when
+  it is a cache hit.
+- The app's own bundle cannot start in a worker (Skiko writes to `window` as it
+  loads), so the worker has a bundle with no Compose, Skiko, Coil, Ktor or Metro.
+  The shared loader runs in both scopes: a `<script>` on the page,
+  `importScripts` plus a `locateFile` pointing at `/wasm/` in the worker.
+- There is no main-thread fallback: a worker that cannot start or dies fails the
+  playback with an error (`Writer crash: …`), and the next play restarts it.
+  The page checks each render's chunks arrive in order (`seq`); a gap, or a
+  message that names a render but does not decode, fails that render and aborts
+  its cache file rather than keep a file with audio missing. While a render is
+  open the page pings a quiet worker every second and replaces one that leaves a
+  ping unanswered for 4 s; a request (core load, track load) is bounded by its
+  own timeout instead, which also replaces the worker.
+  `scripts/ci/web-worker-smoke.mjs` is a manual headless-Chrome check (not part
+  of CI): run it by hand against a built server distribution to play a track
+  through the app and assert the worker rendered it.
+- Resampling, the speaker's sink writes and `playbackState` updates still run on
+  the main thread.
 
 ## Navigation and UI surface
 
@@ -317,6 +354,12 @@ saved snapshot, and reloading a tab restores that snapshot.
   The recorded index/per-platform digests and the bump procedure live in
   `docs/build.md` ("Pinned base images"); `scripts/ci/verify-docker-release.sh`
   rejects a tag-only `FROM`.
+- The distributions carry the emulator worker bundle, `chipbox-worker.js`, next to
+  `chipbox.js`: `apps/js` resolves it as a variant of `apps/js-worker` (production
+  or development to match) and adds it at the distribution `Sync` and to the dev
+  server, because `sage.server.web` serves one browser app's distribution.
+  `verifyWebBundle`, `scripts/ci/verify-web-bundle.sh` and
+  `scripts/ci/web-image-smoke.sh` require it.
 - The bundle build includes all nine WASM emulator outputs; they are not
   committed. `jsProcessResources` depends on `copyEmulatorWasm`, so every bundle
   path (production bundle, dev server, `installDist`) ships them. `checkEmsdk`
@@ -439,7 +482,10 @@ saved snapshot, and reloading a tab restores that snapshot.
   the loopback-bind predicate. Overlapping-library-root scenarios (nested,
   duplicate, disjoint, single) run end-to-end through the real okio source and a
   write-counting repository in `OverlappingRootsTest`.
-- No Playwright or other browser automation. UI and audio are verified manually.
+- No Playwright or other browser automation suite. UI and audio acceptance are still verified
+  manually; `scripts/benchmark/web-scroll.sh` is a headless-Chrome scroll measurement that
+  compares an emulator render window against a matched playing-from-cache baseline window over
+  the same rows (paused and idle windows are information only) — a measurement tool, not a gate.
 - `scripts/ci/verify.sh --web` mirrors the main-push CI web job (including
   `jsNodeTest`) and SKIPs cleanly when emsdk/node/yarn are unavailable; it is
   opt-in because the Kotlin/JS test compile is slow and only reliable in CI.
@@ -518,4 +564,5 @@ and Safari. A failure blocks "usable".
 - File watcher or periodic rescans.
 - PWA, service worker, offline playback.
 - Mobile browser gating.
-- Playwright or other browser automation.
+- Playwright or other browser automation for UI/audio acceptance (the headless-Chrome scroll
+  measurement script is not a gate).

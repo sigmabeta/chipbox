@@ -6,13 +6,15 @@ The `:fake` module for the playback pipeline's **Cache** stage: an in-memory
 test double of `:cbox:common:player:cache:api`'s `PcmTrackSource`. Being a
 `:fake`, it carries call-recording, scriptable stand-ins for tests and previews —
 not production code. (The *production* fakes — the synth-backed cache sources tied
-to `PcmCacheFile` internals — live in `:real`, not here.)
+to `PcmCacheFile` internals — live in `:real`, not here.) It also holds the
+scripted tone/silence fixture shared by the render/cache parity tests.
 
 ## Contents
 
 | File | What it is |
 | --- | --- |
 | `FakePcmTrackSource.kt` | A `PcmTrackSource` whose frames come from an enqueued `Chunk` queue (`Audible(frames, pattern)` / `Silent(frames)`). `enqueueAudible`/`enqueueSilent` script the stream; oversized chunks split across `readFrames` calls; `setLastError` injects a failure; `parkOnEmpty()` makes the next read past the queue suspend cancellably (to exercise a caller's cancel-mid-read path); `seek` throws; `closed` records teardown. |
+| `ScriptedTrack.kt` | The parity fixture: `Segment` (`Tone(frames, amplitude)` / `Silence(frames)`), `scriptedToneSample`, `ScriptedSource` (`PcmTrackSource`, mono), `ScriptedEmulator` (`Emulator`, anti-phase stereo, optional load/render errors and a mid-render throw), `parityTrack` and `parityKey`. Shared by `CachingPcmSourceParityTest`, `WorkerChunkParityTest` and `WorkerRenderParityTest`. |
 
 ## Why depend on this module
 
@@ -44,4 +46,4 @@ assert(source.closed)
 - **Plugin:** `sage.kmp` + `sage.kmp.js`
 - **Targets:** Android + JVM; JS (Node) when built with `-Psage.js`
 - **Source set:** `commonMain`
-- **SAGE/module dependencies:** `:cbox:common:player:cache:api` (`api`), `kotlinx.coroutines.core` (`implementation`)
+- **SAGE/module dependencies:** `:cbox:common:player:cache:api` (`api`), `:cbox:common:player:emulators:api`, `kotlinx.coroutines.core` (`implementation`)

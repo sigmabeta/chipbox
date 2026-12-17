@@ -41,7 +41,7 @@ import net.sigmabeta.sage.ui.StringProvider
 @Inject
 class HomeViewModel(
     private val capabilities: AppCapabilities,
-    modules: Set<HomeModule>,
+    private val modules: Set<HomeModule>,
     private val repository: Repository,
     private val director: Director,
     private val librarySource: LibrarySource,
@@ -147,6 +147,8 @@ class HomeViewModel(
 
             else -> Unit
         }
+        // Modules hear every action too, so a module can tell when its own items are on screen.
+        modules.forEach { it.onAction(action) }
     }
 
     private fun togglePlayPause() = viewModelScope.launch {

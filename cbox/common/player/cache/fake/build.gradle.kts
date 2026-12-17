@@ -16,6 +16,7 @@ kotlin {
             dependencies {
                 api(projects.cbox.common.player.cache.api)
 
+                implementation(projects.cbox.common.player.emulators.api)
                 implementation(libs.kotlinx.coroutines.core)
             }
         }

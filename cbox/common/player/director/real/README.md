@@ -13,10 +13,12 @@ instead.
 | File | What it is |
 | --- | --- |
 | `RealDirector.kt` | The orchestrator. Holds all playback state in one immutable `Model`, merges `Generator.events()` + `Speaker.events()` into a single stream, and runs pure `reduce(model, event) → (nextModel, effects)` reducers whose `Effect`s (start/stop track, switch speaker, arm watchdog, emit metadata, publish error…) are then applied. Owns track sequencing/shuffle, the `IDLE→BUFFERING→PLAYING→ENDING→STOPPED/ERROR` transitions, repeat/shuffle modes, setlist resolution per `Session.type`, a ~5 s stall watchdog, and a consecutive-failure cap. Transport methods are imperative entry points; `request()` dispatches each `SessionRequest` onto the director scope. `play()` resumes a `PAUSED` session; in `STOPPED` or `ERROR` it re-issues the current track from the top (clearing `errorMessage`), so a fatal failure is recoverable from the mini-player / Now Playing play gesture. |
+| `StallWatchdog.kt` | The stall timer behind `RealDirector`'s watchdog. A re-arm moves a deadline that one sleeping job checks, so the per-buffer progress signals launch and cancel nothing; it still fires exactly the timeout after the last arm. |
 
 Tests (`commonTest`): `RealDirectorReducerTest` exercises the pure reducers by
 asserting returned effect lists; `RealDirectorTest` drives the whole pipeline over
-the generator/speaker/repository/playlists/favorites/settings fakes.
+the generator/speaker/repository/playlists/favorites/settings fakes;
+`StallWatchdogTest` pins the watchdog's timing on virtual time.
 
 ## Why depend on this module
 
@@ -30,6 +32,9 @@ a `Generator`, `Speaker`, `Repository`, `PlaylistsRepository`,
 
 `RealDirector` runs on the single-threaded dispatcher it is given (the graphs pass
 `SageDispatchers.computation.limitedParallelism(1)`) so its `Model` mutates without locks.
+A test that injects a test dispatcher also passes `stallClockMs = { testScheduler.currentTime }`,
+since the stall watchdog reads its deadline on that clock and must share the dispatcher's
+(virtual) time.
 Construction is normally Metro's job; the shape is:
 
 ```kotlin

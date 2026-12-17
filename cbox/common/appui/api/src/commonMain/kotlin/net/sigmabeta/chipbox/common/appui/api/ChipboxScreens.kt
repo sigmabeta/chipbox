@@ -182,8 +182,8 @@ private fun Screen.ScreenScaffold(content: @Composable () -> Unit) {
     SideEffect { host.navigatorRef.current = navigator }
 
     var miniPlayerHidden by remember { mutableStateOf(false) }
+    val declared = (this as? ShellChromeScreen)?.shellChrome ?: ShellChrome.Default
     if (miniPlayerHidden) {
-        val declared = (this as? ShellChromeScreen)?.shellChrome ?: ShellChrome.Default
         RequestShellChrome(declared.copy(showBottomOverlay = false))
     }
 
@@ -194,7 +194,12 @@ private fun Screen.ScreenScaffold(content: @Composable () -> Unit) {
         LocalChipboxEventSink provides sink,
         LocalScreenTitleReporter provides ShellTitleReporter,
     ) {
-        content()
+        // Replaces the shell's animated overlay inset with one that moves in a single step.
+        PlayerStatusListInset(
+            playerStatusVisible = LocalPlayerStatusVisible.current,
+            showPlayerStatus = declared.showBottomOverlay && !miniPlayerHidden,
+            content = content,
+        )
     }
 }
 

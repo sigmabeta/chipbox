@@ -10,10 +10,11 @@ minSdk 26, targetSdk 36.
 ## Top-level layout
 
 ```
-apps/        application targets: android, jvm (desktop+headless), cli, js, server
+apps/        application targets: android, jvm (desktop+headless), cli, js, js-worker, server
 cbox/
   common/    KMP library code (builds for android + jvm) — the bulk of the app
   android/   Android-only system glue + the :native CMake companions
+  web/       browser-only (Kotlin/JS) libraries, included only under -Psage.js=true
   native/    C/C++ emulator source trees (built by both Android NDK and host CMake)
 features/    user-facing screens, all KMP (api/real/screenshot)
 testing/     test systems, not shipped: abrender + abrender-core (A/B render), host-bench
@@ -108,6 +109,15 @@ Chipbox plugins (in `build-logic/convention/src/main/kotlin/`, applied as
   their build info from SAGE (`DesktopBuildInfo`, `WebBuildInfo`); this plugin
   serves Android and the device benchmark until SAGE covers them (ADR-0005).
 
+Browser-only modules (`cbox/web/*` libraries and `apps/js-worker`) use no
+convention plugin: they apply the raw `org.jetbrains.kotlin.multiplatform` plugin
+with a single `js { browser() }` target, plus ktlint and detekt by id, and set
+the system Node, the catalog's ktlint engine, the root detekt config and
+warnings-as-errors themselves (what `sage.kmp.js` / `sage.js.app` do for theirs).
+`sage.kmp` would add JVM and Android targets they cannot use. `settings.gradle.kts`
+includes them only under `-Psage.js=true`, next to `apps/js`. See
+`cbox/web/emulators/build.gradle.kts`.
+
 `build-logic` is an included build, so the root `ktlintCheck`/`detekt`/`jvmTest`
 selectors don't reach it. Its lint (ktlint + detekt, the app's rules, a
 `detekt-baseline.xml` per project) runs through the root `buildLogicLint` task and
@@ -172,6 +182,10 @@ not a top-level `dependencies {}` block (the common KMP gotcha). For
 - `apps/js` — browser client: Compose UI + client-side WASM emulation, talking to
   `apps/server` over HTTP. Gated behind `-Psage.js=true`. See
   [web-app.md](web-app.md) and ADR-0003.
+- `apps/js-worker` — the emulator worker bundle (`chipbox-worker.js`): runs the WASM
+  emulators in a dedicated Web Worker; built and shipped inside `apps/js`'s
+  distributions, and where the web app renders every cache miss. Raw Kotlin Multiplatform plugin, no
+  Compose on its graph. Gated behind `-Psage.js=true`. See its README.
 - `apps/server` — headless Ktor library server: scans a configured library root
   (pure Kotlin, no native library on the scan path), serves the JSON API, file
   bytes, covers, and the bundled browser app. It stores

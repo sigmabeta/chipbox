@@ -11,6 +11,7 @@ import kotlinx.coroutines.test.runTest
 import net.sigmabeta.chipbox.models.Platform
 import net.sigmabeta.chipbox.models.Track
 import net.sigmabeta.chipbox.player.common.PlaybackErrorReason
+import net.sigmabeta.chipbox.player.common.STALL_TIMEOUT_MS
 import net.sigmabeta.chipbox.player.common.Session
 import net.sigmabeta.chipbox.player.common.SessionType
 import net.sigmabeta.chipbox.player.director.PlayerState
@@ -436,6 +437,25 @@ class RealDirectorTest {
 
         assertEquals(listOf(1L), gen.startTrackCalls, "a progressing render must not be treated as a stall")
         assertTrue(speaker.switchToCalls.isEmpty())
+        director.release()
+    }
+
+    @Test
+    fun `the stall fires a full timeout after the last progress and not before`() = runTest {
+        val (director, gen, speaker, _) = newDirector(listOf(track1, track2))
+        director.request(SessionRequest.Start(setlistSession(listOf(1L, 2L), startingPosition = 0)))
+        gen.emit(GeneratorEvent.Loading(1L))
+        speaker.emit(SpeakerEvent.Playing(0L))
+        advanceTimeBy(3_000)
+        gen.emit(GeneratorEvent.Rendering(cachedMs = 1_000L)) // the last progress
+
+        advanceTimeBy(STALL_TIMEOUT_MS - 1)
+        runCurrent()
+        assertEquals(listOf(1L), gen.startTrackCalls, "still inside the window after the last progress")
+
+        advanceTimeBy(1)
+        runCurrent()
+        assertEquals(listOf(1L, 2L), gen.startTrackCalls, "a full timeout without progress skips the track")
         director.release()
     }
 
@@ -1159,6 +1179,8 @@ class RealDirectorTest {
             settingsManager = FakeChipboxSettingsManager(),
             hatchet = BluntHatchet(),
             dispatcher = UnconfinedTestDispatcher(testScheduler),
+            // The stall watchdog reads its deadline on the virtual clock its delays run on.
+            stallClockMs = { testScheduler.currentTime },
         )
         return DirectorBundle(director, gen, speaker, repo)
     }

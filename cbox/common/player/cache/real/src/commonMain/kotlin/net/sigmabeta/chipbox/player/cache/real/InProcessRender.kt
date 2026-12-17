@@ -1,0 +1,166 @@
+package net.sigmabeta.chipbox.player.cache.real
+
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.yield
+import net.sigmabeta.chipbox.models.Track
+import net.sigmabeta.chipbox.player.cache.PcmTrackSource
+import net.sigmabeta.chipbox.player.common.NO_AUDIO_ERROR_MESSAGE
+import net.sigmabeta.chipbox.player.common.RenderCommit
+import net.sigmabeta.chipbox.player.common.RenderCommitGate
+import net.sigmabeta.chipbox.player.emulators.Emulator
+import net.sigmabeta.chipbox.player.emulators.RENDER_BUFFER_FRAMES
+import net.sigmabeta.sage.logging.Hatchet
+import okio.FileSystem
+import okio.Path
+
+/**
+ * The default [LiveRenderLauncher]: the emulator runs in this process, on [emulatorDispatcher]
+ * (the one thread the process-wide-singleton cores may be driven from), through an
+ * [EmulatorPcmSource], and [InProcessCommittedRender] gates its buffers where the cache writer
+ * runs. This is what Android and desktop execute.
+ */
+class InProcessRenderLauncher(
+    private val fileSystem: FileSystem,
+    private val hatchet: Hatchet,
+    private val emulatorDispatcher: CoroutineDispatcher,
+) : LiveRenderLauncher {
+
+    // Loads the emulator's native library before a render starts. The in-process (JVM/Android)
+    // cores load up front, so this is the default no-op there; selection may already have loaded a
+    // backend whose extension list needs the module (vgmstream), and the call is idempotent. (Web
+    // renders do not use this launcher: WorkerRenderLauncher loads the WASM module in the worker.)
+    override suspend fun prepare(emulator: Emulator) = emulator.ensureNativeLibReady()
+
+    override suspend fun start(
+        emulator: Emulator,
+        track: Track,
+        stagedFile: Path,
+        stagingTrackDir: Path,
+    ): CommittedRender {
+        // Construct on the emulator thread: the constructor calls into the native core
+        // (loadTrack), which must not run concurrently with another track's generate/teardown of
+        // the shared singleton.
+        var built: EmulatorPcmSource? = null
+        try {
+            withContext(emulatorDispatcher) {
+                built = EmulatorPcmSource(
+                    emulator = emulator,
+                    track = track,
+                    stagedFile = stagedFile,
+                    stagingTrackDir = stagingTrackDir,
+                    fileSystem = fileSystem,
+                    hatchet = hatchet,
+                    emulatorDispatcher = emulatorDispatcher,
+                    // The cache writer measures every committed buffer (after trailing-silence
+                    // trimming) and stores/reports that figure; measuring the same frames again
+                    // inside the emulator source would be a second full BS.1770 pass for an
+                    // unused value.
+                    measureLoudness = false,
+                )
+            }
+            return InProcessCommittedRender(checkNotNull(built))
+        } catch (@Suppress("TooGenericExceptionCaught") failure: Throwable) {
+            // withContext throws if the caller was cancelled while the source was being built,
+            // even when it was built: tear it down (which also deletes the directory). A source
+            // that was never built leaves only the directory to delete.
+            val orphan = built
+            if (orphan != null) {
+                tearDownOrphan(orphan, failure)
+            } else {
+                fileSystem.deleteRecursively(stagingTrackDir, mustExist = false)
+            }
+            throw failure
+        }
+    }
+
+    /**
+     * Closes a source nobody will own. A teardown that fails is logged and kept as suppressed on
+     * [failure], which the caller still receives: a cancelled caller must see its cancellation.
+     */
+    private suspend fun tearDownOrphan(orphan: EmulatorPcmSource, failure: Throwable) {
+        try {
+            withContext(NonCancellable) { orphan.close() }
+        } catch (@Suppress("TooGenericExceptionCaught") teardown: Throwable) {
+            hatchet.e("Tearing down an abandoned render's emulator failed: ${teardown.message}")
+            failure.addSuppressed(teardown)
+        }
+    }
+}
+
+/**
+ * Gates an in-process live [PcmTrackSource] (an [EmulatorPcmSource] in production, a scripted fake
+ * in tests) through [RenderCommitGate], one [RENDER_BUFFER_FRAMES]-frame buffer at a time.
+ */
+internal class InProcessCommittedRender(
+    private val source: PcmTrackSource,
+) : CommittedRender {
+
+    override val sampleRate: Int = source.sampleRate
+
+    override val totalFrames: Long? = source.totalFrames
+
+    private val gate = RenderCommitGate(source.sampleRate)
+
+    private val scratch = ShortArray(RENDER_BUFFER_FRAMES * 2)
+
+    override suspend fun next(): RenderStep {
+        var step: RenderStep? = null
+        while (step == null) {
+            // source.readFrames is effectively synchronous, so without an explicit cooperation
+            // point the writer never observes cancelAndJoin from close() — the user's skip-track
+            // request would stall until the whole track finished rendering. yield() also lets the
+            // consumer coroutine run between buffers.
+            yield()
+            val framesGenerated = source.readFrames(scratch)
+            step = if (framesGenerated <= 0) {
+                endOfRender()
+            } else {
+                gated(gate.onBuffer(scratch, framesGenerated))
+            }
+        }
+        return step
+    }
+
+    /** The emulator produced nothing: the track is over, or it failed. */
+    private fun endOfRender(): RenderStep {
+        val error = source.getLastError()
+        return if (source.isOver || error == null) finished(null) else RenderStep.Failed(error)
+    }
+
+    /** The step for one gated buffer, or null to read on (a held silent buffer). */
+    private fun gated(commit: RenderCommit): RenderStep? = when (commit) {
+        // Hold this silent buffer — only commit it if audible audio follows.
+        RenderCommit.Hold -> null
+
+        // No audible buffer appeared before the shared timeout, so don't seal an empty,
+        // "complete" cache entry that every future play would serve back instantly as a
+        // silent track.
+        RenderCommit.NoAudio -> RenderStep.Failed(NO_AUDIO_ERROR_MESSAGE)
+
+        is RenderCommit.Ended -> finished(commit)
+
+        is RenderCommit.Commit -> RenderStep.Chunk(
+            zeroFramesBefore = commit.zeroFramesBefore,
+            pcm = scratch,
+            frames = commit.frames,
+            loudnessLufs = gate.loudnessLufs,
+            truePeakDbtp = gate.truePeakDbtp,
+        )
+    }
+
+    private fun finished(trimmed: RenderCommit.Ended?) =
+        RenderStep.Finished(gate.loudnessLufs, gate.truePeakDbtp, trimmed)
+
+    override fun getDiagnostics(): String? = source.getDiagnostics()
+
+    override suspend fun close() {
+        // As the cache writer always closed its live source: a failed teardown is not the
+        // caller's problem.
+        try {
+            source.close()
+        } catch (_: Throwable) {
+        }
+    }
+}

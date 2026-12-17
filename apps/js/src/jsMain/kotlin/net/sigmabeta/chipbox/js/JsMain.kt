@@ -28,27 +28,6 @@ import kotlinx.coroutines.launch
 import net.sigmabeta.chipbox.common.appui.api.ChipboxAppUi
 import net.sigmabeta.chipbox.common.appui.api.chipboxBrowserNavigation
 import net.sigmabeta.chipbox.js.di.WebChipboxGraph
-import net.sigmabeta.chipbox.js.emulators.WasmGbaEmulator
-import net.sigmabeta.chipbox.js.emulators.WasmGmeEmulator
-import net.sigmabeta.chipbox.js.emulators.WasmNcsfEmulator
-import net.sigmabeta.chipbox.js.emulators.WasmPsfEmulator
-import net.sigmabeta.chipbox.js.emulators.WasmSsfEmulator
-import net.sigmabeta.chipbox.js.emulators.WasmTwosfEmulator
-import net.sigmabeta.chipbox.js.emulators.WasmUsfEmulator
-import net.sigmabeta.chipbox.js.emulators.WasmVgmEmulator
-import net.sigmabeta.chipbox.js.emulators.WasmVgmstreamEmulator
-import net.sigmabeta.chipbox.js.wasm.loadChipboxGba
-import net.sigmabeta.chipbox.js.wasm.loadChipboxGme
-import net.sigmabeta.chipbox.js.wasm.loadChipboxNcsf
-import net.sigmabeta.chipbox.js.wasm.loadChipboxPsf
-import net.sigmabeta.chipbox.js.wasm.loadChipboxSsf
-import net.sigmabeta.chipbox.js.wasm.loadChipboxTwosf
-import net.sigmabeta.chipbox.js.wasm.loadChipboxUsf
-import net.sigmabeta.chipbox.js.wasm.loadChipboxVgm
-import net.sigmabeta.chipbox.js.wasm.loadChipboxVgmstream
-import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitAll
-import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.merge
@@ -105,9 +84,9 @@ fun main() {
     // webpack-devserver-on-:8081 → API-on-:8080 swap so images load in dev too.
     val apiBaseUrl = RemoteRepository.resolveBaseUrl()
     MainScope().launch {
-        // Each WasmXxxEmulator lazy-loads its WASM module on first use via
-        // `Emulator.ensureNativeLibReady()` — the factory awaits it before the source is
-        // constructed. Page-load no longer pulls down all ~4 MB of WASM up front.
+        // Cache misses render in the emulator worker, which loads the core's WASM module there
+        // on first use (`WorkerRenderLauncher.prepare`). Selection also asks the worker for
+        // vgmstream's extensions, so the page itself never fetches a core module.
 
         val stringProvider = MapStringProvider(
             loadStringTable(

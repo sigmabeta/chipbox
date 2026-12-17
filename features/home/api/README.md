@@ -14,7 +14,7 @@ lives in `:features:home:real`.
 | `Home.kt` | `@Serializable data object Home` — the route key for the Home tab root. Tab roots are not screens (`ChipboxScreens.screenFor(Home)` throws); Home selects its tab through `tabKeyFor`. |
 | `HomeState.kt` | `HomeState : ListState` plus `HomeSectionState` — assembles the section rows and first-run empty state. |
 | `HomeAction.kt` | `HomeAction : ChipboxAction` — game/artist/song clicks, RNG actions, folder/rescan CTAs, and now-playing card events. |
-| `module/HomeModule.kt` | The `HomeModule` extension point and its `HomeModuleSection` result type; concrete modules implement this from `:real`. |
+| `module/HomeModule.kt` | The `HomeModule` extension point and its `HomeModuleSection` result type; concrete modules implement this from `:real`. `onAction` lets a module hear Home's actions (e.g. its card's appear/disappear) to skip off-screen work. |
 
 ## Why depend on this module
 

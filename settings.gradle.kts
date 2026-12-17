@@ -49,8 +49,12 @@ rootProject.name = "Chipbox"
 // only when the flag is set — an unconditional include made a no-flag sync fail to resolve its
 // JS-only project deps (e.g. :cbox:common:appui:api exposes no JS variant without the flag).
 // apps:server's web-bundle wiring is gated to match (see apps/server/build.gradle.kts).
+// The emulator worker (apps/js-worker) and the browser-only emulator library it shares with apps/js
+// (cbox/web/emulators) are JS-only too, so they sit behind the same gate.
 if (providers.gradleProperty("sage.js").orNull.toBoolean()) {
     include(":apps:js")
+    include(":apps:js-worker")
+    include(":cbox:web:emulators")
 }
 
 include(

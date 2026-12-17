@@ -16,7 +16,12 @@ multibinding. It depends on `:cbox:common:player:director:api` and observes the
   (resolves its VM via `metroViewModel()`, animates slide-in/out and artwork
   crossfade, renders the private `PlayerStatusCard`). Its margins sit inside the animated
   content, so a hidden bar measures zero height and a host can reserve space from
-  the measured height alone. The play/pause `IconButton` carries the exported
+  the measured height alone. `onVisibleChange` reports when the bar shows or hides, and
+  the exported constant `PlayerStatusReservedHeight` is the height it measures while
+  shown, so a host can move list insets in one step instead of following the slide.
+  The card reads each part of the state in the leaf that shows it, so a playback-state
+  change (buffering → playing) recomposes only the play/pause control. The play/pause
+  `IconButton` carries the exported
   `PLAYER_STATUS_PLAY_PAUSE_TAG` test tag and a "Play"/"Pause" content description
   that names the action (so it stays "Play" on the error/warning and "Pause"
   while buffering). `PlayerStatusInfo.kt`: the internal title/caption block.

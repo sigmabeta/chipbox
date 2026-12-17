@@ -1,8 +1,9 @@
 package net.sigmabeta.chipbox.player.cache.real
 
 import kotlinx.coroutines.CoroutineDispatcher
-import kotlinx.coroutines.withContext
+import net.sigmabeta.chipbox.contentsource.ContentSource
 import net.sigmabeta.chipbox.contentsource.ContentSourceRegistry
+import net.sigmabeta.chipbox.models.ChainFile
 import net.sigmabeta.chipbox.models.Track
 import net.sigmabeta.chipbox.player.cache.PcmCacheKey
 import net.sigmabeta.chipbox.player.cache.PcmTrackSource
@@ -31,9 +32,15 @@ import okio.Path
  * complete-cache check runs before staging or constructing anything, for every backend: a warm
  * hit performs no native track load, emulator reset or teardown.
  *
+ * A miss's live render comes from [renderLauncher]. The default, [InProcessRenderLauncher], runs
+ * the emulator in this process on [emulatorDispatcher] (Android and desktop), the one thread the
+ * process-wide emulator cores are confined to; the web app supplies one that renders in its
+ * emulator worker. The launcher readies the backend before staging and owns the staging directory
+ * once the track is staged. A launcher that [LiveRenderLauncher.takesTrackInMemory] (the web
+ * worker's) gets the staged files as bytes instead, and nothing is written to [stagingDir].
+ *
  * [diskDispatcher] runs the render-ahead writer that fills the cache file (the graph passes
- * `SageDispatchers.disk`). Native emulator calls stay on [emulatorDispatcher], the one thread the
- * process-wide emulator cores are confined to.
+ * `SageDispatchers.disk`).
  */
 class RealPcmTrackSourceFactory(
     private val emulators: List<Emulator>,
@@ -44,8 +51,10 @@ class RealPcmTrackSourceFactory(
     private val hatchet: Hatchet,
     private val diskDispatcher: CoroutineDispatcher,
     cacheCapBytes: Long = PcmCacheJanitor.DEFAULT_CAP_BYTES,
-    private val emulatorDispatcher: CoroutineDispatcher =
+    emulatorDispatcher: CoroutineDispatcher =
         net.sigmabeta.chipbox.utils.emulatorDispatcher,
+    private val renderLauncher: LiveRenderLauncher =
+        InProcessRenderLauncher(fileSystem, hatchet, emulatorDispatcher),
 ) : PcmTrackSource.Factory {
 
     private val hasher = PcmCacheHasher(contentSourceRegistry)
@@ -63,7 +72,15 @@ class RealPcmTrackSourceFactory(
         val emulator = EmulatorSelector.select(emulators, emuExt)
             ?: throw IllegalArgumentException("No emulator found for extension '$emuExt'.")
 
-        val sourceHash = hasher.hash(track, bytes)
+        // In memory (the web app), each chain file is a network fetch: fetch it once for both the
+        // key and the render, and let the bytes go when this open returns. On a file system both
+        // read it, as they always have, so no chain file is held across the cache check.
+        val chainFiles = if (renderLauncher.takesTrackInMemory) ChainFileMemo() else null
+        val sourceHash = if (chainFiles == null) {
+            hasher.hash(track, bytes)
+        } else {
+            hasher.hash(track, bytes, chainFiles::fetch)
+        }
 
         fileSystem.createDirectories(pcmCacheDir)
 
@@ -77,47 +94,48 @@ class RealPcmTrackSourceFactory(
             return CachedFilePcmSource(reader, track.title, hatchet)
         }
 
-        // JS emulators fetch + instantiate their WASM module here on first use; deferring lets
-        // the page load skip ~4 MB of upfront WASM transfer. No-op on JVM/Android. Selection may
-        // already have done this for a backend whose extension list needs the module
-        // (vgmstream); the call is idempotent. A warm hit above never needs the module.
-        emulator.ensureNativeLibReady()
+        // Readies the backend before staging: the browser fetches and instantiates a WASM module
+        // here on first use (in process, or in its emulator worker), so the page load skips ~4 MB
+        // of upfront WASM transfer. A warm hit above never needs it.
+        renderLauncher.prepare(emulator)
 
-        val stagingTrackDir = stagingDir / "track-${track.id}"
-        val stagedFile = stageTrack(
-            track = track,
-            ext = ext,
-            mainBytes = bytes,
-            stagingTrackDir = stagingTrackDir,
-            fileSystem = fileSystem,
-            contentSourceRegistry = contentSourceRegistry,
-            hatchet = hatchet,
-        )
+        val render = if (renderLauncher.takesTrackInMemory) {
+            // The web app's worker stages its own copy: writing the track to the page's file
+            // system only to read it back would cost the main thread a copy each way.
+            val staged = stageTrackInMemory(
+                track = track,
+                ext = ext,
+                mainBytes = bytes,
+                contentSourceRegistry = contentSourceRegistry,
+                hatchet = hatchet,
+                fetchChain = checkNotNull(chainFiles)::fetch,
+            )
+            renderLauncher.startInMemory(emulator, track.asStagedPlaybackTrack(), staged)
+        } else {
+            val stagingTrackDir = stagingDir / "track-${track.id}"
+            val stagedFile = stageTrack(
+                track = track,
+                ext = ext,
+                mainBytes = bytes,
+                stagingTrackDir = stagingTrackDir,
+                fileSystem = fileSystem,
+                contentSourceRegistry = contentSourceRegistry,
+                hatchet = hatchet,
+            )
 
-        // Construct on the emulator thread: the constructor calls into the native core
-        // (loadTrack), which must not run concurrently with another track's generate/teardown of
-        // the shared singleton.
-        val emulatorSource = withContext(emulatorDispatcher) {
-            EmulatorPcmSource(
+            renderLauncher.start(
                 emulator = emulator,
                 track = track.asStagedPlaybackTrack(),
                 stagedFile = stagedFile,
                 stagingTrackDir = stagingTrackDir,
-                fileSystem = fileSystem,
-                hatchet = hatchet,
-                emulatorDispatcher = emulatorDispatcher,
-                // The cache writer measures every committed buffer (after trailing-silence
-                // trimming) and stores/reports that figure; measuring the same frames again inside
-                // the emulator source would be a second full BS.1770 pass for an unused value.
-                measureLoudness = false,
             )
         }
         // Re-check: a concurrent writer may have sealed the entry while we were staging.
-        val reader = PcmCacheFile.openForRead(fileSystem, pcmCacheDir, key)
+        val reader = closingOnFailure(render) { PcmCacheFile.openForRead(fileSystem, pcmCacheDir, key) }
         if (reader != null) {
             hatchet.i("Cache hit for ${track.title} (${key.filename()}); using CachedFilePcmSource.")
             try {
-                emulatorSource.close()
+                render.close()
             } catch (t: Throwable) {
                 hatchet.w("Error tearing down unused emulator source: ${t.message}")
             }
@@ -125,17 +143,19 @@ class RealPcmTrackSourceFactory(
         }
 
         hatchet.i("Cache miss for ${track.title}; starting render-ahead.")
-        val writer = PcmCacheFile.openForWrite(
-            fileSystem = fileSystem,
-            cacheDir = pcmCacheDir,
-            key = key,
-            sampleRate = emulatorSource.sampleRate,
-            trackId = track.id,
-            trackLengthMs = track.trackLengthMs,
-        )
+        val writer = closingOnFailure(render) {
+            PcmCacheFile.openForWrite(
+                fileSystem = fileSystem,
+                cacheDir = pcmCacheDir,
+                key = key,
+                sampleRate = render.sampleRate,
+                trackId = track.id,
+                trackLengthMs = track.trackLengthMs,
+            )
+        }
         janitor.markInUse(writer.finalPath)
         return CachingPcmSource(
-            emulatorSource = emulatorSource,
+            render = render,
             writer = writer,
             fileSystem = fileSystem,
             track = track,
@@ -150,5 +170,29 @@ class RealPcmTrackSourceFactory(
                 janitor.markIdle(writer.finalPath)
             },
         )
+    }
+
+    /**
+     * The chain files one open has fetched, by content source and URI. A read that returned
+     * nothing is not remembered, so staging tries it again as it would have.
+     */
+    private class ChainFileMemo {
+        private val fetched = HashMap<Pair<String, String>, ByteArray>()
+
+        suspend fun fetch(source: ContentSource, chain: ChainFile): ByteArray? {
+            val key = source.sourceId to chain.uri
+            return fetched[key] ?: source.openBytes(chain.uri)?.also { fetched[key] = it }
+        }
+    }
+
+    /**
+     * Runs [block]; if it throws, closes [render] first. Until a source owns the render nothing
+     * else would close it, and a leaked worker render would hold its core.
+     */
+    private suspend inline fun <T> closingOnFailure(render: CommittedRender, block: () -> T): T = try {
+        block()
+    } catch (@Suppress("TooGenericExceptionCaught") t: Throwable) {
+        render.close()
+        throw t
     }
 }

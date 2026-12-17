@@ -40,6 +40,13 @@ Grouped by role (commonMain unless noted):
   navigator for callers outside its screens), the route → route-key mapping used by
   telemetry, and `buildOuterSink(...)`.
 
+- **List inset** — `PlayerStatusListInset.kt`: the shell animates its reserved overlay
+  height, which relaid out the visible list on every frame of the mini-player's slide-in as
+  playback starts. Each `ScreenScaffold` instead provides `LocalListBottomInset` through
+  `PlayerStatusListInset`, which snaps between `PlayerStatusReservedHeight` and zero from the
+  mini-player's reported visibility (`LocalPlayerStatusVisible`, a `State` only that provider
+  reads). `PlayerStatusListInsetTest` pins the one-step change.
+
 - **Navigation / screen registration** — `ChipboxScreens.kt`: `screenFor(destination)`
   (the route-key → `Screen` table, `error()`s on unknown), `tabKeyFor` (the tab-root
   route keys select their tab rather than push a copy), `ShellNavigator.open`, the
@@ -75,7 +82,8 @@ Grouped by role (commonMain unless noted):
   `handleEvent` and `screen_view`; `commonTest/AppCapabilitiesPolicyTest.kt` covers the
   capability → destination policy. `jvmTest`: `ScreenSinkTest` (a screen's sink and the
   route → route-key mapping), `OuterSinkTest` (every `ChipboxEvent` reaches a named
-  handler) and `ChipboxBrowserNavigationTest` (URLs, `?api=`, history entries). The full
+  handler), `ChipboxBrowserNavigationTest` (URLs, `?api=`, history entries) and
+  `PlayerStatusListInsetTest` (the list inset moves in one step). The full
   shell is driven by `:cbox:common:uitest`. `jsTest` is **disabled** (see the note in
   `build.gradle.kts`): Compose types drag in Skiko, whose JS distribution has no Node
   loader; the VM is covered on JVM.

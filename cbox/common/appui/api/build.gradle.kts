@@ -6,6 +6,9 @@ plugins {
     alias(libs.plugins.sage.compose.kmp)
     alias(libs.plugins.metro)
     alias(chipbox.plugins.kmp.test)
+    // Only for Compose's ui-test artifact and `compose.desktop.currentOs`: jvmTest composes the
+    // list-inset provider (PlayerStatusListInsetTest).
+    alias(libs.plugins.compose.multiplatform)
 }
 
 // Promoted from sage.android → sage.kmp so the same `ChipboxAppUi()` composable drives the
@@ -132,10 +135,13 @@ kotlin {
                 implementation(projects.cbox.common.telemetry.fake)
             }
         }
-        // OuterSinkTest checks its event table against ChipboxEvent's sealed subclasses.
+        // OuterSinkTest checks its event table against ChipboxEvent's sealed subclasses;
+        // PlayerStatusListInsetTest composes the list-inset provider.
         named("jvmTest") {
             dependencies {
                 implementation(libs.kotlin.reflect)
+                implementation(libs.jetbrains.compose.ui.test)
+                implementation(compose.desktop.currentOs)
             }
         }
     }

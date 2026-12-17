@@ -39,6 +39,7 @@ import net.sigmabeta.chipbox.history.PlaybackHistoryRepository
 import net.sigmabeta.chipbox.history.real.RealPlaybackHistoryRecorder
 import net.sigmabeta.chipbox.js.WebBuildInfo
 import net.sigmabeta.chipbox.js.contentsource.HttpContentSource
+import net.sigmabeta.chipbox.js.emulators.WasmCores
 import net.sigmabeta.chipbox.js.emulators.WasmGbaEmulator
 import net.sigmabeta.chipbox.js.emulators.WasmGmeEmulator
 import net.sigmabeta.chipbox.js.emulators.WasmNcsfEmulator
@@ -57,6 +58,12 @@ import net.sigmabeta.chipbox.notif.real.RealScanFailureNotifRecorder
 import net.sigmabeta.chipbox.notif.real.chipboxNotifManager
 import net.sigmabeta.chipbox.js.repository.RemoteRepository
 import net.sigmabeta.chipbox.js.speaker.WebAudioSpeaker
+import net.sigmabeta.chipbox.js.worker.EmulatorWorkerClient
+import net.sigmabeta.chipbox.js.worker.WorkerRenderLauncher
+import net.sigmabeta.chipbox.js.worker.workerExtensions
+import net.sigmabeta.chipbox.player.cache.real.MemoryFileSystem
+import net.sigmabeta.chipbox.player.cache.real.PathRoutingFileSystem
+import kotlin.js.Date
 import net.sigmabeta.chipbox.player.buffer.BufferDebugSource
 import net.sigmabeta.chipbox.player.buffer.ConsumerBufferManager
 import net.sigmabeta.chipbox.player.buffer.ProducerBufferManager
@@ -105,8 +112,9 @@ import okio.fakefilesystem.FakeFileSystem
  * - **Generator / Speaker / Director** — *real*. `RealGenerator` drives the nine WASM emulators
  *   ([WasmGmeEmulator], [WasmPsfEmulator], [WasmSsfEmulator], [WasmUsfEmulator], [WasmNcsfEmulator],
  *   [WasmTwosfEmulator], [WasmVgmEmulator], [WasmGbaEmulator], [WasmVgmstreamEmulator]) through the
- *   standard `RealPcmTrackSourceFactory` chain. Bytes round-trip through `FakeFileSystem` for
- *   staging — the emulator subclass reads the staged path back out into the WASM heap.
+ *   standard `RealPcmTrackSourceFactory` chain. A cache miss renders in the emulator worker
+ *   ([WorkerRenderLauncher]): the track's files go to the worker as the bytes the page fetched (not
+ *   staged in `FakeFileSystem`), and the page appends the committed PCM the worker sends back.
  *   `WebAudioSpeaker` pumps PCM to an AudioWorkletNode. `RealDirector` orchestrates the lot.
  * - **Scanner** — [NoopScanner] (inert; scans run on the server, not in the browser).
  * - **Settings / DebugSettings / DebugInfo** — real localStorage-backed managers + the real
@@ -197,9 +205,9 @@ object WebBufferModule {
 @ContributesTo(AppScope::class)
 object WebEmulatorsModule {
     // Each chiptune emulator is one WASM module + one Emulator subclass; the List<Emulator>
-    // shape mirrors the JVM EmulatorProvider, so new ports just append here. JsMain's
-    // pre-startup `loadChipboxXxx()` resolves each module before the chain hands an Emulator
-    // its first track.
+    // shape mirrors the JVM EmulatorProvider, so new ports just append here. Cores load inside
+    // the emulator worker on first use (WorkerRenderLauncher.prepare), and selection asks the
+    // worker for vgmstream's extensions, so the page never loads a core module.
     @Provides @SingleIn(AppScope::class)
     fun provideWasmGmeEmulator(fileSystem: FileSystem, dispatchers: SageDispatchers): WasmGmeEmulator =
         WasmGmeEmulator(fileSystem, dispatchers.computation)
@@ -229,8 +237,18 @@ object WebEmulatorsModule {
         WasmTwosfEmulator(fileSystem, dispatchers.computation)
 
     @Provides @SingleIn(AppScope::class)
-    fun provideWasmVgmstreamEmulator(fileSystem: FileSystem, dispatchers: SageDispatchers): WasmVgmstreamEmulator =
-        WasmVgmstreamEmulator(fileSystem, dispatchers.computation)
+    fun provideWasmVgmstreamEmulator(
+        fileSystem: FileSystem,
+        workerClient: EmulatorWorkerClient,
+        dispatchers: SageDispatchers,
+    ): WasmVgmstreamEmulator =
+        // Selection asks the worker for vgmstream's extensions, so the page never loads the
+        // vgmstream module: renders run in the worker and cache hits need no emulator.
+        WasmVgmstreamEmulator(
+            fileSystem,
+            dispatchers.computation,
+            extensionSource = { workerExtensions(workerClient, WasmCores.VGMSTREAM) },
+        )
 
     @Provides @SingleIn(AppScope::class)
     fun provideWasmGbaEmulator(fileSystem: FileSystem, dispatchers: SageDispatchers): WasmGbaEmulator =
@@ -255,9 +273,18 @@ object WebEmulatorsModule {
 object WebGeneratorModule {
     // Reuses [RealGenerator] verbatim (same as JVM + Android). The cache layer enables seek
     // (live emulators can't fast-forward; the cache holds rendered PCM the speaker can rewind
-    // into) and idempotent re-plays. Both `stagingDir` and `pcmCacheDir` are paths into the
-    // `FakeFileSystem` from `WebFileSystemModule` — in-memory, doesn't persist across reloads,
-    // which is fine: every browser session restages and re-renders.
+    // into) and idempotent re-plays. `pcmCacheDir` is routed to a `MemoryFileSystem`, whose files
+    // grow in place (FakeFileSystem rebuilds a file on every write, so appending a long render
+    // there costs the main thread work and garbage that grow with the file); the cache is in
+    // memory and does not persist across reloads, so every browser session re-renders.
+    //
+    // A cache miss renders in the emulator worker (`chipbox-worker.js`), not on the page's main
+    // thread: [WorkerRenderLauncher] loads the core there, hands it the track's files in memory
+    // (`takesTrackInMemory`, so `stagingDir` is never written on the page) and appends the
+    // committed PCM it sends back. Cache hits never reach the worker.
+    @Provides @SingleIn(AppScope::class)
+    fun provideEmulatorWorkerClient(hatchet: Hatchet): EmulatorWorkerClient = EmulatorWorkerClient(hatchet)
+
     @Provides @SingleIn(AppScope::class)
     fun provideRealGenerator(
         repository: Repository,
@@ -266,14 +293,18 @@ object WebGeneratorModule {
         emulators: List<Emulator>,
         fileSystem: FileSystem,
         hatchet: Hatchet,
+        workerClient: EmulatorWorkerClient,
         dispatchers: SageDispatchers,
     ): RealGenerator {
-        // Paths are arbitrary keys into the FakeFS map but must be valid POSIX paths and the
-        // parents must exist (FakeFS doesn't auto-mkdir at write time).
+        // Paths are arbitrary keys into the FakeFS map but must be valid POSIX paths. The worker
+        // launcher takes tracks in memory, so nothing writes stagingDir on the page.
         val stagingDir = "/chipbox/staging".toPath()
         val pcmCacheDir = "/chipbox/pcm-cache".toPath()
-        fileSystem.createDirectories(stagingDir)
-        fileSystem.createDirectories(pcmCacheDir)
+        val playerFileSystem = PathRoutingFileSystem(
+            root = pcmCacheDir,
+            inside = MemoryFileSystem { Date.now().toLong() },
+            outside = fileSystem,
+        )
         return RealGenerator(
             repository = repository,
             contentSourceRegistry = contentSources,
@@ -281,9 +312,10 @@ object WebGeneratorModule {
             emulators = emulators,
             stagingDir = stagingDir,
             pcmCacheDir = pcmCacheDir,
-            fileSystem = fileSystem,
+            fileSystem = playerFileSystem,
             hatchet = hatchet,
             dispatcher = dispatchers.disk,
+            renderLauncher = WorkerRenderLauncher(workerClient, hatchet),
         )
     }
 
@@ -604,11 +636,11 @@ object WebNotifModule {
 @BindingContainer
 @ContributesTo(AppScope::class)
 object WebFileSystemModule {
-    // FolderPicker's OkioFolderLister AND the player chain (RealGenerator's input staging,
-    // PcmCache) both inject FileSystem. There's no real filesystem in the browser — FakeFileSystem
-    // serves as an in-memory shim so the okio-based staging code works unchanged. Single
-    // singleton so staging writes from RealGenerator and reads from WasmGmeEmulator hit the
-    // same FS instance.
+    // FolderPicker's OkioFolderLister, the emulator constructors and the player chain's
+    // PathRoutingFileSystem (outside the PCM cache) inject FileSystem. There's no real filesystem
+    // in the browser — FakeFileSystem serves as an in-memory shim so the okio-based code works
+    // unchanged. Single singleton so every page-side user hits the same FS instance; cache misses
+    // render in the emulator worker, which stages the track in its own in-memory filesystem.
     //
     // Every "concurrent access" flag is enabled so `CachingPcmSource`'s render-ahead pattern
     // works the same way it does against a real filesystem:

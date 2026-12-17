@@ -18,6 +18,9 @@ kotlin {
                 api(projects.cbox.common.player.generator.api)
                 api(projects.cbox.common.player.emulators.api)
                 api(projects.cbox.common.player.cache.real)
+
+                // emulatorDispatcher: the default in-process render launcher's confinement thread.
+                implementation(projects.cbox.common.utils.api)
             }
         }
     }

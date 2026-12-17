@@ -123,23 +123,33 @@ internal fun ChipboxShell(
         )
     }
 
-    CompositionLocalProvider(LocalChipboxShellHost provides host) {
+    // Held as a State object, not read here: only each screen's [PlayerStatusListInset] reads it, so
+    // the mini player appearing or hiding recomposes those providers and their lists, not the shell.
+    val playerStatusVisible = remember { mutableStateOf(false) }
+
+    CompositionLocalProvider(
+        LocalChipboxShellHost provides host,
+        LocalPlayerStatusVisible provides playerStatusVisible,
+    ) {
         SageTabShell(
             tabs = tabs,
             widthClass = currentWindowWidthClass(),
             topBar = topBar,
             modifier = modifier,
             snackbarHostState = snackbarHostState,
-            bottomOverlay = { MiniPlayer() },
+            bottomOverlay = { MiniPlayer(onVisibleChange = { playerStatusVisible.value = it }) },
             onRouteChanged = onRouteChanged,
         )
     }
 }
 
 @Composable
-private fun MiniPlayer() {
+private fun MiniPlayer(onVisibleChange: (Boolean) -> Unit) {
     val navigator = LocalShellNavigator.current
-    PlayerStatus(onClick = { navigator.push(NowPlayingScreen) })
+    PlayerStatus(
+        onVisibleChange = onVisibleChange,
+        onClick = { navigator.push(NowPlayingScreen) },
+    )
 }
 
 /** The route key behind [this] route: its tab's root, or the pushed screen's; null for neither. */

@@ -64,6 +64,8 @@ class RealDirectorGestureUnlockTest {
             // Standard (not Unconfined) so a call that must happen *before* the launch is
             // observably synchronous: the launched work is queued until advanceUntilIdle().
             dispatcher = dispatcher,
+            // The stall watchdog reads its deadline on the virtual clock its delays run on.
+            stallClockMs = { testScheduler.currentTime },
         )
         return DirectorBundle(director, gen, speaker)
     }

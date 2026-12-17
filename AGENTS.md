@@ -105,6 +105,9 @@ scripts/ci/verify.sh --web                    # opt-in web suite (WASM bundle + 
   compile takes ~an hour and only passes reliably in CI): pass `--web` (or name
   `web`) to include it. `--web-image` adds the Docker `smoke`-target build (from
   the Gradle-built distribution, as CI does) + the container smoke.
+- `scripts/benchmark/web-scroll.sh` measures web-app scroll smoothness in headless Chrome
+  while an emulator core renders a track (`CHROME_BIN` required; measurement, not a gate;
+  see `scripts/benchmark/web-scroll/README.md`).
 - `scripts/ci/verify.sh unit-test` and CI's `unit-test` job run `jvmTest`,
   `buildLogicTest`, and explicit module test paths (`:cbox:android:services:api:testDebugUnitTest`,
   `:testing:host-bench:test`, `:apps:jvm:test`, `:apps:server:test`,
