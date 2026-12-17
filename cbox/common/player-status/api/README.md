@@ -15,8 +15,9 @@ multibinding. It depends on `:cbox:common:player:director:api` and observes the
 - **Composables** — `PlayerStatus.kt`: the public `PlayerStatus()` entry point
   (resolves its VM via `metroViewModel()`, animates slide-in/out and artwork
   crossfade, renders the private `PlayerStatusCard`) plus the exported layout
-  constants `PlayerStatusReservedHeight` and `PLAYER_STATUS_ANIM_DURATION_MS` for
-  insetting host content. The play/pause `IconButton` carries the exported
+  constant `PlayerStatusReservedHeight` for insetting host content. The card reads
+  each part of the state in the leaf that shows it, so a playback-state change
+  (buffering → playing) recomposes only the play/pause control. The play/pause `IconButton` carries the exported
   `PLAYER_STATUS_PLAY_PAUSE_TAG` test tag and a "Play"/"Pause" content description
   that names the action (so it stays "Play" on the error/warning and "Pause"
   while buffering). `PlayerStatusInfo.kt`: the internal title/caption block.

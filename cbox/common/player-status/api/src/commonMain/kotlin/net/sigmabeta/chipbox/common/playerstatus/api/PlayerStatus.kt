@@ -29,11 +29,14 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.structuralEqualityPolicy
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -71,9 +74,6 @@ private const val ANIM_DURATION_MS = 300
  */
 val PlayerStatusReservedHeight: Dp = CONTAINER_HEIGHT + VERTICAL_MARGIN * 2
 
-/** Animation duration used by the bar's slide-in/out — exposed for syncing parent insets. */
-const val PLAYER_STATUS_ANIM_DURATION_MS: Int = ANIM_DURATION_MS
-
 /**
  * Test tag for the mini-player's play/pause control, so UI tests can target it via the semantics
  * click action — unlike matching by the track title/artist it shares with other surfaces.
@@ -87,10 +87,14 @@ fun PlayerStatus(
     onClick: () -> Unit = {},
     viewModel: PlayerStatusViewModel = metroViewModel(),
 ) {
-    val state by viewModel.state.collectAsState()
+    // Kept as a State and read in parts (see [select]): each part of the card reads only what it
+    // shows, so a playback-state change such as buffering → playing recomposes just the
+    // play/pause control rather than this composable and the whole card.
+    val state = viewModel.state.collectAsState()
+    val visible by state.select { it.visible }
 
-    LaunchedEffect(state.visible) {
-        onVisibleChange(state.visible)
+    LaunchedEffect(visible) {
+        onVisibleChange(visible)
     }
 
     // BoxWithConstraints replaces `LocalConfiguration.current.screenWidthDp` (Android-only);
@@ -103,7 +107,7 @@ fun PlayerStatus(
         }
 
         AnimatedVisibility(
-            visible = state.visible,
+            visible = visible,
             enter = slideInVertically(
                 animationSpec = tween(ANIM_DURATION_MS),
                 initialOffsetY = { it * 3 / 2 },
@@ -130,16 +134,27 @@ fun PlayerStatus(
     }
 }
 
+/**
+ * One part of the mini player's state, as a State that changes only when that part does. A
+ * composable reading it is recomposed for a change to that part, not for any change to the state.
+ */
+@Composable
+private fun <T> State<PlayerStatusState>.select(part: (PlayerStatusState) -> T): State<T> =
+    remember(this) { derivedStateOf(structuralEqualityPolicy()) { part(value) } }
+
 @Suppress("LongMethod")
 @Composable
 private fun PlayerStatusCard(
-    state: PlayerStatusState,
+    state: State<PlayerStatusState>,
     onPlayPauseClicked: () -> Unit,
     onClick: () -> Unit,
 ) {
-    var imageLoaded by remember(state.artwork.info) { mutableStateOf(false) }
+    val targetArtwork by state.select { it.artwork }
+    var imageLoaded by remember(targetArtwork.info) { mutableStateOf(false) }
 
-    val foregroundColor by animateColorAsState(
+    // Passed down as States and read where they are drawn, so their frames recompose the texts
+    // and the control, not the card.
+    val foregroundColor = animateColorAsState(
         targetValue = if (imageLoaded) {
             Color.White
         } else {
@@ -148,17 +163,10 @@ private fun PlayerStatusCard(
         label = "PlayerStatus.foregroundColor",
     )
 
-    val shadowAlpha by animateFloatAsState(
+    val shadowAlpha = animateFloatAsState(
         targetValue = if (imageLoaded) TEXT_SHADOW_ALPHA else 0f,
         label = "PlayerStatus.textShadowAlpha",
     )
-    val density = LocalDensity.current
-    val textShadow = Shadow(
-        color = Color.Black.copy(alpha = shadowAlpha),
-        offset = Offset(0f, with(density) { TEXT_SHADOW_OFFSET_Y.toPx() }),
-        blurRadius = with(density) { TEXT_SHADOW_BLUR.toPx() },
-    )
-    val playPauseDescription = playPauseContentDescription(state.isPlaying)
 
     Surface(
         shape = RoundedCornerShape(CARD_SHAPE_RADIUS),
@@ -170,11 +178,11 @@ private fun PlayerStatusCard(
             .clickable(onClick = onClick),
     ) {
         Box(modifier = Modifier.fillMaxSize()) {
-            // Crossfade keyed on `state.artwork` so the outgoing artwork (and its scrim) keeps
+            // Crossfade keyed on the artwork so the outgoing artwork (and its scrim) keeps
             // rendering during the fade-out — without this, removing the if-gate's subtree on
             // the same frame as `info` going null produces a hard cut.
             Crossfade(
-                targetState = state.artwork,
+                targetState = targetArtwork,
                 modifier = Modifier.fillMaxSize(),
                 label = "PlayerStatus.artwork",
             ) { artwork ->
@@ -208,55 +216,97 @@ private fun PlayerStatusCard(
             }
 
             Row(modifier = Modifier.fillMaxSize()) {
-                PlayerStatusInfo(
-                    name = state.title,
-                    caption = state.artistsCaption,
-                    textColor = foregroundColor,
-                    textShadow = textShadow,
+                PlayerStatusCardInfo(
+                    state = state,
+                    foregroundColor = foregroundColor,
+                    shadowAlpha = shadowAlpha,
                     modifier = Modifier
                         .weight(1f)
                         .align(Alignment.CenterVertically)
                         .padding(horizontal = 12.dp),
                 )
 
-                IconButton(
+                PlayerStatusPlayPause(
+                    state = state,
+                    foregroundColor = foregroundColor,
                     onClick = onPlayPauseClicked,
-                    modifier = Modifier
-                        .fillMaxHeight()
-                        .aspectRatio(1f)
-                        .testTag(PLAYER_STATUS_PLAY_PAUSE_TAG)
-                        .semantics { contentDescription = playPauseDescription },
-                ) {
-                    if (state.isBuffering) {
-                        // Speaker is silent while buffers fill; show a spinner instead of
-                        // play/pause so the wait reads as loading. The button still pauses on
-                        // tap. Mirrors the Now Playing transport treatment.
-                        CircularProgressIndicator(
-                            color = foregroundColor,
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .padding(16.dp),
-                        )
-                    } else {
-                        Icon(
-                            imageVector = when {
-                                state.isError -> SageIcon.Warning.vector()
-                                state.isPlaying -> SageIcon.Pause.vector()
-                                else -> SageIcon.Play.vector()
-                            },
-                            contentDescription = null,
-                            tint = if (state.isError) {
-                                MaterialTheme.colorScheme.error
-                            } else {
-                                foregroundColor
-                            },
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .padding(16.dp),
-                        )
-                    }
-                }
+                )
             }
+        }
+    }
+}
+
+@Composable
+private fun PlayerStatusCardInfo(
+    state: State<PlayerStatusState>,
+    foregroundColor: State<Color>,
+    shadowAlpha: State<Float>,
+    modifier: Modifier = Modifier,
+) {
+    val title by state.select { it.title }
+    val artistsCaption by state.select { it.artistsCaption }
+    val density = LocalDensity.current
+    val textShadow = Shadow(
+        color = Color.Black.copy(alpha = shadowAlpha.value),
+        offset = Offset(0f, with(density) { TEXT_SHADOW_OFFSET_Y.toPx() }),
+        blurRadius = with(density) { TEXT_SHADOW_BLUR.toPx() },
+    )
+
+    PlayerStatusInfo(
+        name = title,
+        caption = artistsCaption,
+        textColor = foregroundColor.value,
+        textShadow = textShadow,
+        modifier = modifier,
+    )
+}
+
+@Composable
+private fun PlayerStatusPlayPause(
+    state: State<PlayerStatusState>,
+    foregroundColor: State<Color>,
+    onClick: () -> Unit,
+) {
+    val isPlaying by state.select { it.isPlaying }
+    val isBuffering by state.select { it.isBuffering }
+    val isError by state.select { it.isError }
+    val playPauseDescription = playPauseContentDescription(isPlaying)
+
+    IconButton(
+        onClick = onClick,
+        modifier = Modifier
+            .fillMaxHeight()
+            .aspectRatio(1f)
+            .testTag(PLAYER_STATUS_PLAY_PAUSE_TAG)
+            .semantics { contentDescription = playPauseDescription },
+    ) {
+        if (isBuffering) {
+            // Speaker is silent while buffers fill; show a spinner instead of
+            // play/pause so the wait reads as loading. The button still pauses on
+            // tap. Mirrors the Now Playing transport treatment.
+            CircularProgressIndicator(
+                color = foregroundColor.value,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(16.dp),
+            )
+        } else {
+            Icon(
+                imageVector = when {
+                    isError -> SageIcon.Warning.vector()
+                    isPlaying -> SageIcon.Pause.vector()
+                    else -> SageIcon.Play.vector()
+                },
+                contentDescription = null,
+                tint = if (isError) {
+                    MaterialTheme.colorScheme.error
+                } else {
+                    foregroundColor.value
+                },
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(16.dp),
+            )
         }
     }
 }
