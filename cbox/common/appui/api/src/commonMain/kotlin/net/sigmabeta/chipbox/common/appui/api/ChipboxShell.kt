@@ -189,7 +189,7 @@ internal fun buildOuterSink(
         is ChipboxEvent.OpenUrl -> onOpenUrl(event.url)
 
         is SageEvent.ShowSnackbar -> snackbarScope.launch {
-            snackbarHostState.showSageSnackbar(event, SnackbarDuration.Short)
+            snackbarHostState.showSageSnackbar(event)
         }
 
         is ChipboxEvent.CopyToClipboard -> {
