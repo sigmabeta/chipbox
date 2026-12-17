@@ -41,7 +41,7 @@ Remove / Exit are always offered).
 | `MainMenu.kt` | Top-level menu loop; dispatches to the action handlers. |
 | `LibraryMenu.kt`, `LibraryBrowser.kt`, `LibraryFolderPicker.kt` | Browse games / artists / platforms / tracks; the interactive folder picker. |
 | `LibraryScan.kt` | Runs a scan, reporting per-game progress. |
-| `GetCoverArt.kt`, `OverrideCoverArt.kt` | IGDB cover-art fetch and manual game→IGDB link override (build the OkHttp client/IGDB client). |
+| `GetCoverArt.kt`, `OverrideCoverArt.kt` | IGDB cover-art fetch and manual game→IGDB link override (build the Ktor OkHttp client, SAGE's IGDB client, and the cover-art fetcher). |
 | `OrganizeLibrary.kt` | Plans/applies an on-disk library reorganization via the shared organizer. |
 | `CliStrings.kt`, `CliStringLoader.kt` | Reads platform/section display names straight from the packaged `.cvr` string resources (no Compose `getString`). |
 
@@ -65,6 +65,7 @@ library.close()
 - **Source set:** `src/main/java` (`jvmSharedMain`).
 - **SAGE/module dependencies:** `cbox/common` `scanner`, `repository`,
   `database`, `contentsource(.file)`, `readers`, `models`, `utils`, `strings`,
-  `coverart`, `organizer`; `sage.common.logging` / `ui.strings`; Mordant,
-  bundled SQLite, kotlinx coroutines, OkHttp, okio. No emulator or native
-  library dependency: scanning is pure Kotlin and the CLI does not play audio.
+  `coverart`, `organizer`; `sage.common.logging` / `ui.strings` /
+  `sage.common.igdb`; Mordant, bundled SQLite, kotlinx coroutines, Ktor client
+  (OkHttp engine), okio. No emulator or native library dependency: scanning is
+  pure Kotlin and the CLI does not play audio.
