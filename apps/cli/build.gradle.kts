@@ -89,10 +89,13 @@ dependencies {
     implementation(projects.cbox.common.coverart.real)
     implementation(projects.cbox.common.organizer.api)
     implementation(projects.cbox.common.organizer.real)
-    // GetCoverArt / OverrideCoverArt construct the OkHttpClient + OkHttpCoverArtHttp they hand to the
-    // fetcher / IGDB client; okio Paths + FileSystem.SYSTEM feed the (now multiplatform) cover-art and
-    // organizer modules, whose file I/O is okio rather than java.io.
-    implementation(libs.okhttp)
+    // GetCoverArt / OverrideCoverArt construct the Ktor HttpClient (OkHttp engine) they hand to
+    // SAGE's shared IGDB client and the cover-art fetcher, and read/write cover-art.cfg through
+    // SAGE's IgdbCredentialsFile; okio Paths + FileSystem.SYSTEM feed the (now multiplatform)
+    // cover-art and organizer modules, whose file I/O is okio rather than java.io.
+    implementation(libs.sage.common.igdb)
+    implementation(libs.ktor.client.core)
+    implementation(libs.ktor.client.okhttp)
     implementation(libs.okio)
     // BluntHatchet — the no-op Hatchet logger the scanner/repository/readers need to construct.
     implementation(libs.sage.common.logging)

@@ -7,22 +7,24 @@ import com.github.ajalt.mordant.rendering.TextColors.gray
 import com.github.ajalt.mordant.rendering.TextColors.yellow
 import com.github.ajalt.mordant.terminal.Terminal
 import com.github.ajalt.mordant.terminal.prompt
+import io.ktor.client.HttpClient
+import io.ktor.client.engine.okhttp.OkHttp
 import kotlinx.coroutines.runBlocking
 import net.sigmabeta.chipbox.coverart.CoverArtOutcome
 import net.sigmabeta.chipbox.coverart.CoverArtResult
 import net.sigmabeta.chipbox.coverart.CoverLookup
-import net.sigmabeta.chipbox.coverart.IgdbCredentials
 import net.sigmabeta.chipbox.coverart.OverrideEntry
 import net.sigmabeta.chipbox.coverart.real.CoverArtCache
-import net.sigmabeta.chipbox.coverart.real.CoverArtConfig
 import net.sigmabeta.chipbox.coverart.real.CoverArtFetcher
 import net.sigmabeta.chipbox.coverart.real.CoverArtHttp
+import net.sigmabeta.chipbox.coverart.real.CoverArtIgdb
 import net.sigmabeta.chipbox.coverart.real.CoverArtOverrides
-import net.sigmabeta.chipbox.coverart.real.IgdbClient
-import net.sigmabeta.chipbox.coverart.real.OkHttpCoverArtHttp
+import net.sigmabeta.chipbox.coverart.real.KtorCoverArtHttp
 import net.sigmabeta.chipbox.models.Game
 import net.sigmabeta.chipbox.models.Platform
-import okhttp3.OkHttpClient
+import net.sigmabeta.sage.igdb.IgdbClient
+import net.sigmabeta.sage.igdb.IgdbCredentials
+import net.sigmabeta.sage.igdb.IgdbCredentialsFile
 import okio.FileSystem
 
 /**
@@ -37,7 +39,7 @@ class OverrideCoverArt(
     private val library: ChipboxLibrary,
 ) {
     fun run() {
-        val credentials = CoverArtConfig.load(FileSystem.SYSTEM, library.coverArtConfigFile)
+        val credentials = IgdbCredentialsFile.load(FileSystem.SYSTEM, library.coverArtConfigFile)
         val games = if (credentials == null) emptyList() else runBlocking { library.gamesWithTracks() }
         when {
             credentials == null -> reportMissingConfig()
@@ -144,10 +146,10 @@ class OverrideCoverArt(
         platforms: Set<Platform>,
         idOrSlug: String,
     ): Boolean {
-        val httpClient = OkHttpClient()
+        val httpClient = HttpClient(OkHttp)
         try {
-            val http = OkHttpCoverArtHttp(httpClient)
-            val igdb = IgdbClient(credentials, http)
+            val http = KtorCoverArtHttp(httpClient)
+            val igdb = CoverArtIgdb(IgdbClient(credentials, httpClient))
             val info = runCatching { runBlocking { igdb.fetchGame(idOrSlug) } }.getOrElse { error ->
                 terminal.println(brightRed("IGDB lookup failed: ${error.message}"))
                 return false
@@ -172,13 +174,12 @@ class OverrideCoverArt(
                 }
             }
         } finally {
-            httpClient.dispatcher.executorService.shutdown()
-            httpClient.connectionPool.evictAll()
+            httpClient.close()
         }
     }
 
     private fun downloadNow(
-        igdb: IgdbClient,
+        igdb: CoverArtIgdb,
         overrides: CoverArtOverrides,
         cache: CoverArtCache,
         game: Game,
@@ -202,7 +203,7 @@ class OverrideCoverArt(
     }
 
     private fun reportMissingConfig() {
-        CoverArtConfig.writeTemplate(FileSystem.SYSTEM, library.coverArtConfigFile)
+        IgdbCredentialsFile.writeTemplate(FileSystem.SYSTEM, library.coverArtConfigFile)
         terminal.println(yellow("IGDB credentials not found."))
         terminal.println("Add your Twitch client_id / client_secret to:")
         terminal.println("  ${gray(library.coverArtConfigFile.toString())}")
