@@ -22,8 +22,8 @@ sealed class NowPlayingAction : ChipboxAction() {
     /** Setlist pane row — add every track in the current setlist to a playlist. */
     data object AddSetlistToPlaylistClicked : NowPlayingAction()
 
-    data object BackClicked : NowPlayingAction()
-    data object PlayerSettingsClicked : NowPlayingAction()
+    /** Tap on the Now Playing content — brings the shell chrome back in the immersive layout. */
+    data object ContentTapped : NowPlayingAction()
     data class SeekRequested(val positionMs: Long) : NowPlayingAction()
     data class DismissErrorClicked(val id: Long) : NowPlayingAction()
 

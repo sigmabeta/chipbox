@@ -29,7 +29,6 @@ import net.sigmabeta.chipbox.player.director.PlayerErrorEvent
 import net.sigmabeta.chipbox.player.director.PlayerState
 import net.sigmabeta.chipbox.player.director.fake.FakeDirector
 import net.sigmabeta.chipbox.repository.fake.FakeRepository
-import net.sigmabeta.chipbox.strings.api.ChipboxStringId
 import net.sigmabeta.chipbox.telemetry.FavoriteKind
 import net.sigmabeta.chipbox.telemetry.TelemetryAction
 import net.sigmabeta.chipbox.telemetry.TelemetryDetail
@@ -277,10 +276,10 @@ class NowPlayingViewModelTest {
     }
 
     @Test
-    fun `BackClicked emits NavigateBack`() = runTest(dispatcher) {
+    fun `ContentTapped brings the shell chrome back`() = runTest(dispatcher) {
         val vm = newViewModel(FakeDirector())
-        val event = collectAndDispatch(vm, NowPlayingAction.BackClicked)
-        assertTrue(event is SageEvent.NavigateBack)
+        val event = collectAndDispatch(vm, NowPlayingAction.ContentTapped)
+        assertEquals(SageEvent.ShowUiChrome, event)
     }
 
     @Test
@@ -307,16 +306,6 @@ class NowPlayingViewModelTest {
 
         assertTrue(event is ChipboxEvent.NavigateTo)
         assertEquals(Playlists(listOf(3L, 1L, 2L)), event.destination)
-    }
-
-    @Test
-    fun `PlayerSettingsClicked surfaces the coming-soon snackbar`() = runTest(dispatcher) {
-        // Placeholder until the player settings screen lands. Asserting the resource id (not its
-        // text) so the test fails loud when the route is wired and the author updates the assertion.
-        val vm = newViewModel(FakeDirector())
-        val event = collectAndDispatch(vm, NowPlayingAction.PlayerSettingsClicked)
-        assertTrue(event is SageEvent.ShowSnackbar)
-        assertEquals("${ChipboxStringId.NOW_PLAYING_SNACKBAR_PLAYER_SETTINGS_COMING_SOON}", event.message)
     }
 
     // ---- metadata tag context menu ----

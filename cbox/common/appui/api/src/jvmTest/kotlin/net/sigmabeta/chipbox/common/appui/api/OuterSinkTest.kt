@@ -87,6 +87,12 @@ class OuterSinkTest {
     }
 
     @Test
+    fun `SAGE's UI chrome events toggle the shell chrome state`() {
+        assertEquals(listOf("showUiChrome"), dispatch(SageEvent.ShowUiChrome))
+        assertEquals(listOf("hideUiChrome"), dispatch(SageEvent.HideUiChrome))
+    }
+
+    @Test
     fun `a SAGE event chipbox does not act on is logged as unhandled`() {
         assertEquals(listOf("unhandled"), dispatch(SageEvent.HideTopBar))
     }
@@ -113,6 +119,8 @@ class OuterSinkTest {
                 onNavigateBack = { hits += "navigateBack" },
                 onOpenUrl = { hits += "openUrl" },
                 onCopyToClipboard = { _, _ -> hits += "copyToClipboard" },
+                onShowUiChrome = { hits += "showUiChrome" },
+                onHideUiChrome = { hits += "hideUiChrome" },
                 onUnhandled = { hits += "unhandled" },
             )
 

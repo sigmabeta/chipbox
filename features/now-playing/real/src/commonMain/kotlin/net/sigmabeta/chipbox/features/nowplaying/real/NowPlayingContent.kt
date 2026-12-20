@@ -6,6 +6,8 @@ import androidx.compose.animation.SharedTransitionLayout
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -26,6 +28,8 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.dp
 import net.sigmabeta.sage.appcomm.ActionSink
 
@@ -56,7 +60,9 @@ fun NowPlayingContent(
     actionSink: ActionSink,
     modifier: Modifier = Modifier,
 ) {
-    BoxWithConstraints(modifier = modifier.fillMaxSize()) {
+    // Immersive layout: any tap on the content brings SAGE's chrome back. Observe the gesture in
+    // the Initial pass without consuming it, so controls underneath still handle their own taps.
+    BoxWithConstraints(modifier = modifier.fillMaxSize().showChromeOnTap(actionSink)) {
         // Above the width breakpoint there's room for both panes; under the height breakpoint the
         // info pane collapses to the compact mini card.
         val wide = maxWidth > WideLayoutBreakpoint
@@ -78,10 +84,6 @@ fun NowPlayingContent(
                 .padding(ScreenPadding),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            TopBar(model, actionSink)
-
-            Spacer(modifier = Modifier.height(16.dp))
-
             // One AnimatedContent over the whole layout state lets shared elements tween a pane's
             // bounds between layouts: panes present in both states slide/resize across; a pane that
             // appears only in the target (e.g. the info pane when widening from the setlist) fades in.
@@ -153,6 +155,27 @@ fun NowPlayingContent(
             // toggle is redundant — swap it for a jump to Favorites.
             TransportRow(model = model, actionSink = actionSink, setlistPinned = wide)
         }
+    }
+}
+
+/** Reports each tap on the screen without consuming it, so child controls keep working. */
+private fun Modifier.showChromeOnTap(actionSink: ActionSink): Modifier = pointerInput(actionSink) {
+    awaitEachGesture {
+        val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+        var moved = false
+        var tapped = false
+        while (true) {
+            val event = awaitPointerEvent(PointerEventPass.Initial)
+            val change = event.changes.firstOrNull { it.id == down.id } ?: break
+            if (!change.pressed) {
+                tapped = true
+                break
+            }
+            if ((change.position - down.position).getDistance() > viewConfiguration.touchSlop) {
+                moved = true
+            }
+        }
+        if (tapped && !moved) actionSink.sendAction(NowPlayingAction.ContentTapped)
     }
 }
 

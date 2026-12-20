@@ -2,6 +2,7 @@ package net.sigmabeta.chipbox.common.appui.api
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -348,19 +349,40 @@ private object ComponentLibraryScreen : DestinationScreen {
 }
 
 /**
- * Pushed onto the active tab's stack from the mini-player (or Home's now-playing card), so it renders
- * inside the shell with the nav bar in place. It draws its own header and transport, so the shell's
- * top bar and the mini-player are hidden while it is on top; as a [TablessScreen] it selects no tab.
+ * Pushed onto the active tab's stack from the mini-player (or Home's now-playing card). It uses the
+ * immersive exception: while its chrome is hidden the shell drops the top bar, nav bar and
+ * mini-player overlay; tapping the content emits `ShowUiChrome` to bring the chrome back, and
+ * platform Back leaves the screen. As a [TablessScreen] it selects no tab.
  */
 internal object NowPlayingScreen : DestinationScreen, TablessScreen, ShellChromeScreen {
     override val destination: Any get() = NowPlaying
 
     override val key: ScreenKey = "NowPlaying"
 
-    override val shellChrome: ShellChrome = ShellChrome(showTopBar = false, showBottomOverlay = false)
+    override val shellChrome: ShellChrome = ShellChrome(
+        showTopBar = false,
+        showNavBar = false,
+        showBottomOverlay = false,
+    )
 
     @Composable override fun Content() = ScreenScaffold {
-        NowPlayingRoute(onEvent = LocalChipboxEventSink.current)
+        val sink = LocalChipboxEventSink.current
+        LaunchedEffect(sink) { sink(SageEvent.HideUiChrome) }
+        ImmersiveChrome()
+        NowPlayingRoute(onEvent = sink)
+    }
+}
+
+/**
+ * The immersive player keeps the shell chrome hidden by default; once the user brings it back
+ * (`ShowUiChrome`), restore the top bar and nav bar while keeping the mini-player overlay hidden —
+ * this screen is the player itself. Requesting while hidden leaves the declared hidden chrome in
+ * place.
+ */
+@Composable
+private fun ImmersiveChrome() {
+    if (!LocalUiChromeHidden.current) {
+        RequestShellChrome(ShellChrome(showBottomOverlay = false))
     }
 }
 
