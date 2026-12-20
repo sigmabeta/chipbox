@@ -38,6 +38,9 @@ which `scripts/ci/verify.sh` axes are runnable here.
   Cache → Buffer → Speaker pipeline and the events between them.
 - `arch-docs/architecture/sage-integration.md` — what the `sage/` submodule provides
   and the chipbox↔sage type/DI/build boundary.
+- [`sage/docs/ui-guidelines.md`](sage/docs/ui-guidelines.md) — the shared SAGE UI guidelines every
+  screen follows: the scaffold and top bar, low-detail rows and `*NameCaption*` fields, settings,
+  shared components, and the immersive-chrome exception.
 
 ## Per-module READMEs
 

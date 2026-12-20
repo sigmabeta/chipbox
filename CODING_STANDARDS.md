@@ -46,6 +46,15 @@ fails. A test that passes with and without the fix guards nothing. This applies
 to boundary/ordering tests too: check that the fixture actually exercises the
 broken case rather than passing by accident.
 
+## UI follows the shared SAGE guidelines
+
+Every Compose screen follows [`sage/docs/ui-guidelines.md`](sage/docs/ui-guidelines.md): the SAGE
+scaffold and top bar, the shared settings screen reached from the top-bar menu, low-detail
+`*NameCaption*` rows with one datum per field (never joined or templated facts), shared components
+and theme, and the immersive exception (hide the shell chrome, no floating back control; tapping the
+content brings the chrome back and platform Back leaves). A new UI component belongs in SAGE when
+another app could need it; see the guidelines' "Reuse existing SAGE UI components first".
+
 ## Module READMEs track the public surface
 
 Every Gradle module has a `README.md`. Update it when the module's public API,
