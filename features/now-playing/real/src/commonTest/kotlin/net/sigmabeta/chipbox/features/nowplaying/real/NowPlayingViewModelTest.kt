@@ -135,6 +135,32 @@ class NowPlayingViewModelTest {
         assertTrue(vm.events.first() is SageEvent.NavigateBack)
     }
 
+    @Test
+    fun `artistsCaption shows only the primary artist`() = runTest(dispatcher) {
+        val director = FakeDirector()
+        val vm = newViewModel(director)
+        val primary = Artist(id = 1L, name = "Primary Artist", photoUrl = null, tracks = null, games = null)
+        val featured = Artist(id = 2L, name = "Featured Artist", photoUrl = null, tracks = null, games = null)
+        val track = Track(
+            id = 7L,
+            path = "/library/aria.psf",
+            source = "test",
+            title = "Aria",
+            trackLengthMs = 60_000L,
+            trackNumber = 0,
+            fadeLengthMs = 0L,
+            game = null,
+            artists = listOf(primary, featured),
+            platform = Platform.OTHER,
+        )
+        director.emitMetadata(track)
+
+        val model = vm.state.first { it.track?.id == 7L }.toContent(FakeStringProvider.ids())
+        assertEquals("Primary Artist", model.artistsCaption)
+        assertFalse("Featured Artist" in model.artistsCaption, "caption must not join artists")
+        assertFalse("," in model.artistsCaption)
+    }
+
     // ---- transport actions ----
 
     @Test

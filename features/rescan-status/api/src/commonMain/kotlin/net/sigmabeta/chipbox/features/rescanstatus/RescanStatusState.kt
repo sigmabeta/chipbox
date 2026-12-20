@@ -119,11 +119,7 @@ data class RescanStatusState(
         ImageNameCaptionListModel(
             dataId = event.id,
             name = event.gameName,
-            caption = if (event.kind == ScanEventKind.REMOVED) {
-                stringProvider.getString(event.kind.labelId())
-            } else {
-                "${stringProvider.getString(event.kind.labelId())} · ${event.trackCount} tracks"
-            },
+            caption = stringProvider.getString(event.kind.labelId()),
             sourceInfo = SourceInfo(info = event.imageUrl),
             imagePlaceholder = Icon.Album,
             // Added/updated games open their detail screen; a removed game is gone, so no tap.

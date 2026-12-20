@@ -55,7 +55,8 @@ data class NowPlayingState(
         sessionTypeLabel = sessionTypeLabel(stringProvider),
         sessionSourceName = sessionSourceName(stringProvider),
         title = track?.title.orEmpty(),
-        artistsCaption = track?.artists?.joinToString(", ") { it.name }.orEmpty(),
+        // One datum per field: show the primary artist; the full list lives in the ARTISTS menu.
+        artistsCaption = track?.artists?.firstOrNull()?.name.orEmpty(),
         gameTitle = track?.game?.title.orEmpty(),
         isPlaying = playback?.state?.isPlaying() == true,
         isBuffering = playback?.state == PlayerState.BUFFERING,
