@@ -99,6 +99,10 @@ assert_contains "both: the nightly APK is linked" "$OUT" \
   "chipbox-nightly-261210-universal.apk"
 assert_contains "both: the nightly's desktop installers carry its name" "$OUT" \
   "chipbox-nightly-261210-x64.msi"
+assert_contains "both: Linux packages use the system Java runtime" "$OUT" \
+  "Linux packages use Java 17 or newer from the system"
+assert_not_contains "both: the page no longer claims every installer bundles Java" "$OUT" \
+  "Self-contained installers with a bundled Java runtime"
 assert_not_contains "both: nothing says a channel is missing" "$OUT" "yet"
 
 # ---- no stable release yet: the nightly still renders --------------------------------------------
