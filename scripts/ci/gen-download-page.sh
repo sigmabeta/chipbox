@@ -80,7 +80,7 @@ render_channel() {
     printf '.\n'
   fi
 
-  printf '\n### Desktop\n\nSelf-contained installers with a bundled Java runtime, so there is nothing else to install.\n'
+  printf '\n### Desktop\n\nWindows and macOS installers bundle a Java runtime. Linux packages use Java 17 or newer from the system, which apt and dnf install automatically; a plain `dpkg -i` or `rpm -i` needs it already installed.\n'
   [ -z "$dmg" ] && printf 'macOS is not supported in this release.\n'
 
   if [ -n "$msi" ]; then
