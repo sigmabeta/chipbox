@@ -231,9 +231,11 @@ dependencies {
     implementation(libs.sage.common.ui.stringResources)
     implementation(projects.cbox.common.debug.api)
     implementation(projects.cbox.common.debug.real)
+    implementation(libs.sage.common.debug)
     implementation(projects.cbox.common.notif.di)
     implementation(projects.cbox.common.settings.api)
     implementation(projects.cbox.common.settings.real)
+    implementation(libs.sage.common.settings.general)
     // Telemetry: the shared bindings plus this app's reporter (OkHttp engine, app-data queue).
     implementation(projects.cbox.common.telemetry.real)
     implementation(libs.ktor.client.okhttp)

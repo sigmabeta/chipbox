@@ -2,6 +2,8 @@ package net.sigmabeta.chipbox.jvm
 
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -81,7 +83,11 @@ fun runDesktop(graph: JvmChipboxGraph) = application {
         // content first composes — the real UI is up. getSplashScreen() is null when no splash
         // was launched (IDE run without the flag, headless), so this is a safe, idempotent no-op.
         LaunchedEffect(Unit) { SplashScreen.getSplashScreen()?.close() }
-        ProvideChipboxText(stringProvider = graph.stringProvider) {
+        val showListItemOverlay by graph.listItemOverlayProvider.showListItemOverlayFlow.collectAsState()
+        ProvideChipboxText(
+            stringProvider = graph.stringProvider,
+            showListItemDebugOverlay = showListItemOverlay,
+        ) {
             CompositionLocalProvider(
                 LocalMetroViewModelFactory provides graph.metroViewModelFactory,
                 LocalLogger provides graph.hatchet,

@@ -69,7 +69,8 @@ Key reference points in the codebase:
   `cbox/common/appcomm/api/.../ChipboxEvent.kt`.
 - Item dispatch: `ListModel.Content()` `when(model)` in SAGE
   `common/ui/composables/.../ComposableMapping.kt`; chipbox's own rows plug in via
-  `ChipboxRenderers.contentFor` (`cbox/common/ui/components/api/.../ChipboxRenderers.kt`).
+  `chipboxRenderers(showListItemDebugOverlay).contentFor`
+  (`cbox/common/ui/components/api/.../ChipboxRenderers.kt`).
 - Click path: `ActionSink.sendAction` → `ChipboxListViewModel.sendAction` →
   `handleAction` (subclass).
 - Data seeding: `MemoryRepository.upsertGame(RawGame)` in

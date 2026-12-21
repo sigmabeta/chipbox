@@ -56,7 +56,9 @@ Grouped by role (commonMain unless noted):
   Pushed screens are `DestinationScreen`s that can name their route key; parameterized
   ones have distinct keys (`GameDetail:$id`, etc.) and value equality. Search's root
   hides the top bar and Now Playing hides the top bar and mini-player
-  (`ShellChromeScreen`); Now Playing is a `TablessScreen`.
+  (`ShellChromeScreen`); Now Playing is a `TablessScreen` (its chrome is a documented exception
+  to the shared UI guidelines; see `CODING_STANDARDS.md`). Settings is also a `TablessScreen`
+  and renders SAGE's shared settings screen.
 
 - **Browser-history seam** — `ChipboxBrowserNavigation.kt`: `ChipboxBrowserNavigation`
   (built by `chipboxBrowserNavigation(history, capabilities)`), SAGE's
@@ -72,8 +74,8 @@ Grouped by role (commonMain unless noted):
   back button.
 
 - **ViewModel** — `ChipboxAppUiViewModel.kt`: `@ContributesIntoMap` singleton VM
-  that exposes theme mode, brand/plain fonts, `isDebugBuild`, and
-  `forceFakeImages` as `StateFlow`s for the theme, tracks `currentRoute`, records
+  that exposes theme mode (from SAGE's `GeneralSettingsManager`), brand/plain fonts,
+  `isDebugBuild`, and `forceFakeImages` as `StateFlow`s for the theme, tracks `currentRoute`, records
   Telemetry's `screen_view` through `onScreenShown(destination)` (a tab root as `Home` /
   `Library` / `Search`, a pushed screen as its route key), and forwards screen events
   (`SageEvent`s; chipbox's own are `ChipboxEvent`s) through `handleEvent` → `effects`.

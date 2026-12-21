@@ -29,9 +29,15 @@ import net.sigmabeta.chipbox.telemetry.fake.FakeChipboxTelemetry.Call
 import net.sigmabeta.chipbox.telemetry.fake.FakeTelemetryConsent
 import net.sigmabeta.chipbox.ui.fonts.ChipboxFont
 import net.sigmabeta.sage.appinfo.AppInfo
+import net.sigmabeta.sage.coroutines.SageDispatchers
 import net.sigmabeta.sage.logging.BluntHatchet
+import net.sigmabeta.sage.settings.DebugSettingsManager as SageDebugSettingsManager
+import net.sigmabeta.sage.settings.GeneralSettingsManager
 import net.sigmabeta.sage.settings.ThemeMode
+import net.sigmabeta.sage.testing.FakeStorage
 import net.sigmabeta.sage.testing.FakeStringProvider
+import net.sigmabeta.sage.testing.single
+import net.sigmabeta.sage.ui.settings.SageSettingsAction
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
@@ -57,7 +63,7 @@ class SettingsTelemetryTest {
         val telemetry = FakeChipboxTelemetry()
         val vm = newViewModel(telemetry)
 
-        vm.sendAction(SettingsAction.ThemeModeSelected(ThemeMode.DARK))
+        vm.sendAction(SageSettingsAction.ThemeSelected(ThemeMode.DARK))
 
         assertEquals(oneSetting(SettingName.THEME, ThemeMode.DARK), telemetry.calls)
     }
@@ -149,7 +155,7 @@ class SettingsTelemetryTest {
         vm.sendAction(SettingsAction.FavoritesSourceSelected(FavoritesSource.DEFAULT))
         vm.sendAction(SettingsAction.HistorySourceSelected(HistorySource.DEFAULT))
         vm.sendAction(SettingsAction.PlaylistsSourceSelected(PlaylistsSource.DEFAULT))
-        vm.sendAction(SettingsAction.BuildDateClicked)
+        vm.sendAction(SageSettingsAction.BuildDateClicked)
 
         assertEquals(emptyList<Call>(), telemetry.calls, "the debug switches are not allowlisted")
     }
@@ -195,5 +201,8 @@ class SettingsTelemetryTest {
         stringProvider = FakeStringProvider.prefixed(joiner = ","),
         hatchet = BluntHatchet(),
         telemetry = telemetry,
+        dispatchers = SageDispatchers.single(),
+        generalSettingsManager = GeneralSettingsManager(FakeStorage()),
+        sageDebugSettingsManager = SageDebugSettingsManager(FakeStorage()),
     )
 }

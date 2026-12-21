@@ -28,6 +28,7 @@ import net.sigmabeta.chipbox.common.strings.real.generated.resources.Res
 import net.sigmabeta.chipbox.common.strings.real.generated.resources.allStringResources
 import net.sigmabeta.chipbox.strings.api.ChipboxStringId
 import net.sigmabeta.sage.ui.SageComponentStringId
+import net.sigmabeta.sage.ui.SageSettingsStringId
 import net.sigmabeta.sage.ui.strings.loadStringTable
 import net.sigmabeta.sage.coroutines.SageDispatchers
 import net.sigmabeta.sage.di.AppScope
@@ -77,7 +78,7 @@ object ServerStringsModule {
         runBlocking {
             MapStringProvider(
                 loadStringTable(
-                    ChipboxStringId.entries + SageComponentStringId.entries,
+                    ChipboxStringId.entries + SageComponentStringId.entries + SageSettingsStringId.entries,
                     Res.allStringResources,
                 ),
             )

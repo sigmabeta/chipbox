@@ -5,6 +5,7 @@ import kotlin.test.assertEquals
 import net.sigmabeta.chipbox.strings.api.ChipboxStringId
 import net.sigmabeta.sage.tui.TuiStringId
 import net.sigmabeta.sage.ui.SageComponentStringId
+import net.sigmabeta.sage.ui.SageSettingsStringId
 
 class CliStringsTest {
 
@@ -18,7 +19,8 @@ class CliStringsTest {
         assertEquals("← Cancel", strings[TuiStringId.CANCEL])
         assertEquals("Exit", strings[TuiStringId.EXIT])
         assertEquals(
-            ChipboxStringId.entries.size + SageComponentStringId.entries.size + TuiStringId.entries.size,
+            ChipboxStringId.entries.size + SageComponentStringId.entries.size +
+                SageSettingsStringId.entries.size + TuiStringId.entries.size,
             strings.size,
         )
     }
@@ -44,5 +46,6 @@ class CliStringsTest {
     private fun cvrFixture(): Map<String, String> = buildMap {
         for (id in ChipboxStringId.entries) put(id.name.lowercase(), "chipbox:${id.name}")
         for (id in SageComponentStringId.entries) put(id.name.lowercase(), "sage:${id.name}")
+        for (id in SageSettingsStringId.entries) put(id.name.lowercase(), "sage:${id.name}")
     }
 }

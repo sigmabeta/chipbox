@@ -17,7 +17,6 @@ import net.sigmabeta.chipbox.debug.SpeakerSource
  * record the call so assertions can verify a ViewModel toggled the right value.
  */
 class FakeDebugSettingsManager(
-    initialShouldShowDebug: Boolean = false,
     initialRepositorySource: RepositorySource = RepositorySource.DEFAULT,
     initialGeneratorSource: GeneratorSource = GeneratorSource.DEFAULT,
     initialSpeakerSource: SpeakerSource = SpeakerSource.DEFAULT,
@@ -27,7 +26,6 @@ class FakeDebugSettingsManager(
     initialPlaylistsSource: PlaylistsSource = PlaylistsSource.DEFAULT,
 ) : DebugSettingsManager {
 
-    private val sink = MutableStateFlow(initialShouldShowDebug)
     private val repositorySource = MutableStateFlow(initialRepositorySource)
     private val generatorSource = MutableStateFlow(initialGeneratorSource)
     private val speakerSource = MutableStateFlow(initialSpeakerSource)
@@ -36,7 +34,6 @@ class FakeDebugSettingsManager(
     private val historySource = MutableStateFlow(initialHistorySource)
     private val playlistsSource = MutableStateFlow(initialPlaylistsSource)
 
-    val setShouldShowDebugCalls: MutableList<Boolean> = mutableListOf()
     val setRepositorySourceCalls: MutableList<RepositorySource> = mutableListOf()
     val setGeneratorSourceCalls: MutableList<GeneratorSource> = mutableListOf()
     val setSpeakerSourceCalls: MutableList<SpeakerSource> = mutableListOf()
@@ -44,12 +41,6 @@ class FakeDebugSettingsManager(
     val setFavoritesSourceCalls: MutableList<FavoritesSource> = mutableListOf()
     val setHistorySourceCalls: MutableList<HistorySource> = mutableListOf()
     val setPlaylistsSourceCalls: MutableList<PlaylistsSource> = mutableListOf()
-
-    override fun getShouldShowDebug(): Flow<Boolean> = sink.asStateFlow()
-    override fun setShouldShowDebug(value: Boolean) {
-        setShouldShowDebugCalls += value
-        sink.value = value
-    }
 
     override fun getRepositorySource(): Flow<RepositorySource> = repositorySource.asStateFlow()
     override fun setRepositorySource(source: RepositorySource) {

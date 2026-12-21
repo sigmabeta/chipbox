@@ -9,8 +9,11 @@ import net.sigmabeta.sage.ui.composables.SageRenderers
  * only its own rows through [SageRenderers.contentFor]. SAGE's `ListModel.Content` entry point tags
  * every row with its model type and wraps it in the perf measurement, then consults this and falls
  * through to the built-ins for every other model.
+ *
+ * [showListItemDebugOverlay] turns on SAGE's built-in list-item debug overlay; roots pass the
+ * effective flag from `ListItemOverlayProvider`.
  */
-val ChipboxRenderers = SageRenderers(
+fun chipboxRenderers(showListItemDebugOverlay: Boolean = false): SageRenderers = SageRenderers(
     contentFor = { model ->
         when (model) {
             is NowPlayingHomeCardListModel -> { _, sink, _, modifier, padding ->
@@ -25,4 +28,5 @@ val ChipboxRenderers = SageRenderers(
         }
     },
     previewImage = chipboxPreviewImage,
+    showListItemDebugOverlay = showListItemDebugOverlay,
 )

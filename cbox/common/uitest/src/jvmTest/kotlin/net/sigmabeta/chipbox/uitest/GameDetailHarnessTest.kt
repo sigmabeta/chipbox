@@ -5,6 +5,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -71,7 +72,11 @@ private class GameDetailHarnessUiTest(compose: ComposeUiTest) : SageUiTest(compo
     @Composable
     override fun Content() {
         ChipboxTheme {
-            ProvideChipboxText(stringProvider = graph.stringProvider) {
+            val showListItemOverlay by graph.listItemOverlayProvider.showListItemOverlayFlow.collectAsState()
+            ProvideChipboxText(
+                stringProvider = graph.stringProvider,
+                showListItemDebugOverlay = showListItemOverlay,
+            ) {
                 CompositionLocalProvider(LocalScreenTitleReporter provides titleReporter) {
                     Column {
                         // The screen reports its title (no top bar here), so render it as a node the

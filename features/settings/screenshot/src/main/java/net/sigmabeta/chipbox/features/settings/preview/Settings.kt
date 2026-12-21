@@ -3,11 +3,13 @@ package net.sigmabeta.chipbox.features.settings.preview
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.Composable
 import net.sigmabeta.chipbox.features.settings.SettingsState
-import net.sigmabeta.chipbox.ui.previews.ListScreenPreview
+import net.sigmabeta.chipbox.features.settings.chipboxSettingsContribution
+import net.sigmabeta.chipbox.ui.previews.SettingsScreenPreview
 import net.sigmabeta.chipbox.ui.previews.previewWidthClass
 import net.sigmabeta.sage.appinfo.AppInfo
 import net.sigmabeta.sage.list.WidthClass
 import net.sigmabeta.sage.testing.screenshot.DevicePreviews
+import net.sigmabeta.sage.ui.settings.SageSettingsState
 
 /** Settings as a phone or desktop shows it, with Telemetry on (the default). */
 @DevicePreviews
@@ -16,7 +18,7 @@ internal fun Settings(
     darkTheme: Boolean = isSystemInDarkTheme(),
     syntheticWidthClass: WidthClass = previewWidthClass(),
 ) {
-    ListScreenPreview(
+    SettingsScreenPreview(
         screenState = settingsState(telemetryEnabled = true),
         syntheticWidthClass = syntheticWidthClass,
         darkTheme = darkTheme,
@@ -30,7 +32,7 @@ internal fun SettingsTelemetryOff(
     darkTheme: Boolean = isSystemInDarkTheme(),
     syntheticWidthClass: WidthClass = previewWidthClass(),
 ) {
-    ListScreenPreview(
+    SettingsScreenPreview(
         screenState = settingsState(telemetryEnabled = false),
         syntheticWidthClass = syntheticWidthClass,
         darkTheme = darkTheme,
@@ -48,25 +50,32 @@ internal fun SettingsBrowser(
     syntheticWidthClass: WidthClass = previewWidthClass(),
     telemetryEnabled: Boolean = true,
 ) {
-    ListScreenPreview(
-        screenState = settingsState(telemetryEnabled = telemetryEnabled).copy(
-            canManageLibrary = false,
-            showDebugSection = false,
-        ),
+    SettingsScreenPreview(
+        screenState = settingsState(telemetryEnabled = telemetryEnabled, browser = true),
         syntheticWidthClass = syntheticWidthClass,
         darkTheme = darkTheme,
     )
 }
 
 // Fixed identity, so the About rows render the same on every run.
-private fun settingsState(telemetryEnabled: Boolean) = SettingsState(
-    telemetryEnabled = telemetryEnabled,
-    appInfo = AppInfo(
+private fun settingsState(telemetryEnabled: Boolean, browser: Boolean = false): SageSettingsState<SettingsState> {
+    val appInfo = AppInfo(
         isDebug = false,
         versionName = "1.0.0.0",
         versionCode = 1_000_000,
         buildTimeMs = null,
         buildBranch = "main",
-    ),
-    formattedBuildDate = "January 1, 2026",
-)
+    )
+    return SageSettingsState(
+        appState = SettingsState(
+            telemetryEnabled = telemetryEnabled,
+            canManageLibrary = !browser,
+            showDebugSection = !browser,
+            appBranch = appInfo.buildBranch,
+            versionCode = appInfo.versionCode,
+        ),
+        contributionOf = ::chipboxSettingsContribution,
+        appInfo = appInfo,
+        developerVisible = false,
+    )
+}

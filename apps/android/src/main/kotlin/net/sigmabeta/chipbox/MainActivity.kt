@@ -13,6 +13,8 @@ import androidx.activity.viewModels
 import androidx.core.net.toUri
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.lifecycle.lifecycleScope
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
@@ -66,7 +68,11 @@ class MainActivity : ComponentActivity() {
         }
         val appGraph = (application as ChipboxApplication).appGraph
         setContent {
-            ProvideChipboxText(stringProvider = appGraph.stringProvider) {
+            val showListItemOverlay by appGraph.listItemOverlayProvider.showListItemOverlayFlow.collectAsState()
+            ProvideChipboxText(
+                stringProvider = appGraph.stringProvider,
+                showListItemDebugOverlay = showListItemOverlay,
+            ) {
                 CompositionLocalProvider(
                     LocalMetroViewModelFactory provides appGraph.metroViewModelFactory,
                     LocalLogger provides appGraph.hatchet,

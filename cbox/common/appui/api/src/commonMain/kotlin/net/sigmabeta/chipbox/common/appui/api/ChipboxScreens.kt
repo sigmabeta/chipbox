@@ -249,7 +249,7 @@ internal object SearchTabRoot : Screen, ShellChromeScreen {
  * `Settings` isn't a tab: it's reached via the top-bar menu button, which pushes it onto the active
  * tab's stack.
  */
-internal object SettingsDeepScreen : DestinationScreen {
+internal object SettingsDeepScreen : DestinationScreen, TablessScreen {
     override val destination: Any get() = Settings
 
     @Composable override fun Content() = ScreenScaffold {
@@ -296,9 +296,10 @@ private object RescanStatusScreen : DestinationScreen {
 }
 
 /**
- * Debug-only playback diagnostics, reached from the Settings debug section (which is itself
- * gated behind the `shouldShowDebug` toggle). Always registered here — the route is only
- * reachable when the gated Settings row emits `NavigateTo(PlaybackStatus)`.
+ * Debug-only playback diagnostics, reached from the Settings developer rows when the host
+ * exposes the debug section (`AppCapabilities.showDebugSection`) and the shared developer-options
+ * toggle is on. Always registered here — the route is only reachable when the gated Settings row
+ * emits `NavigateTo(PlaybackStatus)`.
  */
 private object PlaybackStatusScreen : DestinationScreen {
     override val destination: Any get() = PlaybackStatus
@@ -309,9 +310,10 @@ private object PlaybackStatusScreen : DestinationScreen {
 }
 
 /**
- * Debug-only error log, reached from the Settings debug section (gated behind `shouldShowDebug`).
- * Surfaces the Hatchet's in-memory recent-errors buffer; the route is only reachable when the
- * gated Settings row emits `NavigateTo(ErrorLog)`.
+ * Error log, reached from the Settings developer rows when the debug section is shown or from the
+ * Diagnostics row on hosts that hide it (`AppCapabilities.showDebugSection = false` with
+ * `showErrorLog = true`). Surfaces the Hatchet's in-memory recent-errors buffer; the route is only
+ * reachable when the visible Settings row emits `NavigateTo(ErrorLog)`.
  */
 private object ErrorLogScreen : DestinationScreen {
     override val destination: Any get() = ErrorLog
@@ -322,9 +324,10 @@ private object ErrorLogScreen : DestinationScreen {
 }
 
 /**
- * Debug-only crash log, reached from the Settings debug section (gated behind `shouldShowDebug`).
+ * Debug-only crash log, reached from the Settings developer rows when the host exposes the debug
+ * section (`AppCapabilities.showDebugSection`) and the shared developer-options toggle is on.
  * Surfaces the fatal-exception reports RealCrashReporter persisted to disk; the route is only
- * reachable when the gated Settings row emits `NavigateTo(CrashLog)`.
+ * reachable when the visible Settings row emits `NavigateTo(CrashLog)`.
  */
 private object CrashLogScreen : DestinationScreen {
     override val destination: Any get() = CrashLog
@@ -335,8 +338,9 @@ private object CrashLogScreen : DestinationScreen {
 }
 
 /**
- * Debug-only component gallery, reached from the Settings debug section (gated behind
- * `shouldShowDebug`). A single screen: SAGE's component library switches list, grid and columns in
+ * Debug-only component gallery, reached from the shared Settings gallery row when the host
+ * exposes the debug section (`AppCapabilities.showDebugSection`) and the shared developer-options
+ * toggle is on. A single screen: SAGE's component library switches list, grid and columns in
  * place, with Chipbox's own cards appended.
  */
 private object ComponentLibraryScreen : DestinationScreen {
@@ -351,6 +355,7 @@ private object ComponentLibraryScreen : DestinationScreen {
  * Pushed onto the active tab's stack from the mini-player (or Home's now-playing card), so it renders
  * inside the shell with the nav bar in place. It draws its own header and transport, so the shell's
  * top bar and the mini-player are hidden while it is on top; as a [TablessScreen] it selects no tab.
+ * This is a documented exception to the shared UI guidelines; see `CODING_STANDARDS.md`.
  */
 internal object NowPlayingScreen : DestinationScreen, TablessScreen, ShellChromeScreen {
     override val destination: Any get() = NowPlaying

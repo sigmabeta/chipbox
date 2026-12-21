@@ -61,6 +61,9 @@ kotlin {
                 // DebugSettingsManager + ImageLoaderSource — read by ChipboxAppUiViewModel to drive
                 // LocalForceFakeImages (the debug "image loader = fake" switch).
                 implementation(projects.cbox.common.debug.api)
+                // GeneralSettingsManager + ThemeMode — read by ChipboxAppUiViewModel to pick
+                // the light/dark color scheme passed into ChipboxTheme.
+                implementation(libs.sage.common.settings.general)
                 // AppInfo.isDebug — read by ChipboxAppUiViewModel so debug builds swap the
                 // primary/secondary palette (ChipboxTheme.swapPrimaryAndSecondary).
                 implementation(libs.sage.common.appinfo)

@@ -5,7 +5,7 @@ import androidx.compose.ui.Modifier
 import net.sigmabeta.sage.images.SourceInfo
 
 /**
- * Chipbox's inspection-mode stand-in art, wired into [ChipboxRenderers]'s `previewImage` hook.
+ * Chipbox's inspection-mode stand-in art, wired into [chipboxRenderers]'s `previewImage` hook.
  *
  * SAGE's `FakeImage` draws a deterministic gradient by default; on Android Chipbox keeps its
  * historical `BitmapGenerator` art (so recorded Paparazzi goldens stay byte-identical), while the

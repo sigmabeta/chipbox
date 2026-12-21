@@ -16,18 +16,6 @@ import kotlin.test.assertEquals
 /** The stored text and keys of the debug settings are user data and must keep parsing. */
 class RealDebugSettingsManagerTest {
     @Test
-    fun `debug flag defaults to off and stores true or false`() = runTest {
-        assertEquals(false, RealDebugSettingsManager(FakeStorage()).getShouldShowDebug().first())
-        listOf("true" to true, "false" to false, "TRUE" to false, "garbage" to false).forEach { (stored, expected) ->
-            val manager = RealDebugSettingsManager(FakeStorage(mapOf("setting.debug.enabled" to stored)))
-            assertEquals(expected, manager.getShouldShowDebug().first(), "stored $stored")
-        }
-        val storage = FakeStorage()
-        RealDebugSettingsManager(storage).setShouldShowDebug(true)
-        assertEquals("true", storage.raw("setting.debug.enabled"))
-    }
-
-    @Test
     fun `every source enum round-trips under its key and falls back to its default`() = runTest {
         checkEnum(
             "setting.debug.repository_source",
