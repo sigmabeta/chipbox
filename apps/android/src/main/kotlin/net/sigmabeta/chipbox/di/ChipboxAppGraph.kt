@@ -17,6 +17,7 @@ import net.sigmabeta.chipbox.services.api.LibraryBrowser
 import net.sigmabeta.chipbox.telemetry.real.ChipboxTelemetryReporter
 import net.sigmabeta.chipbox.telemetry.real.TelemetryBindings
 import net.sigmabeta.sage.appinfo.AppInfo
+import net.sigmabeta.sage.debug.ListItemOverlayProvider
 import net.sigmabeta.sage.di.AppScope
 import net.sigmabeta.sage.logging.Hatchet
 import net.sigmabeta.sage.ui.StringProvider
@@ -37,6 +38,9 @@ interface ChipboxAppGraph : ViewModelGraph {
     val appInfo: AppInfo
     val hatchet: Hatchet
     val stringProvider: StringProvider
+
+    /** Effective list-item debug overlay flag, handed to the renderer suite at the root. */
+    val listItemOverlayProvider: ListItemOverlayProvider
 
     // Pulled in ChipboxApplication.onCreate() to install the uncaught-exception handler.
     val crashReporter: CrashReporter

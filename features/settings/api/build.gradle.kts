@@ -20,6 +20,7 @@ kotlin {
                 api(libs.kotlinx.collections.immutable)
                 api(libs.sage.common.appcomm)
                 api(libs.sage.common.list)
+                api(libs.sage.common.ui.settingsScreen)
                 api(libs.sage.common.appinfo)
                 api(libs.sage.common.ui.components)
                 api(libs.sage.common.ui.strings)

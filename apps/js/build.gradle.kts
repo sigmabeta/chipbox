@@ -226,11 +226,13 @@ kotlin {
                 implementation(projects.cbox.common.player.resampler.real)
                 implementation(projects.cbox.common.settings.api)
                 implementation(projects.cbox.common.settings.real)
+                implementation(libs.sage.common.settings.general)
                 implementation(projects.cbox.common.notif.api)
                 implementation(projects.cbox.common.notif.real)
                 implementation(projects.cbox.common.crash.api)
                 implementation(projects.cbox.common.debug.api)
                 implementation(projects.cbox.common.debug.real)
+                implementation(libs.sage.common.debug)
                 // sage's `Storage` interface — SAGE's `LocalStorageStorage` implements it for the
                 // browser so the commonMain `RealChipboxSettingsManager` / `RealDebugSettingsManager`
                 // drop in unchanged. Persistence is `window.localStorage`.

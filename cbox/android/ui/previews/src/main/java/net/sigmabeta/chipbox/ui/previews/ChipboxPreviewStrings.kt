@@ -6,6 +6,7 @@ import net.sigmabeta.chipbox.common.strings.real.generated.resources.allStringRe
 import net.sigmabeta.chipbox.strings.api.ChipboxStringId
 import net.sigmabeta.sage.testing.screenshot.rememberPreviewStringProvider
 import net.sigmabeta.sage.ui.SageComponentStringId
+import net.sigmabeta.sage.ui.SageSettingsStringId
 import net.sigmabeta.sage.ui.StringProvider
 import net.sigmabeta.sage.ui.stringResourceKey
 import org.jetbrains.compose.resources.stringResource
@@ -28,7 +29,7 @@ import org.jetbrains.compose.resources.stringResource
 fun rememberChipboxStringProvider(): StringProvider =
     rememberPreviewStringProvider(
         probePath = SENTINEL_RESOURCE_PATH,
-        ids = ChipboxStringId.entries + SageComponentStringId.entries,
+        ids = ChipboxStringId.entries + SageComponentStringId.entries + SageSettingsStringId.entries,
     ) { id ->
         stringResource(Res.allStringResources.getValue(id.stringResourceKey()))
     }

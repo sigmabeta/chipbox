@@ -1,68 +1,61 @@
 # `:features:settings:real`
 
-> The settings screen's ViewModel and platform Route — persistence wiring plus the per-platform folder picker.
+> The settings screen's ViewModel and shared-host Route — app logic on SAGE's shared settings screen.
 
-> The screen's `State`/`Action` value types live in `:features:settings:api`; this module holds the ViewModel, Route and runtime helpers.
+> The app's contribution and value types live in `:features:settings:api`; this module holds the ViewModel, Route and runtime helpers.
 
-The `:real` half of the `settings` feature: `SettingsViewModel` and the
-`SettingsRoute` composable that implement the screen whose route key, actions, and
-state-renderer live in `:features:settings:api`. `:real` modules hold the screen
-implementation (a `ChipboxListViewModel` wired into the Metro `AppScope` graph,
-Compose content); the app includes this module. Its screenshot companion is
-`:features:settings:screenshot` (state-only previews, including the Privacy toggle).
+The `:real` half of the `settings` feature: `SettingsViewModel` and the `SettingsRoute`
+composable that host Chipbox's contribution inside SAGE's shared settings screen
+(`:common:ui:settings-screen`). `:real` modules hold the screen implementation (a
+`SageSettingsViewModel` wired into the Metro `AppScope` graph, Compose content); the app
+includes this module. Its screenshot companion is `:features:settings:screenshot`.
 
-The ViewModel observes a dozen settings/debug flows and pushes their values into
-`SettingsState`, persists every selection back through the managers, runs the
-clear-library / clear-history operations (with `LCE` loading state), starts
-library scans, and translates navigation actions into `ChipboxEvent.NavigateTo`
-(manage library, rescan status, playback status, error log, crash log, component
-library). It also implements the hidden five-tap-the-build-date toggle that
-reveals the debug section, and the debug-only **snapshot import**: an inline path
-field that reads a `library-snapshot.json` (via the injected `LibrarySource`) and
-upsert-merges it through `Repository.importLibrarySnapshot`, reporting the count
-in a snackbar.
+The ViewModel subclasses `SageSettingsViewModel<SettingsState>` with
+`chipboxSettingsContribution`, so SAGE owns the theme dropdown, About rows, developer
+visibility and list-item overlay toggle, while Chipbox observes its own settings/debug
+flows into `SettingsState`, persists app selections, runs clear-library / clear-history
+operations (`LCE` states), starts library scans, and translates navigation actions into
+`ChipboxEvent.NavigateTo` (manage library, rescan status, playback status, error log,
+crash log, component library). It also keeps the debug-only **snapshot import** inline
+path field that reads a `library-snapshot.json` and upsert-merges it through
+`Repository.importLibrarySnapshot`, reporting counts in a snackbar.
 
-Two more debug-only rows check telemetry on a device: **Log a test error** logs one
-error through the injected `Hatchet` (the app's error forwarder turns it into an
-`error` Event with operation `SettingsViewModel`), and **Force a crash** calls the
-injected `CrashTrigger`, whose real default (`BackgroundCrashTrigger`, an
-`expect`/`actual`) throws on a new background thread so the process-wide crash
-reporter records it and the process dies. Tests pass their own trigger. Both are
-ignored unless the host shows the debug section *and* the five-tap toggle is on.
+Two debug-only rows check telemetry on a device: **Log a test error** logs one error through
+the injected `Hatchet`, and **Force a crash** calls the injected `CrashTrigger` (default
+`BackgroundCrashTrigger`, an `expect`/`actual` that throws on a background thread). Tests
+pass their own trigger. Both are inert unless the host shows the debug section and the
+shared developer-options toggle is on.
 
-The **Privacy** section's toggle is backed by the injected `TelemetryConsent`
-(`:cbox:common:telemetry:api`): the VM mirrors `enabled` into `telemetryEnabled` and
-`ShareTelemetryToggled` stores the flipped value. It is shown on every host.
+The **Privacy** section's toggle is backed by the injected `TelemetryConsent`: the VM
+mirrors `enabled` into `telemetryEnabled` and `ShareTelemetryToggled` stores the flipped
+value. It is shown on every host.
 
-Each Settings entry a user can change reports `setting_changed` through
-`ChipboxTelemetry.recordAction` — the theme, resampler, brand and plain fonts with their
-enum value, the three audio toggles and the Privacy toggle as `on` / `off` — and adding a
-library folder reports `folder_added`. The hidden debug switches send nothing.
+Each app Settings entry a user can change reports `setting_changed` through
+`ChipboxTelemetry.recordAction` — theme (wrapped around SAGE's `ThemeSelected`), resampler,
+brand and plain fonts, the audio toggles and the Privacy toggle — and adding a library
+folder reports `folder_added`. The hidden debug switches send nothing.
 
 Host policy comes from `AppCapabilities` (injected). It seeds
-`canManageLibrary` / `showDebugSection` / `showErrorLog` in the state and is also
-enforced at the action seam: on a host that does not manage its library, every
-admin action (add/manage/rescan/rescan-status/clear-library/folder-picked) is a
-no-op, and when the debug section is hidden the five-tap toggle and the debug-only
-actions are inert. The Error Log is not a debug action — it stays reachable from
-the Diagnostics row.
+`canManageLibrary` / `showDebugSection` / `showErrorLog` in `SettingsState` and is enforced
+at the action seam: on a host that does not manage its library, every admin action is a
+no-op, and when the debug section is hidden the shared debug actions (build-date taps,
+overlay toggle, component library) and app debug-only actions are inert. The Error Log is
+not a debug action — it stays reachable from the Diagnostics row.
 
 ## Contents
 
-- **ViewModel** — `SettingsViewModel` (`@ContributesIntoMap`+`@ViewModelKey`+`@Inject`): collects `ChipboxSettingsManager` / `DebugSettingsManager` / `LibrarySource` / `Scanner` flows into state, persists selections, handles clear/rescan/navigation actions and the debug-unlock tap counter. Injects `AppCapabilities` to seed policy flags and to reject admin/debug actions the host does not expose.
-- **Route** (`expect`/`actual`) — `SettingsRoute` is `expect` in `commonMain`; each `actual` resolves the VM with `metroViewModel()` and intercepts `ChipboxEvent.PickFolder` locally (forwarding every other event to the host sink). `androidMain` and `jvmMain` both push the in-app `:features:folder-picker` screen (Android dropped SAF `OpenDocumentTree` for raw-path libraries + All Files Access); `jsMain` forwards events to the shared sink, whose capability guard shows a "library is managed on the server" snackbar rather than dead-ending.
-- **Build date** (`expect`/`actual`) — `formatLongDate(epochMs)` for the about-section build timestamp: JVM/Android (`src/main/java`) delegate to SAGE's `formatLongDate` (`FormatStyle.LONG`, default zone and locale); the JS `actual` uses the browser's `Date.toLocaleDateString()` (web now shows a real git build time).
+- **ViewModel** — `SettingsViewModel` (`@ContributesIntoMap`+`@ViewModelKey`+`@Inject`): subclasses `SageSettingsViewModel`, collecting `ChipboxSettingsManager` / Chipbox `DebugSettingsManager` / `LibrarySource` / `Scanner` / `TelemetryConsent` flows into `SettingsState`, handling app actions and guarding actions by capability. Injects SAGE's `GeneralSettingsManager`, `DebugSettingsManager`, `SageDispatchers` and `AppInfo`.
+- **Route** (`expect`/`actual`) — `SettingsRoute` is `expect` in `commonMain` with a `SettingsEntry.kt` shared `SageSettingsEntry` (reports title, lifecycle, collects `uiEvents`, renders `SageSettingsContent`) and `routeSettingsEvent` (maps `PickFolder` and `OpenComponentLibrary`). Each actual resolves the VM with `metroViewModel()`: `androidMain` and `jvmMain` push the in-app `:features:folder-picker` screen; `jsMain` forwards events to the outer sink.
 
 ## Why depend on this module
 
-Only the app's navigation wiring (`ChipboxScreens.kt`) depends on `:real`, to map
-the `Settings` route key to a Voyager `Screen` (calling `SettingsRoute`).
-Everything else depends on `:api` for the route key, actions, and state. The VM
-registers itself into the Metro graph via `@ContributesIntoMap`, so no `:di`
-module is needed. `:real` also pulls in the route keys of the screens settings
-navigates to (`playback-status`, `error-log`, `crash-log`, `component-library`,
-`manage-library`, `rescan-status`, and `folder-picker` per platform). The `component-library`
-entry is a single route key: the gallery is one screen, so Settings has no per-mode rows.
+Only the app's navigation wiring (`ChipboxScreens.kt`) depends on `:real`, to map the
+`Settings` route key to a Voyager `Screen` calling `SettingsRoute`. Everything else depends
+on `:api` for the route key, actions, state and contribution. The VM registers itself into
+the Metro graph via `@ContributesIntoMap`, so no `:di` module is needed. `:real` also pulls
+in the route keys of the screens settings navigates to (`playback-status`, `error-log`,
+`crash-log`, `component-library`, `manage-library`, `rescan-status`, and `folder-picker` per
+platform).
 
 ## Using it
 
@@ -75,5 +68,5 @@ Settings -> SettingsDeepScreen    // SettingsRoute(onEvent = LocalChipboxEventSi
 
 - **Plugin:** `chipbox.feature.real` + `chipbox.kmp.test`
 - **Targets:** Android + JVM; JS (Node) when built with `-Psage.js`
-- **Source set:** `commonMain` (VM + `expect` Route/build-date); `androidMain` / `jvmMain` / `jsMain` Route actuals; `src/main/java` (`jvmSharedMain`) + `jsMain` build-date actuals; `commonTest` for `SettingsViewModelTest`, `SettingsCapabilitiesTest` and `SettingsDropdownsTest` (the dropdown rows: options, order, selection, actions)
-- **SAGE/module dependencies:** `:features:settings:api`; `:cbox:common:ui:list:api`, `:cbox:common:ui:fonts:api`, `:cbox:common:appcomm:api`, `:cbox:common:capabilities:api`, `:cbox:common:strings:api`, `:cbox:common:settings:api`, `:cbox:common:debug:api`, `:cbox:common:repository:api`, `:cbox:common:history:api`, `:cbox:common:scanner:api`, `:cbox:common:contentsource:api`, `:cbox:common:telemetry:api` (the `LibrarySnapshot` DTO, `LibrarySnapshotJson`, and the `importLibrarySnapshot` capability all come from `:cbox:common:repository:api`); the `:api` route keys of `:features:playback-status`, `:error-log`, `:crash-log`, `:component-library`, `:manage-library`, `:rescan-status`, and `:folder-picker` (android/jvm); `sage.common.appinfo`, `sage.common.ui.components`, `kotlinx.collections.immutable`
+- **Source set:** `commonMain` (VM, shared entry, `expect` Route); `androidMain` / `jvmMain` / `jsMain` Route actuals; `commonTest` for `SettingsViewModelTest`, `SettingsCapabilitiesTest`, `SettingsPrivacyTest`, `SettingsTelemetryTest` and `SettingsDropdownsTest`
+- **SAGE/module dependencies:** `:features:settings:api`; SAGE's `sage.common.ui.settingsScreen`, `sage.common.settings.general`, `sage.common.coroutines`, `sage.common.list`, `sage.common.ui.listScreens`, `sage.common.ui.voyager`, `sage.common.appinfo`, `sage.common.ui.components`; `:cbox:common:ui:list:api`, `:cbox:common:ui:chrome:api`, `:cbox:common:ui:fonts:api`, `:cbox:common:appcomm:api`, `:cbox:common:capabilities:api`, `:cbox:common:strings:api`, `:cbox:common:settings:api`, `:cbox:common:debug:api`, `:cbox:common:repository:api`, `:cbox:common:history:api`, `:cbox:common:scanner:api`, `:cbox:common:contentsource:api`, `:cbox:common:telemetry:api`; the `:api` route keys of `:features:playback-status`, `:error-log`, `:crash-log`, `:component-library`, `:manage-library`, `:rescan-status`, and `:folder-picker` (android/jvm); `kotlinx.collections.immutable`

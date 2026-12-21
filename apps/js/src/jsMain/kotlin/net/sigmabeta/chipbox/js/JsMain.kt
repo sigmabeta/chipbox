@@ -5,6 +5,8 @@ package net.sigmabeta.chipbox.js
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.input.key.Key
@@ -38,6 +40,7 @@ import net.sigmabeta.chipbox.common.strings.real.generated.resources.Res
 import net.sigmabeta.chipbox.common.strings.real.generated.resources.allStringResources
 import net.sigmabeta.chipbox.strings.api.ChipboxStringId
 import net.sigmabeta.sage.ui.SageComponentStringId
+import net.sigmabeta.sage.ui.SageSettingsStringId
 import net.sigmabeta.sage.ui.strings.loadStringTable
 import net.sigmabeta.chipbox.telemetry.real.PendingCrashes
 import net.sigmabeta.chipbox.telemetry.real.TelemetryErrorForwarder
@@ -90,7 +93,7 @@ fun main() {
 
         val stringProvider = MapStringProvider(
             loadStringTable(
-                ChipboxStringId.entries + SageComponentStringId.entries,
+                ChipboxStringId.entries + SageComponentStringId.entries + SageSettingsStringId.entries,
                 Res.allStringResources,
             ),
         )
@@ -158,7 +161,11 @@ fun main() {
         removeSplashElement()
 
         ComposeViewport(document.body!!) {
-            ProvideChipboxText(stringProvider = graph.stringProvider) {
+            val showListItemOverlay by graph.listItemOverlayProvider.showListItemOverlayFlow.collectAsState()
+            ProvideChipboxText(
+                stringProvider = graph.stringProvider,
+                showListItemDebugOverlay = showListItemOverlay,
+            ) {
                 CompositionLocalProvider(
                     LocalMetroViewModelFactory provides graph.metroViewModelFactory,
                     LocalLogger provides graph.hatchet,

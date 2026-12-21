@@ -250,7 +250,7 @@ internal object SearchTabRoot : Screen, ShellChromeScreen {
  * `Settings` isn't a tab: it's reached via the top-bar menu button, which pushes it onto the active
  * tab's stack.
  */
-internal object SettingsDeepScreen : DestinationScreen {
+internal object SettingsDeepScreen : DestinationScreen, TablessScreen {
     override val destination: Any get() = Settings
 
     @Composable override fun Content() = ScreenScaffold {

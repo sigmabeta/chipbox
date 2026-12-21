@@ -10,16 +10,10 @@ import net.sigmabeta.chipbox.debug.PlaylistsSource
 import net.sigmabeta.chipbox.debug.RepositorySource
 import net.sigmabeta.chipbox.debug.SpeakerSource
 import net.sigmabeta.sage.storage.common.Storage
-import net.sigmabeta.sage.storage.common.booleanFlow
 import net.sigmabeta.sage.storage.common.enumFlow
-import net.sigmabeta.sage.storage.common.saveBoolean
 import net.sigmabeta.sage.storage.common.saveEnum
 
 class RealDebugSettingsManager(private val storage: Storage) : DebugSettingsManager {
-    override fun getShouldShowDebug(): Flow<Boolean> = storage.booleanFlow(KEY_DEBUG_ENABLED, default = false)
-
-    override fun setShouldShowDebug(value: Boolean) = storage.saveBoolean(KEY_DEBUG_ENABLED, value)
-
     override fun getRepositorySource(): Flow<RepositorySource> = storage.enumFlow(KEY_REPOSITORY_SOURCE, RepositorySource.DEFAULT)
 
     override fun setRepositorySource(source: RepositorySource) =
@@ -56,7 +50,6 @@ class RealDebugSettingsManager(private val storage: Storage) : DebugSettingsMana
         storage.saveEnum(KEY_PLAYLISTS_SOURCE, source)
 
     companion object {
-        const val KEY_DEBUG_ENABLED = "setting.debug.enabled"
         const val KEY_REPOSITORY_SOURCE = "setting.debug.repository_source"
         const val KEY_GENERATOR_SOURCE = "setting.debug.generator_source"
         const val KEY_SPEAKER_SOURCE = "setting.debug.speaker_source"

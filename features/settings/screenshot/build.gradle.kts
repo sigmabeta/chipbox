@@ -10,6 +10,8 @@ sageScreenshot {
 
 dependencies {
     implementation(projects.features.settings.api)
-    // SettingsState.appInfo: the About rows read the version from it.
+    // Shared settings screen state/contribution and its About rows.
+    implementation(libs.sage.common.ui.settingsScreen)
+    implementation(libs.sage.common.settings.general)
     implementation(libs.sage.common.appinfo)
 }

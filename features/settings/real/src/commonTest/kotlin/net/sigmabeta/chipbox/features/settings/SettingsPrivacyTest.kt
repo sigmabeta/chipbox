@@ -19,8 +19,14 @@ import net.sigmabeta.chipbox.telemetry.fake.FakeTelemetryConsent
 import net.sigmabeta.sage.appinfo.AppInfo
 import net.sigmabeta.sage.components.NameCaptionCheckboxListModel
 import net.sigmabeta.sage.components.SectionHeaderListModel
+import net.sigmabeta.sage.coroutines.SageDispatchers
 import net.sigmabeta.sage.logging.BluntHatchet
+import net.sigmabeta.sage.settings.DebugSettingsManager as SageDebugSettingsManager
+import net.sigmabeta.sage.settings.GeneralSettingsManager
+import net.sigmabeta.sage.testing.FakeStorage
 import net.sigmabeta.sage.testing.FakeStringProvider
+import net.sigmabeta.sage.testing.single
+import net.sigmabeta.sage.ui.SageSettingsStringId
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
@@ -43,8 +49,8 @@ class SettingsPrivacyTest {
 
     @Test
     fun `the toggle mirrors the stored consent`() = runTest {
-        assertTrue(newViewModel(FakeTelemetryConsent(initial = true)).state.value.telemetryEnabled)
-        assertFalse(newViewModel(FakeTelemetryConsent(initial = false)).state.value.telemetryEnabled)
+        assertTrue(newViewModel(FakeTelemetryConsent(initial = true)).state.value.appState.telemetryEnabled)
+        assertFalse(newViewModel(FakeTelemetryConsent(initial = false)).state.value.appState.telemetryEnabled)
     }
 
     @Test
@@ -54,22 +60,22 @@ class SettingsPrivacyTest {
 
         vm.sendAction(SettingsAction.ShareTelemetryToggled)
         assertFalse(consent.stored)
-        assertFalse(vm.state.value.telemetryEnabled)
+        assertFalse(vm.state.value.appState.telemetryEnabled)
 
         vm.sendAction(SettingsAction.ShareTelemetryToggled)
         assertEquals(listOf(false, true), consent.setEnabledCalls)
-        assertTrue(vm.state.value.telemetryEnabled)
+        assertTrue(vm.state.value.appState.telemetryEnabled)
     }
 
     @Test
     fun `Privacy sits between Library and About`() {
-        val headers = SettingsState().toListItems(strings)
+        val headers = testSettingsState().toListItems(strings)
             .filterIsInstance<SectionHeaderListModel>()
             .map { it.title }
 
         val privacy = headers.indexOf(ChipboxStringId.SETTINGS_SECTION_PRIVACY.toString())
         assertEquals(headers.indexOf(ChipboxStringId.SETTINGS_SECTION_LIBRARY.toString()) + 1, privacy)
-        assertEquals(headers.indexOf(ChipboxStringId.SETTINGS_SECTION_ABOUT.toString()) - 1, privacy)
+        assertEquals(headers.indexOf(SageSettingsStringId.SECTION_ABOUT.toString()) - 1, privacy)
     }
 
     @Test
@@ -90,7 +96,8 @@ class SettingsPrivacyTest {
         assertEquals(SettingsAction.ShareTelemetryToggled, privacyRow(browser).clickAction)
     }
 
-    private fun privacyRow(state: SettingsState): NameCaptionCheckboxListModel = state.toListItems(strings)
+    private fun privacyRow(state: SettingsState): NameCaptionCheckboxListModel =
+        testSettingsState(appState = state, developerVisible = false).toListItems(strings)
         .filterIsInstance<NameCaptionCheckboxListModel>()
         .single { it.settingId == ChipboxStringId.SETTINGS_LABEL_SHARE_TELEMETRY.name }
 
@@ -113,5 +120,8 @@ class SettingsPrivacyTest {
         ),
         stringProvider = strings,
         hatchet = BluntHatchet(),
+        dispatchers = SageDispatchers.single(),
+        generalSettingsManager = GeneralSettingsManager(FakeStorage()),
+        sageDebugSettingsManager = SageDebugSettingsManager(FakeStorage()),
     )
 }

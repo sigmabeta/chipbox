@@ -5,6 +5,8 @@ import androidx.compose.foundation.gestures.BringIntoViewSpec
 import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsActions
@@ -124,7 +126,11 @@ class ChipboxUiTest internal constructor(compose: ComposeUiTest) : SageUiTest(co
         // collapses the shared top bar over the arriving screen. Bring-into-view scrolling is not
         // part of what these specs exercise, so keep it from moving the content.
         CompositionLocalProvider(LocalBringIntoViewSpec provides NoScrollBringIntoViewSpec) {
-            ProvideChipboxText(stringProvider = graph.stringProvider) {
+            val showListItemOverlay by graph.listItemOverlayProvider.showListItemOverlayFlow.collectAsState()
+            ProvideChipboxText(
+                stringProvider = graph.stringProvider,
+                showListItemDebugOverlay = showListItemOverlay,
+            ) {
                 ChipboxAppUi(
                     onOpenUrl = {},
                     onCopyToClipboard = { _, _ -> },

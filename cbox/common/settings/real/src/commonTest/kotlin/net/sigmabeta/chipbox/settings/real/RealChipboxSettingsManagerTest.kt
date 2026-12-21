@@ -3,7 +3,6 @@ package net.sigmabeta.chipbox.settings.real
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import net.sigmabeta.chipbox.settings.ResamplerMode
-import net.sigmabeta.sage.settings.ThemeMode
 import net.sigmabeta.sage.testing.FakeStorage
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -13,36 +12,6 @@ import kotlin.test.assertEquals
  * boolean, and the fallback for anything else.
  */
 class RealChipboxSettingsManagerTest {
-    @Test
-    fun `theme mode is stored under its key as the entry name`() = runTest {
-        ThemeMode.entries.forEach { mode ->
-            val storage = FakeStorage()
-            RealChipboxSettingsManager(storage).setThemeMode(mode)
-
-            assertEquals(mode.name, storage.raw("setting.theme.mode"))
-        }
-    }
-
-    @Test
-    fun `every stored theme mode reads back`() = runTest {
-        mapOf("LIGHT" to ThemeMode.LIGHT, "DARK" to ThemeMode.DARK, "SYSTEM" to ThemeMode.SYSTEM)
-            .forEach { (stored, expected) ->
-                val manager = RealChipboxSettingsManager(FakeStorage(mapOf("setting.theme.mode" to stored)))
-
-                assertEquals(expected, manager.getThemeMode().first(), "stored $stored")
-            }
-    }
-
-    @Test
-    fun `a missing or unreadable theme mode reads as the default`() = runTest {
-        listOf(null, "", "garbage", "dark", "Dark", "1", " DARK").forEach { stored ->
-            val initial = if (stored == null) emptyMap() else mapOf("setting.theme.mode" to stored)
-            val manager = RealChipboxSettingsManager(FakeStorage(initial))
-
-            assertEquals(ThemeMode.SYSTEM, manager.getThemeMode().first(), "stored $stored")
-        }
-    }
-
     @Test
     fun `every stored resampler mode reads back and anything else is cubic`() = runTest {
         ResamplerMode.entries.forEach { mode ->

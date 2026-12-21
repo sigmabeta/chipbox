@@ -164,14 +164,12 @@ private fun Modifier.showChromeOnTap(actionSink: ActionSink): Modifier = pointer
         val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
         var moved = false
         var tapped = false
-        while (true) {
+        while (!tapped) {
             val event = awaitPointerEvent(PointerEventPass.Initial)
             val change = event.changes.firstOrNull { it.id == down.id } ?: break
             if (!change.pressed) {
                 tapped = true
-                break
-            }
-            if ((change.position - down.position).getDistance() > viewConfiguration.touchSlop) {
+            } else if ((change.position - down.position).getDistance() > viewConfiguration.touchSlop) {
                 moved = true
             }
         }

@@ -12,6 +12,7 @@ import net.sigmabeta.sage.ui.MapStringProvider
 import java.io.File
 import javax.sound.sampled.AudioSystem
 import javax.sound.sampled.DataLine
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import net.sigmabeta.chipbox.contentsource.ContentSource
@@ -33,6 +34,7 @@ import net.sigmabeta.chipbox.debug.DebugSettingsManager
 import net.sigmabeta.chipbox.debug.GeneratorSource
 import net.sigmabeta.chipbox.debug.SpeakerSource
 import net.sigmabeta.chipbox.debug.real.RealDebugSettingsManager
+import net.sigmabeta.chipbox.debug.real.migratedDebugSettingsManager
 import net.sigmabeta.chipbox.contentsource.LocalFileContentSource
 import net.sigmabeta.chipbox.player.resampler.Resampler
 import net.sigmabeta.chipbox.player.speaker.Speaker
@@ -43,6 +45,7 @@ import net.sigmabeta.chipbox.common.strings.real.generated.resources.Res
 import net.sigmabeta.chipbox.common.strings.real.generated.resources.allStringResources
 import net.sigmabeta.chipbox.strings.api.ChipboxStringId
 import net.sigmabeta.sage.ui.SageComponentStringId
+import net.sigmabeta.sage.ui.SageSettingsStringId
 import net.sigmabeta.sage.ui.strings.loadStringTable
 import net.sigmabeta.chipbox.telemetry.ChipboxTelemetry
 import net.sigmabeta.chipbox.telemetry.real.TelemetryErrorForwarder
@@ -76,10 +79,14 @@ import net.sigmabeta.chipbox.scanner.real.RealScanner
 import net.sigmabeta.chipbox.settings.ChipboxSettingsManager
 import net.sigmabeta.chipbox.settings.ResamplerMode
 import net.sigmabeta.chipbox.settings.real.RealChipboxSettingsManager
+import net.sigmabeta.chipbox.settings.real.migratedGeneralSettingsManager
 import net.sigmabeta.sage.appinfo.AppInfo
 import net.sigmabeta.sage.coroutines.SageDispatchers
+import net.sigmabeta.sage.debug.ListItemOverlayProvider
 import net.sigmabeta.sage.di.AppScope
 import net.sigmabeta.sage.logging.Hatchet
+import net.sigmabeta.sage.settings.GeneralSettingsManager
+import net.sigmabeta.sage.settings.DebugSettingsManager as SageDebugSettingsManager
 import net.sigmabeta.sage.storage.common.PropertiesFileStorage
 import net.sigmabeta.sage.storage.common.Storage
 import net.sigmabeta.sage.ui.StringProvider
@@ -126,7 +133,7 @@ object JvmStringsModule {
         runBlocking {
             MapStringProvider(
                 loadStringTable(
-                    ChipboxStringId.entries + SageComponentStringId.entries,
+                    ChipboxStringId.entries + SageComponentStringId.entries + SageSettingsStringId.entries,
                     Res.allStringResources,
                 ),
             )
@@ -551,8 +558,27 @@ object JvmSettingsManagersModule {
         RealChipboxSettingsManager(storage)
 
     @Provides @SingleIn(AppScope::class)
-    fun provideDebugSettingsManager(storage: Storage): DebugSettingsManager =
+    fun provideGeneralSettingsManager(storage: Storage): GeneralSettingsManager =
+        migratedGeneralSettingsManager(storage)
+
+    @Provides @SingleIn(AppScope::class)
+    fun provideChipboxDebugSettingsManager(storage: Storage): DebugSettingsManager =
         RealDebugSettingsManager(storage)
+
+    @Provides @SingleIn(AppScope::class)
+    fun provideSageDebugSettingsManager(storage: Storage): SageDebugSettingsManager =
+        migratedDebugSettingsManager(storage)
+
+    @Provides @SingleIn(AppScope::class)
+    fun provideListItemOverlayProvider(
+        debugSettingsManager: SageDebugSettingsManager,
+        coroutineScope: CoroutineScope,
+        dispatchers: SageDispatchers,
+    ): ListItemOverlayProvider = ListItemOverlayProvider(
+        debugSettingsManager = debugSettingsManager,
+        coroutineScope = coroutineScope,
+        dispatchers = dispatchers,
+    )
 }
 
 @BindingContainer

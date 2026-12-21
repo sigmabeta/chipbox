@@ -274,6 +274,7 @@ dependencies {
     implementation(projects.cbox.android.storage.api)
     implementation(projects.cbox.common.debug.di)
     implementation(projects.cbox.common.debugInfo.di)
+    implementation(libs.sage.common.debug)
     implementation(libs.sage.common.di)
     implementation(libs.sage.common.viewmodel.factory)
     implementation(projects.cbox.common.notif.di)

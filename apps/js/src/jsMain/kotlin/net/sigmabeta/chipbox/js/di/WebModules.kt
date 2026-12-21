@@ -29,6 +29,7 @@ import net.sigmabeta.chipbox.crash.CrashReport
 import net.sigmabeta.chipbox.crash.CrashReportStore
 import net.sigmabeta.chipbox.debug.DebugSettingsManager
 import net.sigmabeta.chipbox.debug.real.RealDebugSettingsManager
+import net.sigmabeta.chipbox.debug.real.migratedDebugSettingsManager
 import net.sigmabeta.chipbox.debuginfo.DebugInfoManager
 import net.sigmabeta.chipbox.debuginfo.real.RealDebugInfoManager
 import net.sigmabeta.chipbox.favorites.FavoritesRepository
@@ -88,11 +89,15 @@ import net.sigmabeta.chipbox.scanner.Scanner
 import net.sigmabeta.chipbox.settings.ChipboxSettingsManager
 import net.sigmabeta.chipbox.settings.ResamplerMode
 import net.sigmabeta.chipbox.settings.real.RealChipboxSettingsManager
+import net.sigmabeta.chipbox.settings.real.migratedGeneralSettingsManager
 import net.sigmabeta.chipbox.telemetry.ChipboxTelemetry
 import net.sigmabeta.sage.appinfo.AppInfo
 import net.sigmabeta.sage.coroutines.SageDispatchers
+import net.sigmabeta.sage.debug.ListItemOverlayProvider
 import net.sigmabeta.sage.di.AppScope
 import net.sigmabeta.sage.logging.Hatchet
+import net.sigmabeta.sage.settings.GeneralSettingsManager
+import net.sigmabeta.sage.settings.DebugSettingsManager as SageDebugSettingsManager
 import net.sigmabeta.sage.storage.common.LocalStorageStorage
 import net.sigmabeta.sage.storage.common.Storage
 import net.sigmabeta.sage.ui.StringProvider
@@ -579,8 +584,29 @@ object WebSettingsModule {
         RealChipboxSettingsManager(storage)
 
     @Provides @SingleIn(AppScope::class)
-    fun provideDebugSettingsManager(storage: Storage): DebugSettingsManager =
+    fun provideGeneralSettingsManager(storage: Storage): GeneralSettingsManager =
+        migratedGeneralSettingsManager(storage)
+
+    @Provides @SingleIn(AppScope::class)
+    fun provideChipboxDebugSettingsManager(storage: Storage): DebugSettingsManager =
         RealDebugSettingsManager(storage)
+
+    // The browser hides the debug section (AppCapabilities.showDebugSection = false), so developer
+    // options always read off; the legacy migration still runs exactly once.
+    @Provides @SingleIn(AppScope::class)
+    fun provideSageDebugSettingsManager(storage: Storage): SageDebugSettingsManager =
+        migratedDebugSettingsManager(storage, developerOptionsVisible = false)
+
+    @Provides @SingleIn(AppScope::class)
+    fun provideListItemOverlayProvider(
+        debugSettingsManager: SageDebugSettingsManager,
+        coroutineScope: CoroutineScope,
+        dispatchers: SageDispatchers,
+    ): ListItemOverlayProvider = ListItemOverlayProvider(
+        debugSettingsManager = debugSettingsManager,
+        coroutineScope = coroutineScope,
+        dispatchers = dispatchers,
+    )
 
     // The real store reads crash files off disk (jvmShared, no JS variant). The browser has no such
     // sink, so the crash-log screen sees an always-empty store rather than dragging in file I/O.

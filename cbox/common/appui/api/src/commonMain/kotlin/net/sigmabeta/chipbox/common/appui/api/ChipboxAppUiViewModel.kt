@@ -25,6 +25,7 @@ import net.sigmabeta.sage.appcomm.SageEvent
 import net.sigmabeta.sage.appinfo.AppInfo
 import net.sigmabeta.sage.di.AppScope
 import net.sigmabeta.sage.logging.Hatchet
+import net.sigmabeta.sage.settings.GeneralSettingsManager
 import net.sigmabeta.sage.settings.ThemeMode
 
 @ContributesIntoMap(AppScope::class, binding = binding<ViewModel>())
@@ -32,6 +33,7 @@ import net.sigmabeta.sage.settings.ThemeMode
 @Inject
 class ChipboxAppUiViewModel(
     settingsManager: ChipboxSettingsManager,
+    generalSettingsManager: GeneralSettingsManager,
     debugSettingsManager: DebugSettingsManager,
     appInfo: AppInfo,
     private val hatchet: Hatchet,
@@ -45,7 +47,7 @@ class ChipboxAppUiViewModel(
     val isDebugBuild: Boolean = appInfo.isDebug
 
     /** The user's persisted theme choice; drives `ChipboxTheme`'s light/dark scheme. */
-    val themeMode: StateFlow<ThemeMode> = settingsManager.getThemeMode()
+    val themeMode: StateFlow<ThemeMode> = generalSettingsManager.getThemeMode()
         .stateIn(viewModelScope, SharingStarted.Eagerly, ThemeMode.DEFAULT)
 
     /** The user's persisted brand/plain typefaces, applied by `ChipboxTheme`. */

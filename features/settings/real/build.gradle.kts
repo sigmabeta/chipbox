@@ -15,7 +15,14 @@ kotlin {
             dependencies {
                 api(projects.features.settings.api)
 
+                implementation(libs.sage.common.ui.settingsScreen)
+                implementation(libs.sage.common.settings.general)
+                implementation(libs.sage.common.coroutines)
                 implementation(projects.cbox.common.ui.list.api)
+                implementation(projects.cbox.common.ui.chrome.api)
+                implementation(libs.sage.common.list)
+                implementation(libs.sage.common.ui.listScreens)
+                implementation(libs.sage.common.ui.voyager)
                 implementation(projects.cbox.common.ui.fonts.api)
                 implementation(projects.cbox.common.appcomm.api)
                 // Host-policy flags (library administration, debug surfaces) shared with Home and

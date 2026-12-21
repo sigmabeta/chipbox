@@ -23,7 +23,9 @@ import net.sigmabeta.chipbox.ui.fonts.ChipboxFont
 import net.sigmabeta.sage.appcomm.SageEvent
 import net.sigmabeta.sage.appinfo.AppInfo
 import net.sigmabeta.sage.logging.BluntHatchet
+import net.sigmabeta.sage.settings.GeneralSettingsManager
 import net.sigmabeta.sage.settings.ThemeMode
+import net.sigmabeta.sage.testing.FakeStorage
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
@@ -57,19 +59,19 @@ class ChipboxAppUiViewModelTest {
     }
 
     @Test
-    fun `themeMode seeds with the settings manager's initial value`() = runTest {
-        val settings = FakeChipboxSettingsManager(initialThemeMode = ThemeMode.LIGHT)
-        val vm = viewModel(settings, FakeDebugSettingsManager(), testAppInfo)
+    fun `themeMode seeds with the shared general settings manager's stored value`() = runTest {
+        val general = GeneralSettingsManager(FakeStorage(mapOf("setting.general.theme" to "LIGHT")))
+        val vm = viewModel(FakeChipboxSettingsManager(), FakeDebugSettingsManager(), testAppInfo, general = general)
         assertEquals(ThemeMode.LIGHT, vm.themeMode.first())
     }
 
     @Test
-    fun `themeMode updates as the settings flow emits`() = runTest {
-        val settings = FakeChipboxSettingsManager(initialThemeMode = ThemeMode.SYSTEM)
-        val vm = viewModel(settings, FakeDebugSettingsManager(), testAppInfo)
+    fun `themeMode updates as the shared theme flow emits`() = runTest {
+        val general = GeneralSettingsManager(FakeStorage())
+        val vm = viewModel(FakeChipboxSettingsManager(), FakeDebugSettingsManager(), testAppInfo, general = general)
         assertEquals(ThemeMode.SYSTEM, vm.themeMode.first())
 
-        settings.setThemeMode(ThemeMode.DARK)
+        general.setThemeMode(ThemeMode.DARK)
         assertEquals(ThemeMode.DARK, vm.themeMode.first { it == ThemeMode.DARK })
     }
 
@@ -215,5 +217,6 @@ class ChipboxAppUiViewModelTest {
         debug: DebugSettingsManager,
         appInfo: AppInfo,
         telemetry: FakeChipboxTelemetry = FakeChipboxTelemetry(),
-    ) = ChipboxAppUiViewModel(settings, debug, appInfo, BluntHatchet(), telemetry)
+        general: GeneralSettingsManager = GeneralSettingsManager(FakeStorage()),
+    ) = ChipboxAppUiViewModel(settings, general, debug, appInfo, BluntHatchet(), telemetry)
 }

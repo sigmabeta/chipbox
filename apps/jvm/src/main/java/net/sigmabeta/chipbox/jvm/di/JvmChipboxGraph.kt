@@ -23,6 +23,7 @@ import net.sigmabeta.chipbox.telemetry.real.TelemetryBindings
 import net.sigmabeta.sage.appinfo.AppInfo
 import net.sigmabeta.sage.coroutines.bindings.AppScopeBindings
 import net.sigmabeta.sage.coroutines.bindings.JvmDispatcherBindings
+import net.sigmabeta.sage.debug.ListItemOverlayProvider
 import net.sigmabeta.sage.di.AppScope
 import net.sigmabeta.sage.logging.Hatchet
 import net.sigmabeta.sage.storage.common.Storage
@@ -84,6 +85,9 @@ interface JvmChipboxGraph : ViewModelGraph {
     /** App-lifetime scope (Default dispatcher, SupervisorJob) from SAGE's `AppScopeBindings`; the
      *  media-control bridge collects the Director's flows on it. */
     val appScope: CoroutineScope
+
+    /** Effective list-item debug overlay flag, handed to the renderer suite at the root. */
+    val listItemOverlayProvider: ListItemOverlayProvider
 
     /** Live speaker used by the desktop UI. */
     val liveSpeaker: SourceDataLineSpeaker

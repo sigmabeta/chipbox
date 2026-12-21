@@ -14,6 +14,7 @@ kotlin {
             dependencies {
                 api(projects.cbox.common.debug.api)
 
+                api(libs.sage.common.settings.general)
                 implementation(libs.sage.common.storage.common)
             }
         }

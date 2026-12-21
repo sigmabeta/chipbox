@@ -18,6 +18,7 @@ import net.sigmabeta.sage.analytics.Analytics
 import net.sigmabeta.sage.appinfo.AppInfo
 import net.sigmabeta.sage.coroutines.bindings.AllDefaultDispatcherBindings
 import net.sigmabeta.sage.coroutines.bindings.AppScopeBindings
+import net.sigmabeta.sage.debug.ListItemOverlayProvider
 import net.sigmabeta.sage.di.AppScope
 import net.sigmabeta.sage.logging.Hatchet
 import net.sigmabeta.sage.ui.StringProvider
@@ -67,6 +68,9 @@ interface WebChipboxGraph : ViewModelGraph {
     // `RealDebugInfoManager` uses for its hot state.
     val director: Director
     val appScope: CoroutineScope
+
+    /** Effective list-item debug overlay flag, handed to the renderer suite at the root. */
+    val listItemOverlayProvider: ListItemOverlayProvider
 
     // Observes the Director and records qualifying plays to the localStorage-backed history
     // repository. `JsMain` calls observe() once at startup, mirroring apps/jvm's `Main`.
