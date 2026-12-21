@@ -56,7 +56,8 @@ Grouped by role (commonMain unless noted):
   Pushed screens are `DestinationScreen`s that can name their route key; parameterized
   ones have distinct keys (`GameDetail:$id`, etc.) and value equality. Search's root
   hides the top bar and Now Playing hides the top bar and mini-player
-  (`ShellChromeScreen`); Now Playing is a `TablessScreen`. Settings is also a `TablessScreen`
+  (`ShellChromeScreen`); Now Playing is a `TablessScreen` (its chrome is a documented exception
+  to the shared UI guidelines; see `CODING_STANDARDS.md`). Settings is also a `TablessScreen`
   and renders SAGE's shared settings screen.
 
 - **Browser-history seam** — `ChipboxBrowserNavigation.kt`: `ChipboxBrowserNavigation`

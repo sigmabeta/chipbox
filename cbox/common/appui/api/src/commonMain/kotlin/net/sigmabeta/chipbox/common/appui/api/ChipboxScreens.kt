@@ -355,6 +355,7 @@ private object ComponentLibraryScreen : DestinationScreen {
  * Pushed onto the active tab's stack from the mini-player (or Home's now-playing card), so it renders
  * inside the shell with the nav bar in place. It draws its own header and transport, so the shell's
  * top bar and the mini-player are hidden while it is on top; as a [TablessScreen] it selects no tab.
+ * This is a documented exception to the shared UI guidelines; see `CODING_STANDARDS.md`.
  */
 internal object NowPlayingScreen : DestinationScreen, TablessScreen, ShellChromeScreen {
     override val destination: Any get() = NowPlaying

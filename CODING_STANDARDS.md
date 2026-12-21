@@ -50,10 +50,23 @@ broken case rather than passing by accident.
 
 Every Compose screen follows [`sage/docs/ui-guidelines.md`](sage/docs/ui-guidelines.md): the SAGE
 scaffold and top bar, the shared settings screen reached from the top-bar menu, low-detail
-`*NameCaption*` rows with one datum per field (never joined or templated facts), shared components
-and theme, and the immersive exception (hide the shell chrome, no floating back control; tapping the
-content brings the chrome back and platform Back leaves). A new UI component belongs in SAGE when
-another app could need it; see the guidelines' "Reuse existing SAGE UI components first".
+`*NameCaption*` rows with one datum per field, shared components and theme, and the immersive
+exception. A new UI component belongs in SAGE when another app could need it; see the guidelines'
+"Reuse existing SAGE UI components first".
+
+Chipbox has two documented exceptions to the shared guidelines:
+
+- **Now Playing chrome** — Now Playing keeps its own in-content top bar (session type, source
+  name and back caret) and hides the shell top bar and mini-player overlay while keeping the nav
+  bar, instead of following the scaffold/top-bar rules or the immersive-chrome exception.
+- **Joined captions on low-detail rows** — pre-existing rows that combine several data keep their
+  captions instead of one datum per field: Error Log (`time · tag · thread`) and Crash Log
+  (`exception · timestamp`, `build · flavor · thread`) diagnostic captions; comma-joined artist
+  names in Game Detail track rows, Now Playing, Player Status, the Home now-playing card and
+  Playback Status; and Scan Status / Rescan Status change rows (`kind · N tracks`).
+
+These exceptions are intentional; keep them documented here if they change. Everything else
+follows the shared guidelines.
 
 ## Module READMEs track the public surface
 
