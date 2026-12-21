@@ -225,7 +225,7 @@ private fun sampleModel(
     sessionTypeLabel = "Playing from game",
     sessionSourceName = "Mega Man 2",
     title = "Dr. Wily Stage 1",
-    artistsCaption = artists.firstOrNull()?.name ?: "Takashi Tateishi",
+    artistsCaption = artists.joinToString(", ") { it.name }.ifEmpty { "Takashi Tateishi" },
     gameTitle = "Mega Man 2",
     isPlaying = isPlaying,
     isBuffering = isBuffering,

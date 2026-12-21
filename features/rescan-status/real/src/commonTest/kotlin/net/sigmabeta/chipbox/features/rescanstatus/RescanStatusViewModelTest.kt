@@ -260,32 +260,6 @@ class RescanStatusViewModelTest {
     }
 
     @Test
-    fun `event rows keep the kind as the only caption datum`() {
-        val state = RescanStatusState(
-            phase = ScanPhase.COMPLETE,
-            events = listOf(
-                ScanEventItem(1L, "Chrono Trigger", ScanEventKind.ADDED, 60, gameId = 1L, imageUrl = null),
-                ScanEventItem(2L, "Mega Man 2", ScanEventKind.UPDATED, 18, gameId = 2L, imageUrl = null),
-                ScanEventItem(3L, "Gone", ScanEventKind.REMOVED, 0, gameId = null, imageUrl = null),
-            ),
-        )
-        val rows = state.toListItems(FakeStringProvider.ids()).filterIsInstance<ImageNameCaptionListModel>()
-
-        assertEquals(
-            listOf(
-                ChipboxStringId.RESCAN_STATUS_EVENT_REMOVED.toString(),
-                ChipboxStringId.RESCAN_STATUS_EVENT_UPDATED.toString(),
-                ChipboxStringId.RESCAN_STATUS_EVENT_ADDED.toString(),
-            ),
-            rows.map { it.caption },
-        )
-        rows.forEach { row ->
-            assertTrue("tracks" !in row.caption, "count must not be appended to the kind caption")
-            assertTrue(" · " !in row.caption, "kind caption must not pack facts")
-        }
-    }
-
-    @Test
     fun `current file renders as a Scanning row inside the Progress section`() {
         val state = RescanStatusState(phase = ScanPhase.SCANNING, currentFile = "chrono.spc")
         // The only image rows would be Changes entries; there are none, and the file shows as a

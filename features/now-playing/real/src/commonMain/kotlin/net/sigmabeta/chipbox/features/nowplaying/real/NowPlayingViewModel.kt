@@ -196,7 +196,18 @@ class NowPlayingViewModel(
                     emit(ChipboxEvent.NavigateTo(Playlists(trackIds, suggestedSetlistName())))
                 }
 
-            NowPlayingAction.ContentTapped -> emit(SageEvent.ShowUiChrome)
+            NowPlayingAction.BackClicked -> emit(SageEvent.NavigateBack(source = "NowPlaying"))
+
+            NowPlayingAction.PlayerSettingsClicked -> emit(
+                // Placeholder until a real Player Settings destination screen exists.
+                SageEvent.ShowSnackbar(
+                    stringProvider.getString(
+                        ChipboxStringId.NOW_PLAYING_SNACKBAR_PLAYER_SETTINGS_COMING_SOON
+                    ),
+                    withDismissAction = true,
+                    source = "NowPlaying",
+                )
+            )
 
             is NowPlayingAction.SeekRequested -> director.request(SessionRequest.Seek(action.positionMs))
 

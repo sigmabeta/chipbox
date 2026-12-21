@@ -55,10 +55,9 @@ Grouped by role (commonMain unless noted):
   screen only, everything else goes to the app), the tab roots and pushed screens.
   Pushed screens are `DestinationScreen`s that can name their route key; parameterized
   ones have distinct keys (`GameDetail:$id`, etc.) and value equality. Search's root
-  hides the top bar and Now Playing uses the immersive exception — it hides the top bar, nav
-  bar and mini-player (`ShellChromeScreen`), with a tap on its content restoring the SAGE
-  chrome; Now Playing is a `TablessScreen`. Settings is also a `TablessScreen` and renders
-  SAGE's shared settings screen.
+  hides the top bar and Now Playing hides the top bar and mini-player
+  (`ShellChromeScreen`); Now Playing is a `TablessScreen`. Settings is also a `TablessScreen`
+  and renders SAGE's shared settings screen.
 
 - **Browser-history seam** — `ChipboxBrowserNavigation.kt`: `ChipboxBrowserNavigation`
   (built by `chipboxBrowserNavigation(history, capabilities)`), SAGE's

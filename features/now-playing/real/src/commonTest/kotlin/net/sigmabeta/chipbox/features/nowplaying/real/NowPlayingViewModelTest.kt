@@ -29,6 +29,7 @@ import net.sigmabeta.chipbox.player.director.PlayerErrorEvent
 import net.sigmabeta.chipbox.player.director.PlayerState
 import net.sigmabeta.chipbox.player.director.fake.FakeDirector
 import net.sigmabeta.chipbox.repository.fake.FakeRepository
+import net.sigmabeta.chipbox.strings.api.ChipboxStringId
 import net.sigmabeta.chipbox.telemetry.FavoriteKind
 import net.sigmabeta.chipbox.telemetry.TelemetryAction
 import net.sigmabeta.chipbox.telemetry.TelemetryDetail
@@ -132,62 +133,6 @@ class NowPlayingViewModelTest {
         val director = FakeDirector()
         val vm = newViewModel(director)
         assertTrue(vm.events.first() is SageEvent.NavigateBack)
-    }
-
-    @Test
-    fun `title reports the session source with the session type as its subtitle`() = runTest(dispatcher) {
-        val director = FakeDirector()
-        val vm = newViewModel(director)
-        director.emitMetadata(trackOf(7L, "Aria", gameTitle = "Iron Quest"))
-        director.emitSession(Session(type = SessionType.GAME, contentId = 1L))
-
-        val state = vm.state.first { it.track?.id == 7L && it.session?.type == SessionType.GAME }
-        val title = state.title(FakeStringProvider.ids())
-
-        assertEquals("Iron Quest", title.title)
-        assertEquals("NOW_PLAYING_SESSION_TYPE_GAME_PLAYING", title.subtitle)
-        assertTrue(title.shouldShowBack)
-    }
-
-    @Test
-    fun `title falls back to the session type when the session has no source name`() = runTest(dispatcher) {
-        val director = FakeDirector()
-        val vm = newViewModel(director)
-        director.emitMetadata(trackOf(7L, "Aria"))
-        director.emitSession(Session(type = SessionType.ALL_TRACKS, contentId = 0L))
-
-        val state = vm.state.first { it.track?.id == 7L && it.session?.type == SessionType.ALL_TRACKS }
-        val title = state.title(FakeStringProvider.ids())
-
-        assertEquals("NOW_PLAYING_SESSION_TYPE_ALL_TRACKS_PLAYING", title.title)
-        assertNull(title.subtitle)
-        assertTrue(title.shouldShowBack)
-    }
-
-    @Test
-    fun `artistsCaption shows only the primary artist`() = runTest(dispatcher) {
-        val director = FakeDirector()
-        val vm = newViewModel(director)
-        val primary = Artist(id = 1L, name = "Primary Artist", photoUrl = null, tracks = null, games = null)
-        val featured = Artist(id = 2L, name = "Featured Artist", photoUrl = null, tracks = null, games = null)
-        val track = Track(
-            id = 7L,
-            path = "/library/aria.psf",
-            source = "test",
-            title = "Aria",
-            trackLengthMs = 60_000L,
-            trackNumber = 0,
-            fadeLengthMs = 0L,
-            game = null,
-            artists = listOf(primary, featured),
-            platform = Platform.OTHER,
-        )
-        director.emitMetadata(track)
-
-        val model = vm.state.first { it.track?.id == 7L }.toContent(FakeStringProvider.ids())
-        assertEquals("Primary Artist", model.artistsCaption)
-        assertFalse("Featured Artist" in model.artistsCaption, "caption must not join artists")
-        assertFalse("," in model.artistsCaption)
     }
 
     // ---- transport actions ----
@@ -306,10 +251,10 @@ class NowPlayingViewModelTest {
     }
 
     @Test
-    fun `ContentTapped brings the shell chrome back`() = runTest(dispatcher) {
+    fun `BackClicked emits NavigateBack`() = runTest(dispatcher) {
         val vm = newViewModel(FakeDirector())
-        val event = collectAndDispatch(vm, NowPlayingAction.ContentTapped)
-        assertEquals(SageEvent.ShowUiChrome, event)
+        val event = collectAndDispatch(vm, NowPlayingAction.BackClicked)
+        assertTrue(event is SageEvent.NavigateBack)
     }
 
     @Test
@@ -336,6 +281,16 @@ class NowPlayingViewModelTest {
 
         assertTrue(event is ChipboxEvent.NavigateTo)
         assertEquals(Playlists(listOf(3L, 1L, 2L)), event.destination)
+    }
+
+    @Test
+    fun `PlayerSettingsClicked surfaces the coming-soon snackbar`() = runTest(dispatcher) {
+        // Placeholder until the player settings screen lands. Asserting the resource id (not its
+        // text) so the test fails loud when the route is wired and the author updates the assertion.
+        val vm = newViewModel(FakeDirector())
+        val event = collectAndDispatch(vm, NowPlayingAction.PlayerSettingsClicked)
+        assertTrue(event is SageEvent.ShowSnackbar)
+        assertEquals("${ChipboxStringId.NOW_PLAYING_SNACKBAR_PLAYER_SETTINGS_COMING_SOON}", event.message)
     }
 
     // ---- metadata tag context menu ----

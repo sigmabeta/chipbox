@@ -62,9 +62,6 @@ class ScanStatusHomeModuleTest {
         assertNull(card.dismissAction, "An in-progress scan can't be dismissed")
         val change = card.rows().filterIsInstance<ImageNameCaptionListModel>().single()
         assertEquals("MyGame", change.name)
-        assertEquals(ChipboxStringId.RESCAN_STATUS_EVENT_ADDED.toString(), change.caption)
-        assertTrue("tracks" !in change.caption, "count must not be appended to the kind caption")
-        assertTrue(" · " !in change.caption, "kind caption must not pack facts")
         assertEquals(HomeAction.GameClicked(9L), change.clickAction)
     }
 

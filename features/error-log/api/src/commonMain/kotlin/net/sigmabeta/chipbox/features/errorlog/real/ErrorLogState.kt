@@ -4,7 +4,7 @@ import net.sigmabeta.chipbox.strings.api.ChipboxStringId
 import net.sigmabeta.sage.appcomm.SageAction
 import net.sigmabeta.sage.components.EmptyStateListModel
 import net.sigmabeta.sage.components.ListModel
-import net.sigmabeta.sage.components.NameCaptionValueListModel
+import net.sigmabeta.sage.components.NameCaptionListModel
 import net.sigmabeta.sage.components.TitleBarModel
 import net.sigmabeta.sage.list.ListState
 import net.sigmabeta.sage.logging.HatchetError
@@ -34,14 +34,21 @@ data class ErrorLogState(
         return errors.mapIndexed { index, error -> errorRow(index, error) }
     }
 
-    // Each field carries one datum: the message as name, the wall-clock time as caption, and the
-    // tag (or thread when no tag is present) as the trailing value. tag/thread are blank for the
-    // commonMain Hatchets (BasicHatchet/BluntHatchet, which don't walk the stack).
-    private fun errorRow(index: Int, error: HatchetError) = NameCaptionValueListModel(
+    private fun errorRow(index: Int, error: HatchetError) = NameCaptionListModel(
         dataId = index.toLong(),
         name = error.message,
-        caption = formatErrorTimestamp(error.timestamp),
-        value = error.tag.ifBlank { error.thread },
+        caption = caption(error),
         clickAction = SageAction.Noop,
     )
+
+    // "12:34:56 · SomeTag · main". tag/thread are blank for the commonMain Hatchets
+    // (BasicHatchet/BluntHatchet, which don't walk the stack), so drop the empty pieces.
+    private fun caption(error: HatchetError): String =
+        listOf(formatErrorTimestamp(error.timestamp), error.tag, error.thread)
+            .filter { it.isNotBlank() }
+            .joinToString(SEPARATOR)
+
+    private companion object {
+        private const val SEPARATOR = " · "
+    }
 }

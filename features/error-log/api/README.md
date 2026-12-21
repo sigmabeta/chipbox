@@ -11,7 +11,7 @@ KMP so the desktop UI builds the same screen.
 | File | What it is |
 | --- | --- |
 | `ErrorLog.kt` | `@Serializable data object ErrorLog` — the route key for the error-log screen. |
-| `ErrorLogState.kt` | Maps each `HatchetError` to a `NameCaptionValueListModel` (message as name, wall-clock time as caption, tag — or thread when untagged — as value; one datum per field). `dataId` is the list index. Empty list renders an `EmptyStateListModel`. |
+| `ErrorLogState.kt` | Maps each `HatchetError` to a `NameCaptionListModel` (message as name; `"12:34:56 · tag · thread"` caption, blank pieces dropped). `dataId` is the list index. Empty list renders an `EmptyStateListModel`. |
 | `ErrorTimestamp.kt` | `formatErrorTimestamp(epochMs, zone)` — wall-clock time-of-day (`HH:mm:ss`) via SAGE's `formatTimestamp`; common code, so the browser formats it too. |
 
 ## Why depend on this module

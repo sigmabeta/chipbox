@@ -104,7 +104,11 @@ class ScanStatusHomeModule(
     private fun changeRow(change: Change) = ImageNameCaptionListModel(
         dataId = change.id,
         name = change.name,
-        caption = stringProvider.getString(change.kind.labelId()),
+        caption = if (change.kind == ChangeKind.REMOVED) {
+            stringProvider.getString(change.kind.labelId())
+        } else {
+            "${stringProvider.getString(change.kind.labelId())} · ${change.trackCount} tracks"
+        },
         sourceInfo = SourceInfo(info = change.imageUrl),
         imagePlaceholder = Icon.Album,
         // Added/updated games open their detail screen; a removed game is gone, so no tap.
@@ -170,6 +174,7 @@ private class Change(
     val id: Long,
     val name: String,
     val kind: ChangeKind,
+    val trackCount: Int,
     val gameId: Long?,
     val imageUrl: String?,
 )
@@ -248,13 +253,13 @@ private class Accumulator {
             is ScannerEvent.FileScanned -> currentFile = event.name
 
             is ScannerEvent.GameFoundEvent ->
-                changes.add(Change(nextChangeId++, event.name, ChangeKind.ADDED, event.id, event.imageUrl))
+                changes.add(Change(nextChangeId++, event.name, ChangeKind.ADDED, event.trackCount, event.id, event.imageUrl))
 
             is ScannerEvent.GameUpdated ->
-                changes.add(Change(nextChangeId++, event.name, ChangeKind.UPDATED, event.id, event.imageUrl))
+                changes.add(Change(nextChangeId++, event.name, ChangeKind.UPDATED, event.trackCount, event.id, event.imageUrl))
 
             is ScannerEvent.GameRemoved ->
-                changes.add(Change(nextChangeId++, event.name, ChangeKind.REMOVED, gameId = null, imageUrl = null))
+                changes.add(Change(nextChangeId++, event.name, ChangeKind.REMOVED, 0, gameId = null, imageUrl = null))
 
             ScannerEvent.Unknown -> Unit
         }

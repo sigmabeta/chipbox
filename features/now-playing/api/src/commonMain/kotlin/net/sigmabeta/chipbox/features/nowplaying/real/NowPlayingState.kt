@@ -45,25 +45,17 @@ data class NowPlayingState(
     val trackFavorite: Boolean = false,
 ) : FreeformState<NowPlayingModel>() {
 
-    override fun title(stringProvider: StringProvider): TitleBarModel {
-        val sourceName = sessionSourceName(stringProvider)
-        val typeLabel = sessionTypeLabel(stringProvider)
-        return TitleBarModel(
-            title = sourceName
-                .ifEmpty { typeLabel }
-                .ifEmpty { stringProvider.getString(ChipboxStringId.NOW_PLAYING_SCREEN_TITLE) },
-            subtitle = typeLabel.takeIf { sourceName.isNotEmpty() && it.isNotEmpty() },
-            shouldShowBack = true,
-        )
-    }
+    override fun title(stringProvider: StringProvider) = TitleBarModel(
+        title = stringProvider.getString(ChipboxStringId.NOW_PLAYING_SCREEN_TITLE),
+        shouldShowBack = true,
+    )
 
     override fun toContent(stringProvider: StringProvider): NowPlayingModel = NowPlayingModel(
         artwork = SourceInfo(info = track?.game?.photoUrl),
         sessionTypeLabel = sessionTypeLabel(stringProvider),
         sessionSourceName = sessionSourceName(stringProvider),
         title = track?.title.orEmpty(),
-        // One datum per field: show the primary artist; the full list lives in the ARTISTS menu.
-        artistsCaption = track?.artists?.firstOrNull()?.name.orEmpty(),
+        artistsCaption = track?.artists?.joinToString(", ") { it.name }.orEmpty(),
         gameTitle = track?.game?.title.orEmpty(),
         isPlaying = playback?.state?.isPlaying() == true,
         isBuffering = playback?.state == PlayerState.BUFFERING,

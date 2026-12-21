@@ -7,7 +7,6 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
@@ -83,7 +82,6 @@ fun ChipboxAppUi(
         val snackbarHostState = remember { SnackbarHostState() }
         val snackbarScope = rememberCoroutineScope()
         val navigatorRef = remember { ShellNavigatorRef() }
-        val uiChromeHidden = remember { mutableStateOf(false) }
         val currentOnNavigate by rememberUpdatedState(onNavigate)
         val navigationObserver: (Any) -> Unit = remember { { destination -> currentOnNavigate?.invoke(destination) } }
 
@@ -123,8 +121,6 @@ fun ChipboxAppUi(
                 onNavigateBack = { navigatorRef.current?.back() },
                 onOpenUrl = onOpenUrl,
                 onCopyToClipboard = onCopyToClipboard,
-                onShowUiChrome = { uiChromeHidden.value = false },
-                onHideUiChrome = { uiChromeHidden.value = true },
                 onUnhandled = appUiViewModel::logUnhandledEvent,
             )
         }
@@ -171,8 +167,6 @@ fun ChipboxAppUi(
             LocalScreenLifecycleOwner provides LocalLifecycleOwner.current,
             // Debug "image loader = FAKE" → render generated gradient art instead of fetching.
             LocalForceFakeImages provides forceFakeImages,
-            // Full-screen screens hide the shell chrome through ShowUiChrome/HideUiChrome.
-            LocalUiChromeHidden provides uiChromeHidden.value,
         ) {
             ChipboxShell(
                 host = host,

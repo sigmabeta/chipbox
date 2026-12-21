@@ -6,7 +6,6 @@ import net.sigmabeta.chipbox.features.nowplaying.NowPlaying
 import net.sigmabeta.chipbox.models.Artist
 import net.sigmabeta.chipbox.models.Game
 import net.sigmabeta.chipbox.models.Platform
-import net.sigmabeta.chipbox.common.playerstatus.api.PLAYER_STATUS_TAG
 import net.sigmabeta.chipbox.models.Track
 import net.sigmabeta.chipbox.player.common.RepeatMode
 import net.sigmabeta.chipbox.player.common.Session
@@ -27,28 +26,6 @@ import kotlin.test.assertTrue
  * when the player is idle — then drives the real menu over the [net.sigmabeta.chipbox.player.director.fake.FakeDirector].
  */
 class NowPlayingTest {
-
-    @Test
-    fun nowPlayingHidesShellChromeUntilTheContentIsTapped() = runChipboxUiTest {
-        val track = singleArtistTrack()
-        startNowPlaying(track = track, session = allTracksSession())
-        waitForContent(track.title)
-
-        assertFalse(hasTag(SHELL_TOP_BAR_TAG), "the top bar starts hidden")
-        assertFalse(hasTag(NAV_RAIL_TAG), "the nav rail starts hidden")
-        assertFalse(hasTag(NAV_BAR_TAG), "the nav bar starts hidden")
-        assertFalse(hasTag(PLAYER_STATUS_TAG), "the mini-player overlay is hidden on Now Playing")
-
-        click(track.title)
-
-        assertTrue(hasTag(SHELL_TOP_BAR_TAG), "tapping the content brings the top bar back")
-        assertTitle("Playing all tracks")
-        assertTrue(
-            hasTag(NAV_RAIL_TAG) || hasTag(NAV_BAR_TAG),
-            "tapping the content brings the navigation chrome back",
-        )
-        assertFalse(hasTag(PLAYER_STATUS_TAG), "the mini-player overlay stays hidden on Now Playing")
-    }
 
     @Test
     fun trackInfoTapOpensLinksGameRowNavigates() = runChipboxUiTest {
@@ -268,11 +245,6 @@ class NowPlayingTest {
         // The real CONTROLS-row strings for an off/sequential session (strings-now-playing.xml).
         const val REPEAT_OFF_LABEL = "Playing sequentially"
         const val SHUFFLE_OFF_LABEL = "Playing in order"
-
-        // SAGE's shell chrome tags (kept in sync with SAGE's nav-scaffold and tab-shell).
-        const val SHELL_TOP_BAR_TAG = "sage-tab-shell-top-bar"
-        const val NAV_RAIL_TAG = "sage-nav-rail"
-        const val NAV_BAR_TAG = "sage-nav-bar"
 
         // Kept in sync with the NOW_PLAYING_*_TAG constants in NowPlayingContent.kt.
         const val TRACK_INFO_TAG = "NowPlayingTrackInfo"

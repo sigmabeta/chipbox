@@ -29,11 +29,14 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import net.sigmabeta.chipbox.common.ui.components.api.playPauseContentDescription
@@ -41,6 +44,7 @@ import net.sigmabeta.sage.appcomm.ActionSink
 import net.sigmabeta.sage.time.ClockHours
 import net.sigmabeta.sage.time.formatClock
 import net.sigmabeta.sage.ui.Icon
+import net.sigmabeta.sage.ui.composables.CrossfadeText
 import net.sigmabeta.sage.ui.vector
 import kotlin.time.Duration.Companion.milliseconds
 
@@ -48,6 +52,63 @@ private val TransportPlayPauseSize = 80.dp
 private val TransportSkipSize = 64.dp
 private val TransportToggleSize = 48.dp
 private val CacheBarHeight = 15.dp
+
+@Composable
+internal fun ColumnScope.TopBar(model: NowPlayingModel, actionSink: ActionSink) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        IconButton(
+            onClick = { actionSink.sendAction(NowPlayingAction.BackClicked) },
+        ) {
+            Icon(
+                imageVector = Icon.Caret.vector(),
+                contentDescription = null,
+            )
+        }
+
+        Column(
+            modifier = Modifier.weight(1.0f)
+        ) {
+            if (model.sessionTypeLabel.isNotEmpty()) {
+                CrossfadeText(
+                    text = model.sessionTypeLabel,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    textModifier = Modifier.fillMaxWidth(),
+                )
+                if (model.sessionSourceName.isNotEmpty()) {
+                    CrossfadeText(
+                        text = model.sessionSourceName,
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        textAlign = TextAlign.Center,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        textModifier = Modifier.fillMaxWidth(),
+                    )
+                }
+            }
+        }
+
+        // Temporarily hidden — kept in the layout (invisible, non-interactive) so it holds its
+        // slot and the title column stays centered. Restore visibility when the overflow returns.
+        IconButton(
+            onClick = { actionSink.sendAction(NowPlayingAction.PlayerSettingsClicked) },
+            modifier = Modifier.alpha(0f),
+            enabled = false,
+        ) {
+            Icon(
+                imageVector = Icon.Overflow.vector(),
+                contentDescription = null,
+            )
+        }
+    }
+}
 
 @Composable
 internal fun ColumnScope.ProgressSection(

@@ -6,7 +6,6 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Stable
-import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -65,12 +64,6 @@ internal class ChipboxShellHost(
 internal val LocalChipboxShellHost = staticCompositionLocalOf<ChipboxShellHost> {
     error("LocalChipboxShellHost not provided")
 }
-
-/**
- * Whether a full-screen screen (the immersive Now Playing player) has hidden the app chrome through
- * `SageEvent.HideUiChrome`. Screens opt into hiding it; the shell's other routes ignore this state.
- */
-internal val LocalUiChromeHidden = compositionLocalOf { false }
 
 /** One of Chipbox's three tabs: its nav item and the root screen at the bottom of its stack. */
 private class ChipboxTab(
@@ -194,8 +187,6 @@ internal fun buildOuterSink(
     onNavigateBack: () -> Unit,
     onOpenUrl: (String) -> Unit,
     onCopyToClipboard: (label: String, text: String) -> Unit,
-    onShowUiChrome: () -> Unit,
-    onHideUiChrome: () -> Unit,
     onUnhandled: (SageEvent) -> Unit,
 ): (SageEvent) -> Unit = { event ->
     when (event) {
@@ -204,10 +195,6 @@ internal fun buildOuterSink(
         }
 
         is SageEvent.NavigateBack -> onNavigateBack()
-
-        SageEvent.ShowUiChrome -> onShowUiChrome()
-
-        SageEvent.HideUiChrome -> onHideUiChrome()
 
         is ChipboxEvent.OpenUrl -> onOpenUrl(event.url)
 

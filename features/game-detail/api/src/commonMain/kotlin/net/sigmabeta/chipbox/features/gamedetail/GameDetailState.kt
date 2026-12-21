@@ -189,15 +189,11 @@ data class GameDetailState(
 
         val active = track.id == playingTrackId
 
-        // One datum per field: the primary artist only; the game's full artist list lives in the
-        // Artists section and each artist opens its own detail screen.
-        val primaryArtist = track.artists.orEmpty().firstOrNull()?.name.orEmpty()
-
-        return if (captionPerTrack && primaryArtist.isNotEmpty()) {
+        return if (captionPerTrack) {
             NameCaptionValueListModel(
                 dataId = dataId,
                 name = track.title,
-                caption = primaryArtist,
+                caption = track.artists.orEmpty().joinToString { it.name },
                 value = length,
                 clickAction = clickAction,
                 active = active,

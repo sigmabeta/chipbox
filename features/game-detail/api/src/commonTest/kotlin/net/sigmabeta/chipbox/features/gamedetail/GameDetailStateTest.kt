@@ -2,7 +2,6 @@ package net.sigmabeta.chipbox.features.gamedetail
 
 import net.sigmabeta.chipbox.models.Artist
 import net.sigmabeta.chipbox.models.Game
-import net.sigmabeta.chipbox.models.Platform
 import net.sigmabeta.chipbox.models.Track
 import net.sigmabeta.sage.appcomm.LCE
 import net.sigmabeta.sage.components.CtaListModel
@@ -10,13 +9,11 @@ import net.sigmabeta.sage.components.LabelValueListModel
 import net.sigmabeta.sage.components.ListModel
 import net.sigmabeta.sage.components.LoadingItemListModel
 import net.sigmabeta.sage.components.LoadingType
-import net.sigmabeta.sage.components.NameCaptionValueListModel
 import net.sigmabeta.sage.components.SectionHeaderListModel
 import net.sigmabeta.sage.components.SectionListModel
 import net.sigmabeta.sage.testing.FakeStringProvider
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 class GameDetailStateTest {
@@ -69,46 +66,6 @@ class GameDetailStateTest {
         val infoSection = sections.single { section -> section.sectionItems.any { it is LabelValueListModel } }
         assertTrue(infoSection.sectionItems.first() is SectionHeaderListModel)
         assertEquals(4, infoSection.sectionItems.count { it is LabelValueListModel })
-    }
-
-    @Test
-    fun `multi-artist track caption shows only the primary artist`() {
-        val primary = Artist(id = 1L, name = "Primary Artist", photoUrl = null, tracks = null, games = null)
-        val featured = Artist(id = 2L, name = "Featured Artist", photoUrl = null, tracks = null, games = null)
-        val track = Track(
-            id = 1L,
-            path = "/library/song.spc",
-            source = "test",
-            title = "Opening Theme",
-            trackLengthMs = 65_000L,
-            trackNumber = 1,
-            fadeLengthMs = 0L,
-            game = null,
-            artists = listOf(primary, featured),
-            platform = Platform.OTHER,
-        )
-        val game = Game(
-            id = 1L,
-            title = "Chrono Trigger",
-            photoUrl = null,
-            artists = listOf(primary, featured),
-            tracks = listOf(track),
-        )
-        val state = GameDetailState(
-            game = LCE.Content(game),
-            tracks = LCE.Content(listOf(track)),
-            artists = LCE.Content(listOf(primary, featured)),
-        )
-
-        val row = state.toListItems(FakeStringProvider.ids())
-            .filterIsInstance<SectionListModel>()
-            .flatMap { it.sectionItems }
-            .filterIsInstance<NameCaptionValueListModel>()
-            .single { it.name == "Opening Theme" }
-
-        assertEquals("Primary Artist", row.caption)
-        assertFalse(featured.name in row.caption, "caption must not join multiple artists")
-        assertFalse("," in row.caption)
     }
 
     private fun loadingState(): List<ListModel> {
