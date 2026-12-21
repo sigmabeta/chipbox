@@ -42,6 +42,7 @@ class NowPlayingTest {
         click(track.title)
 
         assertTrue(hasTag(SHELL_TOP_BAR_TAG), "tapping the content brings the top bar back")
+        assertTitle("Playing all tracks")
         assertTrue(
             hasTag(NAV_RAIL_TAG) || hasTag(NAV_BAR_TAG),
             "tapping the content brings the navigation chrome back",

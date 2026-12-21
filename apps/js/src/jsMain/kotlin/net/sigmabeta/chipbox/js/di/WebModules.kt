@@ -591,11 +591,14 @@ object WebSettingsModule {
     fun provideChipboxDebugSettingsManager(storage: Storage): DebugSettingsManager =
         RealDebugSettingsManager(storage)
 
-    // The browser hides the debug section (AppCapabilities.showDebugSection = false), so developer
-    // options always read off; the legacy migration still runs exactly once.
+    // Developer options follow the host capabilities (the browser hides the debug section), so
+    // they always read off there; the legacy migration still runs exactly once.
     @Provides @SingleIn(AppScope::class)
-    fun provideSageDebugSettingsManager(storage: Storage): SageDebugSettingsManager =
-        migratedDebugSettingsManager(storage, developerOptionsVisible = false)
+    fun provideSageDebugSettingsManager(
+        storage: Storage,
+        capabilities: AppCapabilities,
+    ): SageDebugSettingsManager =
+        migratedDebugSettingsManager(storage, developerOptionsVisible = capabilities.showDebugSection)
 
     @Provides @SingleIn(AppScope::class)
     fun provideListItemOverlayProvider(

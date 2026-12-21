@@ -135,6 +135,36 @@ class NowPlayingViewModelTest {
     }
 
     @Test
+    fun `title reports the session source with the session type as its subtitle`() = runTest(dispatcher) {
+        val director = FakeDirector()
+        val vm = newViewModel(director)
+        director.emitMetadata(trackOf(7L, "Aria", gameTitle = "Iron Quest"))
+        director.emitSession(Session(type = SessionType.GAME, contentId = 1L))
+
+        val state = vm.state.first { it.track?.id == 7L && it.session?.type == SessionType.GAME }
+        val title = state.title(FakeStringProvider.ids())
+
+        assertEquals("Iron Quest", title.title)
+        assertEquals("NOW_PLAYING_SESSION_TYPE_GAME_PLAYING", title.subtitle)
+        assertTrue(title.shouldShowBack)
+    }
+
+    @Test
+    fun `title falls back to the session type when the session has no source name`() = runTest(dispatcher) {
+        val director = FakeDirector()
+        val vm = newViewModel(director)
+        director.emitMetadata(trackOf(7L, "Aria"))
+        director.emitSession(Session(type = SessionType.ALL_TRACKS, contentId = 0L))
+
+        val state = vm.state.first { it.track?.id == 7L && it.session?.type == SessionType.ALL_TRACKS }
+        val title = state.title(FakeStringProvider.ids())
+
+        assertEquals("NOW_PLAYING_SESSION_TYPE_ALL_TRACKS_PLAYING", title.title)
+        assertNull(title.subtitle)
+        assertTrue(title.shouldShowBack)
+    }
+
+    @Test
     fun `artistsCaption shows only the primary artist`() = runTest(dispatcher) {
         val director = FakeDirector()
         val vm = newViewModel(director)

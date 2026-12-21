@@ -17,6 +17,7 @@ import net.sigmabeta.chipbox.crash.CrashReportStore
 import net.sigmabeta.chipbox.debug.DebugSettingsManager
 import net.sigmabeta.chipbox.debug.ImageLoaderSource
 import net.sigmabeta.chipbox.debug.fake.FakeDebugSettingsManager
+import net.sigmabeta.chipbox.debug.real.migratedDebugSettingsManager
 import net.sigmabeta.chipbox.debuginfo.DebugInfoManager
 import net.sigmabeta.chipbox.debuginfo.fake.FakeDebugInfoManager
 import net.sigmabeta.chipbox.favorites.FavoritesRepository
@@ -221,8 +222,11 @@ interface TestAppGraph : ViewModelGraph {
 
     @Provides
     @SingleIn(AppScope::class)
-    fun provideSageDebugSettingsManager(storage: FakeStorage): SageDebugSettingsManager =
-        SageDebugSettingsManager(storage)
+    fun provideSageDebugSettingsManager(
+        storage: FakeStorage,
+        capabilities: AppCapabilities,
+    ): SageDebugSettingsManager =
+        migratedDebugSettingsManager(storage, developerOptionsVisible = capabilities.showDebugSection)
 
     @Provides
     @SingleIn(AppScope::class)

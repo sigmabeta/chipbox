@@ -21,6 +21,7 @@ kotlin {
 
         named("commonTest") {
             dependencies {
+                implementation(libs.sage.common.debug)
                 implementation(libs.sage.testing.testSupport)
             }
         }

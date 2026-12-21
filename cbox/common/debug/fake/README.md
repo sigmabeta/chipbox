@@ -11,7 +11,7 @@ ViewModel toggled the right value. For tests and previews only.
 
 | File | What it is |
 | --- | --- |
-| `FakeDebugSettingsManager.kt` | Implements `DebugSettingsManager` over one `MutableStateFlow` per setting. Constructor takes seed values (defaulting to each enum's `DEFAULT` and `shouldShowDebug = false`). Each `set*` writes the flow and appends to a `set*Calls` list for assertions. |
+| `FakeDebugSettingsManager.kt` | Implements `DebugSettingsManager` over one `MutableStateFlow` per setting. Constructor takes seed values (defaulting to each enum's `DEFAULT`). Each `set*` writes the flow and appends to a `set*Calls` list for assertions. |
 
 ## Why depend on this module
 
@@ -22,8 +22,8 @@ depends on `:api` and is wired to `:real` via `:di`.
 ## Using it
 
 ```kotlin
-val debug = FakeDebugSettingsManager(initialShouldShowDebug = true)
-viewModel.onSelectWavOutput()
+val debug = FakeDebugSettingsManager()
+viewModel.sendAction(SettingsAction.SpeakerSourceSelected(SpeakerSource.FILE))
 assertEquals(listOf(SpeakerSource.FILE), debug.setSpeakerSourceCalls)
 ```
 

@@ -49,6 +49,7 @@ val harnessDependencies: KotlinDependencyHandler.() -> Unit = {
     implementation(projects.cbox.common.scanner.fake)
     implementation(projects.cbox.common.debug.api)
     implementation(projects.cbox.common.debug.fake)
+    implementation(projects.cbox.common.debug.real)
     implementation(libs.sage.common.debug)
     implementation(libs.sage.common.settings.general)
     implementation(libs.sage.testing.testSupport)

@@ -566,8 +566,11 @@ object JvmSettingsManagersModule {
         RealDebugSettingsManager(storage)
 
     @Provides @SingleIn(AppScope::class)
-    fun provideSageDebugSettingsManager(storage: Storage): SageDebugSettingsManager =
-        migratedDebugSettingsManager(storage)
+    fun provideSageDebugSettingsManager(
+        storage: Storage,
+        capabilities: AppCapabilities,
+    ): SageDebugSettingsManager =
+        migratedDebugSettingsManager(storage, developerOptionsVisible = capabilities.showDebugSection)
 
     @Provides @SingleIn(AppScope::class)
     fun provideListItemOverlayProvider(

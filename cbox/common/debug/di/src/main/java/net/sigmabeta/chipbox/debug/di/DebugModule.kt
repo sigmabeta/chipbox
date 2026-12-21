@@ -5,6 +5,7 @@ import dev.zacsweers.metro.ContributesTo
 import dev.zacsweers.metro.Provides
 import dev.zacsweers.metro.SingleIn
 import kotlinx.coroutines.CoroutineScope
+import net.sigmabeta.chipbox.capabilities.AppCapabilities
 import net.sigmabeta.chipbox.debug.DebugSettingsManager
 import net.sigmabeta.chipbox.debug.real.RealDebugSettingsManager
 import net.sigmabeta.chipbox.debug.real.migratedDebugSettingsManager
@@ -24,8 +25,11 @@ object DebugModule {
 
     @Provides
     @SingleIn(AppScope::class)
-    fun provideSageDebugSettingsManager(storage: Storage): SageDebugSettingsManager =
-        migratedDebugSettingsManager(storage)
+    fun provideSageDebugSettingsManager(
+        storage: Storage,
+        capabilities: AppCapabilities,
+    ): SageDebugSettingsManager =
+        migratedDebugSettingsManager(storage, developerOptionsVisible = capabilities.showDebugSection)
 
     @Provides
     @SingleIn(AppScope::class)

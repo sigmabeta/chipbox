@@ -3,12 +3,10 @@ plugins {
     alias(chipbox.plugins.kmp.test)
 }
 
-// SettingsViewModel is commonMain now (its deps are all KMP); the build-date java.time formatting
-// became the formatLongDate expect/actual (jvm java.time + jsMain stub). SettingsRoute stays a
+// SettingsViewModel and the shared SageSettingsEntry live in commonMain. SettingsRoute is a
 // commonMain `expect` with platform actuals for the folder picker behind ChipboxEvent.PickFolder:
-// androidMain (SAF OpenDocumentTree), jvmMain (push the in-app :features:folder-picker screen —
-// replaces the old Swing JFileChooser), and an enforcement-only jsMain stub that just forwards
-// events.
+// androidMain and jvmMain both push the in-app :features:folder-picker screen (the Android picker
+// enforces All Files Access itself), and jsMain is an enforcement-only stub that forwards events.
 kotlin {
     sourceSets {
         named("commonMain") {
@@ -18,7 +16,6 @@ kotlin {
                 implementation(libs.sage.common.ui.settingsScreen)
                 implementation(libs.sage.common.settings.general)
                 implementation(libs.sage.common.coroutines)
-                implementation(projects.cbox.common.ui.list.api)
                 implementation(projects.cbox.common.ui.chrome.api)
                 implementation(libs.sage.common.list)
                 implementation(libs.sage.common.ui.listScreens)
@@ -43,7 +40,7 @@ kotlin {
                 implementation(projects.features.errorLog.api)
                 // CrashLog route key for SettingsAction.CrashLogClicked -> NavigateTo.
                 implementation(projects.features.crashLog.api)
-                // ComponentLibrary route key for SettingsAction.ComponentLibraryClicked -> NavigateTo.
+                // ComponentLibrary route key for SageSettingsAction.ComponentLibraryClicked -> NavigateTo.
                 implementation(projects.features.componentLibrary.api)
                 // ManageLibrary route key for SettingsAction.ManageLibraryClicked -> NavigateTo.
                 implementation(projects.features.manageLibrary.api)
@@ -52,7 +49,6 @@ kotlin {
 
                 implementation(libs.sage.common.appinfo)
                 implementation(libs.sage.common.ui.components)
-                implementation(libs.sage.common.time)
                 implementation(libs.kotlinx.collections.immutable)
             }
         }

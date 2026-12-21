@@ -117,14 +117,14 @@ JVM classpath.
   feature `<Name>Action` extends sage's `SageAction`; rows are sage `ListModel`s;
   rendering goes `ListState.toActual()` → `ListStateActual` →
   `ChipboxListEntry` → sage `ListScreen`/`GridScreen` → `ListModel.Content()`
-  (which consults chipbox's `ChipboxRenderers.contentFor` for the Chipbox-owned
-  rows — `NowPlayingHomeCardListModel`, `ScanStatusCardListModel` — and falls
+  (which consults chipbox's `chipboxRenderers(showListItemDebugOverlay).contentFor` for the
+  Chipbox-owned rows — `NowPlayingHomeCardListModel`, `ScanStatusCardListModel` — and falls
   through to SAGE's built-in renderers for the rest).
   See `feature-screens.md`.
 - **Strings**: chipbox defines `ChipboxStringId` (enum) and injects sage's
   `StringProvider`. Android, JVM and web all build a `MapStringProvider` with SAGE's
-  shared `loadStringTable(ChipboxStringId.entries + SageComponentStringId.entries,
-  Res.allStringResources)` from the compiled Compose Multiplatform resources
+  shared `loadStringTable(ChipboxStringId.entries + SageComponentStringId.entries +
+  SageSettingsStringId.entries, Res.allStringResources)` from the compiled Compose Multiplatform resources
   (`:cbox:common:strings:real`); composables resolve text through SAGE's
   `LocalSageStringProvider` / `.text()` helpers. The CLI reads the same strings
   from the classpath (`CliStringLoader`).
@@ -165,7 +165,7 @@ JVM classpath.
 |---|---|---|
 | Logging | `Hatchet` + `AndroidHatchet` | injects it everywhere |
 | Build | `sage.*` plugins, `libs.versions.toml` | `chipbox.*` plugins layered on top |
-| List UI | `ListState`, `ListModel`, `ListScreen`/`GridScreen`, the `ui/composables` renderer suite, `StringProvider`, `Icon` | `ChipboxListViewModel`, `<Name>State/Action`, `ChipboxListEntry`, `ChipboxStringId`, `ChipboxRenderers` (own rows via `contentFor`) |
+| List UI | `ListState`, `ListModel`, `ListScreen`/`GridScreen`, the `ui/composables` renderer suite, `StringProvider`, `Icon` | `ChipboxListViewModel`, `<Name>State/Action`, `ChipboxListEntry`, `ChipboxStringId`, `chipboxRenderers` (own rows via `contentFor`, overlay flag wired by `ProvideChipboxText`) |
 | DI | `AppScope` marker | `ChipboxAppGraph` + 21 binding containers (Metro) |
 | Nav | `RouteDescriptor`/`ArgType` contracts | Voyager wiring in `ChipboxScreens.kt` |
 | Theme | `SageTheme` (multiplatform wrapper), `ThemedSystemBars` | `ChipboxTheme` (palette, pixel fonts, swap + ripple) |
