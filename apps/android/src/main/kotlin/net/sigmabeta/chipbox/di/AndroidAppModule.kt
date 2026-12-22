@@ -7,7 +7,6 @@ import dev.zacsweers.metro.Named
 import dev.zacsweers.metro.Provides
 import dev.zacsweers.metro.SingleIn
 import kotlinx.coroutines.runBlocking
-import net.sigmabeta.chipbox.AndroidBuildInfo
 import net.sigmabeta.chipbox.BuildFlags
 import net.sigmabeta.chipbox.capabilities.AppCapabilities
 import net.sigmabeta.chipbox.contentsource.LibrarySource
@@ -30,6 +29,7 @@ import net.sigmabeta.sage.ui.strings.loadStringTable
 import net.sigmabeta.chipbox.telemetry.real.TelemetryAndroidHatchet
 import net.sigmabeta.chipbox.telemetry.real.TelemetryErrorForwarder
 import net.sigmabeta.sage.appinfo.AppInfo
+import net.sigmabeta.sage.appinfo.readAppInfo
 import net.sigmabeta.sage.di.AppScope
 import net.sigmabeta.sage.logging.Hatchet
 import net.sigmabeta.sage.ui.StringProvider
@@ -89,7 +89,7 @@ object AndroidAppModule {
 
     @Provides
     @SingleIn(AppScope::class)
-    fun provideAppInfo(context: Context): AppInfo = AndroidBuildInfo.appInfo(context)
+    fun provideAppInfo(context: Context): AppInfo = readAppInfo(context, isDebug = BuildFlags.DEBUG)
 
     // Android manages its own library and keeps the full debug surface.
     @Provides

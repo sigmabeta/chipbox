@@ -1,14 +1,15 @@
 # build-logic/git
 
 Two dependency-free plugins. `chipbox.telemetry.config` is described under "Telemetry
-endpoint" below. The `chipbox.build.identity` plugin: build branch, commit and commit time for the
-Android app's `build-info.properties` asset and the benchmark APK's
-`benchmark-build-info.properties` asset (its `chipboxCommit`/`sageCommit`).
+endpoint" below. The `chipbox.build.identity` plugin: build branch, commit and commit time from
+`.git`. Only `:device-bench` applies it, for the `chipboxCommit`/`sageCommit` in the benchmark APK's
+`benchmark-build-info.properties` asset. The Android app's own `build-info.properties` comes from
+SAGE (`sageAndroidApp { buildInfoAsset = true }`), as the desktop and web build info does.
 
-It lives in its own included build rather than in `:convention` so that applying
-it does not drag paparazzi/metro/AGP onto the build script classpath of
-`:apps:android` and `:device-bench` — both of which need nothing else from
-chipbox's convention layer. It therefore declares **no dependencies**.
+They live in their own included build rather than in `:convention` so that applying
+one does not drag paparazzi/metro/AGP onto the build script classpath of the apps
+and `:device-bench`, which need nothing else from chipbox's convention layer. The
+build therefore declares **no dependencies**.
 
 Why these stay in chipbox rather than SAGE, and what would retire them, is in
 `docs/adr/0005-app-local-build-logic.md`.
@@ -23,9 +24,9 @@ plugins {
 androidComponents {
     onVariants { variant ->
         val writeBuildInfo = tasks.register<WriteBuildInfo>("write${variant.name.capitalized()}BuildInfo") {
-            fileName = "build-info.properties"
-            entries.put("branch", buildIdentity.branch())
-            entries.put("commitTimeMs", buildIdentity.commitTimeMs())
+            fileName = "benchmark-build-info.properties"
+            entries.put("chipboxCommit", buildIdentity.shortCommit(rootDir))
+            entries.put("sageCommit", buildIdentity.shortCommit(File(rootDir, "sage")))
         }
         variant.sources.assets?.addGeneratedSourceDirectory(writeBuildInfo, WriteBuildInfo::outputDirectory)
     }
@@ -51,7 +52,8 @@ without `.git` (Docker build context, source tarball) reports `unknown`. The com
 needs the commit object, so it runs `git log -1 --format=%ct` — at execution time only.
 `-Pchipbox.build.branch` / `-Pchipbox.build.commit` / `-Pchipbox.build.timeMs` (or
 `CHIPBOX_BUILD_BRANCH` / `CHIPBOX_BUILD_COMMIT` / `CHIPBOX_BUILD_TIME_MS`) override the
-checkout identity.
+checkout identity, and here the property wins over the variable. The apps' build info reads the
+same names through SAGE, where the variable wins.
 
 ## Telemetry endpoint: `chipbox.telemetry.config`
 

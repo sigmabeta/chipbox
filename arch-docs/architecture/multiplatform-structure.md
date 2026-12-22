@@ -105,9 +105,9 @@ Chipbox plugins (in `build-logic/convention/src/main/kotlin/`, applied as
   them into a generated asset the app reads at runtime. Use it instead of
   `providers.exec { git … }` or a `buildConfigField`: a value read while
   configuring invalidates the configuration cache on every commit, and one in
-  generated code makes every commit recompile. The desktop and web apps take
-  their build info from SAGE (`DesktopBuildInfo`, `WebBuildInfo`); this plugin
-  serves Android and the device benchmark until SAGE covers them (ADR-0005).
+  generated code makes every commit recompile. The apps take their build info from
+  SAGE (`DesktopBuildInfo`, `WebBuildInfo`, and Android's `build-info.properties`
+  asset); this plugin serves only the device benchmark (ADR-0005).
 
 Browser-only modules (`cbox/web/*` libraries and `apps/js-worker`) use no
 convention plugin: they apply the raw `org.jetbrains.kotlin.multiplatform` plugin
