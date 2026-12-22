@@ -48,5 +48,11 @@ class RealChipboxSettingsManager(private val storage: Storage) : ChipboxSettings
         const val KEY_SHUFFLE_SKIP_SHORT = "setting.shuffle.skip_short_tracks"
         const val KEY_VOLUME_NORMALIZATION = "setting.audio.volume_normalization"
         const val KEY_FADE_IN = "setting.audio.fade_in"
+
+        /**
+         * Where Chipbox stored the theme (`LIGHT`, `DARK` or `SYSTEM`) before SAGE owned that setting.
+         * Every app passes it to SAGE's `migratedGeneralSettingsManager`, so users keep their theme.
+         */
+        const val KEY_LEGACY_THEME_MODE = "setting.theme.mode"
     }
 }

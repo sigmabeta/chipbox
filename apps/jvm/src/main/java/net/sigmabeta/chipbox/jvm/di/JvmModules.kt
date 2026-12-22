@@ -79,13 +79,13 @@ import net.sigmabeta.chipbox.scanner.real.RealScanner
 import net.sigmabeta.chipbox.settings.ChipboxSettingsManager
 import net.sigmabeta.chipbox.settings.ResamplerMode
 import net.sigmabeta.chipbox.settings.real.RealChipboxSettingsManager
-import net.sigmabeta.chipbox.settings.real.migratedGeneralSettingsManager
 import net.sigmabeta.sage.appinfo.AppInfo
 import net.sigmabeta.sage.coroutines.SageDispatchers
 import net.sigmabeta.sage.debug.ListItemOverlayProvider
 import net.sigmabeta.sage.di.AppScope
 import net.sigmabeta.sage.logging.Hatchet
 import net.sigmabeta.sage.settings.GeneralSettingsManager
+import net.sigmabeta.sage.settings.migratedGeneralSettingsManager
 import net.sigmabeta.sage.settings.DebugSettingsManager as SageDebugSettingsManager
 import net.sigmabeta.sage.storage.common.PropertiesFileStorage
 import net.sigmabeta.sage.storage.common.Storage
@@ -559,7 +559,7 @@ object JvmSettingsManagersModule {
 
     @Provides @SingleIn(AppScope::class)
     fun provideGeneralSettingsManager(storage: Storage): GeneralSettingsManager =
-        migratedGeneralSettingsManager(storage)
+        migratedGeneralSettingsManager(storage, RealChipboxSettingsManager.KEY_LEGACY_THEME_MODE)
 
     @Provides @SingleIn(AppScope::class)
     fun provideChipboxDebugSettingsManager(storage: Storage): DebugSettingsManager =

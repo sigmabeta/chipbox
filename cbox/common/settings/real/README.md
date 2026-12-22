@@ -1,22 +1,20 @@
 # `:cbox:common:settings:real`
 
-> Production `ChipboxSettingsManager` and the theme migration into SAGE's `GeneralSettingsManager`.
+> Production `ChipboxSettingsManager`, and the key Chipbox's old theme setting migrates from.
 
 The `:real` module for Chipbox settings: `RealChipboxSettingsManager` backs each
 setting from `:cbox:common:settings:api` with a key/value entry in the shared
 SAGE `Storage`, exposing reactive `savedStringFlow` reads and `saveString`
-writes. `migratedGeneralSettingsManager(storage)` returns SAGE's shared
-`GeneralSettingsManager` wrapped to copy Chipbox's legacy theme key
-(`setting.theme.mode`) once to SAGE's `setting.general.theme` when the new key is
-unset and the legacy value is valid; the new key always wins and the legacy key is
-left in place.
+writes. The theme is SAGE's setting (`GeneralSettingsManager`). Chipbox used to store
+it under `setting.theme.mode` (`RealChipboxSettingsManager.KEY_LEGACY_THEME_MODE`), so
+every app builds that manager with SAGE's `migratedGeneralSettingsManager(storage,
+legacyThemeKey)`, which copies the old value over once.
 
 ## Contents
 
 | File | What it is |
 | --- | --- |
-| `RealChipboxSettingsManager.kt` | Implements `ChipboxSettingsManager` over `Storage`. Enum settings persist by `.name` through SAGE's `saveEnum`/`enumFlow` (an unknown name reads as the default); the boolean toggles (`shuffleSkipsShortTracks`, `volumeNormalizationEnabled`, `fadeInEnabled`) default to `true` when unset. Storage keys are `const`s in its companion (`setting.*`). |
-| `GeneralSettingsMigration.kt` | Wraps a `Storage` so SAGE's theme key lazily copies the legacy theme key on first collection, with `MigratedGeneralSettingsManagerTest` covering copy-once, precedence and invalid values. |
+| `RealChipboxSettingsManager.kt` | Implements `ChipboxSettingsManager` over `Storage`. Enum settings persist by `.name` through SAGE's `saveEnum`/`enumFlow` (an unknown name reads as the default); the boolean toggles (`shuffleSkipsShortTracks`, `volumeNormalizationEnabled`, `fadeInEnabled`) default to `true` when unset. Storage keys are `const`s in its companion (`setting.*`), including the legacy theme key; `MigratedGeneralSettingsManagerTest` proves that key's stored values still migrate. |
 
 ## Why depend on this module
 
@@ -30,7 +28,7 @@ bind this implementation (and SAGE's migrated `GeneralSettingsManager`) into
 
 ```kotlin
 val settings: ChipboxSettingsManager = RealChipboxSettingsManager(storage)
-val general = migratedGeneralSettingsManager(storage)
+val general = migratedGeneralSettingsManager(storage, RealChipboxSettingsManager.KEY_LEGACY_THEME_MODE)
 settings.setResamplerMode(ResamplerMode.LINEAR)
 ```
 
@@ -39,4 +37,4 @@ settings.setResamplerMode(ResamplerMode.LINEAR)
 - **Plugin:** `sage.kmp` + `sage.kmp.js`
 - **Targets:** Android + JVM; JS (Node) when built with `-Psage.js`
 - **Source set:** `commonMain`
-- **SAGE/module dependencies:** `:cbox:common:settings:api` (api), `sage.common.settings.general` (api), `sage.common.storage.common` (impl); tests use `sage.testing.testSupport` `FakeStorage`
+- **SAGE/module dependencies:** `:cbox:common:settings:api` (api), `sage.common.storage.common` (impl); tests use `sage.common.settings.general` and `sage.testing.testSupport` `FakeStorage`
