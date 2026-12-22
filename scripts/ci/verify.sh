@@ -98,6 +98,9 @@ VERIFY_GRADLE_FLAGS=(--build-cache --configuration-cache --console=plain)
 VERIFY_TASKS=(
   "daemon-args|shell|sage/scripts/check-daemon-args.sh"
   "static-analysis|fn|verify_static_analysis"
+  # CI's js-lint job: the JS-only modules exist only under -Psage.js=true, which the root
+  # ktlintCheck/detekt task above never enables.
+  "js-lint|gradle|:apps:js:ktlintCheck :apps:js:detekt :apps:js-worker:ktlintCheck :apps:js-worker:detekt :cbox:web:emulators:ktlintCheck :cbox:web:emulators:detekt -Psage.js=true -Dorg.gradle.isolated-projects=false -Dorg.gradle.configureondemand=false --no-parallel --continue -Pchipbox.skipNative"
   "docker-release|shell|scripts/ci/verify-docker-release.sh"
   # The download page generator against stub `gh` fixtures: no network, no build, no token.
   "download-page|shell|scripts/tests/gen-download-page-test.sh"

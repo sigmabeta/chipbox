@@ -57,6 +57,31 @@ jobs:
       cache-password: ${{ secrets.GRADLE_CACHE_PASSWORD }}
       cache-encryption-key: ${{ secrets.GRADLE_ENCRYPTION_KEY }}
 
+  js-lint:
+    # The JS-only modules (apps/js, apps/js-worker, cbox/web/emulators) exist only when
+    # -Psage.js=true, so static-analysis's ktlint/detekt never sees them. Lint exactly those
+    # modules in the web toolchain's mode on every pull request and push.
+    needs: static-analysis
+    runs-on: ubuntu-latest
+    steps:
+      - uses: sigmabeta/sage/.github/actions/setup@v14
+        with:
+          android-native: 'false'
+          lfs: 'false'
+          cache-url: ${{ vars.GRADLE_CACHE_URL }}
+          cache-user: ${{ secrets.GRADLE_CACHE_USER || 'ci' }}
+          cache-password: ${{ secrets.GRADLE_CACHE_PASSWORD }}
+          cache-encryption-key: ${{ secrets.GRADLE_ENCRYPTION_KEY }}
+      - name: Lint the JS-only modules
+        run: >-
+          ./gradlew
+          :apps:js:ktlintCheck :apps:js:detekt
+          :apps:js-worker:ktlintCheck :apps:js-worker:detekt
+          :cbox:web:emulators:ktlintCheck :cbox:web:emulators:detekt
+          -Psage.js=true -Dorg.gradle.isolated-projects=false
+          -Dorg.gradle.configureondemand=false --no-parallel
+          --continue --build-cache --no-daemon --max-workers=2 -Pchipbox.skipNative
+
   web:
     # The browser app has its own toolchain: Kotlin/JS + webpack need Node/Yarn, the nine emulator
     # modules need a pinned Emscripten SDK, and the deployable artifact is the Docker image. Nothing
