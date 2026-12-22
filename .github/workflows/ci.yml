@@ -152,7 +152,8 @@ jobs:
       # explicit module tasks cover tests jvmTest doesn't reach either: the Android library's
       # Robolectric test (:cbox:android:services:api:testDebugUnitTest), the host benchmark CLI's
       # plain-JVM tests (:testing:host-bench:test), the desktop app's tests (:apps:jvm:test), the
-      # Ktor server's plain-JVM tests (:apps:server:test) and the Android app's Robolectric tests
+      # Ktor server's plain-JVM tests (:apps:server:test), the terminal CLI's plain-JVM tests
+      # (:apps:cli:test) and the Android app's Robolectric tests
       # (:apps:android:testDebugUnitTest). Explicit paths only: a bare testDebugUnitTest selector
       # would re-record Paparazzi goldens on screenshot modules. skipNative matches the setup's
       # android-native: 'false' — none of these needs the emulator .so libs.
@@ -160,7 +161,7 @@ jobs:
         run: >-
           xvfb-run -a ./gradlew jvmTest buildLogicTest
           :cbox:android:services:api:testDebugUnitTest :testing:host-bench:test
-          :apps:jvm:test :apps:server:test :apps:android:testDebugUnitTest
+          :apps:jvm:test :apps:server:test :apps:cli:test :apps:android:testDebugUnitTest
           --continue --build-cache --no-daemon --max-workers=2 -Pchipbox.skipNative
       - uses: actions/upload-artifact@v4
         if: always()
