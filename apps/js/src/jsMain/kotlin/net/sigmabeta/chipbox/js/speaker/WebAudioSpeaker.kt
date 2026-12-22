@@ -19,6 +19,7 @@ import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withTimeoutOrNull
 import net.sigmabeta.chipbox.player.buffer.AudioBuffer
 import net.sigmabeta.chipbox.player.buffer.ConsumerBufferManager
+import net.sigmabeta.chipbox.player.common.SHORTS_PER_FRAME
 import net.sigmabeta.chipbox.player.common.setTimeoutOnEventLoop
 import net.sigmabeta.chipbox.player.resampler.Resampler
 import net.sigmabeta.chipbox.player.resampler.ResamplerDebugInfo
@@ -497,7 +498,6 @@ class WebAudioSpeaker(
         /** Capture phase, so a handler that stops propagation cannot hide the activation. */
         const val ACTIVATION_LISTENER_CAPTURE = true
         const val MILLIS_PER_SECOND = 1_000L
-        const val SHORTS_PER_FRAME = 2
 
         /** One worklet init attempt (module fetch + node + resume). The retry gets its own budget. */
         const val INIT_TIMEOUT_MS = 4_000L

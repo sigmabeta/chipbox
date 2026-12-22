@@ -9,6 +9,7 @@ import net.sigmabeta.chipbox.js.wasm.ChipboxTwosfModule
 import net.sigmabeta.chipbox.js.wasm.loadChipboxTwosf
 import net.sigmabeta.chipbox.js.wasm.TwosfWasmCore
 import net.sigmabeta.chipbox.js.wasm.mirrorDirToMemfs
+import net.sigmabeta.chipbox.player.common.SHORTS_PER_FRAME
 import net.sigmabeta.chipbox.player.emulators.Emulator
 import okio.FileSystem
 import okio.Path.Companion.toPath
@@ -102,8 +103,6 @@ class WasmTwosfEmulator(
     override fun getSampleRateInternal(): Int = core?.sampleRate() ?: 44100
 
     companion object {
-        private const val SHORTS_PER_FRAME = 2
-
         @Suppress("ObjectPropertyName")
         private var loadedModule: ChipboxTwosfModule? = null
 

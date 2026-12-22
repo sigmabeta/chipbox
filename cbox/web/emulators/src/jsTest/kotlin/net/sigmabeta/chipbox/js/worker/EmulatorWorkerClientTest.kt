@@ -36,6 +36,15 @@ class EmulatorWorkerClientTest {
     }
 
     @Test
+    fun startingTheWorkerClearsTheStartTimeout() = runTest {
+        val harness = Harness()
+
+        harness.started(this)
+
+        assertEquals(0, harness.timers.scheduled, "the start timeout is cleared once the worker answers")
+    }
+
+    @Test
     fun aSecondCallerWaitingOnTheFirstStartGetsTheWorkerWhenTheFirstIsCancelled() = runTest {
         val harness = Harness()
         val first = launch { harness.client.ensureStarted() }
@@ -414,10 +423,15 @@ class EmulatorWorkerClientTest {
     /** Timers that run only when the test says so; [now] is the fake clock in ms. */
     class FakeTimers {
         var now = 0.0
-        private val due = mutableListOf<Pair<Double, () -> Unit>>()
+        private val due = mutableListOf<Timer>()
 
-        fun schedule(ms: Int, block: () -> Unit) {
-            due += (now + ms) to block
+        private class Timer(val at: Double, val block: () -> Unit)
+
+        /** Schedules [block] and returns the handle that cancels it. */
+        fun schedule(ms: Int, block: () -> Unit): () -> Unit {
+            val timer = Timer(now + ms, block)
+            due += timer
+            return { due.remove(timer) }
         }
 
         /** Timers waiting to run. */
@@ -427,10 +441,10 @@ class EmulatorWorkerClientTest {
         fun runDue(ms: Int) {
             val target = now + ms
             while (true) {
-                val next = due.filter { it.first <= target }.minByOrNull { it.first } ?: break
+                val next = due.filter { it.at <= target }.minByOrNull { it.at } ?: break
                 due.remove(next)
-                now = next.first
-                next.second()
+                now = next.at
+                next.block()
             }
             now = target
         }

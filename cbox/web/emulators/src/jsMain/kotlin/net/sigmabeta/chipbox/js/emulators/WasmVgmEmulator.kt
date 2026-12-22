@@ -8,6 +8,7 @@ import kotlinx.coroutines.async
 import net.sigmabeta.chipbox.js.wasm.ChipboxVgmModule
 import net.sigmabeta.chipbox.js.wasm.loadChipboxVgm
 import net.sigmabeta.chipbox.js.wasm.VgmWasmCore
+import net.sigmabeta.chipbox.player.common.SHORTS_PER_FRAME
 import net.sigmabeta.chipbox.player.emulators.Emulator
 import okio.FileSystem
 import okio.Path.Companion.toPath
@@ -97,8 +98,6 @@ class WasmVgmEmulator(
     override fun getSampleRateInternal(): Int = loadedSampleRate
 
     companion object {
-        private const val SHORTS_PER_FRAME = 2
-
         @Suppress("ObjectPropertyName")
         private var loadedModule: ChipboxVgmModule? = null
 

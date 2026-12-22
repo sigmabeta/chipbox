@@ -3,6 +3,7 @@ package net.sigmabeta.chipbox.js.worker
 import kotlinx.coroutines.CancellationException
 import net.sigmabeta.chipbox.js.emulators.WasmCores
 import net.sigmabeta.chipbox.js.wasm.WasmModuleLoadError
+import net.sigmabeta.chipbox.player.common.SHORTS_PER_FRAME
 import net.sigmabeta.chipbox.player.emulators.Emulator
 import net.sigmabeta.chipbox.player.emulators.RENDER_BUFFER_FRAMES
 import okio.FileSystem
@@ -163,6 +164,5 @@ class EmulatorWorkerHandler(
 
     private companion object {
         const val PROBE_ROOT = "/probe"
-        const val SHORTS_PER_FRAME = 2
     }
 }

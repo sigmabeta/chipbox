@@ -4,6 +4,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.withTimeout
+import net.sigmabeta.chipbox.player.common.clearTimeoutOnEventLoop
 import net.sigmabeta.chipbox.player.common.setTimeoutOnEventLoop
 import net.sigmabeta.sage.logging.Hatchet
 import org.w3c.dom.Worker
@@ -38,11 +39,13 @@ class EmulatorWorkerException(message: String) : RuntimeException(message)
 class EmulatorWorkerClient(
     private val hatchet: Hatchet,
     private val scriptUrl: String = SCRIPT_URL,
-    // Seams for tests under Node, which has no Worker: what to start and how to wait.
+    // Seams for tests under Node, which has no Worker: what to start and how to wait. [schedule]
+    // returns a handle cancelling the scheduled block.
     private val createWorker: (String) -> Worker = { url -> Worker(url) },
-    private val schedule: (ms: Int, block: () -> Unit) -> Unit = { ms, block ->
-        setTimeoutOnEventLoop(ms, block)
-        Unit
+    private val schedule: (ms: Int, block: () -> Unit) -> () -> Unit = { ms, block ->
+        val handle = setTimeoutOnEventLoop(ms, block)
+        val cancel: () -> Unit = { clearTimeoutOnEventLoop(handle) }
+        cancel
     },
     private val now: () -> Double = ::performanceNow,
 ) {
@@ -138,7 +141,10 @@ class EmulatorWorkerClient(
         val id = nextRequestId()
         val pong = CompletableDeferred<EmulatorWorkerResponse>()
         pending[id] = pong
+        var cancelStartTimeout: (() -> Unit)? = null
         pong.invokeOnCompletion { cause ->
+            cancelStartTimeout?.invoke()
+            cancelStartTimeout = null
             pending.remove(id)
             if (cause != null || worker !== created) return@invokeOnCompletion
             val reply = pong.getCompleted()
@@ -152,7 +158,7 @@ class EmulatorWorkerClient(
                 lose("The emulator worker answered ping with $reply, not protocol ${EmulatorWorkerProtocol.VERSION}")
             }
         }
-        schedule(START_TIMEOUT_MS.toInt()) {
+        cancelStartTimeout = schedule(START_TIMEOUT_MS.toInt()) {
             if (worker === created && !ready.isCompleted) {
                 lose("The emulator worker ($scriptUrl) did not answer within $START_TIMEOUT_MS ms")
             }
@@ -290,7 +296,7 @@ class EmulatorWorkerClient(
     private fun ensureTicking() {
         if (ticking || worker == null || routes.values.none { it.inFlight }) return
         ticking = true
-        schedule(LIVENESS_INTERVAL_MS, ::tick)
+        schedule(LIVENESS_INTERVAL_MS, ::tick).let {}
     }
 
     private fun tick() {

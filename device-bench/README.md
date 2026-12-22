@@ -591,6 +591,7 @@ records none, and its metrics list omits them rather than reporting a zero.
   `sage:android:logging` (the `AndroidHatchet` the axes log progress through). The
   cache probe also needs the production path it measures:
   `cbox:common:player:cache:real` (`RealPcmTrackSourceFactory`),
+  `cbox:common:player:common:api` (`SHORTS_PER_FRAME`),
   `cbox:common:player:emulators:2sf:real` (the real `TwosfEmulator` behind the counting
   decorator), `cbox:common:contentsource:file:real` (`LocalFileContentSource`),
   `cbox:common:readers:api` (`PsfReader`, to resolve `_lib` chain files), and

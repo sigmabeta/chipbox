@@ -206,7 +206,7 @@ class WorkerRenderParityTest {
                             hatchet = BasicHatchet(),
                             createWorker = { worker.worker },
                             // Liveness and start timers never fire: the in-memory worker is healthy.
-                            schedule = { _, _ -> },
+                            schedule = { _, _ -> {} },
                             now = { 0.0 },
                         )
                         val fileSystem = MemoryFileSystem { 0L }

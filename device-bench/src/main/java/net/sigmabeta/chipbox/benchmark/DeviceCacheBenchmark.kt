@@ -25,6 +25,7 @@ import net.sigmabeta.chipbox.contentsource.LocalFileContentSource
 import net.sigmabeta.chipbox.models.Track
 import net.sigmabeta.chipbox.player.cache.PcmTrackSource
 import net.sigmabeta.chipbox.player.cache.real.RealPcmTrackSourceFactory
+import net.sigmabeta.chipbox.player.common.SHORTS_PER_FRAME
 import net.sigmabeta.chipbox.player.emulators.twosf.TwosfEmulator
 import net.sigmabeta.sage.android.logging.AndroidHatchet
 import net.sigmabeta.sage.logging.Hatchet
@@ -698,7 +699,6 @@ class DeviceCacheBenchmark {
         const val SECONDS = 30
         const val TRACK_ID = 1L
         const val READ_BUFFER_FRAMES = 4096
-        const val SHORTS_PER_FRAME = 2
         const val MILLIS_PER_SECOND = 1000L
         const val MAX_PHASE_WALL_MILLIS = 180L * MILLIS_PER_SECOND
         const val NANOS_PER_SECOND = 1_000_000_000.0
