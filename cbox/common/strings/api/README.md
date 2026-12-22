@@ -48,7 +48,7 @@ thin wrapper over SAGE's `ProvideSageRenderers`); everything below reads through
 
 ## Module facts
 
-- **Plugin:** `sage.kmp` + `sage.kmp.js` + `sage.compose.kmp` + `kotlin.serialization`
+- **Plugin:** `sage.kmp` + `sage.kmp.js` + `kotlin.serialization`
 - **Targets:** Android + JVM; JS (Node) when built with `-Psage.js`
 - **Source set:** `commonMain`
 - **SAGE/module dependencies:** `api(libs.sage.common.ui.strings)` (provides
