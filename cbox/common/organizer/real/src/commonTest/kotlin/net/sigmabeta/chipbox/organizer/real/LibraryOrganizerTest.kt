@@ -1,12 +1,10 @@
 package net.sigmabeta.chipbox.organizer.real
 
-import net.sigmabeta.chipbox.models.Artist
 import net.sigmabeta.chipbox.models.Game
 import net.sigmabeta.chipbox.models.Platform
 import net.sigmabeta.chipbox.models.Track
 import net.sigmabeta.chipbox.organizer.INVALID_CATEGORY
 import net.sigmabeta.sage.testing.FakeStringProvider
-import net.sigmabeta.sage.ui.SageStringId
 import okio.FileSystem
 import okio.Path
 import okio.Path.Companion.toPath

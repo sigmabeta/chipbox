@@ -1,6 +1,5 @@
 package net.sigmabeta.chipbox.jvm.di
 
-import dev.zacsweers.metro.Binds
 import dev.zacsweers.metro.DependencyGraph
 import dev.zacsweers.metro.Named
 import dev.zacsweers.metro.Provides

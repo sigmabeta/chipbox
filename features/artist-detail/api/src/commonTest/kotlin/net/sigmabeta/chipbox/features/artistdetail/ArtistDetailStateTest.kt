@@ -3,7 +3,6 @@ package net.sigmabeta.chipbox.features.artistdetail
 import net.sigmabeta.chipbox.models.Artist
 import net.sigmabeta.sage.appcomm.LCE
 import net.sigmabeta.sage.components.CtaListModel
-import net.sigmabeta.sage.components.ListModel
 import net.sigmabeta.sage.components.LoadingItemListModel
 import net.sigmabeta.sage.components.LoadingType
 import net.sigmabeta.sage.components.SectionHeaderListModel

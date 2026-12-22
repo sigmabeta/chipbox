@@ -2,13 +2,6 @@ package net.sigmabeta.chipbox.features.settings
 
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.persistentListOf
-import net.sigmabeta.chipbox.debug.FavoritesSource
-import net.sigmabeta.chipbox.debug.GeneratorSource
-import net.sigmabeta.chipbox.debug.HistorySource
-import net.sigmabeta.chipbox.debug.ImageLoaderSource
-import net.sigmabeta.chipbox.debug.PlaylistsSource
-import net.sigmabeta.chipbox.debug.RepositorySource
-import net.sigmabeta.chipbox.debug.SpeakerSource
 import net.sigmabeta.chipbox.settings.ResamplerMode
 import net.sigmabeta.chipbox.strings.api.ChipboxStringId
 import net.sigmabeta.chipbox.ui.fonts.ChipboxFont
@@ -23,7 +16,6 @@ import net.sigmabeta.sage.components.LoadingType
 import net.sigmabeta.sage.components.NameCaptionCheckboxListModel
 import net.sigmabeta.sage.components.NameCaptionListModel
 import net.sigmabeta.sage.components.SingleTextListModel
-import net.sigmabeta.sage.ui.StringProvider
 import net.sigmabeta.sage.ui.settings.SageSettingsContribution
 import net.sigmabeta.sage.ui.settings.SageSettingsContext
 import net.sigmabeta.sage.ui.settings.SageSettingsSection
