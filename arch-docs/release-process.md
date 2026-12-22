@@ -110,9 +110,11 @@ prerelease:
 1. `prepare` (SAGE's `nightly-prepare.yml`) picks the UTC date `YYMMDD` and the tip of `main`, and
    skips when the `nightly` release already points at that commit. `force` builds anyway.
 2. `build` calls `build-dist.yml` with `mode: nightly`, the date and the commit.
-3. `publish` (`nightly-publish.yml`) deletes last night's release, moves the `nightly` tag to the
+3. `check-files` requires the Android, Linux and Windows files. The macOS `.dmg` is optional, because
+   GitHub often has no macOS runner free: without it the nightly is published and the run still ends red.
+4. `publish` (`nightly-publish.yml`) deletes last night's release, moves the `nightly` tag to the
    commit and recreates the release with tonight's assets.
-4. `pages` dispatches the site build so the download page links the new nightly.
+5. `pages` dispatches the site build so the download page links the new nightly.
 
 A nightly installs **beside** the release, never over it:
 

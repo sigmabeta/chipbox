@@ -57,11 +57,42 @@ jobs:
       cache-password: ${{ secrets.GRADLE_CACHE_PASSWORD }}
       cache-encryption-key: ${{ secrets.GRADLE_ENCRYPTION_KEY }}
 
+  # A nightly needs the Android, Linux and Windows files. The Mac installer is attached when there is
+  # one: GitHub often has no macOS runner free, which cancels that job and with it the whole `build`.
+  # So this looks at the uploaded files, not at the result of `build`. `always()` is what lets a job
+  # run after one that failed or was cancelled, here and in the two jobs below.
+  check-files:
+    needs: [prepare, build]
+    if: always() && needs.prepare.result == 'success' && needs.prepare.outputs.skip != 'true'
+    permissions:
+      actions: read
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check that every required file was built
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          built="$(gh api --paginate "repos/$GH_REPO/actions/runs/$RUN_ID/artifacts" --jq '.artifacts[].name')"
+          missing=0
+          for name in nightly-android nightly-linux nightly-windows; do
+            if ! grep -qxF "$name" <<<"$built"; then
+              echo "::error::$name was not built, so there is no nightly tonight"
+              missing=1
+            fi
+          done
+          if ! grep -qxF nightly-macos <<<"$built"; then
+            echo "::warning::The Mac installer was not built; publishing without it"
+          fi
+          exit "$missing"
+
   # Deletes last night's `nightly` release, moves the tag to this commit and recreates it with these
   # artifacts. The tag is not a version, so it never reaches the versioning code.
   publish:
-    needs: [prepare, build]
-    if: needs.prepare.outputs.skip != 'true'
+    needs: [prepare, check-files]
+    if: always() && needs.check-files.result == 'success'
     permissions:
       contents: write
       actions: read
@@ -72,6 +103,7 @@ jobs:
 
   pages:
     needs: publish
+    if: always() && needs.publish.result == 'success'
     permissions:
       actions: write
     runs-on: ubuntu-latest
