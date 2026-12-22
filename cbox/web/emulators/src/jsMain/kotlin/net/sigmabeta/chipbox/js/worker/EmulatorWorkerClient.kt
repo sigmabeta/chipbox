@@ -146,7 +146,11 @@ class EmulatorWorkerClient(
             cancelStartTimeout?.invoke()
             cancelStartTimeout = null
             pending.remove(id)
-            if (cause != null || worker !== created) return@invokeOnCompletion
+            if (worker !== created) return@invokeOnCompletion
+            if (cause != null) {
+                lose(cause.message ?: "The emulator worker's start failed")
+                return@invokeOnCompletion
+            }
             val reply = pong.getCompleted()
             if (reply is EmulatorWorkerResponse.Pong && reply.protocolVersion == EmulatorWorkerProtocol.VERSION) {
                 hatchet.i("Emulator worker started (${reply.bundle}, protocol ${reply.protocolVersion}).")

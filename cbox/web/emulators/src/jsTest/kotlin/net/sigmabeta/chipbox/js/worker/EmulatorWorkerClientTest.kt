@@ -84,6 +84,30 @@ class EmulatorWorkerClientTest {
     }
 
     @Test
+    fun aMalformedStartReplyFailsTheStartLosesTheWorkerAndTheNextUseStartsAFreshOne() = runTest {
+        val harness = Harness()
+        val start = launch {
+            val failure = assertFailsWith<EmulatorWorkerException> { harness.client.ensureStarted() }
+            assertTrue("malformed 'pong'" in (failure.message ?: ""), failure.message)
+        }
+        runCurrent()
+        val pingId = harness.workers[0].posted.single().id as Int
+        val raw: dynamic = js("({ type: 'pong' })")
+        raw.id = pingId
+        harness.workers[0].deliverRaw(raw)
+        runCurrent()
+
+        assertTrue(start.isCompleted, "a malformed start reply fails the start at once instead of hanging")
+        assertTrue(harness.workers[0].terminated, "the worker that sent a malformed start reply is replaced")
+        val second = launch { harness.client.ensureStarted() }
+        runCurrent()
+        assertEquals(2, harness.workers.size, "the next use starts a fresh worker")
+        harness.workers[1].answerPings()
+        second.join()
+        assertFalse(harness.workers[1].terminated)
+    }
+
+    @Test
     fun aWrongProtocolVersionFailsTheStart() = runTest {
         val harness = Harness()
         val first = launch { assertFailsWith<EmulatorWorkerException> { harness.client.ensureStarted() } }
