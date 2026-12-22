@@ -272,6 +272,7 @@ include(
     ":features:search:screenshot",
     ":features:settings:api",
     ":features:settings:real",
+    ":features:settings:route",
     ":features:settings:screenshot",
 )
 

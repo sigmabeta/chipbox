@@ -34,7 +34,7 @@ kotlin {
                 implementation(projects.features.home.api)
                 implementation(projects.features.library.api)
                 implementation(projects.features.search.api)
-                implementation(projects.features.settings.api)
+                implementation(projects.features.settings.route)
                 implementation(projects.features.errorLog.api)
                 implementation(projects.features.favorites.api)
                 implementation(projects.features.playlists.api)

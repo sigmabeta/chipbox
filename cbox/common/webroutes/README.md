@@ -94,8 +94,8 @@ them would pull Compose into this pure module, so only do it if the layers genui
   route keys appear in the table (home, library, search, settings, error-log, favorites, playlists,
   playlist-detail, browse-by-*, game/artist-detail, games-for-platform, tracks-for-artist,
   now-playing). Admin/debug `:api` modules stay for the policy tests that assert their keys have no
-  URL. `playlist-detail` and `component-library` come in as `:route` (key only), because their
-  `:api` reaches Coil.
+  URL. `playlist-detail`, `component-library` and `settings` come in as `:route` (key only),
+  because their `:api` reaches Coil.
 - **Keep Coil off the graph:** `coil-core-js` initialises eagerly and imports Skiko's browser-only
   runtime, so a Node test fails with `Cannot find module './js-reexport-symbols.mjs'`.
 - **Do not apply `sage.compose.kmp`:** Compose's JS distribution ships Skiko only for browsers/WASM,
