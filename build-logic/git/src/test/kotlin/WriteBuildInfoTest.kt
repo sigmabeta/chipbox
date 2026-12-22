@@ -7,19 +7,19 @@ class WriteBuildInfoTest {
 
     @Test
     fun `entries are written sorted, one key=value line each`() {
-        val text = WriteBuildInfo.render(mapOf("commitTimeMs" to "1700000000000", "branch" to "feature/a=b"))
+        val text = WriteBuildInfo.render(mapOf("second" to "1700000000000", "first" to "feature/a=b"))
 
-        assertEquals("branch=feature/a=b\ncommitTimeMs=1700000000000\n", text)
+        assertEquals("first=feature/a=b\nsecond=1700000000000\n", text)
     }
 
     @Test
     fun `an empty value is kept so the reader can tell it was unknown`() {
-        assertEquals("commitTimeMs=\n", WriteBuildInfo.render(mapOf("commitTimeMs" to "")))
+        assertEquals("second=\n", WriteBuildInfo.render(mapOf("second" to "")))
     }
 
     @Test
     fun `a line break in a value cannot start another entry`() {
-        assertEquals("branch=a b\n", WriteBuildInfo.render(mapOf("branch" to "a\nb")))
+        assertEquals("first=a b\n", WriteBuildInfo.render(mapOf("first" to "a\nb")))
     }
 
     @Test

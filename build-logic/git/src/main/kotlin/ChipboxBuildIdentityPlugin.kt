@@ -5,7 +5,7 @@ import org.gradle.api.provider.ProviderFactory
 import java.io.File
 
 /**
- * Exposes the `buildIdentity` accessors a module uses to stamp its build branch/commits, and puts
+ * Exposes the `buildIdentity` accessors a module uses to stamp its build commits, and puts
  * [WriteBuildInfo] on that module's build script classpath.
  */
 class ChipboxBuildIdentityPlugin : Plugin<Project> {
@@ -26,18 +26,13 @@ class ChipboxBuildIdentityPlugin : Plugin<Project> {
  * contents a configuration input again, so a new commit would invalidate the configuration cache.
  *
  * A container or source-tarball build has no `.git`, so the checkout's identity can be supplied
- * out of band: the `chipbox.build.branch` / `chipbox.build.commit` / `chipbox.build.timeMs`
- * Gradle properties win over the `CHIPBOX_BUILD_BRANCH` / `CHIPBOX_BUILD_COMMIT` /
- * `CHIPBOX_BUILD_TIME_MS` environment variables, which win over `.git`.
+ * out of band: the `chipbox.build.commit` Gradle property wins over the `CHIPBOX_BUILD_COMMIT`
+ * environment variable, which wins over `.git`.
  */
 open class BuildIdentity(
     private val providers: ProviderFactory,
     private val repoRoot: File,
 ) {
-    /** The current branch, or the abbreviated commit when HEAD is detached. */
-    fun branch(): Provider<String> =
-        source(GitIdentitySource.Kind.BRANCH, repoRoot, override("chipbox.build.branch", "CHIPBOX_BUILD_BRANCH"))
-
     /**
      * The abbreviated commit of the working copy at [repoDir]. The out-of-band override names this
      * checkout, so it does not leak into a submodule's own commit.
@@ -47,17 +42,6 @@ open class BuildIdentity(
         repoDir,
         if (repoDir == repoRoot) override("chipbox.build.commit", "CHIPBOX_BUILD_COMMIT") else null,
     )
-
-    /**
-     * The committer time of HEAD in epoch milliseconds, as text; empty when neither the override
-     * nor git can supply it. Stable for a commit, unlike the wall clock.
-     */
-    fun commitTimeMs(): Provider<String> =
-        source(
-            GitIdentitySource.Kind.COMMIT_TIME_MS,
-            repoRoot,
-            override("chipbox.build.timeMs", "CHIPBOX_BUILD_TIME_MS"),
-        )
 
     private fun source(kind: GitIdentitySource.Kind, repoDir: File, override: Provider<String>?): Provider<String> =
         providers.of(GitIdentitySource::class.java) {

@@ -2,7 +2,6 @@
 <SmellBaseline>
   <ManuallySuppressedIssues/>
   <CurrentIssues>
-    <ID>ReturnCount:GitMetadata.kt:GitMetadata$internal fun branch: String</ID>
     <ID>ReturnCount:GitMetadata.kt:GitMetadata$internal fun shortCommit: String</ID>
     <ID>ReturnCount:GitMetadata.kt:GitMetadata.GitDir$fun readRef: String?</ID>
     <ID>ReturnCount:GitMetadata.kt:GitMetadata.GitDir.Companion$fun of: GitDir?</ID>

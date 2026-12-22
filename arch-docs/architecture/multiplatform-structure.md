@@ -100,8 +100,8 @@ Chipbox plugins (in `build-logic/convention/src/main/kotlin/`, applied as
 - `sage.screenshot` (SAGE's plugin, not a chipbox one) — `sage.android` + `sage.compose.android` + Paparazzi. A screenshot module names its previews and resource modules in `sageScreenshot { }`.
 - `chipbox.kmp.test` — adds `kotlin("test")` + coroutines-test to `commonTest`.
 - `chipbox.build.identity` (in `build-logic/git/`, no dependencies) — exposes
-  `buildIdentity.branch()` / `shortCommit(dir)` / `commitTimeMs()` as lazy
-  providers resolved at execution time, and the `WriteBuildInfo` task that writes
+  `buildIdentity.shortCommit(dir)` as a lazy provider resolved at execution time, and the
+  `WriteBuildInfo` task that writes
   them into a generated asset the app reads at runtime. Use it instead of
   `providers.exec { git … }` or a `buildConfigField`: a value read while
   configuring invalidates the configuration cache on every commit, and one in
