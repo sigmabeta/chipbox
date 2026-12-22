@@ -3,6 +3,12 @@
 // and TYPESAFE_PROJECT_ACCESSORS. A settings plugin can only come from a build included through
 // pluginManagement, and that build is its own (sage-settings), separate from sage-build-logic.
 pluginManagement {
+    // Listed here because sage.settings itself brings the Android and Kotlin plugins, before it can add repositories.
+    repositories {
+        google()
+        mavenCentral()
+        gradlePluginPortal()
+    }
     includeBuild("sage/sage-build-logic/sage-settings")
 }
 
