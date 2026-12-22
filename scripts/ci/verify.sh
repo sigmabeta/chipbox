@@ -12,7 +12,8 @@
 # locally they run sequentially with --continue-style independence: a failing task does NOT stop
 # the others, so one run gives you the full picture. Differences from CI, on purpose: the Gradle
 # daemon is left on (faster local reruns; CI uses --no-daemon in throwaway containers) and
-# --max-workers is left at the machine default.
+# --max-workers is left at the machine default. The script tests (download-page, r8-keepnames-test,
+# permission-specs-test, abrender-serial-test and verify-test) have no CI job and are local-only.
 #
 # The `device-*` tasks are the ones CI does NOT mirror: each runs ONE on-device benchmark axis
 # (scripts/benchmark/device-<axis>.sh) and measures it. They are opt-in, each takes the host corpus to push
