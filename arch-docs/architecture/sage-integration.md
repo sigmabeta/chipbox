@@ -13,6 +13,12 @@ It is **not** a Maven publication — it's pulled in as Gradle composite builds 
 
 ```kotlin
 pluginManagement {
+    // Listed here because sage.settings itself brings the Android and Kotlin plugins.
+    repositories {
+        google()
+        mavenCentral()
+        gradlePluginPortal()
+    }
     includeBuild("sage/sage-build-logic/sage-settings") // the sage.settings settings plugin
 }
 plugins { id("sage.settings") }   // repos, the `libs` catalog, sage/local.properties copy
