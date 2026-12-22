@@ -108,6 +108,8 @@ private class SnapshotRepository : Repository {
 
     override fun getAllTracks(withGame: Boolean, withArtists: Boolean, limit: Int?, offset: Int) = read()
 
+    override fun getAllTrackIds(minLengthMs: Long?) = read()
+
     override fun getTracksByIds(ids: List<Long>, withGame: Boolean, withArtists: Boolean) = read()
 
     override fun getGamesByIds(ids: List<Long>, withTracks: Boolean, withArtists: Boolean) = read()

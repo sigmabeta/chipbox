@@ -185,6 +185,16 @@ open class MemoryRepository(
         return tracksLoadEvents.asSharedFlow()
     }
 
+    override fun getAllTrackIds(minLengthMs: Long?): Flow<Data<List<Long>>> = flow {
+        emit(Data.Loading)
+        val ids = tracksByTitle
+            .values
+            .sortedBy { it.title }
+            .filter { minLengthMs == null || it.trackLengthMs >= minLengthMs }
+            .map { it.id }
+        emit(if (ids.isNotEmpty()) Data.Succeeded(ids) else Data.Empty)
+    }
+
     override fun getTracksByIds(
         ids: List<Long>,
         withGame: Boolean,

@@ -110,6 +110,40 @@ class DaoPagingStabilityTest {
         assertEquals(full.size, walked.toSet().size, "a track appeared on more than one page")
     }
 
+    @Test
+    fun `track id query matches full catalog order and filters by length`() = runTest {
+        val dao = database.trackDao()
+        val gameId = database.gameDao().insert(
+            GameEntity(
+                title = "Fixture Game",
+                photoUrl = null,
+                folderKey = "/library",
+                folderSignature = "signature",
+            ),
+        )
+        val lengths = listOf(9_999L, 10_000L, 10_001L, 10_000L)
+        TITLES.forEachIndexed { index, title ->
+            dao.insert(
+                TrackEntity(
+                    title = title,
+                    path = "/library/$index.spc",
+                    source = "file",
+                    trackLengthMs = lengths[index],
+                    trackNumber = 0,
+                    fadeLengthMs = 0,
+                    gameId = gameId,
+                ),
+            )
+        }
+
+        val full = dao.getAll().first()
+        assertEquals(full.map { it.id }, dao.getAllIds().first())
+        assertEquals(
+            full.filter { it.trackLengthMs >= 10_000L }.map { it.id },
+            dao.getAllIdsMinLength(10_000L).first(),
+        )
+    }
+
     private suspend fun <T : Any> walk(pageSize: Int, page: suspend (Int) -> List<T>): List<T> {
         val seen = mutableListOf<T>()
         repeat(MAX_PAGES) {

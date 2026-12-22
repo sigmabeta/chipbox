@@ -10,7 +10,7 @@ previews, and screenshots. No database; the library lives in maps.
 
 | File | What it is |
 | --- | --- |
-| `memory/MemoryRepository.kt` | `open class MemoryRepository` — the full in-memory `Repository`: stores games/tracks/artists in maps keyed by id and title/name, serves them through cached shared flows (with fresh cold flows for paged/by-id reads), and supports `upsertGame`/`clearLibrary`/search/search-history. The preview/screenshot fake. |
+| `memory/MemoryRepository.kt` | `open class MemoryRepository` — the full in-memory `Repository`: stores games/tracks/artists in maps keyed by id and title/name, serves them through cached shared flows (with fresh cold flows for paged/by-id reads and the id-only `getAllTrackIds`), and supports `upsertGame`/`clearLibrary`/search/search-history. The preview/screenshot fake. |
 | `memory/RandomMemoryRepository.kt` | A `MemoryRepository` pre-seeded at construction with a deterministic pseudo-random library (`seed`/`games`/`tracks`/`artists`) — a populated library in one line for previews and UI tests. |
 | `fake/FakeRepository.kt` | A minimal test-only stub: resolves `getTrack`/`getTracksByIds` from a caller-supplied `Map<Long, Track>`, returns `Data.Empty` for list/flow reads, and `TODO()`s the per-relation track queries (Director tests stick to SETLIST sessions). |
 | `memory/models/models/{MemoryArtist,MemoryGame,MemoryTrack}.kt` | Internal in-memory data holders with mutable back-references, converted to `:models:api` domain types by `MemoryRepository`. |

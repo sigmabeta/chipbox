@@ -14,7 +14,7 @@ impl lives in `:cbox:common:repository:real`, wired via `:cbox:common:repository
 
 | File | What it is |
 | --- | --- |
-| `Repository.kt` | The library interface: list/`Flow` reads (`getAllArtists/Games/Tracks`, paged via `limit`/`offset`), by-id and by-relation reads (`getTracksForGame/Artist/Platform`, `getGame`, `getArtist`, `getTracksByIds`), random picks (`getRandomTrack/Game/Artist`), search + search history, and the scan write path (`folderSnapshots`, `upsertGame`, `pruneGames`, `clearLibrary`). |
+| `Repository.kt` | The library interface: list/`Flow` reads (`getAllArtists/Games/Tracks`, paged via `limit`/`offset`; `getAllTrackIds` for ids only, optionally filtered by minimum length), by-id and by-relation reads (`getTracksForGame/Artist/Platform`, `getGame`, `getArtist`, `getTracksByIds`), random picks (`getRandomTrack/Game/Artist`), search + search history, and the scan write path (`folderSnapshots`, `upsertGame`, `pruneGames`, `clearLibrary`). |
 | `Data.kt` | `sealed class Data<out DataType>` result wrapper: `Loading`, `Empty`, `Succeeded(data)`, `Failed(message)`. Reads are `Flow<Data<...>>`. |
 | `RawGame.kt` | Scanner-side write input for one game: title, `photoUrl`, `folderKey` (stable folder identity), `folderSignature` (files hash), its `RawTrack`s, plus release-level descriptive metadata. `@Serializable` — it is the payload of a host-bench library snapshot. |
 | `RawTrack.kt` | Scanner-side write input for one track/subtune: path, source, title, artist, length, `trackNumber`, `chainFiles`, `Platform`, optional descriptive metadata, and the `scannerVersion`/`readerVersion` that produced it (stamped by the scanner at persist time). `@Serializable` — carried inside a host-bench library snapshot. |
