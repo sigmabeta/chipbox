@@ -110,6 +110,8 @@ VERIFY_TASKS=(
   "permission-specs-test|shell|scripts/tests/uitest-permission-specs-test.sh"
   # abrender's device renderer against stub adb + gradlew: --serial reaches Gradle, no phone, no build.
   "abrender-serial-test|shell|scripts/tests/abrender-serial-test.sh"
+  # verify.sh's own contract against SAGE's stub harness: no build, no device, no network.
+  "verify-test|shell|scripts/tests/verify-test.sh"
   "benchmark|gradle|:device-bench:compileBenchmarkKotlin -Pchipbox.skipNative"
   "unit-test|gradle|jvmTest buildLogicTest :cbox:android:services:api:testDebugUnitTest :testing:host-bench:test :apps:jvm:test :apps:server:test :apps:cli:test :apps:android:testDebugUnitTest --continue -Pchipbox.skipNative"
   "screenshot|gradle|verifyPaparazziDebug --continue"
