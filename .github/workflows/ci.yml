@@ -81,6 +81,11 @@ jobs:
           -Psage.js=true -Dorg.gradle.isolated-projects=false
           -Dorg.gradle.configureondemand=false --no-parallel
           --continue --build-cache --no-daemon --max-workers=2 -Pchipbox.skipNative
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: js-lint-reports
+          path: '**/build/reports/**'
 
   web:
     # The browser app has its own toolchain: Kotlin/JS + webpack need Node/Yarn, the nine emulator
