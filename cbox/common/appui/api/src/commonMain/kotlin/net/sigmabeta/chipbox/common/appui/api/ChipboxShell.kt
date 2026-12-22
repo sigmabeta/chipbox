@@ -40,9 +40,9 @@ internal const val LIBRARY_TAB_KEY = "LibraryTab"
 internal const val SEARCH_TAB_KEY = "SearchTab"
 
 /**
- * The tab shell's navigator, for callers outside its screens: the top bar's menu button, the
- * app-level effects and the programmatic-navigation seam. Every screen's scaffold records it, so it
- * is set from the shell's first frame.
+ * The tab shell's navigator, for callers outside the shell: the app-level effects and the
+ * programmatic-navigation seam. Every screen's scaffold records it, so it is set from the shell's
+ * first frame.
  */
 @Stable
 internal class ShellNavigatorRef {
@@ -114,11 +114,11 @@ internal fun ChipboxShell(
             ),
         )
     }
-    val topBar = remember(strings, host) {
+    val topBar = remember(strings) {
         ShellTopBarOptions(
             menuDescription = strings.getString(ChipboxStringId.ACCY_CDESC_TOPBAR_MENU),
             backDescription = strings.getString(ChipboxStringId.ACCY_CDESC_TOPBAR_BACK),
-            onMenu = { host.navigatorRef.current?.push(SettingsDeepScreen) },
+            onMenu = { it.push(SettingsDeepScreen) },
             centered = true,
         )
     }

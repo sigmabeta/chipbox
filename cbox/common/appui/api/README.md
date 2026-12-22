@@ -37,7 +37,7 @@ Grouped by role (commonMain unless noted):
   Settings, and the mini-player (`PlayerStatus`, pushing Now Playing) as the shell's
   `bottomOverlay`; the shell measures it and reserves its height for lists. Also
   `ChipboxShellHost` (what screens need from the app), `ShellNavigatorRef` (the shell's
-  navigator for callers outside its screens), the route → route-key mapping used by
+  navigator for callers outside the shell), the route → route-key mapping used by
   telemetry, and `buildOuterSink(...)`.
 
 - **List inset** — `PlayerStatusListInset.kt`: the shell animates its reserved overlay
