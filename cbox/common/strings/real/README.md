@@ -14,9 +14,10 @@ type lives in `:cbox:common:strings:api` (`ChipboxStringId`).
 - 20 per-feature `strings-*.xml` files, the single source of every UI string value, with `<string name=...>` keys matching the lowercased `ChipboxStringId` or `SageComponentStringId` enum names: `strings-accessibility.xml`, `strings-appui.xml`, `strings-cli.xml` (the desktop CLI's menus and output; shared terminal chrome comes from SAGE's `TuiStrings`), `strings-component-library.xml` (the screen title only: the gallery's own labels live in SAGE), `strings-crash-log.xml`, `strings-error-log.xml`, `strings-favorites.xml`, `strings-folder-picker.xml`, `strings-home.xml`, `strings-library.xml`, `strings-manage-library.xml`, `strings-notif.xml`, `strings-now-playing.xml`, `strings-platform.xml`, `strings-playback-errors.xml` (playback failures, shared by every surface that reports one), `strings-playback-status.xml`, `strings-playlists.xml`, `strings-rescan-status.xml`, `strings-search.xml`, `strings-settings.xml`.
 
 **Coverage test** (`jvmTest`)
-- `ChipboxStringsTest.kt` — loads every `ChipboxStringId` and `SageComponentStringId`
-  through SAGE's `loadStringTable(ids, Res.allStringResources)` and asserts with
-  SAGE's `assertStringTableCovers` that each resolves to non-blank text.
+- `ChipboxStringsTest.kt` — loads every id in `chipboxStringIds` (Chipbox ids plus
+  SAGE's component and settings ids) through SAGE's
+  `loadStringTable(ids, Res.allStringResources)` and asserts with SAGE's
+  `assertStringTableCovers` that each resolves to non-blank text.
 
 ## Why depend on this module
 
@@ -48,12 +49,11 @@ resolve real text.
 ```kotlin
 // Startup (app or test graph): preload once, then bind synchronously.
 import net.sigmabeta.chipbox.common.strings.real.generated.resources.Res
-import net.sigmabeta.chipbox.strings.api.ChipboxStringId
-import net.sigmabeta.sage.ui.SageComponentStringId
+import net.sigmabeta.chipbox.strings.api.chipboxStringIds
 import net.sigmabeta.sage.ui.strings.loadStringTable
 
 val provider: StringProvider = MapStringProvider(
-    loadStringTable(ChipboxStringId.entries + SageComponentStringId.entries, Res.allStringResources),
+    loadStringTable(chipboxStringIds, Res.allStringResources),
 )
 ```
 

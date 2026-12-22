@@ -22,9 +22,7 @@ import net.sigmabeta.sage.ui.MapStringProvider
 import java.io.File
 import net.sigmabeta.chipbox.common.strings.real.generated.resources.Res
 import net.sigmabeta.chipbox.common.strings.real.generated.resources.allStringResources
-import net.sigmabeta.chipbox.strings.api.ChipboxStringId
-import net.sigmabeta.sage.ui.SageComponentStringId
-import net.sigmabeta.sage.ui.SageSettingsStringId
+import net.sigmabeta.chipbox.strings.api.chipboxStringIds
 import net.sigmabeta.sage.ui.strings.loadStringTable
 import net.sigmabeta.chipbox.telemetry.real.TelemetryAndroidHatchet
 import net.sigmabeta.chipbox.telemetry.real.TelemetryErrorForwarder
@@ -47,7 +45,7 @@ object AndroidAppModule {
         runBlocking {
             MapStringProvider(
                 loadStringTable(
-                    ChipboxStringId.entries + SageComponentStringId.entries + SageSettingsStringId.entries,
+                    chipboxStringIds,
                     Res.allStringResources,
                 ),
             )

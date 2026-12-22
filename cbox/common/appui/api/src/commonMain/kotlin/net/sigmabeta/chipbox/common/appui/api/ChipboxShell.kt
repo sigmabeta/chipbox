@@ -225,11 +225,13 @@ internal fun buildOuterSink(
         // SAF folder picker). On a host that does not manage its library there is nowhere for this
         // to go, so explain the server-side flow instead of silently dead-ending.
         ChipboxEvent.PickFolder -> if (!capabilities.canManageLibrary) {
+            val snackbar = SageEvent.ShowSnackbar(
+                message = stringProvider.getString(ChipboxStringId.APPUI_SERVER_MANAGED_LIBRARY),
+                withDismissAction = false,
+                source = "ChipboxShell",
+            )
             snackbarScope.launch {
-                snackbarHostState.showSnackbar(
-                    message = stringProvider.getString(ChipboxStringId.APPUI_SERVER_MANAGED_LIBRARY),
-                    duration = SnackbarDuration.Short,
-                )
+                snackbarHostState.showSageSnackbar(snackbar, SnackbarDuration.Short)
             }
         }
 

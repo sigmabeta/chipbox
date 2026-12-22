@@ -14,6 +14,7 @@ the Compose provider/accessors are SAGE's (`LocalSageStringProvider` and
 | File | What it is |
 | --- | --- |
 | `ChipboxStringId.kt` | `@Serializable enum class ChipboxStringId : SageStringId` — one entry per UI string, grouped by feature (accessibility, home, search, library, playlists, settings, now-playing, platform names, playback-status, rescan-status, …). The enum *name* (lowercased) is the resource key in `:real`'s XML. Serialization lets it travel inside persisted `Notif` state. |
+| `ChipboxStringIds.kt` | `chipboxStringIds: List<SageStringId>` — every id a string table loads: `ChipboxStringId` plus SAGE's `SageComponentStringId` and `SageSettingsStringId`. |
 
 ## Why depend on this module
 

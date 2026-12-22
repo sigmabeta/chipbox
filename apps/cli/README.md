@@ -48,7 +48,7 @@ Remove / Exit are always offered).
 | `MainMenu.kt` | Top-level menu loop; dispatches to the action handlers. |
 | `LibraryMenu.kt`, `LibraryBrowser.kt`, `LibraryFolderPicker.kt` | Browse games / artists / platforms / tracks; the interactive folder picker. `LibraryBrowser`'s row window uses SAGE `TuiListState`, and `LibraryMenu` builds section counts/module labels from the string provider. |
 | `LibraryScan.kt` | Runs a scan, reporting per-game progress. |
-| `GetCoverArt.kt`, `OverrideCoverArt.kt` | IGDB cover-art fetch and manual game→IGDB link override (build the Ktor OkHttp client, SAGE's IGDB client, and the cover-art fetcher); the game picker uses SAGE `Terminal.pick`/`TuiPicker`. |
+| `GetCoverArt.kt`, `OverrideCoverArt.kt` | IGDB cover-art fetch and manual game→IGDB link override (build the Ktor OkHttp client, SAGE's IGDB client, and the cover-art fetcher); only `OverrideCoverArt`'s game picker uses SAGE `Terminal.pick`/`TuiPicker`. |
 | `OrganizeLibrary.kt` | Plans/applies an on-disk library reorganization via the shared organizer. |
 | `CliStrings.kt`, `CliStringLoader.kt` | Builds the CLI's `StringProvider` from the packaged `.cvr` string resources (no Compose `getString`) and merges SAGE's `TuiStrings.english`; menu labels live in `cbox/common/strings`' `strings-cli.xml`. |
 
