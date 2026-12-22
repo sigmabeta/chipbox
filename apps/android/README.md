@@ -79,7 +79,7 @@ accessors the entry points read (`repository`, `director`, `libraryBrowser`,
 `crashReporter`, etc.), and binds `Context` from `Application`. `AndroidAppModule`
 is the `@ContributesTo(AppScope::class)` `@BindingContainer` supplying the
 Android-specific bindings (`AndroidHatchet`, `AppInfo` from
-`BuildConfig`, crash dir/reporter/store, the `MapStringProvider`-backed `StringProvider`,
+SAGE's `readAppInfo`, crash dir/reporter/store, the `MapStringProvider`-backed `StringProvider`,
 `LocalFileContentSource` as `LibrarySource`, `FileSystem.SYSTEM`). Every other
 binding comes from the contributed `:di` modules listed in `dependencies {}`.
 

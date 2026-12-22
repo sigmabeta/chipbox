@@ -23,7 +23,6 @@ import net.sigmabeta.sage.appcomm.SageAction
 import net.sigmabeta.sage.components.EditTextListModel
 import net.sigmabeta.sage.logging.BluntHatchet
 import net.sigmabeta.sage.testing.FakeStringProvider
-import net.sigmabeta.sage.ui.StringProvider
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test

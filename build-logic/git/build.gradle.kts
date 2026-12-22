@@ -26,7 +26,7 @@ val lintedKotlin = layout.projectDirectory.dir("src").asFileTree.matching { incl
 tasks.withType<Detekt>().configureEach { setSource(lintedKotlin) }
 tasks.withType<DetektCreateBaselineTask>().configureEach { setSource(lintedKotlin) }
 
-// Build identity is a leaf plugin: the modules that stamp their branch/commits are also the ones
+// Build identity is a leaf plugin: the modules that stamp their commits are also the ones
 // that would otherwise not touch build-logic at all, so it deliberately declares NO dependencies.
 // Keeping it out of :convention means applying it does not drag paparazzi/metro/AGP onto the
 // module's build script classpath (that classpath is set up on every build, configuration cache

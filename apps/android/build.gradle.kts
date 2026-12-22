@@ -12,8 +12,6 @@ plugins {
     // it must be signed, and a nightly is a separate app with its own launcher label.
     alias(libs.plugins.sage.app.versioning)
     alias(libs.plugins.metro)
-    // Build identity (branch, commit time) resolved at execution time into a generated asset.
-    id("chipbox.build.identity")
     // The Telemetry endpoint and write token, resolved at execution time into a generated asset.
     id("chipbox.telemetry.config")
 }
@@ -31,6 +29,17 @@ metro {
     interop {
         includeDagger()
     }
+}
+
+// Build identity as an asset, `build-info.properties`, which SAGE's `readAppInfo` reads: the branch
+// (short commit on a detached HEAD, "unknown" without git) and the commit time. SAGE resolves both when
+// the task runs and never compiles them in, so a new commit keeps the configuration cache and the Kotlin
+// compile, R8 and lint. `CHIPBOX_BUILD_BRANCH` / `_TIME_MS`, else `-Pchipbox.build.branch` / `.timeMs`,
+// override git; the desktop and web apps use the same names.
+sageAndroidApp {
+    buildInfoAsset = true
+    overrideEnvironmentPrefix = "CHIPBOX_BUILD"
+    overridePropertyPrefix = "chipbox.build"
 }
 
 android {
@@ -120,7 +129,7 @@ android {
     // No BuildConfig: AGP writes the release versionName/versionCode into it, which change with every
     // commit, so the Kotlin compile, R8 and lint-vital would rerun per commit. Build-type constants
     // (DEBUG, BENCHMARK) live in src/<buildType>/kotlin/.../BuildFlags.kt; the version is read from
-    // PackageManager and the build identity from the generated asset below (see AndroidBuildInfo).
+    // PackageManager and the build identity from the `build-info.properties` asset (see sageAndroidApp above).
     buildFeatures {
         buildConfig = false
     }
@@ -197,24 +206,6 @@ abstract class CheckReleaseSigning : DefaultTask() {
                 "Set ${if (missing.size == 1) "it" else "them"} for the build. The keystore is " +
                 "${keystorePath.get()}."
         }
-    }
-}
-
-// Build identity as an asset, `build-info.properties` (see AndroidBuildInfo): the branch (short
-// commit on a detached HEAD, "unknown" without `.git`) and the commit time. The values resolve when
-// the task runs, not while Gradle configures, so a new commit keeps the configuration cache, and
-// assets never reach compilation, so the Kotlin compile, R8 and lint stay cacheable across commits.
-// `-Pchipbox.build.branch` / `CHIPBOX_BUILD_BRANCH` (and `.timeMs` / `_TIME_MS`) override `.git`.
-androidComponents {
-    onVariants { variant ->
-        val writeBuildInfo = tasks.register<WriteBuildInfo>(
-            "write${variant.name.replaceFirstChar(Char::uppercaseChar)}BuildInfo",
-        ) {
-            fileName = "build-info.properties"
-            entries.put("branch", buildIdentity.branch())
-            entries.put("commitTimeMs", buildIdentity.commitTimeMs())
-        }
-        variant.sources.assets?.addGeneratedSourceDirectory(writeBuildInfo, WriteBuildInfo::outputDirectory)
     }
 }
 

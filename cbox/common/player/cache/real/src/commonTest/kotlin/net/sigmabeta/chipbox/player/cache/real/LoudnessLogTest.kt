@@ -1,6 +1,5 @@
 package net.sigmabeta.chipbox.player.cache.real
 
-import net.sigmabeta.sage.logging.Hatchet
 import net.sigmabeta.sage.testing.RecordingHatchet
 import kotlin.test.Test
 import kotlin.test.assertEquals

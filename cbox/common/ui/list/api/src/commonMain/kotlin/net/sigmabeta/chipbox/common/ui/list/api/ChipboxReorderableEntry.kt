@@ -5,7 +5,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.dp
 import net.sigmabeta.chipbox.common.ui.chrome.api.LocalScreenTitleReporter
 import net.sigmabeta.sage.appcomm.SageEvent
 import net.sigmabeta.sage.ui.composables.Content
@@ -14,6 +13,7 @@ import net.sigmabeta.sage.ui.composables.DraggableListItem
 import net.sigmabeta.sage.ui.composables.DraggableListModel
 import net.sigmabeta.sage.ui.composables.SwipeToRemoveBox
 import net.sigmabeta.sage.ui.list.ReorderableScreen
+import net.sigmabeta.sage.ui.navscaffold.SCREEN_SIDE_MARGIN
 import net.sigmabeta.sage.ui.voyager.ScreenLifecycleEffect
 
 /**
@@ -47,7 +47,7 @@ fun ChipboxReorderableEntry(
         state = state,
         actionSink = viewModel,
         showDebug = showDebug,
-        sideMargin = SIDE_MARGIN_DEFAULT,
+        sideMargin = SCREEN_SIDE_MARGIN,
         modifier = modifier,
         itemContent = { model, sink, debug, _, dragHandle, mod, pad ->
             // Peel the wrappers outside-in: SwipeToRemoveBox (from DismissibleListModel) wraps the
@@ -72,5 +72,3 @@ fun ChipboxReorderableEntry(
         },
     )
 }
-
-private val SIDE_MARGIN_DEFAULT = 16.dp
