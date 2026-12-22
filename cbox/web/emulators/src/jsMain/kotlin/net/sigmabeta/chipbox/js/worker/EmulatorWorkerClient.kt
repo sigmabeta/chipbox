@@ -300,6 +300,8 @@ class EmulatorWorkerClient(
     private fun ensureTicking() {
         if (ticking || worker == null || routes.values.none { it.inFlight }) return
         ticking = true
+        // The compiler rejects a bare call (unused return value under -Werror), and the handle is
+        // not needed: each tick reschedules itself while a render is in flight.
         schedule(LIVENESS_INTERVAL_MS, ::tick).let {}
     }
 
