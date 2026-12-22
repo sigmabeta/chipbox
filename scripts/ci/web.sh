@@ -84,8 +84,9 @@ run_gradle() {
 }
 
 # ---- bundle + server + tests: one Gradle run, the same tasks as CI's main-push gradle-tasks ------
-# `verifyWebBundle` depends on jsBrowserDistribution and asserts index.html, chipbox.js and every
-# loader/WASM pair; installDist copies the same production bundle into the server distribution.
+# `verifyWebBundle` depends on jsBrowserDistribution and asserts index.html, chipbox.js, every
+# loader/WASM pair and a Skiko-free chipbox-worker.js; installDist copies the same production bundle
+# into the server distribution.
 # The server tests are plain JVM and covered by the default unit-test task, not repeated here.
 # jsNodeTest (main-push CI only; pull requests skip it) is the shared pure-logic suites
 # (localStorage codecs, URL<->route mapping, model serialization);
