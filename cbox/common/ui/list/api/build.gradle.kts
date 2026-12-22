@@ -31,6 +31,7 @@ kotlin {
                 api(projects.cbox.common.appcomm.api)
 
                 implementation(libs.sage.common.ui.listScreens)
+                implementation(libs.sage.common.ui.navScaffold)
                 implementation(projects.cbox.common.ui.chrome.api)
                 implementation(projects.cbox.common.ui.components.api)
             }
