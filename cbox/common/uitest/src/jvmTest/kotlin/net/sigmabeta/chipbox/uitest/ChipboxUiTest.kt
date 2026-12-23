@@ -542,6 +542,18 @@ class ChipboxUiTest internal constructor(compose: ComposeUiTest) : SageUiTest(co
         compose.onNode(hasContentDescription(description)).assertIsDisplayed()
     }
 
+    /**
+     * Poll until the node carrying [tag] announces [description] — the same match
+     * [assertContentDescription] asserts. Waiting for the track title is not enough: the Home
+     * card and mini-player show the same title outside a screen that draws its own transport.
+     */
+    fun waitForContentDescription(tag: String, description: String) {
+        compose.waitUntil(timeoutMillis = LOAD_TIMEOUT_MS) {
+            compose.onAllNodes(hasTestTag(tag) and hasContentDescription(description))
+                .fetchSemanticsNodes().isNotEmpty()
+        }
+    }
+
     /** Scrolls the outermost vertical list to its end, as a user flinging to the bottom would. */
     fun scrollListToEnd() {
         val list = compose.onAllNodes(VERTICAL_SCROLLER).onFirst()
