@@ -32,26 +32,29 @@ BaseSpeaker consume loop ──► onAudioReceived()                      │
 `sessionState(): SharedFlow<Session?>`, `errorEvents(): SharedFlow<PlayerErrorEvent>`.
 
 `RealDirector` runs on a single-threaded dispatcher
-(`Dispatchers.Default.limitedParallelism(1)`). Stopping the generator or speaker
+(`Dispatchers.Default.limitedParallelism(1)`). Seeking or stopping the speaker
 suspends, so requests and events also take turns on a mutex: each runs whole, in the
 order it was made, and an event or list read that a newer request has overtaken is
-dropped. It **merges** `Generator.events()` and `Speaker.events()` and runs pure
-reducers `reduce(model, event) → (nextModel, effects)`; effects (StartTrack,
-StopGenerator, SwitchSpeaker, ArmWatchdog, EmitMetadata, PublishError…) are then
-executed. Transport methods (`play/pause/stop/seek/skipForward/skipBack/
-setShuffled/duck/setVolume`) are imperative entry points that launch onto the
-director scope. It owns track sequencing/shuffle, the IDLE→BUFFERING→PLAYING→
-ENDING→STOPPED/ERROR transitions, and a stall watchdog (≈5 s) that synthesizes
-an error if the generator goes silent.
+dropped. Two things that can take long stay outside that mutex: reading the library,
+and closing the source of the track being left (a sleeping network drive, a busy
+browser worker). The model moves to the new track at once, so pause and stop always
+take effect, and the generator starts it when the old source is closed. It **merges**
+`Generator.events()` and `Speaker.events()` and runs pure reducers `reduce(model,
+event) → (nextModel, effects)`; effects (StartTrack, StopGenerator, SwitchSpeaker,
+ArmWatchdog, EmitMetadata, PublishError…) are then executed. Transport methods
+(`play/pause/stop/seek/skipForward/skipBack/setShuffled/duck/setVolume`) are
+imperative entry points that launch onto the director scope. It owns track
+sequencing/shuffle, the IDLE→BUFFERING→PLAYING→ENDING→STOPPED/ERROR transitions, and a
+stall watchdog (≈5 s) that synthesizes an error if the generator goes silent.
 
-**Play recovery**: `play()` branches on the current state. `PAUSED` resumes;
-`STOPPED` and `ERROR` both re-issue the current track from the top (clearing
-`errorMessage`) because both states have torn the generator loop and speaker
-sink down — a bare `generator.play()` would spin on an empty channel while the
-UI looked alive. The re-issued track walks the state back through
-BUFFERING→PLAYING via the normal Loading/Emitting reducers, which re-spins both
-loops. With no current track (no session/setlist), `play()` logs a warning and
-stays put.
+**Play recovery**: `play()` branches on the current state. `PAUSED` resumes; `STOPPED`
+and `ERROR` both re-issue the current track (clearing `errorMessage`), from the top
+unless it failed before a saved or sought offset could be used, because both states
+have torn the generator loop and speaker sink down — a bare `generator.play()` would
+spin on an empty channel while the UI looked alive. The re-issued track walks the
+state back through BUFFERING→PLAYING via the normal Loading/Emitting reducers, which
+re-spins both loops. With no current track (no session/setlist), `play()` logs a
+warning and stays put.
 
 **Pause**: only the user's `Play`, or `ResumeFocus` after a focus-loss pause, leaves
 `PAUSED`. `Model.startStage` tracks a track the user asked for until its first
@@ -59,6 +62,10 @@ stays put.
 holds. A skip while paused lands on the new track, still paused. Pausing the tail of
 the last track (`ENDING`) resumes the tail; with nothing playing or loading, a pause
 does nothing, so `STOPPED` and `ERROR` keep their restart-on-play behaviour.
+
+**Restored sessions**: a session brought back at launch and not played since doesn't
+advance when a track fails to load. It ends in `ERROR` on the track the user left off at,
+the stored snapshot stays as it was, and `Play` tries that track again from the saved offset.
 
 **Start-ordering constraint**: the speaker consume loop must start *before* the
 generator emits its first `Emitting`. Start the speaker first, then the generator,
