@@ -97,16 +97,12 @@ android {
             applicationIdSuffix = ".debug"
         }
         getByName("release") {
-            // R8 shrink + optimize + obfuscate, plus resource shrinking. What must survive is in
-            // proguard-rules.pro (each rule explains itself); the optimize defaults already pin
-            // native-method classes/names for the JNI emulators. CI publishes the resulting
-            // mapping.txt with the release (SAGE's collectReleaseApks task); see sage/docs/app-versioning.md.
-            isMinifyEnabled = true
-            isShrinkResources = true
-            proguardFiles(
-                getDefaultProguardFile("proguard-android-optimize.txt"),
-                "proguard-rules.pro",
-            )
+            // `sage.android.app` minifies and resource-shrinks `release` with R8 by default, with
+            // `proguard-android-optimize.txt`, this module's proguard-rules.pro and SAGE's shared rules.
+            // The optimize defaults already pin native-method classes/names for the JNI emulators, and
+            // what must survive is in proguard-rules.pro (each rule explains itself). CI publishes the
+            // resulting mapping.txt with the release (SAGE's collectReleaseApks task); see
+            // sage/docs/app-versioning.md.
             // Release-signed with chipbox.jks when the CHIPBOX_* env vars are present (CI). A dev build
             // falls back to debug signing; a release or nightly build without them never gets this far,
             // because checkReleaseSigningForRelease fails preReleaseBuild. isNullOrBlank (not != null) to

@@ -30,7 +30,6 @@ kotlin {
                 implementation(libs.sage.common.ui.searchScreen)
                 implementation(libs.kotlinx.collections.immutable)
                 implementation(libs.sage.common.ui.strings)
-                implementation(libs.jetbrains.compose.material.icons.extended)
             }
         }
 
