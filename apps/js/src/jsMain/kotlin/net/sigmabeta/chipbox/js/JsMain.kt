@@ -39,6 +39,7 @@ import net.sigmabeta.chipbox.js.repository.RemoteRepository
 import net.sigmabeta.chipbox.player.director.playbackErrorStringId
 import net.sigmabeta.chipbox.player.persistence.PlaybackSessionPersister
 import net.sigmabeta.chipbox.strings.api.chipboxStringIds
+import net.sigmabeta.sage.appinfo.isDevelopmentBuild
 import net.sigmabeta.sage.logging.ConsoleHatchet
 import net.sigmabeta.sage.telemetry.PendingCrashes
 import net.sigmabeta.sage.telemetry.TelemetryErrorForwarder
@@ -106,8 +107,9 @@ fun main() {
         errorForwarder.attach(graph.telemetryReporter.telemetry)
         graph.appScope.launch { crashes.attach(graph.telemetryReporter.telemetry, graph.telemetryConsent) }
         // As on Android, only a development build times its composables: a slow one is logged as an
-        // error, which Telemetry would count.
-        isPerfMeasurementEnabled = graph.appInfo.isDebug
+        // error, which Telemetry would count. The version says which it is, because `AppInfo.isDebug` is
+        // false in every web build (see `WebAppInfoModule`).
+        isPerfMeasurementEnabled = isDevelopmentBuild(WebBuildInfo.VERSION_NAME)
         // Install Coil's image loader before any Composable touches `LocalAsyncImagePainter` /
         // `rememberAsyncImagePainter`. Without this, JS has no http(s) fetcher and no Mapper to
         // prefix the server's relative photoUrl paths (`/api/games/{id}/cover`,
