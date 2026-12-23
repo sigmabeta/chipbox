@@ -43,7 +43,9 @@ sealed interface SessionRequest {
     /** Resume the current session if paused, or (re)attach the speaker to the buffer stream. */
     data object Play : SessionRequest
 
-    /** Stop the speaker but keep the generator's loaded track and buffer state intact. */
+    /** Stop the speaker but keep the generator's loaded track and buffer state intact. Holds until
+     *  [Play], through skips and through tracks that load, end or fail meanwhile. No-op when nothing
+     *  is playing or loading. */
     data object Pause : SessionRequest
 
     /** Tear down both speaker and generator. The session is effectively over. */
@@ -60,8 +62,8 @@ sealed interface SessionRequest {
 
     /**
      * Jump playback to the track at [position] in the current setlist. Switches the generator and
-     * speaker over to that track like a skip. No-op when there's no session, [position] is out of
-     * range, or it's already the active position.
+     * speaker over to that track like a skip, and plays it even if the session was paused. No-op
+     * when there's no session, [position] is out of range, or it's already the active position.
      */
     data class PlayPosition(val position: Int) : SessionRequest
 
@@ -93,7 +95,8 @@ sealed interface SessionRequest {
     /** Duck output volume to 50% for transient focus loss it's OK to play quietly through. 🦆 */
     data object Duck : SessionRequest
 
-    /** Undo [PauseTemporarily] / [Duck] when audio focus returns. */
+    /** Undo [PauseTemporarily] / [Duck] when audio focus returns. A [Pause] from before or during the
+     *  focus loss stays. */
     data object ResumeFocus : SessionRequest
 
     /** Apply a master output volume [scale] (1.0 = unchanged; negatives clamp to 0.0). */

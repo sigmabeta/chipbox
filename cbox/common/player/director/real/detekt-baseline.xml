@@ -5,7 +5,6 @@
     <ID>LargeClass:RealDirector.kt:RealDirector : Director</ID>
     <ID>LargeClass:RealDirectorTest.kt:RealDirectorTest</ID>
     <ID>LongMethod:RealDirector.kt:RealDirector$private fun reduceGeneratorError: Pair&lt;Model, List&lt;Effect&gt;&gt;</ID>
-    <ID>MaxLineLength:RealDirector.kt:RealDirector$switchToTrack(model.copy(session = session.copy(currentPosition = previousPosition)), setlist[previousPosition])</ID>
     <ID>MaxLineLength:RealDirectorGestureUnlockTest.kt:RealDirectorGestureUnlockTest$val state = director.playbackState().first { it.state == net.sigmabeta.chipbox.player.director.PlayerState.ERROR }</ID>
     <ID>MaxLineLength:RealDirectorTest.kt:RealDirectorTest$Session(type = SessionType.SETLIST, contentId = 0L, explicitSetlist = emptyList(), startingTrackId = 1L)</ID>
     <ID>MaxLineLength:RealDirectorTest.kt:RealDirectorTest$assertEquals(listOf(1L, 2L), director.setlistState().first().map { it.trackId }, "no move on an out-of-range index")</ID>

@@ -51,6 +51,13 @@ BUFFERING→PLAYING via the normal Loading/Emitting reducers, which re-spins bot
 loops. With no current track (no session/setlist), `play()` logs a warning and
 stays put.
 
+**Pause**: only the user's `Play`, or `ResumeFocus` after a focus-loss pause, leaves
+`PAUSED`. `Model.startStage` tracks a track the user asked for until its first
+`Loading`, so a pause during that window (or while a session's list is being read)
+holds. A skip while paused lands on the new track, still paused. Pausing the tail of
+the last track (`ENDING`) resumes the tail; with nothing playing or loading, a pause
+does nothing, so `STOPPED` and `ERROR` keep their restart-on-play behaviour.
+
 **Start-ordering constraint**: the speaker consume loop must start *before* the
 generator emits its first `Emitting`. Start the speaker first, then the generator,
 so the `Buffering` state can clear cleanly and the consumer doesn't spin on a
