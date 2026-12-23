@@ -33,6 +33,8 @@ import net.sigmabeta.sage.logging.Hatchet
  * playing, since a skip moves that on before the new track's metadata is read; with no track known
  * there is nothing to come back to, so nothing is saved. Reaching [PlayerState.STOPPED] (explicit
  * stop, or a setlist playing through to the end) clears the snapshot — there's nothing left to resume.
+ * [PlayerState.ERROR] leaves it alone, so a restored session whose track can't be loaded is still
+ * there next time.
  *
  * [snapshotNow] is the teardown net for "closed while playing": it writes whatever's current
  * regardless of state, so a session never paused before the process died still comes back.
@@ -52,6 +54,12 @@ class RealPlaybackSessionPersister(
      *  suspending. `@Volatile` because it's read from whatever thread calls [snapshotNow]. */
     @Volatile
     private var latest: Snapshotable? = null
+
+    /** What the store holds for the session as it is paused now, or null once it has moved on. [restore]
+     *  sets it too: a session just brought back is where it was saved. `@Volatile`: [restore] runs on
+     *  its caller's thread, the rest on the collector's. */
+    @Volatile
+    private var saved: SessionSnapshot? = null
 
     /** Set by [snapshotNow] (the teardown net). Tearing the service down releases the player, which
      *  emits [PlayerState.STOPPED]; the observer would read that as an explicit stop and `clear()`
@@ -100,7 +108,13 @@ class RealPlaybackSessionPersister(
 
         try {
             hatchet.i("Restoring saved session (track=${restorable.currentTrackId}, pos=${restorable.positionMs}ms).")
-            director.request(SessionRequest.Restore(restorable.toSession(), restorable.positionMs))
+            val session = restorable.toSession()
+            // A snapshot the filter changed is worth writing back.
+            if (restorable == snapshot) {
+                val setlist = session.explicitSetlist.orEmpty()
+                saved = snapshotOf(session, restorable.currentTrackId, restorable.positionMs, setlist)
+            }
+            director.request(SessionRequest.Restore(session, restorable.positionMs))
         } catch (t: Throwable) {
             hatchet.w("Failed to restore saved session, clearing it: $t")
             store.clear()
@@ -112,7 +126,6 @@ class RealPlaybackSessionPersister(
         observing = true
 
         scope.launch {
-            var saved: SessionSnapshot? = null
             combine(
                 director.sessionState(),
                 director.playbackState(),

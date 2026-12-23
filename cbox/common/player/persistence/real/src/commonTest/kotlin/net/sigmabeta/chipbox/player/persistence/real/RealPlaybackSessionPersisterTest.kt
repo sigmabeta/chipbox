@@ -100,17 +100,36 @@ class RealPlaybackSessionPersisterTest {
     }
 
     @Test
-    fun `entering PAUSED from BUFFERING does not save (a restore must not clobber its own snapshot)`() = runTest {
+    fun `a pause with no track known yet does not save`() = runTest {
         val director = FakeDirector()
         val store = FakePlaybackSessionStore()
         val persister = newPersister(director, store)
         persister.observe()
 
+        // Neither the queue nor the metadata says which track this is.
         director.emitSession(Session(type = SessionType.GAME, contentId = 3L))
         director.emitPlayback(playback(PlayerState.BUFFERING, positionMs = 0L))
         director.emitPlayback(playback(PlayerState.PAUSED, positionMs = 0L))
+        assertTrue(store.saveCalls.isEmpty(), "there is no track to come back to")
 
-        assertTrue(store.saveCalls.isEmpty(), "only PLAYING -> PAUSED saves, not BUFFERING -> PAUSED")
+        director.emitSetlist(listOf(1L, 2L), activeIndex = 1)
+        assertEquals(2L, store.stored?.currentTrackId, "saved once the track is known")
+        persister.release()
+    }
+
+    @Test
+    fun `an ERROR leaves the saved snapshot alone`() = runTest {
+        val director = FakeDirector()
+        val snapshot = SessionSnapshot(type = SessionType.GAME, contentId = 3L, currentTrackId = 1L)
+        val store = FakePlaybackSessionStore(snapshot)
+        val persister = newPersister(director, store)
+        persister.observe()
+
+        director.emitSession(Session(type = SessionType.GAME, contentId = 3L))
+        director.emitSetlist(listOf(1L, 2L), activeIndex = 0)
+        director.emitPlayback(playback(PlayerState.ERROR, positionMs = 5_000L))
+
+        assertEquals(snapshot, store.stored)
         persister.release()
     }
 

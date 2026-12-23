@@ -155,6 +155,9 @@ class RealDirector(
          *  means "loaded, paused, waiting for the user to press play", and the track loads into
          *  PAUSED. */
         val resumeWhenLoaded: Boolean = false,
+        /** Brought back from the last run and not played since. A track that fails to load must not
+         *  move it on: the user would lose the place they left off at without having heard a thing. */
+        val restored: Boolean = false,
         /** The generator has the current track open: it has produced, or the speaker has played,
          *  some of it. Until then there is nothing to seek in, and a seek would be lost. */
         val sourceLoaded: Boolean = false,
@@ -739,6 +742,7 @@ class RealDirector(
         audibleSlotId = setlistSlotIds?.getOrNull(position),
         pendingResumeMs = null,
         resumeWhenLoaded = false,
+        restored = false,
         sourceLoaded = false,
         renderFinished = false,
         unheardFromMs = 0L.takeIf { playback.state.hasActiveAudio() },
@@ -814,7 +818,11 @@ class RealDirector(
                 setlistSlotIds = mintSlotIds(setlist.size),
                 consecutiveFailures = 0,
                 startStage = StartStage.LOADING,
-            ).cutTo(startingPosition).copy(pendingResumeMs = positionMs.coerceAtLeast(0L)),
+            )
+                .cutTo(startingPosition)
+                .copy(pendingResumeMs = positionMs.coerceAtLeast(0L), restored = true)
+                // Not STOPPED any more, where it was: that means there is nothing to come back to.
+                .inState(PlayerState.IDLE),
         )
         handOver(switchSpeaker = false)
     }
@@ -889,7 +897,7 @@ class RealDirector(
     /** Leave PAUSED: on the user's play, or on focus coming back after a focus-loss pause. */
     private suspend fun resume() {
         val resumeMs = model.pendingResumeMs
-        val resumed = model.copy(pausedForFocus = false)
+        val resumed = model.copy(pausedForFocus = false, restored = false)
         when {
             // Rendering ahead while paused took the generator past the track the offset is in.
             // Before asking whether anything has loaded: that would be about the later track.
@@ -936,6 +944,9 @@ class RealDirector(
     private fun Model.isHeld(): Boolean =
         playback.state == PlayerState.PAUSED || (pendingResumeMs != null && !resumeWhenLoaded)
 
+    /** Whether the track failed before it could be played from its offset; play tries again from there. */
+    private fun Model.failedBeforeOffset(): Boolean = hasEndedInError() && pendingResumeMs != null
+
     /** Whether the generator no longer has the track being heard: it is rendering a later one ahead,
      *  or has finished the last. Seeking takes loading the track again. */
     private fun Model.isGeneratorPastAudible(): Boolean = playback.state.hasActiveAudio() &&
@@ -956,7 +967,8 @@ class RealDirector(
     private fun Model.inState(state: PlayerState): Model = copy(playback = playback.copy(state = state))
 
     /**
-     * Reload and restart the track at the current setlist position from the beginning. Unlike a
+     * Reload and restart the track at the current setlist position, from the beginning unless it failed
+     * before it could be played from an offset. Unlike a
      * paused resume there's nothing to un-pause — after a setlist completes or a fatal error the
      * generator and speaker have been torn down — so the track has to be queued afresh, which
      * re-spins both the generation and consume loops (and walks the state back through
@@ -978,10 +990,9 @@ class RealDirector(
                 // A restart supersedes the error that ended the previous attempt: clear it up front
                 // so the mini-player warning goes away as soon as the user taps play.
                 playback = model.playback.copy(error = null),
-                // Restarting from the top invalidates a restore offset aimed at the failed load;
-                // leaving it set would make the restarted track load straight back into PAUSED.
-                pendingResumeMs = null,
-                resumeWhenLoaded = false,
+                restored = false,
+                // An offset the failed load never got to still holds, and this is the play it waits for.
+                resumeWhenLoaded = model.pendingResumeMs != null,
             )
         )
         // Usually stopped already; a restore still loading, or a failure still tearing down, isn't.
@@ -1044,8 +1055,15 @@ class RealDirector(
         leaveBehind()
         stopSpeaker()
         commit(
-            model.copy(startStage = StartStage.NONE, pausedForFocus = false, renderFinished = false)
-                .inState(PlayerState.STOPPED),
+            model.copy(
+                startStage = StartStage.NONE,
+                pausedForFocus = false,
+                renderFinished = false,
+                // Play after a stop starts the track from the top.
+                pendingResumeMs = null,
+                resumeWhenLoaded = false,
+                restored = false,
+            ).inState(PlayerState.STOPPED),
         )
         stopGenerator()
     }
@@ -1063,9 +1081,10 @@ class RealDirector(
 
             model.isGeneratorPastAudible() -> reloadAudibleTrack(offset)
 
-            // Seeking while paused must not resume playback, and before the track has loaded there
-            // is nothing to seek in. Keep the target for when there is, or for the next play().
-            state == PlayerState.PAUSED || (isLoading && !model.sourceLoaded) ->
+            // Seeking while paused must not resume playback, and before the track has loaded, or when
+            // it failed to, there is nothing to seek in. Keep the target for when there is, or for the
+            // next play().
+            state == PlayerState.PAUSED || (isLoading && !model.sourceLoaded) || model.failedBeforeOffset() ->
                 commit(model.copy(pendingResumeMs = offset, resumeWhenLoaded = !model.isHeld()))
 
             else -> {
@@ -1090,6 +1109,7 @@ class RealDirector(
                     startStage = StartStage.LOADING,
                     pendingResumeMs = positionMs,
                     resumeWhenLoaded = !isPaused,
+                    restored = model.restored,
                 )
                 .inState(if (isPaused) PlayerState.PAUSED else PlayerState.BUFFERING),
         )
@@ -1159,6 +1179,7 @@ class RealDirector(
                 .copy(
                     startStage = StartStage.LOADING,
                     pausedForFocus = model.pausedForFocus && nextState == PlayerState.PAUSED,
+                    restored = model.restored && nextState == PlayerState.PAUSED,
                 )
                 .inState(nextState),
         )
@@ -1403,7 +1424,7 @@ class RealDirector(
         playback.state == PlayerState.ERROR && startStage == StartStage.NONE
 
     private fun reduceCurrent(m: Model, event: GeneratorEvent): Pair<Model, List<Effect>> = when (event) {
-        is GeneratorEvent.Error -> reduceGeneratorError(m, event)
+        is GeneratorEvent.Error -> if (m.restored) reduceRestoredError(m, event) else reduceGeneratorError(m, event)
         is GeneratorEvent.Loading -> reduceGeneratorLoading(m, event)
         is GeneratorEvent.Emitting -> reduceGeneratorEmitting(m, event)
         is GeneratorEvent.Rendering -> reduceGeneratorRendering(m, event)
@@ -1683,6 +1704,21 @@ class RealDirector(
                 )
             }
         }
+    }
+
+    /** A track of a restored session failed before the session was played (see [Model.restored]): end
+     *  in ERROR on the track the user left off at, for play to try again from the same offset. */
+    private fun reduceRestoredError(m: Model, event: GeneratorEvent.Error): Pair<Model, List<Effect>> {
+        hatchet.e("Generator error before the restored session was played: ${event.message}.")
+        val error = PlaybackError(event.reason, event.message)
+        // The track that failed may be the one after, rendered ahead.
+        val position = m.setlistSlotIds?.indexOf(m.audibleSlotId)?.takeIf { it >= 0 } ?: m.session?.currentPosition
+        return m.copy(session = m.session?.copy(currentPosition = position)).failed(error).with(
+            Effect.CancelWatchdog,
+            Effect.PublishError(error, currentTrackId(m)),
+            Effect.StopSpeaker,
+            Effect.StopGenerator,
+        )
     }
 
     // ---- speaker-event reducers ----
