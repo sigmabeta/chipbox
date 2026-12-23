@@ -7,6 +7,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
+import net.sigmabeta.sage.telemetry.TelemetryEndpoint
 import java.io.File
 import java.nio.file.Files
 import kotlin.test.AfterTest
@@ -36,6 +37,7 @@ class DesktopAppScopeTest {
         val graph = createGraphFactory<JvmChipboxGraph.Factory>().create(
             dbPath = File(workDir, "chipbox.db").path,
             workDir = workDir,
+            telemetryEndpoint = TelemetryEndpoint(url = "", token = ""),
         )
         val scope = graph.appScope
         val swallow = CoroutineExceptionHandler { _, _ -> }

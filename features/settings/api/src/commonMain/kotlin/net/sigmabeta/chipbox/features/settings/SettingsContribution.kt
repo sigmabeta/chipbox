@@ -35,7 +35,6 @@ fun chipboxSettingsContribution(
     sections = buildList {
         add(audioSection(context, state))
         add(librarySection(context, state))
-        add(privacySection(context, state))
         diagnosticsSection(context, state)?.let(::add)
     },
     aboutRows = aboutRows(context),
@@ -82,20 +81,6 @@ private fun librarySection(context: SageSettingsContext, state: SettingsState): 
             clearLibraryRow(context, state).takeIf { state.canManageLibrary },
             // Playback history is browser-local state, so clearing it is always legitimate.
             clearPlaybackHistoryRow(context, state),
-        ),
-    )
-
-private fun privacySection(context: SageSettingsContext, state: SettingsState): SageSettingsSection =
-    SageSettingsSection(
-        title = context.string(ChipboxStringId.SETTINGS_SECTION_PRIVACY),
-        rows = listOf(
-            NameCaptionCheckboxListModel(
-                settingId = ChipboxStringId.SETTINGS_LABEL_SHARE_TELEMETRY.name,
-                name = context.string(ChipboxStringId.SETTINGS_LABEL_SHARE_TELEMETRY),
-                caption = context.string(ChipboxStringId.SETTINGS_CAPTION_SHARE_TELEMETRY),
-                checked = state.telemetryEnabled,
-                clickAction = SettingsAction.ShareTelemetryToggled,
-            ),
         ),
     )
 

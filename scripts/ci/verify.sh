@@ -234,11 +234,11 @@ verify_apk() {
   scripts/ci/check-r8-keepnames.sh
 }
 
-# CI's static-analysis job runs two extra script checks around Gradle lint; run all of them under the
+# CI's static-analysis job runs extra script checks around Gradle lint; run all of them under the
 # one task name and keep the first non-zero status, so the task is FAIL whenever CI's job would be,
 # whichever step fails.
 verify_static_analysis() {
-  local strings_rc vendor_rc rc git_rc
+  local strings_rc vendor_rc rc git_rc silent_rc
   echo "── sage/scripts/check-user-facing-strings.sh --string-id-type ChipboxStringId"
   sage/scripts/check-user-facing-strings.sh --string-id-type ChipboxStringId
   strings_rc=$?
@@ -251,9 +251,13 @@ verify_static_analysis() {
   echo "── scripts/ci/verify-no-config-git.sh"
   scripts/ci/verify-no-config-git.sh
   git_rc=$?
+  echo "── scripts/ci/verify-silent-benchmark.sh"
+  scripts/ci/verify-silent-benchmark.sh
+  silent_rc=$?
   [ "$strings_rc" -ne 0 ] && rc=$strings_rc
   if [ "$vendor_rc" -ne 0 ] && [ "$rc" -eq 0 ]; then rc="$vendor_rc"; fi
   if [ "$git_rc" -ne 0 ] && [ "$rc" -eq 0 ]; then rc="$git_rc"; fi
+  if [ "$silent_rc" -ne 0 ] && [ "$rc" -eq 0 ]; then rc="$silent_rc"; fi
   return "$rc"
 }
 

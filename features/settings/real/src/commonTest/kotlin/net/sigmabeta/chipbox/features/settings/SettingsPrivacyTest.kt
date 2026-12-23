@@ -14,8 +14,6 @@ import net.sigmabeta.chipbox.repository.fake.FakeRepository
 import net.sigmabeta.chipbox.scanner.fake.CountingScanner
 import net.sigmabeta.chipbox.settings.fake.FakeChipboxSettingsManager
 import net.sigmabeta.chipbox.strings.api.ChipboxStringId
-import net.sigmabeta.chipbox.telemetry.fake.FakeChipboxTelemetry
-import net.sigmabeta.chipbox.telemetry.fake.FakeTelemetryConsent
 import net.sigmabeta.sage.appinfo.AppInfo
 import net.sigmabeta.sage.components.NameCaptionCheckboxListModel
 import net.sigmabeta.sage.components.SectionHeaderListModel
@@ -25,16 +23,18 @@ import net.sigmabeta.sage.settings.DebugSettingsManager as SageDebugSettingsMana
 import net.sigmabeta.sage.settings.GeneralSettingsManager
 import net.sigmabeta.sage.testing.FakeStorage
 import net.sigmabeta.sage.testing.FakeStringProvider
+import net.sigmabeta.sage.testing.FakeTelemetry
+import net.sigmabeta.sage.testing.FakeTelemetryConsent
 import net.sigmabeta.sage.testing.single
 import net.sigmabeta.sage.ui.SageSettingsStringId
+import net.sigmabeta.sage.ui.settings.SageSettingsAction
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
-import kotlin.test.assertTrue
 
-/** Settings → Privacy: the one Telemetry toggle, backed by [net.sigmabeta.chipbox.telemetry.TelemetryConsent]. */
+/** Settings → Privacy: the one Telemetry toggle, backed by [net.sigmabeta.sage.telemetry.TelemetryConsent]. */
 @OptIn(ExperimentalCoroutinesApi::class)
 class SettingsPrivacyTest {
     private val strings = FakeStringProvider.prefixed(joiner = ",")
@@ -49,8 +49,8 @@ class SettingsPrivacyTest {
 
     @Test
     fun `the toggle mirrors the stored consent`() = runTest {
-        assertTrue(newViewModel(FakeTelemetryConsent(initial = true)).state.value.appState.telemetryEnabled)
-        assertFalse(newViewModel(FakeTelemetryConsent(initial = false)).state.value.appState.telemetryEnabled)
+        assertEquals(true, newViewModel(FakeTelemetryConsent(initial = true)).state.value.telemetryEnabled)
+        assertEquals(false, newViewModel(FakeTelemetryConsent(initial = false)).state.value.telemetryEnabled)
     }
 
     @Test
@@ -58,13 +58,13 @@ class SettingsPrivacyTest {
         val consent = FakeTelemetryConsent(initial = true)
         val vm = newViewModel(consent)
 
-        vm.sendAction(SettingsAction.ShareTelemetryToggled)
+        vm.sendAction(SageSettingsAction.TelemetryToggled)
         assertFalse(consent.stored)
-        assertFalse(vm.state.value.appState.telemetryEnabled)
+        assertEquals(false, vm.state.value.telemetryEnabled)
 
-        vm.sendAction(SettingsAction.ShareTelemetryToggled)
+        vm.sendAction(SageSettingsAction.TelemetryToggled)
         assertEquals(listOf(false, true), consent.setEnabledCalls)
-        assertTrue(vm.state.value.appState.telemetryEnabled)
+        assertEquals(true, vm.state.value.telemetryEnabled)
     }
 
     @Test
@@ -73,33 +73,37 @@ class SettingsPrivacyTest {
             .filterIsInstance<SectionHeaderListModel>()
             .map { it.title }
 
-        val privacy = headers.indexOf(ChipboxStringId.SETTINGS_SECTION_PRIVACY.toString())
+        val privacy = headers.indexOf(SageSettingsStringId.SECTION_PRIVACY.toString())
         assertEquals(headers.indexOf(ChipboxStringId.SETTINGS_SECTION_LIBRARY.toString()) + 1, privacy)
         assertEquals(headers.indexOf(SageSettingsStringId.SECTION_ABOUT.toString()) - 1, privacy)
     }
 
     @Test
     fun `the Privacy row is a captioned checkbox that toggles consent`() {
-        val on = privacyRow(SettingsState(telemetryEnabled = true))
-        val off = privacyRow(SettingsState(telemetryEnabled = false))
+        val on = privacyRow(enabled = true)
+        val off = privacyRow(enabled = false)
 
         assertEquals(true, on.checked)
         assertEquals(false, off.checked)
-        assertEquals(ChipboxStringId.SETTINGS_LABEL_SHARE_TELEMETRY.toString(), on.name)
+        assertEquals(SageSettingsStringId.LABEL_SHARE_TELEMETRY.toString(), on.name)
         assertEquals(ChipboxStringId.SETTINGS_CAPTION_SHARE_TELEMETRY.toString(), on.caption)
-        assertEquals(SettingsAction.ShareTelemetryToggled, on.clickAction)
+        assertEquals(SageSettingsAction.TelemetryToggled, on.clickAction)
     }
 
     @Test
     fun `the Privacy section shows on every host, the browser included`() {
         val browser = SettingsState(canManageLibrary = false, showDebugSection = false)
-        assertEquals(SettingsAction.ShareTelemetryToggled, privacyRow(browser).clickAction)
+        assertEquals(SageSettingsAction.TelemetryToggled, privacyRow(browser, enabled = true).clickAction)
     }
 
-    private fun privacyRow(state: SettingsState): NameCaptionCheckboxListModel =
-        testSettingsState(appState = state, developerVisible = false).toListItems(strings)
-        .filterIsInstance<NameCaptionCheckboxListModel>()
-        .single { it.settingId == ChipboxStringId.SETTINGS_LABEL_SHARE_TELEMETRY.name }
+    private fun privacyRow(
+        state: SettingsState = SettingsState(),
+        enabled: Boolean,
+    ): NameCaptionCheckboxListModel =
+        testSettingsState(appState = state, developerVisible = false).copy(telemetryEnabled = enabled)
+            .toListItems(strings)
+            .filterIsInstance<NameCaptionCheckboxListModel>()
+            .single { it.name == SageSettingsStringId.LABEL_SHARE_TELEMETRY.toString() }
 
     private fun newViewModel(consent: FakeTelemetryConsent) = SettingsViewModel(
         capabilities = AppCapabilities(),
@@ -110,7 +114,7 @@ class SettingsPrivacyTest {
         scanner = CountingScanner(),
         librarySource = FakeLibrarySource(),
         telemetryConsent = consent,
-        telemetry = FakeChipboxTelemetry(),
+        telemetry = FakeTelemetry(),
         appInfo = AppInfo(
             isDebug = false,
             versionName = "test",

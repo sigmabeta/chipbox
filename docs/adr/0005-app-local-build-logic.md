@@ -30,20 +30,12 @@ nor recompiles anything. Its overrides are `-Pchipbox.build.*`, then
 `CHIPBOX_BUILD_*`. SAGE reads the same names for the apps in the opposite order:
 there the environment variable wins.
 
-**`chipbox.telemetry.config` stays.** SAGE's `:common:analytics-http` takes the
-collector endpoint and write token from the app but has no build-side way to get
-them into an app without committing them. This plugin does that for Android (an
-asset), the desktop (a generated object) and the browser (`telemetry-config.js`),
-with the environment winning over Gradle properties so a stray
-`gradle.properties` cannot shadow CI's values (see ADR 0004). Chipbox is the only
-app that uses `analytics-http` today.
+**`chipbox.telemetry.config` is gone.** It got the Telemetry endpoint and write token into each
+app until a second app needed the same. SAGE's app plugins do that now (`telemetryEndpoint = true`).
 
 ## Consequences
 
 - The benchmark's commit stamping can move to SAGE's perfbench if another app needs
   the same provenance, and `chipbox.build.identity` would go with it.
-- When a second app adopts `analytics-http`, the telemetry endpoint plugin moves
-  into `sage-build-logic` beside the versioning and build-info conventions, with
-  its environment and property names made app-neutral.
-- Until then both plugins stay dependency-free in their own included build, so
-  applying them adds nothing to a module's build script classpath.
+- Until then the plugin stays dependency-free in its own included build, so
+  applying it adds nothing to a module's build script classpath.

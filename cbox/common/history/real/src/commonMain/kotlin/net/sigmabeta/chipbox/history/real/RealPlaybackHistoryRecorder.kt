@@ -13,10 +13,11 @@ import net.sigmabeta.chipbox.models.Track
 import net.sigmabeta.chipbox.player.director.Director
 import net.sigmabeta.chipbox.player.director.PlayerState
 import net.sigmabeta.chipbox.repository.Repository
-import net.sigmabeta.chipbox.telemetry.ChipboxTelemetry
 import net.sigmabeta.chipbox.telemetry.Pseudonyms
 import net.sigmabeta.chipbox.telemetry.TelemetryPlay
+import net.sigmabeta.chipbox.telemetry.recordPlay
 import net.sigmabeta.sage.logging.Hatchet
+import net.sigmabeta.sage.telemetry.Telemetry
 
 /**
  * Production [PlaybackHistoryRecorder].
@@ -49,7 +50,7 @@ class RealPlaybackHistoryRecorder(
     private val director: Director,
     private val repository: PlaybackHistoryRepository,
     private val hatchet: Hatchet,
-    private val telemetry: ChipboxTelemetry,
+    private val telemetry: Telemetry,
     private val library: Repository,
     dispatcher: CoroutineDispatcher,
 ) : PlaybackHistoryRecorder {

@@ -27,7 +27,7 @@
 #       from the runner's installDist, smoked through the shared script, emsdk outside the workspace
 #     - its gradle-tasks expression runs the bundle + server tasks on every event; pull requests run
 #       only the module-qualified jsNodeTest tasks for the modules with JS-only tests
-#       (:cbox:web:emulators, :cbox:common:player:cache:real, :cbox:common:telemetry:real), and the bare jsNodeTest runs only
+#       (:cbox:web:emulators, :cbox:common:player:cache:real), and the bare jsNodeTest runs only
 #       outside pull requests (main pushes and workflow_dispatch)
 #     - it does not override either daemon's 4 GB JVM args and caps JS test-executable links at two
 #   Dockerfile
@@ -223,6 +223,8 @@ bash -n "$ROOT/scripts/ci/install-emsdk.sh" || fail "scripts/ci/install-emsdk.sh
 bash -n "$ROOT/scripts/ci/verify.sh" || fail "scripts/ci/verify.sh has a syntax error"
 bash -n "$ROOT/scripts/ci/verify-no-config-git.sh" \
   || fail "scripts/ci/verify-no-config-git.sh has a syntax error"
+bash -n "$ROOT/scripts/ci/verify-silent-benchmark.sh" \
+  || fail "scripts/ci/verify-silent-benchmark.sh has a syntax error"
 bash -n "$ROOT/scripts/ci/verify-docker-release.sh" || fail "this script has a syntax error"
 python3 -c 'import sys; compile(open(sys.argv[1]).read(), sys.argv[1], "exec")' \
   "$ROOT/scripts/ci/verify-oci-index.py" \
@@ -347,8 +349,7 @@ check(!unit_run.include?('testDebugUnitTest'),
 check(non_pr_tasks.include?('jsNodeTest'),
       "CI web job's non-PR gradle-tasks (push to main / workflow_dispatch) must include jsNodeTest " \
       "(got #{non_pr_tasks.join(' ')})")
-%w[:cbox:web:emulators:jsNodeTest :cbox:common:player:cache:real:jsNodeTest
-   :cbox:common:telemetry:real:jsNodeTest].each do |t|
+%w[:cbox:web:emulators:jsNodeTest :cbox:common:player:cache:real:jsNodeTest].each do |t|
   check(pr_tasks.include?(t),
         "CI web job's pull_request gradle-tasks must include #{t} " \
         "(got #{pr_tasks.join(' ')})")

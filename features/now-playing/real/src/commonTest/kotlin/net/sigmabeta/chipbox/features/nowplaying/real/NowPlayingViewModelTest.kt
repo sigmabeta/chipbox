@@ -30,15 +30,16 @@ import net.sigmabeta.chipbox.player.director.PlayerState
 import net.sigmabeta.chipbox.player.director.fake.FakeDirector
 import net.sigmabeta.chipbox.repository.fake.FakeRepository
 import net.sigmabeta.chipbox.strings.api.ChipboxStringId
+import net.sigmabeta.chipbox.telemetry.ChipboxAction
+import net.sigmabeta.chipbox.telemetry.ChipboxDetailName
 import net.sigmabeta.chipbox.telemetry.FavoriteKind
-import net.sigmabeta.chipbox.telemetry.TelemetryAction
-import net.sigmabeta.chipbox.telemetry.TelemetryDetail
-import net.sigmabeta.chipbox.telemetry.fake.FakeChipboxTelemetry
-import net.sigmabeta.chipbox.telemetry.fake.FakeChipboxTelemetry.Call
 import net.sigmabeta.sage.appcomm.SageEvent
 import net.sigmabeta.sage.coroutines.SageDispatchers
 import net.sigmabeta.sage.logging.BluntHatchet
+import net.sigmabeta.sage.telemetry.TelemetryDetail
 import net.sigmabeta.sage.testing.FakeStringProvider
+import net.sigmabeta.sage.testing.FakeTelemetry
+import net.sigmabeta.sage.testing.FakeTelemetry.Call
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
@@ -230,7 +231,7 @@ class NowPlayingViewModelTest {
     fun `AddToFavoritesClicked toggles the track favorite and reports it once`() = runTest(dispatcher) {
         val director = FakeDirector()
         val favorites = FakeFavoritesRepository()
-        val telemetry = FakeChipboxTelemetry()
+        val telemetry = FakeTelemetry()
         val vm = newViewModel(director, favorites = favorites, telemetry = telemetry)
         director.emitMetadata(trackOf(7L, "Aria"))
         vm.state.first { it.track?.id == 7L }
@@ -242,8 +243,8 @@ class NowPlayingViewModelTest {
         assertEquals(
             listOf<Call>(
                 Call.Action(
-                    TelemetryAction.FAVORITE_TOGGLED,
-                    TelemetryDetail.kind(FavoriteKind.TRACK),
+                    ChipboxAction.FAVORITE_TOGGLED,
+                    TelemetryDetail.of(ChipboxDetailName.KIND, FavoriteKind.TRACK),
                 ),
             ),
             telemetry.calls,
@@ -449,7 +450,7 @@ class NowPlayingViewModelTest {
     private fun newViewModel(
         director: FakeDirector,
         favorites: FakeFavoritesRepository = FakeFavoritesRepository(),
-        telemetry: FakeChipboxTelemetry = FakeChipboxTelemetry(),
+        telemetry: FakeTelemetry = FakeTelemetry(),
     ) = NowPlayingViewModel(
         director = director,
         repository = FakeRepository(emptyMap()),

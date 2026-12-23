@@ -6,6 +6,7 @@ import dev.zacsweers.metro.ContributesIntoMap
 import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.binding
 import dev.zacsweers.metrox.viewmodel.ViewModelKey
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 import kotlinx.serialization.decodeFromString
 import net.sigmabeta.chipbox.appcomm.ChipboxEvent
@@ -26,11 +27,8 @@ import net.sigmabeta.chipbox.scanner.Scanner
 import net.sigmabeta.chipbox.scanner.state.ScannerState
 import net.sigmabeta.chipbox.settings.ChipboxSettingsManager
 import net.sigmabeta.chipbox.strings.api.ChipboxStringId
-import net.sigmabeta.chipbox.telemetry.ChipboxTelemetry
-import net.sigmabeta.chipbox.telemetry.SettingName
-import net.sigmabeta.chipbox.telemetry.TelemetryAction
-import net.sigmabeta.chipbox.telemetry.TelemetryConsent
-import net.sigmabeta.chipbox.telemetry.TelemetryDetail
+import net.sigmabeta.chipbox.telemetry.ChipboxAction
+import net.sigmabeta.chipbox.telemetry.ChipboxSetting
 import net.sigmabeta.sage.appcomm.LCE
 import net.sigmabeta.sage.appcomm.SageAction
 import net.sigmabeta.sage.appcomm.SageEvent
@@ -40,9 +38,13 @@ import net.sigmabeta.sage.di.AppScope
 import net.sigmabeta.sage.logging.Hatchet
 import net.sigmabeta.sage.settings.DebugSettingsManager as SageDebugSettingsManager
 import net.sigmabeta.sage.settings.GeneralSettingsManager
+import net.sigmabeta.sage.telemetry.Telemetry
+import net.sigmabeta.sage.telemetry.TelemetryConsent
+import net.sigmabeta.sage.telemetry.TelemetryDetail
 import net.sigmabeta.sage.ui.StringProvider
 import net.sigmabeta.sage.ui.settings.SageSettingsAction
 import net.sigmabeta.sage.ui.settings.SageSettingsViewModel
+import net.sigmabeta.sage.ui.settings.SageTelemetrySetting
 
 @ContributesIntoMap(AppScope::class, binding = binding<ViewModel>())
 @ViewModelKey
@@ -55,8 +57,8 @@ class SettingsViewModel(
     private val playbackHistoryRepository: PlaybackHistoryRepository,
     private val scanner: Scanner,
     private val librarySource: LibrarySource,
-    private val telemetryConsent: TelemetryConsent,
-    private val telemetry: ChipboxTelemetry,
+    telemetryConsent: TelemetryConsent,
+    private val telemetry: Telemetry,
     private val hatchet: Hatchet,
     stringProvider: StringProvider,
     dispatchers: SageDispatchers,
@@ -78,6 +80,7 @@ class SettingsViewModel(
         appBranch = appInfo.buildBranch,
         versionCode = appInfo.versionCode,
     ),
+    telemetrySetting = SageTelemetrySetting(telemetryConsent, ChipboxStringId.SETTINGS_CAPTION_SHARE_TELEMETRY),
 ) {
     init {
         viewModelScope.launch {
@@ -111,9 +114,9 @@ class SettingsViewModel(
             }
         }
         viewModelScope.launch {
-            telemetryConsent.enabled.collect { value ->
-                updateAppState { it.copy(telemetryEnabled = value) }
-            }
+            // The shared screen stores the choice. The first value is the stored one, not a change; and
+            // turning it off reports nothing, because consent is off by then.
+            telemetryConsent.enabled.drop(1).collect { reportSetting(ChipboxSetting.TELEMETRY, it) }
         }
         viewModelScope.launch {
             debugSettingsManager.getRepositorySource().collect { source ->
@@ -178,7 +181,7 @@ class SettingsViewModel(
         hatchet.v("${this::class.simpleName} action: $action")
         if (!isAllowed(action)) return
         if (action is SageSettingsAction.ThemeSelected) {
-            reportSetting(SettingName.THEME, action.mode)
+            reportSetting(ChipboxSetting.THEME, action.mode)
         }
         super.sendAction(action)
     }
@@ -186,11 +189,10 @@ class SettingsViewModel(
     override fun handleAppAction(action: SageAction) {
         when (action) {
             is SettingsAction.ResamplerModeSelected,
-            SettingsAction.ShareTelemetryToggled,
             SettingsAction.ShuffleSkipsShortTracksToggled,
             SettingsAction.NormalizeVolumeToggled,
             SettingsAction.MuffleGlitchesToggled,
-            -> handleAudioOrPrivacyAction(action)
+            -> handleAudioAction(action)
 
             is SettingsAction.RepositorySourceSelected,
             is SettingsAction.GeneratorSourceSelected,
@@ -209,37 +211,30 @@ class SettingsViewModel(
         }
     }
 
-    private fun handleAudioOrPrivacyAction(action: SageAction) {
+    private fun handleAudioAction(action: SageAction) {
         when (action) {
             is SettingsAction.ResamplerModeSelected -> {
                 settingsManager.setResamplerMode(action.mode)
-                reportSetting(SettingName.RESAMPLER, action.mode)
+                reportSetting(ChipboxSetting.RESAMPLER, action.mode)
                 collapseExpandedDropdown()
-            }
-
-            // Stores at once; the reporter stops recording and drops its queue on its next flush.
-            SettingsAction.ShareTelemetryToggled -> {
-                val enabled = !state.value.appState.telemetryEnabled
-                telemetryConsent.setEnabled(enabled)
-                reportSetting(SettingName.TELEMETRY, enabled)
             }
 
             SettingsAction.ShuffleSkipsShortTracksToggled -> {
                 val enabled = !state.value.appState.shuffleSkipsShortTracks
                 settingsManager.setShuffleSkipsShortTracks(enabled)
-                reportSetting(SettingName.SHUFFLE_SKIPS_SHORT_TRACKS, enabled)
+                reportSetting(ChipboxSetting.SHUFFLE_SKIPS_SHORT_TRACKS, enabled)
             }
 
             SettingsAction.NormalizeVolumeToggled -> {
                 val enabled = !state.value.appState.normalizeVolume
                 settingsManager.setVolumeNormalizationEnabled(enabled)
-                reportSetting(SettingName.NORMALIZE_VOLUME, enabled)
+                reportSetting(ChipboxSetting.NORMALIZE_VOLUME, enabled)
             }
 
             SettingsAction.MuffleGlitchesToggled -> {
                 val enabled = !state.value.appState.muffleGlitchesOnStart
                 settingsManager.setFadeInEnabled(enabled)
-                reportSetting(SettingName.MUFFLE_GLITCHES, enabled)
+                reportSetting(ChipboxSetting.MUFFLE_GLITCHES, enabled)
             }
 
             else -> Unit
@@ -264,12 +259,12 @@ class SettingsViewModel(
         when (action) {
             is SettingsAction.BrandFontSelected -> {
                 settingsManager.setBrandFont(action.font.name)
-                reportSetting(SettingName.LARGE_FONT, action.font)
+                reportSetting(ChipboxSetting.LARGE_FONT, action.font)
             }
 
             is SettingsAction.PlainFontSelected -> {
                 settingsManager.setPlainFont(action.font.name)
-                reportSetting(SettingName.SMALL_FONT, action.font)
+                reportSetting(ChipboxSetting.SMALL_FONT, action.font)
             }
 
             else -> Unit
@@ -333,18 +328,18 @@ class SettingsViewModel(
     }
 
     /** One `setting_changed` for a Settings entry whose value is an enum (a theme, a font, …). */
-    private fun reportSetting(name: SettingName, value: Enum<*>) =
-        telemetry.recordAction(TelemetryAction.SETTING_CHANGED, TelemetryDetail.setting(name, value))
+    private fun reportSetting(name: ChipboxSetting, value: Enum<*>) =
+        telemetry.recordAction(ChipboxAction.SETTING_CHANGED, TelemetryDetail.of(name, value))
 
     /** One `setting_changed` for a toggle, reported as `on` / `off`. */
-    private fun reportSetting(name: SettingName, value: Boolean) = telemetry.recordAction(
-        TelemetryAction.SETTING_CHANGED,
-        TelemetryDetail.setting(name, TelemetryDetail.on(value)),
+    private fun reportSetting(name: ChipboxSetting, value: Boolean) = telemetry.recordAction(
+        ChipboxAction.SETTING_CHANGED,
+        TelemetryDetail.of(name, value),
     )
 
     private fun onFolderPicked(uri: String) {
         librarySource.addLibraryLocation(uri)
-        telemetry.recordAction(TelemetryAction.FOLDER_ADDED)
+        telemetry.recordAction(ChipboxAction.FOLDER_ADDED)
         // Adding a folder kicks off a scan and opens the live status screen (via onRescanClicked).
         onRescanClicked()
     }

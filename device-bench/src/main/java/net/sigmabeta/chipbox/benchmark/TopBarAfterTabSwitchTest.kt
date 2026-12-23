@@ -34,7 +34,7 @@ import org.junit.runner.RunWith
  * An iteration that throws is recorded with its reason and the next one runs, so one run always
  * gives every sample; a missing Home tab keeps `failure-topbar-after-tab-switch-<n>-no-home-tab`
  * first. Not a perfbench axis;
- * run it alone by class filter, with the corpus and snapshot pushed as for `TelemetrySmokeTest`.
+ * run it alone by class filter, with the corpus and snapshot pushed (README, "Running one test alone").
  */
 @RunWith(AndroidJUnit4::class)
 class TopBarAfterTabSwitchTest {
@@ -127,7 +127,7 @@ class TopBarAfterTabSwitchTest {
         return menu != null
     }
 
-    /** Search → [artist] → its detail, as `TelemetrySmokeTest`'s search and favorite phases reach it. */
+    /** Search → [artist] → its detail. */
     private fun openArtist(artist: String) {
         val field = awaitSearchField(device) ?: error("the Search screen showed no search field")
         check(enterSearchQuery(device, field, artist)) { "the search field did not take the query" }

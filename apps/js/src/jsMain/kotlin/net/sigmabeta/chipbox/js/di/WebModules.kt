@@ -25,8 +25,6 @@ import net.sigmabeta.chipbox.capabilities.AppCapabilities
 import net.sigmabeta.chipbox.contentsource.ContentSource
 import net.sigmabeta.chipbox.contentsource.ContentSourceRegistry
 import net.sigmabeta.chipbox.contentsource.LibrarySource
-import net.sigmabeta.chipbox.crash.CrashReport
-import net.sigmabeta.chipbox.crash.CrashReportStore
 import net.sigmabeta.chipbox.debug.DebugSettingsManager
 import net.sigmabeta.chipbox.debug.real.RealDebugSettingsManager
 import net.sigmabeta.chipbox.debug.real.migratedDebugSettingsManager
@@ -52,23 +50,22 @@ import net.sigmabeta.chipbox.js.emulators.WasmVgmEmulator
 import net.sigmabeta.chipbox.js.emulators.WasmVgmstreamEmulator
 import net.sigmabeta.chipbox.js.inert.EmptyLibrarySource
 import net.sigmabeta.chipbox.js.inert.NoopScanner
-import net.sigmabeta.chipbox.notif.NotifManager
-import net.sigmabeta.chipbox.notif.ScanFailureNotifRecorder
-import net.sigmabeta.chipbox.notif.real.InsecureOriginNotifRecorder
-import net.sigmabeta.chipbox.notif.real.RealScanFailureNotifRecorder
-import net.sigmabeta.chipbox.notif.real.chipboxNotifManager
 import net.sigmabeta.chipbox.js.repository.RemoteRepository
 import net.sigmabeta.chipbox.js.speaker.WebAudioSpeaker
 import net.sigmabeta.chipbox.js.worker.EmulatorWorkerClient
 import net.sigmabeta.chipbox.js.worker.WorkerRenderLauncher
 import net.sigmabeta.chipbox.js.worker.workerExtensions
-import net.sigmabeta.chipbox.player.cache.real.MemoryFileSystem
-import net.sigmabeta.chipbox.player.cache.real.PathRoutingFileSystem
-import kotlin.js.Date
+import net.sigmabeta.chipbox.notif.NotifManager
+import net.sigmabeta.chipbox.notif.ScanFailureNotifRecorder
+import net.sigmabeta.chipbox.notif.real.InsecureOriginNotifRecorder
+import net.sigmabeta.chipbox.notif.real.RealScanFailureNotifRecorder
+import net.sigmabeta.chipbox.notif.real.chipboxNotifManager
 import net.sigmabeta.chipbox.player.buffer.BufferDebugSource
 import net.sigmabeta.chipbox.player.buffer.ConsumerBufferManager
 import net.sigmabeta.chipbox.player.buffer.ProducerBufferManager
 import net.sigmabeta.chipbox.player.buffer.real.RealBufferManager
+import net.sigmabeta.chipbox.player.cache.real.MemoryFileSystem
+import net.sigmabeta.chipbox.player.cache.real.PathRoutingFileSystem
 import net.sigmabeta.chipbox.player.director.Director
 import net.sigmabeta.chipbox.player.director.real.RealDirector
 import net.sigmabeta.chipbox.player.emulators.Emulator
@@ -89,21 +86,24 @@ import net.sigmabeta.chipbox.scanner.Scanner
 import net.sigmabeta.chipbox.settings.ChipboxSettingsManager
 import net.sigmabeta.chipbox.settings.ResamplerMode
 import net.sigmabeta.chipbox.settings.real.RealChipboxSettingsManager
-import net.sigmabeta.chipbox.telemetry.ChipboxTelemetry
 import net.sigmabeta.sage.appinfo.AppInfo
 import net.sigmabeta.sage.coroutines.SageDispatchers
+import net.sigmabeta.sage.crash.CrashReport
+import net.sigmabeta.sage.crash.CrashReportStore
 import net.sigmabeta.sage.debug.ListItemOverlayProvider
 import net.sigmabeta.sage.di.AppScope
 import net.sigmabeta.sage.logging.Hatchet
+import net.sigmabeta.sage.settings.DebugSettingsManager as SageDebugSettingsManager
 import net.sigmabeta.sage.settings.GeneralSettingsManager
 import net.sigmabeta.sage.settings.migratedGeneralSettingsManager
-import net.sigmabeta.sage.settings.DebugSettingsManager as SageDebugSettingsManager
 import net.sigmabeta.sage.storage.common.LocalStorageStorage
 import net.sigmabeta.sage.storage.common.Storage
+import net.sigmabeta.sage.telemetry.Telemetry
 import net.sigmabeta.sage.ui.StringProvider
 import okio.FileSystem
 import okio.Path.Companion.toPath
 import okio.fakefilesystem.FakeFileSystem
+import kotlin.js.Date
 
 /**
  * Binding containers for the JS/browser target. The JS twin of `JvmModules.kt`:
@@ -472,7 +472,7 @@ object WebHistoryModule {
         director: Director,
         repository: PlaybackHistoryRepository,
         hatchet: Hatchet,
-        telemetry: ChipboxTelemetry,
+        telemetry: Telemetry,
         library: Repository,
         dispatchers: SageDispatchers,
     ): PlaybackHistoryRecorder = RealPlaybackHistoryRecorder(

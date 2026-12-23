@@ -16,7 +16,6 @@ sealed class SettingsAction : ChipboxAction() {
     data object ShuffleSkipsShortTracksToggled : SettingsAction()
     data object NormalizeVolumeToggled : SettingsAction()
     data object MuffleGlitchesToggled : SettingsAction()
-    data object ShareTelemetryToggled : SettingsAction()
     data class RepositorySourceSelected(val source: RepositorySource) : SettingsAction()
     data class GeneratorSourceSelected(val source: GeneratorSource) : SettingsAction()
     data class SpeakerSourceSelected(val source: SpeakerSource) : SettingsAction()

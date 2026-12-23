@@ -73,8 +73,7 @@ from the emitted `NowPlayingModel` and forwards UI `NowPlayingAction`s back to i
   modules of `game-detail`, `games-for-platform`, `artist-detail`, `playlists`;
   `cbox/common` `ui.freeform.api`, `ui.components.api`, `appcomm.api`,
   `strings.api`, `models.api`, `player.common.api`, `player.director.api`,
-  `repository.api`, `favorites.api`, `telemetry.api` (the `favorite_toggled`
+  `repository.api`, `favorites.api`, `telemetry` (the `favorite_toggled`
   Event); sage `appcomm`, `freeform`, `images`, `ui.components`, `ui.strings`,
   `ui.iconsReal`, and the `reorderable` library.
-  Tests use the `player.director`, `repository`, `favorites` and `telemetry`
-  `:fake`s.
+  Tests use the `player.director`, `repository` and `favorites` `:fake`s, and SAGE's `FakeTelemetry`.

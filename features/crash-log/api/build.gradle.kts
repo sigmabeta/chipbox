@@ -9,7 +9,7 @@ kotlin {
         named("commonMain") {
             dependencies {
                 api(projects.cbox.common.strings.api)
-                api(projects.cbox.common.crash.api)
+                api(libs.sage.common.crash)
                 api(libs.sage.common.ui.components)
                 implementation(libs.sage.common.time)
                 api(libs.sage.common.list)

@@ -1,18 +1,12 @@
 # `:cbox:common:telemetry:fake`
 
-> In-memory test doubles for `:cbox:common:telemetry:api`.
+> For tests only: launches of a real graph against a local collector, and the files an older chipbox left behind.
 
-Kotlin Multiplatform, `commonMain`. Used by unit tests (`SettingsPrivacyTest`,
-`ChipboxAppUiViewModelTest`) and by the UI-test harness graph (`TestAppGraph`).
-
-## Contents
+Plain `sage.jvm`. For a `Telemetry` or `TelemetryConsent` fake, use SAGE's `FakeTelemetry` and `FakeTelemetryConsent`.
 
 | File | What it is |
 | --- | --- |
-| `FakeTelemetryConsent.kt` | An already-loaded consent setting (default on). `stored` is what a real store would hold, so a test can re-read it after driving the UI; `setEnabledCalls` records every write. |
-| `FakeChipboxTelemetry.kt` | Records each call in `calls` (`AppOpen`, `ScreenView(destination)`, `Crash`, `Error(operation)`, `Play`, `Search`, `Action`, `RescanFinished`); `screenViews` lists the destinations. Sends nothing and applies no consent or de-duplication. |
+| `ChipboxLaunches.kt` | `bodiesOfOneLaunch` and `bodiesOfTwoLaunches`: run an Android or desktop graph's launch the way a user would, once or twice over the same files, against SAGE's `TestCollector`, and return what arrived. `bodiesAfterACrash` crashes a launch, then runs the ones that must send the crash once. |
+| `OldInstall.kt` | What the last chipbox with its own Telemetry code wrote and sent, from `src/main/resources/old-install/`: settings, a crash report, a queue and request bodies. **Never regenerate or tidy these files:** they were captured from that version, and prove that an update still reads them. |
 
-## Module facts
-
-- **Plugins:** `sage.kmp`, `sage.kmp.js`
-- **Dependencies:** `api(:cbox:common:telemetry:api)`, `kotlinx-coroutines-core`
+Used by `:cbox:common:telemetry`'s `jvmTest`, `:apps:android` and `:apps:jvm`.

@@ -161,7 +161,7 @@ class UiScrollBenchmark {
         val warmUp: MacrobenchmarkScope.() -> Unit = {},
     )
 
-    // Internal, not private: TelemetrySmokeTest drives Search with the same helpers.
+    // Internal, not private: TopBarAfterTabSwitchTest drives Search with the same helpers.
     internal companion object {
         const val NAV_TIMEOUT_MS = 10_000L
         const val FLINGS_PER_DIRECTION = 3

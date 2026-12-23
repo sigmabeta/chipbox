@@ -14,7 +14,7 @@ kotlin {
                 implementation(projects.cbox.common.strings.api)
                 implementation(projects.cbox.common.models.api)
                 implementation(projects.cbox.common.playlists.api)
-                implementation(projects.cbox.common.telemetry.api)
+                implementation(projects.cbox.common.telemetry)
 
                 implementation(projects.features.playlistDetail.api)
             }
@@ -24,7 +24,6 @@ kotlin {
             dependencies {
                 implementation(libs.sage.testing.testSupport)
                 implementation(projects.cbox.common.playlists.fake)
-                implementation(projects.cbox.common.telemetry.fake)
             }
         }
     }

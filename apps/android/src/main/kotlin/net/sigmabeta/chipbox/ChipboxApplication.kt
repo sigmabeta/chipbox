@@ -2,14 +2,14 @@ package net.sigmabeta.chipbox
 
 import android.app.Application
 import android.content.Context
-import dev.zacsweers.metro.asContribution
 import dev.zacsweers.metro.createGraphFactory
-import kotlinx.coroutines.launch
 import net.sigmabeta.chipbox.artworkprovider.api.ArtworkProviderGraph
 import net.sigmabeta.chipbox.artworkprovider.api.ArtworkUris
-import net.sigmabeta.chipbox.di.AndroidTelemetryLaunch
 import net.sigmabeta.chipbox.di.ChipboxAppGraph
 import net.sigmabeta.chipbox.services.api.ChipboxServiceGraph
+import net.sigmabeta.chipbox.telemetry.startTelemetry
+import net.sigmabeta.sage.appinfo.readAppInfo
+import net.sigmabeta.sage.telemetry.androidTelemetryEndpoint
 import net.sigmabeta.sage.ui.perf.isPerfMeasurementEnabled
 
 class ChipboxApplication :
@@ -33,16 +33,11 @@ class ChipboxApplication :
         // Library DSL doesn't expose buildConfig generation, so it's a runtime toggle now.)
         isPerfMeasurementEnabled = BuildFlags.DEBUG
 
-        // Install the fatal-exception handler as early as possible so a crash during startup is
-        // still serialized. Touching appGraph here forces the lazy graph to build now, which is
-        // fine — onCreate runs once and the graph is reused by every later Activity/Service.
-        appGraph.crashReporter.install()
-
-        // Telemetry for this launch: reads the Install id and the consent setting off the main
-        // thread, then records app_open (only with consent) and starts sending. Without a
-        // build-time endpoint it binds SAGE's no-op and does nothing.
-        appGraph.telemetryReporter.start()
-        startTelemetryForwarding()
+        // Before anything reads or writes them.
+        moveTelemetryFilesOutOfBackup(filesDir, noBackupFilesDir)
+        // As early as possible, so that a crash while the app starts is kept too. Touching appGraph
+        // forces the lazy graph to build now, which is fine: every later Activity and Service reuses it.
+        appGraph.startTelemetry()
 
         // Watch for scan failures for the process's life so they show up as Home notifications.
         appGraph.scanFailureNotifRecorder.observe()
@@ -50,17 +45,6 @@ class ChipboxApplication :
         // Benchmark builds only: ingest the pushed library snapshot before the UI composes, so a
         // device benchmark scrolls a deterministic library rather than racing a scan.
         BenchmarkLibrarySeed.seedIfBenchmark(this, appGraph.repository, appGraph.hatchet)
-    }
-
-    /**
-     * Logged errors become error Events from here on, and the crashes recorded since the last
-     * launch are sent (redacted; the crash files stay for the crash-log screen). The drain reads
-     * the files on the disk dispatcher.
-     */
-    private fun startTelemetryForwarding() {
-        val launch = appGraph.asContribution<AndroidTelemetryLaunch>()
-        launch.telemetryErrorForwarder.attach(appGraph.telemetryReporter.telemetry)
-        launch.telemetryScope.launch(launch.telemetryDispatchers.disk) { launch.crashTelemetryDrain.drain() }
     }
 
     /**
@@ -75,7 +59,11 @@ class ChipboxApplication :
      * that take `Context` get the Context from `provideAppContext`.
      */
     val appGraph: ChipboxAppGraph by lazy {
-        createGraphFactory<ChipboxAppGraph.Factory>().create(this)
+        createGraphFactory<ChipboxAppGraph.Factory>().create(
+            application = this,
+            appInfo = readAppInfo(this, isDebug = BuildFlags.DEBUG),
+            telemetryEndpoint = androidTelemetryEndpoint(this),
+        )
     }
 
     // ArtworkProvider + ChipboxPlaybackService live in cbox/* modules and can't see

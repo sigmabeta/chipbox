@@ -87,7 +87,7 @@ ChipboxListEntry(viewModel, routedOnEvent, modifier)
 - **SAGE/module dependencies:** `:features:manage-library:api`,
   `:cbox:common:ui:list:api`, `:cbox:common:appcomm:api`,
   `:cbox:common:strings:api`, `:cbox:common:contentsource:api`,
-  `:cbox:common:scanner:api`, `:cbox:common:telemetry:api`,
+  `:cbox:common:scanner:api`, `:cbox:common:telemetry`,
   `:features:rescan-status:api`; `:features:folder-picker:api`
   (androidMain + jvmMain); test: `:cbox:common:contentsource:fake`,
-  `:cbox:common:scanner:fake`, `:cbox:common:telemetry:fake`
+  `:cbox:common:scanner:fake`

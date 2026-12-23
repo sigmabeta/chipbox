@@ -16,9 +16,9 @@ dependencies {
     implementation(projects.cbox.common.debug.api)
     implementation(projects.cbox.common.player.director.api)
     // The recorder reads the library repository (hydrating a play's game / artists) and sends its
-    // play Event through the app's ChipboxTelemetry.
+    // play Event through the app's Telemetry.
     implementation(projects.cbox.common.repository.api)
-    implementation(projects.cbox.common.telemetry.api)
+    implementation(projects.cbox.common.telemetry)
     implementation(libs.kotlinx.coroutines.core)
     implementation(libs.sage.common.logging)
     implementation(libs.sage.common.coroutines)

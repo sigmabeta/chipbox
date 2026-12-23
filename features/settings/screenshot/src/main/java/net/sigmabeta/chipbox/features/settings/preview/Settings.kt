@@ -4,6 +4,7 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.Composable
 import net.sigmabeta.chipbox.features.settings.SettingsState
 import net.sigmabeta.chipbox.features.settings.chipboxSettingsContribution
+import net.sigmabeta.chipbox.strings.api.ChipboxStringId
 import net.sigmabeta.chipbox.ui.previews.SettingsScreenPreview
 import net.sigmabeta.chipbox.ui.previews.previewWidthClass
 import net.sigmabeta.sage.appinfo.AppInfo
@@ -68,7 +69,6 @@ private fun settingsState(telemetryEnabled: Boolean, browser: Boolean = false): 
     )
     return SageSettingsState(
         appState = SettingsState(
-            telemetryEnabled = telemetryEnabled,
             canManageLibrary = !browser,
             showDebugSection = !browser,
             appBranch = appInfo.buildBranch,
@@ -77,5 +77,7 @@ private fun settingsState(telemetryEnabled: Boolean, browser: Boolean = false): 
         contributionOf = ::chipboxSettingsContribution,
         appInfo = appInfo,
         developerVisible = false,
+        telemetryCaptionId = ChipboxStringId.SETTINGS_CAPTION_SHARE_TELEMETRY,
+        telemetryEnabled = telemetryEnabled,
     )
 }

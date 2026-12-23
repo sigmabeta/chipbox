@@ -1,5 +1,6 @@
 package net.sigmabeta.chipbox.features.settings
 
+import net.sigmabeta.chipbox.strings.api.ChipboxStringId
 import net.sigmabeta.sage.appinfo.AppInfo
 import net.sigmabeta.sage.settings.ThemeMode
 import net.sigmabeta.sage.ui.settings.SageSettingsState
@@ -30,4 +31,6 @@ internal fun testSettingsState(
     buildDateTaps = buildDateTaps,
     expandedDropdownId = expandedDropdownId,
     appInfo = appInfo,
+    telemetryCaptionId = ChipboxStringId.SETTINGS_CAPTION_SHARE_TELEMETRY,
+    telemetryEnabled = true,
 )

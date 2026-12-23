@@ -1,12 +1,12 @@
 package net.sigmabeta.chipbox.features.crashlog.real
 
 import kotlinx.collections.immutable.toImmutableList
-import net.sigmabeta.chipbox.crash.CrashReport
 import net.sigmabeta.chipbox.strings.api.ChipboxStringId
 import net.sigmabeta.sage.components.CollapsibleDetailsListModel
 import net.sigmabeta.sage.components.EmptyStateListModel
 import net.sigmabeta.sage.components.ListModel
 import net.sigmabeta.sage.components.TitleBarModel
+import net.sigmabeta.sage.crash.CrashReport
 import net.sigmabeta.sage.list.ListState
 import net.sigmabeta.sage.ui.Icon
 import net.sigmabeta.sage.ui.StringProvider

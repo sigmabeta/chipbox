@@ -1,21 +1,12 @@
 plugins {
-    alias(libs.plugins.sage.kmp)
-    alias(libs.plugins.sage.kmp.js)
+    // Plain JVM: its callers are the desktop and Android apps' JVM test source sets. Depend on it with
+    // `testImplementation` only.
+    alias(libs.plugins.sage.jvm)
 }
 
-// Test doubles for the telemetry contracts: a recording ChipboxTelemetry and an in-memory consent.
-kotlin {
-    android {
-        namespace = "net.sigmabeta.chipbox.common.telemetry.fake"
-    }
-
-    sourceSets {
-        named("commonMain") {
-            dependencies {
-                api(projects.cbox.common.telemetry.api)
-
-                implementation(libs.kotlinx.coroutines.core)
-            }
-        }
-    }
+dependencies {
+    api(projects.cbox.common.telemetry)
+    // `TestCollector`, which the helpers extend.
+    api(libs.sage.testing.testSupport)
+    implementation(libs.kotlinx.coroutines.core)
 }

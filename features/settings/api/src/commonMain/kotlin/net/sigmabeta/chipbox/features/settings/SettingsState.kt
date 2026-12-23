@@ -13,8 +13,8 @@ import net.sigmabeta.sage.appcomm.LCE
 /**
  * Chipbox's own settings state, contributed as the app state of SAGE's shared settings screen.
  *
- * The shared screen owns the theme, version/build date, developer visibility, dropdown expansion and
- * app info. These fields back Chipbox's audio, library, privacy and developer-source rows.
+ * The shared screen owns the theme, Telemetry consent, version/build date, developer visibility,
+ * dropdown expansion and app info. These fields back Chipbox's audio, library and developer-source rows.
  */
 data class SettingsState(
     val brandFont: String? = null,
@@ -32,8 +32,6 @@ data class SettingsState(
     val shuffleSkipsShortTracks: Boolean = true,
     val normalizeVolume: Boolean = true,
     val muffleGlitchesOnStart: Boolean = true,
-    // Settings → Privacy: whether the app sends Telemetry. On by default, like the stored setting.
-    val telemetryEnabled: Boolean = true,
     val repositorySource: RepositorySource = RepositorySource.DEFAULT,
     val generatorSource: GeneratorSource = GeneratorSource.DEFAULT,
     val speakerSource: SpeakerSource = SpeakerSource.DEFAULT,

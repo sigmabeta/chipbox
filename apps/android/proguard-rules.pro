@@ -22,7 +22,7 @@
 # still holding.
 -keepnames class net.sigmabeta.**
 
-# Stack traces: crash reports (cbox/common/crash) store and share stackTraceToString(), so keep line
+# Stack traces: crash reports (SAGE's :common:crash) store and share stackTraceToString(), so keep line
 # numbers; the original file names are replaced by a constant and recovered through mapping.txt.
 -keepattributes SourceFile,LineNumberTable
 -renamesourcefileattribute SourceFile
@@ -30,7 +30,7 @@
 # Nested-class simpleName (Class.getSimpleName / KClass.simpleName) is derived from InnerClasses.
 -keepattributes InnerClasses,EnclosingMethod
 
-# RealCrashReporter.kt:55 stores throwable.javaClass.name in the report users read and share, and
+# SAGE's crash reporter stores throwable.javaClass.name in the report users read and share, and
 # Scanner.kt:46 / BaseGenerator.kt:336 fall back to the exception's simpleName in error messages.
 -keepnames class * extends java.lang.Throwable
 
@@ -40,8 +40,8 @@
 -keepnames class * extends net.sigmabeta.chipbox.player.generator.GeneratorEvent
 -keepnames class * extends net.sigmabeta.chipbox.player.speaker.SpeakerEvent
 
-# Telemetry's screen_view sends the route key's simple class name (RealChipboxTelemetry,
-# cbox/common/telemetry/real); route keys are the @Serializable data objects/classes in each feature's
+# Telemetry's screen_view sends the route key's simple class name (SAGE's
+# ScreenViewRecorder); route keys are the @Serializable data objects/classes in each feature's
 # API package, so keep their names readable. Names only: they are still shrunk and optimized.
 -keepnames @kotlinx.serialization.Serializable class net.sigmabeta.chipbox.features.**
 

@@ -21,12 +21,8 @@ import net.sigmabeta.chipbox.repository.fake.FakeRepository
 import net.sigmabeta.chipbox.scanner.fake.CountingScanner
 import net.sigmabeta.chipbox.settings.ResamplerMode
 import net.sigmabeta.chipbox.settings.fake.FakeChipboxSettingsManager
-import net.sigmabeta.chipbox.telemetry.SettingName
-import net.sigmabeta.chipbox.telemetry.TelemetryAction
-import net.sigmabeta.chipbox.telemetry.TelemetryDetail
-import net.sigmabeta.chipbox.telemetry.fake.FakeChipboxTelemetry
-import net.sigmabeta.chipbox.telemetry.fake.FakeChipboxTelemetry.Call
-import net.sigmabeta.chipbox.telemetry.fake.FakeTelemetryConsent
+import net.sigmabeta.chipbox.telemetry.ChipboxAction
+import net.sigmabeta.chipbox.telemetry.ChipboxSetting
 import net.sigmabeta.chipbox.ui.fonts.ChipboxFont
 import net.sigmabeta.sage.appinfo.AppInfo
 import net.sigmabeta.sage.coroutines.SageDispatchers
@@ -34,8 +30,12 @@ import net.sigmabeta.sage.logging.BluntHatchet
 import net.sigmabeta.sage.settings.DebugSettingsManager as SageDebugSettingsManager
 import net.sigmabeta.sage.settings.GeneralSettingsManager
 import net.sigmabeta.sage.settings.ThemeMode
+import net.sigmabeta.sage.telemetry.TelemetryDetail
 import net.sigmabeta.sage.testing.FakeStorage
 import net.sigmabeta.sage.testing.FakeStringProvider
+import net.sigmabeta.sage.testing.FakeTelemetry
+import net.sigmabeta.sage.testing.FakeTelemetry.Call
+import net.sigmabeta.sage.testing.FakeTelemetryConsent
 import net.sigmabeta.sage.testing.single
 import net.sigmabeta.sage.ui.settings.SageSettingsAction
 import kotlin.test.AfterTest
@@ -60,27 +60,27 @@ class SettingsTelemetryTest {
 
     @Test
     fun `picking a theme reports the setting and its value`() = runTest {
-        val telemetry = FakeChipboxTelemetry()
+        val telemetry = FakeTelemetry()
         val vm = newViewModel(telemetry)
 
         vm.sendAction(SageSettingsAction.ThemeSelected(ThemeMode.DARK))
 
-        assertEquals(oneSetting(SettingName.THEME, ThemeMode.DARK), telemetry.calls)
+        assertEquals(oneSetting(ChipboxSetting.THEME, ThemeMode.DARK), telemetry.calls)
     }
 
     @Test
     fun `picking a resampler reports the setting and its value`() = runTest {
-        val telemetry = FakeChipboxTelemetry()
+        val telemetry = FakeTelemetry()
         val vm = newViewModel(telemetry)
 
         vm.sendAction(SettingsAction.ResamplerModeSelected(ResamplerMode.CUBIC))
 
-        assertEquals(oneSetting(SettingName.RESAMPLER, ResamplerMode.CUBIC), telemetry.calls)
+        assertEquals(oneSetting(ChipboxSetting.RESAMPLER, ResamplerMode.CUBIC), telemetry.calls)
     }
 
     @Test
     fun `picking a brand or plain font reports the setting and the font`() = runTest {
-        val telemetry = FakeChipboxTelemetry()
+        val telemetry = FakeTelemetry()
         val vm = newViewModel(telemetry)
         val font = ChipboxFont.LANDEEL
 
@@ -89,8 +89,8 @@ class SettingsTelemetryTest {
 
         assertEquals(
             listOf<Call>(
-                Call.Action(TelemetryAction.SETTING_CHANGED, TelemetryDetail.setting(SettingName.LARGE_FONT, font)),
-                Call.Action(TelemetryAction.SETTING_CHANGED, TelemetryDetail.setting(SettingName.SMALL_FONT, font)),
+                Call.Action(ChipboxAction.SETTING_CHANGED, TelemetryDetail.of(ChipboxSetting.LARGE_FONT, font)),
+                Call.Action(ChipboxAction.SETTING_CHANGED, TelemetryDetail.of(ChipboxSetting.SMALL_FONT, font)),
             ),
             telemetry.calls,
         )
@@ -98,7 +98,7 @@ class SettingsTelemetryTest {
 
     @Test
     fun `each boolean toggle reports its setting and the flipped value`() = runTest {
-        val telemetry = FakeChipboxTelemetry()
+        val telemetry = FakeTelemetry()
         // The fake starts every toggle on, so each first tap reports "off".
         val vm = newViewModel(telemetry)
 
@@ -109,16 +109,16 @@ class SettingsTelemetryTest {
         assertEquals(
             listOf<Call>(
                 Call.Action(
-                    TelemetryAction.SETTING_CHANGED,
-                    TelemetryDetail.setting(SettingName.SHUFFLE_SKIPS_SHORT_TRACKS, TelemetryDetail.on(false)),
+                    ChipboxAction.SETTING_CHANGED,
+                    TelemetryDetail.of(ChipboxSetting.SHUFFLE_SKIPS_SHORT_TRACKS, false),
                 ),
                 Call.Action(
-                    TelemetryAction.SETTING_CHANGED,
-                    TelemetryDetail.setting(SettingName.NORMALIZE_VOLUME, TelemetryDetail.on(false)),
+                    ChipboxAction.SETTING_CHANGED,
+                    TelemetryDetail.of(ChipboxSetting.NORMALIZE_VOLUME, false),
                 ),
                 Call.Action(
-                    TelemetryAction.SETTING_CHANGED,
-                    TelemetryDetail.setting(SettingName.MUFFLE_GLITCHES, TelemetryDetail.on(false)),
+                    ChipboxAction.SETTING_CHANGED,
+                    TelemetryDetail.of(ChipboxSetting.MUFFLE_GLITCHES, false),
                 ),
             ),
             telemetry.calls,
@@ -126,18 +126,20 @@ class SettingsTelemetryTest {
     }
 
     @Test
-    fun `the telemetry toggle reports its new choice`() = runTest {
-        val telemetry = FakeChipboxTelemetry()
+    fun `the telemetry toggle reports each new choice, not the stored one`() = runTest {
+        val telemetry = FakeTelemetry()
         val vm = newViewModel(telemetry, consent = FakeTelemetryConsent(initial = true))
 
-        vm.sendAction(SettingsAction.ShareTelemetryToggled)
+        assertEquals(emptyList<Call>(), telemetry.calls, "the stored choice is not a change")
 
+        vm.sendAction(SageSettingsAction.TelemetryToggled)
+        vm.sendAction(SageSettingsAction.TelemetryToggled)
+
+        // The real Telemetry drops the first of the two: consent is off by then.
         assertEquals(
             listOf<Call>(
-                Call.Action(
-                    TelemetryAction.SETTING_CHANGED,
-                    TelemetryDetail.setting(SettingName.TELEMETRY, TelemetryDetail.on(false)),
-                ),
+                Call.Action(ChipboxAction.SETTING_CHANGED, TelemetryDetail.of(ChipboxSetting.TELEMETRY, false)),
+                Call.Action(ChipboxAction.SETTING_CHANGED, TelemetryDetail.of(ChipboxSetting.TELEMETRY, true)),
             ),
             telemetry.calls,
         )
@@ -145,7 +147,7 @@ class SettingsTelemetryTest {
 
     @Test
     fun `the hidden debug switches report nothing`() = runTest {
-        val telemetry = FakeChipboxTelemetry()
+        val telemetry = FakeTelemetry()
         val vm = newViewModel(telemetry)
 
         vm.sendAction(SettingsAction.RepositorySourceSelected(RepositorySource.DEFAULT))
@@ -162,7 +164,7 @@ class SettingsTelemetryTest {
 
     @Test
     fun `picking a folder reports folder_added once`() = runTest {
-        val telemetry = FakeChipboxTelemetry()
+        val telemetry = FakeTelemetry()
         val source = FakeLibrarySource()
         val vm = newViewModel(telemetry, librarySource = source)
 
@@ -170,16 +172,16 @@ class SettingsTelemetryTest {
 
         assertEquals(listOf("file:///music/PSX"), source.addedLocations)
         assertEquals(
-            listOf<Call>(Call.Action(TelemetryAction.FOLDER_ADDED, null)),
+            listOf<Call>(Call.Action(ChipboxAction.FOLDER_ADDED, null)),
             telemetry.calls,
         )
     }
 
-    private fun oneSetting(name: SettingName, value: Enum<*>): List<Call> =
-        listOf(Call.Action(TelemetryAction.SETTING_CHANGED, TelemetryDetail.setting(name, value)))
+    private fun oneSetting(name: ChipboxSetting, value: Enum<*>): List<Call> =
+        listOf(Call.Action(ChipboxAction.SETTING_CHANGED, TelemetryDetail.of(name, value)))
 
     private fun newViewModel(
-        telemetry: FakeChipboxTelemetry,
+        telemetry: FakeTelemetry,
         consent: FakeTelemetryConsent = FakeTelemetryConsent(),
         librarySource: FakeLibrarySource = FakeLibrarySource(),
     ) = SettingsViewModel(

@@ -62,11 +62,6 @@ env:
   SAGE_NIGHTLY_DATE: ${{ inputs.mode == 'nightly' && inputs.version || '' }}
   # The name every installer below takes: the release's tag, or `nightly-<date>`.
   DIST_NAME: ${{ inputs.mode == 'nightly' && format('chipbox-nightly-{0}', inputs.version) || format('chipbox-{0}', inputs.version) }}
-  # Telemetry endpoint and write token, baked into the APKs and installers at build time (see
-  # PRIVACY.md). Only release and nightly builds pass them; PR CI (ci.yml) builds apps that send
-  # nothing. The token is a secret, so Actions masks it in the logs.
-  CHIPBOX_TELEMETRY_URL: ${{ inputs.telemetry-url }}
-  CHIPBOX_TELEMETRY_TOKEN: ${{ secrets.telemetry-token }}
 
 permissions:
   contents: read
@@ -93,6 +88,12 @@ jobs:
       # or nightly build without the signing key fails the build's signing check, so this never ships
       # a development-signed APK.
       - name: Assemble and name the release APKs (split, by version + ABI)
+        # Telemetry endpoint and write token, baked into the app at build time (see PRIVACY.md). Only the
+        # steps that build what people install get them; PR CI builds apps that send nothing. The token
+        # is a secret, so Actions masks it in the logs.
+        env:
+          SAGE_TELEMETRY_BUILD_URL: ${{ inputs.telemetry-url }}
+          SAGE_TELEMETRY_BUILD_TOKEN: ${{ secrets.telemetry-token }}
         run: ./gradlew :apps:android:collectReleaseApks -PdisablePreDex --build-cache --no-daemon --max-workers=4
       - uses: actions/upload-artifact@v4
         with:
@@ -119,6 +120,9 @@ jobs:
       - name: Install toolchains (native build + jpackage deb/rpm)
         run: sudo apt-get update && sudo apt-get install -y build-essential fakeroot binutils rpm
       - name: Build Linux installers (.deb / .rpm)
+        env:
+          SAGE_TELEMETRY_BUILD_URL: ${{ inputs.telemetry-url }}
+          SAGE_TELEMETRY_BUILD_TOKEN: ${{ secrets.telemetry-token }}
         run: ./gradlew :apps:jvm:packageDeb :apps:jvm:packageRpm --build-cache --no-daemon --max-workers=4
       # jpackage writes its real error to a log file, not stdout — surface it so a failure is diagnosable.
       - name: Show jpackage logs on failure
@@ -250,6 +254,9 @@ jobs:
       # skipped via prebuiltNativeDir; this only satisfies the plugin apply.
       - name: Build Windows installer (.msi)
         shell: bash
+        env:
+          SAGE_TELEMETRY_BUILD_URL: ${{ inputs.telemetry-url }}
+          SAGE_TELEMETRY_BUILD_TOKEN: ${{ secrets.telemetry-token }}
         run: |
           ./gradlew :apps:jvm:packageMsi \
             -Pchipbox.jvm.prebuiltNativeDir=prebuilt-natives \
@@ -296,6 +303,9 @@ jobs:
       # resolveNativeHostTarget defaults to MACOS on this runner and the native JDK (darwin JNI headers)
       # is the runner's own, so no -Pchipbox.jvm.nativeTarget / nativeJdk needed.
       - name: Build macOS installer (.dmg)
+        env:
+          SAGE_TELEMETRY_BUILD_URL: ${{ inputs.telemetry-url }}
+          SAGE_TELEMETRY_BUILD_TOKEN: ${{ secrets.telemetry-token }}
         run: ./gradlew :apps:jvm:packageDmg --build-cache --no-daemon --max-workers=4
       # jpackage writes its real error to a log file, not stdout — surface it so a failure is diagnosable.
       - name: Show jpackage logs on failure
