@@ -115,7 +115,7 @@ jobs:
           cache-password: ${{ secrets.cache-password }}
           cache-encryption-key: ${{ secrets.cache-encryption-key }}
       # build-essential: host emulator natives. fakeroot + binutils: jpackage's .deb step. rpm:
-      # jpackage's .rpm step (rpmbuild). Temurin 21 ships jpackage itself.
+      # jpackage's .rpm step (rpmbuild). Temurin ships jpackage itself.
       - name: Install toolchains (native build + jpackage deb/rpm)
         run: sudo apt-get update && sudo apt-get install -y build-essential fakeroot binutils rpm
       - name: Build Linux installers (.deb / .rpm)
@@ -172,12 +172,12 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ~/win-jdk
-          key: win-jdk-temurin-21-v1
+          key: win-jdk-temurin-25-v1
       - name: Fetch Windows JDK
         if: steps.winjdk.outputs.cache-hit != 'true'
         run: |
           mkdir -p "$HOME/win-jdk"
-          curl -fsSL -o /tmp/winjdk.zip "https://api.adoptium.net/v3/binary/latest/21/ga/windows/x64/jdk/hotspot/normal/eclipse?project=jdk"
+          curl -fsSL -o /tmp/winjdk.zip "https://api.adoptium.net/v3/binary/latest/25/ga/windows/x64/jdk/hotspot/normal/eclipse?project=jdk"
           unzip -q /tmp/winjdk.zip -d "$HOME/win-jdk"
       # Bound native parallelism (mGBA alone is ~150 files); an unbounded make -j OOM-kills the runner.
       - name: Cross-compile Windows emulator natives (.dll)
