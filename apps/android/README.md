@@ -107,7 +107,7 @@ The endpoint and write token come from the generated `telemetry.properties` asse
 ## Module facts
 
 - **Plugin:** `sage.compose.android.app` (AGP application + Compose, SDK levels,
-  Java/Kotlin 17, detekt + ktlint, `<variant>PrintTestApk`, git-tag release
+  Java/Kotlin 25, detekt + ktlint, `<variant>PrintTestApk`, git-tag release
   versioning) + `metro`. Metro runs `interop.includeDagger()` so the Dagger-shaped
   `@Inject`/`@Provides`/`@Module` annotations on contributed modules keep working.
 - **Targets:** Android only.
