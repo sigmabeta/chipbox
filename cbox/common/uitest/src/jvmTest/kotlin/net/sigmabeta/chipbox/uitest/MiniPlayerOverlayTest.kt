@@ -23,6 +23,7 @@ class MiniPlayerOverlayTest {
             playbackState = PlayerState.PLAYING,
         )
         waitForContent(track.title)
+        waitForMiniPlayerShown()
 
         assertMiniPlayerAndTabsShown()
 

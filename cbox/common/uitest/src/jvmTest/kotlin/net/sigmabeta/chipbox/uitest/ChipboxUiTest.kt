@@ -23,6 +23,7 @@ import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isDisplayed
 import androidx.compose.ui.test.onChildren
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onParent
@@ -524,6 +525,18 @@ class ChipboxUiTest internal constructor(compose: ComposeUiTest) : SageUiTest(co
     }
 
     /**
+     * Poll (pumping the clock) until the mini-player's card is on screen. Waiting for the track's
+     * title is not enough: the All Tracks row shows the same title, so that wait can end before
+     * the player status state has reached the UI and the card has composed and slid in.
+     */
+    fun waitForMiniPlayerShown() {
+        compose.waitUntil(timeoutMillis = LOAD_TIMEOUT_MS) {
+            // isDisplayed throws when no node matches; treat that as "not shown yet".
+            runCatching { compose.onNode(hasTestTag(PLAYER_STATUS_TAG)).isDisplayed() }.getOrDefault(false)
+        }
+    }
+
+    /**
      * Clicks the node announced with the accessibility content description [description], e.g. a
      * top-bar button.
      */
@@ -536,6 +549,18 @@ class ChipboxUiTest internal constructor(compose: ComposeUiTest) : SageUiTest(co
     /** Asserts a node announced with the accessibility content description [description] is on screen. */
     fun assertContentDescriptionShown(description: String) {
         compose.onNode(hasContentDescription(description)).assertIsDisplayed()
+    }
+
+    /**
+     * Poll until the node carrying [tag] announces [description] — the same match
+     * [assertContentDescription] asserts. Waiting for the track title is not enough: the Home
+     * card and mini-player show the same title outside a screen that draws its own transport.
+     */
+    fun waitForContentDescription(tag: String, description: String) {
+        compose.waitUntil(timeoutMillis = LOAD_TIMEOUT_MS) {
+            compose.onAllNodes(hasTestTag(tag) and hasContentDescription(description))
+                .fetchSemanticsNodes().isNotEmpty()
+        }
     }
 
     /** Scrolls the outermost vertical list to its end, as a user flinging to the bottom would. */
