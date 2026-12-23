@@ -4,7 +4,8 @@
 #
 # Mirrors CI's main-push `web` job (SAGE's web workflow): one Gradle run builds the WASM emulators +
 # webpack bundle and the server distribution and runs the shared JS-side tests (jsNodeTest); then
-# the bundle assertion. Pull-request CI runs the same job without jsNodeTest — each module's
+# the bundle assertion. Pull-request CI runs the same job with jsNodeTest only for the
+# modules with JS-only tests (listed in .github/workflows/ci.yml) — every other module's
 # jsNodeTest only re-runs commonTest, which the unit-test job's jvmTest already covers, and linking
 # the JS test executables dominates a cold web build — so running it here (and on pushes to main)
 # keeps the Kotlin/JS-platform coverage. The server tests are plain JVM and run in the unit-test job
@@ -88,7 +89,8 @@ run_gradle() {
 # loader/WASM pair and a Skiko-free chipbox-worker.js; installDist copies the same production bundle
 # into the server distribution.
 # The server tests are plain JVM and covered by the default unit-test task, not repeated here.
-# jsNodeTest (main-push CI only; pull requests skip it) is the shared pure-logic suites
+# jsNodeTest (every module in main-push CI; pull requests run only the modules with JS-only tests) is
+# the shared pure-logic suites
 # (localStorage codecs, URL<->route mapping, model serialization);
 # test compilation is disabled for modules whose jsNodeTest is skipped (settings.gradle.kts), so
 # this stays within the default Kotlin daemon instead of compiling unreachable Compose test code.

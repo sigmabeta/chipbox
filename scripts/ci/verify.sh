@@ -22,8 +22,8 @@
 # you care about; they are independent (one axis per process, so one can't disturb or delete another).
 #
 # The `web` task mirrors CI's main-push web job (scripts/ci/web.sh): WASM + bundle + bundle assertion +
-# jsNodeTest + server installDist (pull-request CI skips jsNodeTest). It is OPT-IN (`--web`, or naming it in the filter): the
-# Kotlin/JS test compile takes the better part of an hour and only passes reliably in CI's
+# jsNodeTest + server installDist (pull-request CI runs jsNodeTest only for the modules with JS-only
+# tests). It is OPT-IN (`--web`, or naming it in the filter): the Kotlin/JS test compile takes the better part of an hour and only passes reliably in CI's
 # prepared environment, so a default run leaves it out. It SKIPs (exit 3) when emsdk/node/yarn
 # are unavailable. `--web-image` (opt-in too) also builds and smokes the Docker image (skipped
 # without a running daemon).
