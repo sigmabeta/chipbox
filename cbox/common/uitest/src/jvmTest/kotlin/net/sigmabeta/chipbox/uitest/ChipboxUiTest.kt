@@ -44,7 +44,10 @@ import net.sigmabeta.chipbox.common.ui.components.api.ProvideChipboxText
 import net.sigmabeta.chipbox.models.Artist
 import net.sigmabeta.chipbox.models.Game
 import net.sigmabeta.chipbox.models.Track
+import net.sigmabeta.chipbox.player.common.PlaybackError
+import net.sigmabeta.chipbox.player.common.PlaybackErrorReason
 import net.sigmabeta.chipbox.player.common.Session
+import net.sigmabeta.chipbox.player.director.PlayerErrorEvent
 import net.sigmabeta.chipbox.player.director.PlayerState
 import net.sigmabeta.chipbox.player.director.SessionRequest
 import net.sigmabeta.chipbox.repository.Data
@@ -332,6 +335,14 @@ class ChipboxUiTest internal constructor(compose: ComposeUiTest) : SageUiTest(co
             graph.fakeDirector.emitMetadata(track)
             graph.fakeDirector.emitSession(session)
         }
+    }
+
+    /** Have the fake director report a playback error for [track], or for the session when it's null. */
+    fun emitPlaybackError(reason: PlaybackErrorReason, track: Track? = null) {
+        runBlocking {
+            graph.fakeDirector.emitErrorSink(PlayerErrorEvent(PlaybackError(reason, "diagnostic detail"), track))
+        }
+        compose.waitForIdle()
     }
 
     /** Seed the Now Playing setlist (queue) from library [trackIds]; [activeIndex] marks the playing slot. */

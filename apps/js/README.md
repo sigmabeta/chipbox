@@ -146,8 +146,8 @@ removes the `index.html` splash, and mounts `ChipboxAppUi` in a
     dequeuing, so opening frames are held rather than dropped. `teardown()`
     flushes the FIFO but keeps the node/context, so play after an
     end-of-setlist is not mute. A terminal init failure emits
-    `SpeakerEvent.Error`, which the director surfaces as `ERROR` and `JsMain`
-    routes to the app snackbar (alongside the NowPlaying error log).
+    `SpeakerEvent.Error`, which the director surfaces as `ERROR` and the app
+    shell shows in its snackbar (alongside the NowPlaying error log).
   - Audio needs a **secure context**: on a plain `http://<lan-host>` origin
     `AudioContext.audioWorklet` is `undefined`, so the sink can never initialize
     (browsing and render-ahead caching still work). `JsMain` runs

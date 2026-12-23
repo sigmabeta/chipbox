@@ -16,6 +16,12 @@ import net.sigmabeta.chipbox.debug.DebugSettingsManager
 import net.sigmabeta.chipbox.debug.ImageLoaderSource
 import net.sigmabeta.chipbox.debug.fake.FakeDebugSettingsManager
 import net.sigmabeta.chipbox.features.library.Library
+import net.sigmabeta.chipbox.models.Platform
+import net.sigmabeta.chipbox.models.Track
+import net.sigmabeta.chipbox.player.common.PlaybackError
+import net.sigmabeta.chipbox.player.common.PlaybackErrorReason
+import net.sigmabeta.chipbox.player.director.PlayerErrorEvent
+import net.sigmabeta.chipbox.player.director.fake.FakeDirector
 import net.sigmabeta.chipbox.settings.ChipboxSettingsManager
 import net.sigmabeta.chipbox.settings.fake.FakeChipboxSettingsManager
 import net.sigmabeta.chipbox.telemetry.fake.FakeChipboxTelemetry
@@ -26,6 +32,7 @@ import net.sigmabeta.sage.logging.BluntHatchet
 import net.sigmabeta.sage.settings.GeneralSettingsManager
 import net.sigmabeta.sage.settings.ThemeMode
 import net.sigmabeta.sage.testing.FakeStorage
+import net.sigmabeta.sage.testing.FakeStringProvider
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
@@ -212,11 +219,49 @@ class ChipboxAppUiViewModelTest {
         assertEquals(emptyList(), telemetry.screenViews)
     }
 
+    @Test
+    fun `a playback error is shown as a snackbar naming the track`() = runTest {
+        val director = FakeDirector()
+        val vm = viewModel(FakeChipboxSettingsManager(), FakeDebugSettingsManager(), testAppInfo, director = director)
+        val shown = async(start = CoroutineStart.UNDISPATCHED) { vm.effects.take(2).toList() }
+
+        director.emitErrorSink(PlayerErrorEvent(PlaybackError(PlaybackErrorReason.TRACK_FAILED, "detail"), schala))
+        director.emitErrorSink(PlayerErrorEvent(PlaybackError(PlaybackErrorReason.NO_TRACK_TO_PLAY, "detail"), null))
+
+        assertEquals(
+            listOf("Schala: PLAYBACK_ERROR_TRACK_FAILED", "PLAYBACK_ERROR_NO_TRACK_TO_PLAY"),
+            shown.await().map { (it as SageEvent.ShowSnackbar).message },
+        )
+    }
+
+    private val schala = Track(
+        id = 1L,
+        path = "/library/schala.spc",
+        source = "test",
+        title = "Schala",
+        trackLengthMs = 60_000L,
+        trackNumber = 1,
+        fadeLengthMs = 0L,
+        game = null,
+        artists = null,
+        platform = Platform.OTHER,
+    )
+
     private fun viewModel(
         settings: ChipboxSettingsManager,
         debug: DebugSettingsManager,
         appInfo: AppInfo,
         telemetry: FakeChipboxTelemetry = FakeChipboxTelemetry(),
         general: GeneralSettingsManager = GeneralSettingsManager(FakeStorage()),
-    ) = ChipboxAppUiViewModel(settings, general, debug, appInfo, BluntHatchet(), telemetry)
+        director: FakeDirector = FakeDirector(),
+    ) = ChipboxAppUiViewModel(
+        settings,
+        general,
+        debug,
+        appInfo,
+        BluntHatchet(),
+        telemetry,
+        director,
+        FakeStringProvider.ids(),
+    )
 }

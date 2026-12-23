@@ -207,8 +207,8 @@ saved snapshot, and reloading a tab restores that snapshot.
   failed init is reset on stop so the next gesture can rebuild it.
 - A worklet/node/context failure and a stalled or suspended context are visible:
   the speaker emits `SpeakerEvent.Error`; the director moves to `ERROR` (also
-  for a failed last track, instead of looking like a normal stop); and the web
-  host routes `Director.errorEvents()` into the app snackbar while NowPlaying
+  for a failed last track, instead of looking like a normal stop); and the app
+  shell shows `Director.errorEvents()` in its snackbar while NowPlaying
   keeps its error log. Tapping play in `ERROR` recovers: the director restarts
   the current track from the top, so the mini-player and Now Playing transport
   are not dead ends (the message clears immediately; the warning icon clears

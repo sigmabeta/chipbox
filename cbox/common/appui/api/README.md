@@ -77,7 +77,8 @@ Grouped by role (commonMain unless noted):
   that exposes theme mode (from SAGE's `GeneralSettingsManager`), brand/plain fonts,
   `isDebugBuild`, and `forceFakeImages` as `StateFlow`s for the theme, tracks `currentRoute`, records
   Telemetry's `screen_view` through `onScreenShown(destination)` (a tab root as `Home` /
-  `Library` / `Search`, a pushed screen as its route key), and forwards screen events
+  `Library` / `Search`, a pushed screen as its route key), shows every playback error
+  (`Director.errorEvents()`) as a snackbar on whatever screen is open, and forwards screen events
   (`SageEvent`s; chipbox's own are `ChipboxEvent`s) through `handleEvent` → `effects`.
 
 - **Tests** — `commonTest/ChipboxAppUiViewModelTest.kt` covers the VM's flows,
@@ -156,5 +157,7 @@ internal fun screenFor(destination: Any): DestinationScreen = when (destination)
   `sage.common.di`, `sage.common.appinfo`, `sage.common.ui.listScreens`,
   `sage.common.ui.iconsReal`, `sage.common.ui.tabShell` + `sage.common.ui.navScaffold`
   (the shell), `sage.common.ui.voyager`; Voyager navigator (screens), Metro-X viewmodel.
-  Also `:cbox:common:telemetry:api` (`ChipboxTelemetry`, for `screen_view`).
-  Test: `:cbox:common:settings:fake`, `:cbox:common:debug:fake`, `:cbox:common:telemetry:fake`.
+  Also `:cbox:common:telemetry:api` (`ChipboxTelemetry`, for `screen_view`) and
+  `:cbox:common:player:director:api` / `:cbox:common:player:common:api` (playback errors).
+  Test: `:cbox:common:settings:fake`, `:cbox:common:debug:fake`, `:cbox:common:telemetry:fake`,
+  `:cbox:common:player:director:fake`.
