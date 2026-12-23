@@ -57,8 +57,8 @@ produces the installable app.
 ## Entry points
 
 - `ChipboxApplication` — the `Application`. Owns the `appGraph` (lazy
-  `ChipboxAppGraph`), installs the crash handler in `onCreate` and then starts this
-  launch's Telemetry (`telemetryReporter.start()`), sets the artwork
+  `ChipboxAppGraph`), moves earlier versions' crash and Telemetry files out of the backup and then starts
+  crash reporting and Telemetry (`startTelemetry()`) in `onCreate`, sets the artwork
   provider authority in `attachBaseContext`, and implements the narrow
   `ArtworkProviderGraph` / `ChipboxServiceGraph` faces that the
   `ContentProvider` / playback service cast to.
@@ -76,11 +76,12 @@ produces the installable app.
 `ChipboxAppGraph` (`di/ChipboxAppGraph.kt`) is the `@DependencyGraph(AppScope::class)`
 root — it extends `ViewModelGraph` so `metroViewModel<T>()` resolves, exposes the
 accessors the entry points read (`repository`, `director`, `libraryBrowser`,
-`crashReporter`, etc.), and binds `Context` from `Application`. `AndroidAppModule`
+`crashReporter`, etc.), and binds `Context` from `Application`. Its factory takes the `Application`,
+the `AppInfo` (SAGE's `readAppInfo`) and the Telemetry endpoint. `AndroidAppModule`
 is the `@ContributesTo(AppScope::class)` `@BindingContainer` supplying the
-Android-specific bindings (`AndroidHatchet`, `AppInfo` from
-SAGE's `readAppInfo`, crash dir/reporter/store, the `MapStringProvider`-backed `StringProvider`,
-`LocalFileContentSource` as `LibrarySource`, `FileSystem.SYSTEM`). Every other
+Android-specific bindings (`AndroidHatchet`, the `MapStringProvider`-backed `StringProvider`,
+`LocalFileContentSource` as `LibrarySource`, `FileSystem.SYSTEM`). The crash reporter and store come from
+SAGE's `CrashBindings`, over the directory `AndroidTelemetryBindings` names. Every other
 binding comes from the contributed `:di` modules listed in `dependencies {}`.
 
 Telemetry: the graph lists SAGE's `TelemetryBindings`, `StoredTelemetryConsentBindings`,
@@ -105,7 +106,6 @@ that. See `PRIVACY.md`.
 | `di/ChipboxAppGraph.kt` | `@DependencyGraph(AppScope)` root extending `ViewModelGraph`. |
 | `di/AndroidAppModule.kt` | `@ContributesTo(AppScope)` `@BindingContainer` with Android-specific bindings. |
 | `di/AndroidTelemetryBindings.kt` | What Telemetry and crash reporting need from Android: engine, device facts, and files in `noBackupFilesDir`. |
-| `AndroidTelemetryConfig.kt` | Reads the `telemetry.properties` asset (missing or blank ⇒ no Telemetry) and the device's OS release, model and primary ABI. |
 | `src/main/AndroidManifest.xml` | Permissions (storage, foreground-service media playback), the launcher activity, Android Auto descriptor. |
 | `src/main/res/`, `src/debug/res/` | Launcher icons, themes, colors, splash theme, strings. |
 
@@ -120,7 +120,7 @@ that. See `PRIVACY.md`.
 - **SAGE/module dependencies:** the full app composition — feature `:api`/`:real`,
   the shared `cbox/common/*` and `cbox/android/*` `:di`/`:api` modules (database,
   repository, scanner, player chain, history, favorites, playlists, settings,
-  crash, strings, services, artwork provider, debug), plus `sage.common.*` /
+  telemetry, strings, services, artwork provider, debug), plus `sage.common.*` /
   `sage.android.*` (di, list, appcomm, analytics, logging, coroutines, ui themes,
   appinfo) and AndroidX Compose / Activity / Lifecycle / splash and `metrox.viewmodel`.
   Also `:testing:bench-results`, for the fixed device-benchmark layout the benchmark-only

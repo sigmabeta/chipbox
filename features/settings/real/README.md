@@ -44,7 +44,7 @@ not a debug action — it stays reachable from the Diagnostics row.
 
 ## Contents
 
-- **ViewModel** — `SettingsViewModel` (`@ContributesIntoMap`+`@ViewModelKey`+`@Inject`): subclasses `SageSettingsViewModel`, collecting `ChipboxSettingsManager` / Chipbox `DebugSettingsManager` / `LibrarySource` / `Scanner` / `TelemetryConsent` flows into `SettingsState`, handling app actions and guarding actions by capability. Injects SAGE's `GeneralSettingsManager`, `DebugSettingsManager`, `SageDispatchers` and `AppInfo`.
+- **ViewModel** — `SettingsViewModel` (`@ContributesIntoMap`+`@ViewModelKey`+`@Inject`): subclasses `SageSettingsViewModel`, collecting `ChipboxSettingsManager` / Chipbox `DebugSettingsManager` / `LibrarySource` / `Scanner` flows into `SettingsState`, handling app actions and guarding actions by capability. The Telemetry consent is in SAGE's `SageSettingsState`, which the superclass fills from the `SageTelemetrySetting`; the VM collects `TelemetryConsent` only to report the switch. Injects SAGE's `GeneralSettingsManager`, `DebugSettingsManager`, `SageDispatchers` and `AppInfo`.
 - **Route** (`expect`/`actual`) — `SettingsRoute` is `expect` in `commonMain` with a `SettingsEntry.kt` shared `SageSettingsEntry` (reports title, lifecycle, collects `uiEvents`, renders `SageSettingsContent`) and `routeSettingsEvent` (maps `PickFolder` and `OpenComponentLibrary`). Each actual resolves the VM with `metroViewModel()`: `androidMain` and `jvmMain` push the in-app `:features:folder-picker` screen; `jsMain` forwards events to the outer sink.
 
 ## Why depend on this module
