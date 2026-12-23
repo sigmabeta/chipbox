@@ -487,7 +487,7 @@ class RealDirector(
             cancelStallWatchdog()
             if (!isColdStart) generator.stop()
 
-            val setlistForSession = resolveSetlist(session)
+            val setlistForSession = resolveSetlist(session, keepTrackId = { session.startingTrackId })
             if (startedAs != cutOver) return@launch
 
             startFrom(session, setlistForSession, switchSpeaker = previousState.hasActiveAudio())
@@ -598,7 +598,7 @@ class RealDirector(
             // resume is faithful (incl. shuffled and user-modified setlists). Only a session with
             // no saved order (legacy snapshot / game/artist) falls back to resolving from contentId.
             val setlistForSession = session.explicitSetlist?.takeIf { it.isNotEmpty() }
-                ?: resolveSetlist(session)
+                ?: resolveSetlist(session, keepTrackId = { session.startingTrackId })
             if (restoredAs != cutOver || !canRestore()) {
                 hatchet.i("restore: overtaken by a newer request; ignoring.")
                 return@launch
@@ -1017,15 +1017,17 @@ class RealDirector(
             val session = model.session ?: return@launch
             if (session.shuffled == shuffled) return@launch
 
-            // Remember which track is playing so we can find it in the new ordering.
-            val playingTrackId = model.setlist
-                ?.let { setlist -> session.currentPosition?.let(setlist::getOrNull) }
+            // Resolved as the session will be, so the short-track filter follows the new setting.
+            val newSetlist = resolveSetlist(session.copy(shuffled = shuffled), keepTrackId = { currentTrackId(model) })
 
-            val newSetlist = getSetlistForSession(session)
-                .let { if (shuffled) it.shuffled() else it }
-            val newPosition = playingTrackId
-                ?.let { id -> newSetlist.indexOf(id).takeIf { it >= 0 } }
-                ?: 0
+            // Reading the list can take a while. Build on the session as it is now (it may have moved
+            // on to another track), and leave a different one alone.
+            val current = model.session?.takeIf { it.id == session.id } ?: return@launch
+            if (newSetlist.isEmpty()) {
+                hatchet.w("setShuffled: nothing to play that way; keeping the queue as it is.")
+                return@launch
+            }
+            val newPosition = newSetlist.indexOf(currentTrackId(model)).coerceAtLeast(0)
 
             // Shuffle re-resolves the whole queue, so these are genuinely new slots. Audio isn't
             // interrupted, so re-anchor the audible slot onto the still-playing track's new slot.
@@ -1035,7 +1037,7 @@ class RealDirector(
                     setlist = newSetlist,
                     setlistSlotIds = newSlotIds,
                     audibleSlotId = newSlotIds.getOrNull(newPosition),
-                    session = session.copy(shuffled = shuffled, currentPosition = newPosition),
+                    session = current.copy(shuffled = shuffled, currentPosition = newPosition),
                 )
             )
         }
@@ -1130,9 +1132,14 @@ class RealDirector(
 
     /** The tracks [session] plays, in play order. Empty when there are none, or when they can't be
      *  read: a failed read must reach the caller as "nothing to play", not end its coroutine with the
-     *  old track already stopped. */
-    private suspend fun resolveSetlist(session: Session): List<Long> = try {
-        getSetlistForSession(session).let { if (session.shuffled) it.shuffled() else it }
+     *  old track already stopped.
+     *
+     *  [keepTrackId] is the track the session is on, asked for once the list has been read. A shuffled
+     *  list keeps it whatever its length, and a list it has since left (an unfavorited track) does too. */
+    private suspend fun resolveSetlist(session: Session, keepTrackId: () -> Long?): List<Long> = try {
+        val trackIds = getSetlistForSession(session)
+        val missing = keepTrackId()?.takeIf { trackIds.isNotEmpty() && it !in trackIds }
+        (trackIds + listOfNotNull(missing)).let { if (session.shuffled) it.shuffled() else it }
     } catch (e: CancellationException) {
         throw e
     } catch (@Suppress("TooGenericExceptionCaught") t: Throwable) {
