@@ -1,5 +1,6 @@
 package net.sigmabeta.chipbox.player.director.real
 
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -9,7 +10,6 @@ import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
-import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
@@ -247,11 +247,13 @@ class RealDirector(
         setlistStateMutable.tryEmit(emptyList())
 
         // One consumer for both event sources (plus the watchdog's internal events), so events are
-        // processed strictly one at a time and never interleave on the model.
+        // processed strictly one at a time and never interleave on the model. Two equal events in a row
+        // are two occurrences, not a repeat to drop: a track loaded again after its first load failed
+        // reports the same Loading.
         directorScope.launch {
             merge(
-                merge(generator.events().distinctUntilChanged(), internalEvents).map { Input.Gen(it) },
-                speaker.events().distinctUntilChanged().map { Input.Spk(it) },
+                merge(generator.events(), internalEvents).map { Input.Gen(it) },
+                speaker.events().map { Input.Spk(it) },
             ).collect(::process)
         }
 
@@ -339,6 +341,9 @@ class RealDirector(
         }
     }
 
+    // PublishError is launched rather than awaited: attributing the error reads the track, which on
+    // the web is a request that can hang, and neither the effects after it nor later events may wait
+    // for that.
     private suspend fun apply(effects: List<Effect>) {
         effects.forEach { effect ->
             when (effect) {
@@ -350,7 +355,7 @@ class RealDirector(
                 Effect.ArmWatchdog -> armStallWatchdog()
                 Effect.CancelWatchdog -> cancelStallWatchdog()
                 is Effect.EmitMetadata -> metadataStateMutable.emit(effect.track)
-                is Effect.PublishError -> publishError(effect.error, effect.trackId)
+                is Effect.PublishError -> directorScope.launch { publishError(effect.error, effect.trackId) }
             }
         }
     }
@@ -1396,7 +1401,17 @@ class RealDirector(
         )
     }
 
-    private suspend fun getTrack(id: Long) = repository.getTrack(id, withArtists = true, withGame = true)
+    /** The track [id], or null when the library doesn't have it or can't be read. The web repository
+     *  throws on a network failure; letting that out of a reducer would end the event collector, and
+     *  with it all playback. */
+    private suspend fun getTrack(id: Long): Track? = try {
+        repository.getTrack(id, withArtists = true, withGame = true)
+    } catch (e: CancellationException) {
+        throw e
+    } catch (@Suppress("TooGenericExceptionCaught") t: Throwable) {
+        hatchet.w("Couldn't read track $id: $t")
+        null
+    }
 
     /**
      * Publish a non-fatal error to [errorEventsMutable], attaching the [Track] for [trackId] so
@@ -1405,7 +1420,7 @@ class RealDirector(
      * null track rather than dropping the event.
      */
     private suspend fun publishError(error: PlaybackError, trackId: Long?) {
-        val track = trackId?.let { runCatching { getTrack(it) }.getOrNull() }
+        val track = trackId?.let { getTrack(it) }
         errorEventsMutable.tryEmit(PlayerErrorEvent(error, track))
     }
 
@@ -1424,13 +1439,20 @@ class RealDirector(
     )
 
     /** Reduce a failed track-metadata fetch to an ERROR state, logging the message to the error
-     *  stream. [trackId] is the id that failed to resolve; we still pass it to the [Effect.PublishError]
-     *  attribution, which will attempt (and likely also fail) to load it — yielding a null track in
-     *  the event, which the UI treats as "no track prefix". */
+     *  stream. Stops both loops, as every fatal error does: a generator left rendering this track
+     *  into a full buffer pool would never get to the next one the user picks. [trackId] is the id
+     *  that failed to resolve; we still pass it to the [Effect.PublishError] attribution, which will
+     *  attempt (and likely also fail) to load it — yielding a null track in the event, which the UI
+     *  treats as "no track prefix". */
     private fun metadataLoadError(m: Model, trackId: Long?): Pair<Model, List<Effect>> {
         val error = PlaybackError(PlaybackErrorReason.METADATA_UNAVAILABLE, "Couldn't load track metadata.")
         return m.copy(
             playback = m.playback.copy(state = PlayerState.ERROR, error = error),
-        ).with(Effect.CancelWatchdog, Effect.PublishError(error, trackId))
+        ).with(
+            Effect.CancelWatchdog,
+            Effect.PublishError(error, trackId),
+            Effect.StopSpeaker,
+            Effect.StopGenerator,
+        )
     }
 }

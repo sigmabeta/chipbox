@@ -12,13 +12,14 @@ instead.
 
 | File | What it is |
 | --- | --- |
-| `RealDirector.kt` | The orchestrator. Holds all playback state in one immutable `Model`, merges `Generator.events()` + `Speaker.events()` into a single stream, and runs pure `reduce(model, event) → (nextModel, effects)` reducers whose `Effect`s (start/stop track, switch speaker, arm watchdog, emit metadata, publish error…) are then applied. Owns track sequencing/shuffle, the `IDLE→BUFFERING→PLAYING→ENDING→STOPPED/ERROR` transitions, repeat/shuffle modes, setlist resolution per `Session.type` (All Tracks reads ids via `Repository.getAllTrackIds`, with the minimum-length filter in the query and an unfiltered fallback when every track is short), a ~5 s stall watchdog, and a consecutive-failure cap. Transport methods are imperative entry points; `request()` dispatches each `SessionRequest` onto the director scope. `play()` resumes a `PAUSED` session; in `STOPPED` or `ERROR` it re-issues the current track from the top (clearing `errorMessage`), so a fatal failure is recoverable from the mini-player / Now Playing play gesture. |
+| `RealDirector.kt` | The orchestrator. Holds all playback state in one immutable `Model`, merges `Generator.events()` + `Speaker.events()` into a single stream, and runs pure `reduce(model, event) → (nextModel, effects)` reducers whose `Effect`s (start/stop track, switch speaker, arm watchdog, emit metadata, publish error…) are then applied. Owns track sequencing/shuffle, the `IDLE→BUFFERING→PLAYING→ENDING→STOPPED/ERROR` transitions, repeat/shuffle modes, setlist resolution per `Session.type` (All Tracks reads ids via `Repository.getAllTrackIds`, with the minimum-length filter in the query and an unfiltered fallback when every track is short), a ~5 s stall watchdog, and a consecutive-failure cap. Transport methods are imperative entry points; `request()` dispatches each `SessionRequest` onto the director scope. `play()` resumes a `PAUSED` session; in `STOPPED` or `ERROR` it re-issues the current track from the top (clearing `errorMessage`), so a fatal failure is recoverable from the mini-player / Now Playing play gesture. A track read that throws (the web repository on a network failure) ends that track in `ERROR` like any other fatal failure; it never reaches the event collector. |
 | `StallWatchdog.kt` | The stall timer behind `RealDirector`'s watchdog. A re-arm moves a deadline that one sleeping job checks, so the per-buffer progress signals launch and cancel nothing; it still fires exactly the timeout after the last arm. |
 
 Tests (`commonTest`): `RealDirectorReducerTest` exercises the pure reducers by
-asserting returned effect lists; `RealDirectorTest` drives the whole pipeline over
+asserting returned effect lists; `DirectorHarness` is a director
+over fakes with a scriptable library; `RealDirectorTest` drives the whole pipeline over
 the generator/speaker/repository/playlists/favorites/settings fakes;
-`StallWatchdogTest` pins the watchdog's timing on virtual time.
+`RealDirectorMetadataFailureTest` covers track reads that throw; `StallWatchdogTest` pins the watchdog's timing on virtual time.
 
 ## Why depend on this module
 
