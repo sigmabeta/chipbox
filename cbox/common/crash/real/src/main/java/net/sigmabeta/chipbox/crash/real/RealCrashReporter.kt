@@ -61,6 +61,7 @@ class RealCrashReporter(
             appBuildBranch = appInfo.buildBranch,
             isDebugBuild = appInfo.isDebug,
             recentErrors = hatchet.recentErrors.map(::toRecentError),
+            structuralStack = structuralStack(throwable),
         )
 
         crashDir.mkdirs()

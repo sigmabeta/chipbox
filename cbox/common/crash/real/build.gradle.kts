@@ -40,6 +40,9 @@ kotlin {
                 implementation(libs.sage.common.appinfo)
                 implementation(libs.sage.common.logging)
                 implementation(projects.cbox.common.telemetry.fake)
+                // CrashLeakTest reads the request a crash is sent in.
+                implementation(libs.ktor.client.mock)
+                implementation(libs.okio.fakefilesystem)
             }
         }
     }

@@ -55,6 +55,26 @@ object TelemetryCrashFields {
         return capAtLine(structural)
     }
 
+    /**
+     * [lines] as one stack, cut after the last line that fits in [MAX_STACK_LENGTH]. The caller vouches
+     * that no line holds text from a message: it built them from types and frames.
+     */
+    fun stack(lines: List<String>): String = capAtLine(lines)
+
+    /**
+     * The stack of a JVM exception of which only the printed [text] is left: [exceptionClass], then the
+     * lines shaped like a frame of named code in a source file. The types of its causes and suppressed
+     * exceptions are lost, because a message can hold a line that looks just like theirs.
+     */
+    fun printedStack(exceptionClass: String, message: String?, text: String): String {
+        val type = exceptionClass(exceptionClass)
+        val header = if (message == null) exceptionClass else "$exceptionClass: $message"
+        return stack(listOf(type) + linesOf(text.removePrefix(header)).filter(PRINTED_FRAME::matches))
+    }
+
+    // Only a bounded part is scanned, so a huge stack costs bounded time.
+    private fun linesOf(text: String): List<String> = text.take(MAX_STACK_LENGTH * WINDOW_FACTOR).lines()
+
     private fun structuralLine(line: String, first: Boolean): String? = when {
         JVM_FRAME.matches(line) || JVM_MORE.matches(line) -> line
         else -> browserFrame(line) ?: header(line, first)
@@ -105,6 +125,15 @@ object TelemetryCrashFields {
     // name and line, so no message text can ride along.
     private val JVM_FRAME =
         Regex("""^\s*at [^\s()]+\((?:Native Method|Unknown Source|[\w$.-]+)(?::\d+)?\)\s*$""")
+
+    private const val NAME = """[A-Za-z_$][\w$-]*"""
+
+    // `\tat pkg.Class.method(File.kt:42)`, `\tat java.base/java.lang.Thread.run(Thread.java:1583)`,
+    // `\tat x.Y.<init>(Native Method)`, `\tat x.Y.z(Unknown Source:3)`: identifiers only, and a source file.
+    private val PRINTED_FRAME = Regex(
+        """\t+at (?:[\w.@-]*/){0,2}$NAME(?:\.$NAME)*\.(?:$NAME|<init>|<clinit>)""" +
+            """\((?:Native Method|Unknown Source|SourceFile|r8-map-id-\w+|[\w$-]+\.(?:kt|java))(?::\d+)?\)""",
+    )
 
     // `... 3 more`
     private val JVM_MORE = Regex("""^\s*\.\.\. \d+ more\s*$""")

@@ -63,6 +63,31 @@ class RealCrashReporterTest {
     }
 
     @Test
+    fun `the report keeps the message and the whole printed stack for the crash-log screen`() {
+        newReporter(now = { 5L }).install()
+        val boom = IllegalStateException("Zelda\nCaused by: Zelda", RuntimeException("Link"))
+
+        currentHandler().uncaughtException(Thread.currentThread(), boom)
+
+        val report = readReport(File(crashDir, "crash-5.json"))
+        assertEquals(boom.message, report.message)
+        assertEquals(boom.stackTraceToString(), report.stackTrace)
+    }
+
+    @Test
+    fun `an exception whose stack can't be read is still reported and passed on`() {
+        var delegatedTo: Throwable? = null
+        Thread.setDefaultUncaughtExceptionHandler { _, throwable -> delegatedTo = throwable }
+        newReporter(now = { 5L }).install()
+        val boom = Unreadable()
+
+        currentHandler().uncaughtException(Thread.currentThread(), boom)
+
+        assertEquals("Zelda", readReport(File(crashDir, "crash-5.json")).message)
+        assertEquals<Throwable?>(boom, delegatedTo)
+    }
+
+    @Test
     fun `delegates to the previously-installed handler`() {
         var delegatedTo: Throwable? = null
         Thread.setDefaultUncaughtExceptionHandler { _, throwable -> delegatedTo = throwable }
@@ -116,6 +141,10 @@ class RealCrashReporterTest {
 
         val leftovers = crashDir.listFiles()!!.filter { it != blocker }
         assertTrue(leftovers.isEmpty(), "a failed write must not strand a temp file: $leftovers")
+    }
+
+    private class Unreadable : Exception("Zelda") {
+        override fun getStackTrace(): Array<StackTraceElement> = error("unreadable")
     }
 
     private fun newReporter(

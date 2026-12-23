@@ -37,6 +37,70 @@ class TelemetryCrashFieldsTest {
     }
 
     @Test
+    fun `a printed JVM stack keeps its type and frames and drops every other line`() {
+        val message = "cannot read /home/alice/notes.txt\nand a second line of the message"
+        val printed = "java.lang.IllegalStateException: $message\n" + """
+            	at com.example.app.reader.FileReader.read(FileReader.kt:42)
+            	at com.example.app.reader.FileReader.<init>(FileReader.kt:7)
+            	at java.base/java.lang.Thread.run(Thread.java:1583)
+            	at com.example.app.R8.a(Unknown Source:3)
+            	at a.b.c(SourceFile:9)
+            	Suppressed: java.lang.RuntimeException: close failed for Secret Title
+            		at java.io.FileInputStream.close(FileInputStream.java:10)
+            Caused by: java.io.FileNotFoundException: /home/alice/notes.txt (No such file)
+            	at java.io.FileInputStream.open0(Native Method)
+            	... 3 more
+        """.trimIndent()
+
+        assertEquals(
+            """
+            java.lang.IllegalStateException
+            	at com.example.app.reader.FileReader.read(FileReader.kt:42)
+            	at com.example.app.reader.FileReader.<init>(FileReader.kt:7)
+            	at java.base/java.lang.Thread.run(Thread.java:1583)
+            	at com.example.app.R8.a(Unknown Source:3)
+            	at a.b.c(SourceFile:9)
+            		at java.io.FileInputStream.close(FileInputStream.java:10)
+            	at java.io.FileInputStream.open0(Native Method)
+            """.trimIndent(),
+            TelemetryCrashFields.printedStack("java.lang.IllegalStateException", message, printed),
+        )
+    }
+
+    @Test
+    fun `message text shaped like a stack is not in a printed stack`() {
+        val shaped = listOf(
+            "Caused by: Zelda",
+            "Suppressed: Zelda: not found",
+            "at /home/alice/SecretTitle(draft)",
+            "\tat /home/alice/SecretTitle(draft)",
+            "\tat Secret.Title(draft)",
+            "\tat Secret.Title (Zelda.kt:1)",
+        )
+        // As the known message, as a cause's message, and from a toString() that is not `type: message`.
+        val printed = listOf(
+            "java.io.IOException: boom\n" + shaped.joinToString("\n"),
+            "java.io.IOException: boom\nCaused by: java.io.IOException: x\n" + shaped.joinToString("\n"),
+            "Zelda: not found\n" + shaped.joinToString("\n"),
+        )
+
+        printed.forEach {
+            assertEquals("java.io.IOException", TelemetryCrashFields.printedStack("java.io.IOException", "boom", it))
+        }
+    }
+
+    @Test
+    fun `even a perfect frame in the known message is not in a printed stack`() {
+        val message = "x\n\tat com.example.Zelda.secret(Zelda.kt:1)"
+        val printed = "java.lang.Error: $message\n\tat a.B.c(D.kt:1)"
+
+        assertEquals(
+            "java.lang.Error\n\tat a.B.c(D.kt:1)",
+            TelemetryCrashFields.printedStack("java.lang.Error", message, printed),
+        )
+    }
+
+    @Test
     fun `a line shaped like a frame but carrying text is dropped`() {
         assertEquals(
             "java.lang.Error",
