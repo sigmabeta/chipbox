@@ -29,7 +29,7 @@ class CoverArtIgdb(private val client: IgdbClient) {
     suspend fun fetchGame(idOrSlug: String): IgdbGameInfo? =
         client.fetchGame(idOrSlug)?.let { IgdbGameInfo(it.id, it.name, it.slug, it.coverImageId) }
 
-    /** The CDN download URL for a cover [imageId] at Chipbox's configured IGDB image size. */
+    /** The CDN download URL for a cover [imageId] at SAGE's default IGDB image size. */
     fun coverUrl(imageId: String): String = igdbImageUrl(imageId)
 
     private fun IgdbGame.toCoverLookup(): CoverLookup {

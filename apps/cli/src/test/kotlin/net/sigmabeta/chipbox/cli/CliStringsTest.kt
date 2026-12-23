@@ -3,9 +3,10 @@ package net.sigmabeta.chipbox.cli
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import net.sigmabeta.chipbox.strings.api.ChipboxStringId
+import net.sigmabeta.chipbox.strings.api.chipboxStringIds
 import net.sigmabeta.sage.tui.TuiStringId
 import net.sigmabeta.sage.ui.SageComponentStringId
-import net.sigmabeta.sage.ui.SageSettingsStringId
+import net.sigmabeta.sage.ui.stringResourceKey
 
 class CliStringsTest {
 
@@ -18,11 +19,7 @@ class CliStringsTest {
         assertEquals("← Back", strings[TuiStringId.BACK])
         assertEquals("← Cancel", strings[TuiStringId.CANCEL])
         assertEquals("Exit", strings[TuiStringId.EXIT])
-        assertEquals(
-            ChipboxStringId.entries.size + SageComponentStringId.entries.size +
-                SageSettingsStringId.entries.size + TuiStringId.entries.size,
-            strings.size,
-        )
+        assertEquals(chipboxStringIds.size + TuiStringId.entries.size, strings.size)
     }
 
     @Test
@@ -44,8 +41,9 @@ class CliStringsTest {
     }
 
     private fun cvrFixture(): Map<String, String> = buildMap {
-        for (id in ChipboxStringId.entries) put(id.name.lowercase(), "chipbox:${id.name}")
-        for (id in SageComponentStringId.entries) put(id.name.lowercase(), "sage:${id.name}")
-        for (id in SageSettingsStringId.entries) put(id.name.lowercase(), "sage:${id.name}")
+        for (id in chipboxStringIds) {
+            val prefix = if (id is ChipboxStringId) "chipbox" else "sage"
+            put(id.stringResourceKey(), "$prefix:${(id as Enum<*>).name}")
+        }
     }
 }

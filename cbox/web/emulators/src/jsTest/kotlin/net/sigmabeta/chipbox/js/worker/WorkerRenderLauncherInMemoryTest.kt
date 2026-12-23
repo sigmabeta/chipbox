@@ -100,7 +100,7 @@ class WorkerRenderLauncherInMemoryTest {
         val client = EmulatorWorkerClient(
             hatchet = BasicHatchet(),
             createWorker = { worker.worker },
-            schedule = { _, _ -> },
+            schedule = { _, _ -> {} },
             now = { 0.0 },
         )
         return WorkerRenderLauncher(client, BasicHatchet(), coreName = { "core" })

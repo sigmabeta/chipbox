@@ -9,6 +9,7 @@ import net.sigmabeta.chipbox.js.wasm.ChipboxGbaModule
 import net.sigmabeta.chipbox.js.wasm.loadChipboxGba
 import net.sigmabeta.chipbox.js.wasm.GbaWasmCore
 import net.sigmabeta.chipbox.js.wasm.mirrorDirToMemfs
+import net.sigmabeta.chipbox.player.common.SHORTS_PER_FRAME
 import net.sigmabeta.chipbox.player.emulators.Emulator
 import okio.FileSystem
 import okio.Path.Companion.toPath
@@ -108,8 +109,6 @@ class WasmGbaEmulator(
     override fun getSampleRateInternal(): Int = core?.sampleRate() ?: 44100
 
     companion object {
-        private const val SHORTS_PER_FRAME = 2
-
         @Suppress("ObjectPropertyName")
         private var loadedModule: ChipboxGbaModule? = null
 

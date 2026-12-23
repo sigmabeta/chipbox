@@ -64,8 +64,8 @@ acceptance checklist.
     without emsdk.
   - Verify the artifact: `./gradlew :apps:js:verifyWebBundle -Psage.js=true ...`
     (builds the production distribution, then asserts `index.html`, `chipbox.js`,
-    `build-info.js`, `telemetry-config.js`, `chipbox-worker.js`, and all nine
-    `.js` + `.wasm` pairs), or run the standalone script CI/Docker
+    `build-info.js`, `telemetry-config.js`, `chipbox-worker.js` without Skiko,
+    and all nine `.js` + `.wasm` pairs), or run the standalone script CI/Docker
     use: `scripts/ci/verify-web-bundle.sh [bundle-dir]`.
   - Emulators covered: gme, vgm, ssf, usf, psf, ncsf, 2sf, vgmstream, gba. WASM
     outputs are gitignored and never committed.

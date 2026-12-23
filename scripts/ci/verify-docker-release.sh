@@ -339,7 +339,7 @@ unit_step = steps(job!(ci, 'unit-test')).find { |s| s['name'].to_s.include?('jvm
 check(!unit_step.nil?, 'CI unit-test job must have a jvmTest step')
 unit_run = unit_step['run'].to_s.split
 %w[jvmTest buildLogicTest :cbox:android:services:api:testDebugUnitTest :testing:host-bench:test
-   :apps:jvm:test :apps:server:test :apps:android:testDebugUnitTest].each do |t|
+   :apps:jvm:test :apps:server:test :apps:cli:test :apps:android:testDebugUnitTest].each do |t|
   check(unit_run.include?(t), "CI unit-test job must include #{t} (got #{unit_run.join(' ')})")
 end
 check(!unit_run.include?('testDebugUnitTest'),

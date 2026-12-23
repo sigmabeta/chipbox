@@ -301,8 +301,9 @@ object WebGeneratorModule {
         workerClient: EmulatorWorkerClient,
         dispatchers: SageDispatchers,
     ): RealGenerator {
-        // Paths are arbitrary keys into the FakeFS map but must be valid POSIX paths. The worker
-        // launcher takes tracks in memory, so nothing writes stagingDir on the page.
+        // Paths are arbitrary keys into the FakeFS map but must be valid POSIX paths. RealGenerator
+        // still requires stagingDir, but the worker launcher takes tracks in memory, so nothing
+        // writes it on the page.
         val stagingDir = "/chipbox/staging".toPath()
         val pcmCacheDir = "/chipbox/pcm-cache".toPath()
         val playerFileSystem = PathRoutingFileSystem(

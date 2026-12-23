@@ -18,6 +18,7 @@ import net.sigmabeta.chipbox.player.cache.PcmTrackSource
 import net.sigmabeta.chipbox.player.cache.real.RealPcmTrackSourceFactory
 import net.sigmabeta.chipbox.player.cache.real.UncachedPcmTrackSourceFactory
 import net.sigmabeta.chipbox.player.common.NO_AUDIO_ERROR_MESSAGE
+import net.sigmabeta.chipbox.player.common.SHORTS_PER_FRAME
 import net.sigmabeta.chipbox.player.common.SilenceDecision
 import net.sigmabeta.chipbox.player.common.SilenceTracker
 import net.sigmabeta.sage.logging.BluntHatchet
@@ -31,7 +32,6 @@ private const val MAX_PHASE_WALL_SECONDS = 180L
 
 /** Matches `CachingPcmSource`'s writer buffer, so the uncached drain sees the writer's buffers. */
 private const val READ_BUFFER_FRAMES = 4096
-private const val SHORTS_PER_FRAME = 2
 private const val CACHE_HIT_CLASS = "CachedFilePcmSource"
 private const val CACHE_MISS_CLASS = "CachingPcmSource"
 private const val TRACK_COLUMN_WIDTH = 64

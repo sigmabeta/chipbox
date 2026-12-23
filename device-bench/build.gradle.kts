@@ -69,6 +69,7 @@ dependencies {
     // The production PCM-cache path the device cache probe drives: the real factory, the real
     // content-source hash registry, and the 2SF tag reader that resolves `_lib` chain files.
     implementation(projects.cbox.common.player.cache.real)
+    implementation(projects.cbox.common.player.common.api)
     implementation(projects.cbox.common.contentsource.file.real)
     implementation(projects.cbox.common.readers.api)
     implementation(projects.cbox.common.models.api)

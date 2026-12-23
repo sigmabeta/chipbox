@@ -12,7 +12,8 @@
 # locally they run sequentially with --continue-style independence: a failing task does NOT stop
 # the others, so one run gives you the full picture. Differences from CI, on purpose: the Gradle
 # daemon is left on (faster local reruns; CI uses --no-daemon in throwaway containers) and
-# --max-workers is left at the machine default.
+# --max-workers is left at the machine default. The script tests (download-page, r8-keepnames-test,
+# permission-specs-test, abrender-serial-test and verify-test) have no CI job and are local-only.
 #
 # The `device-*` tasks are the ones CI does NOT mirror: each runs ONE on-device benchmark axis
 # (scripts/benchmark/device-<axis>.sh) and measures it. They are opt-in, each takes the host corpus to push
@@ -98,6 +99,9 @@ VERIFY_GRADLE_FLAGS=(--build-cache --configuration-cache --console=plain)
 VERIFY_TASKS=(
   "daemon-args|shell|sage/scripts/check-daemon-args.sh"
   "static-analysis|fn|verify_static_analysis"
+  # CI's js-lint job: the JS-only modules exist only under -Psage.js=true, which the root
+  # ktlintCheck/detekt task above never enables.
+  "js-lint|gradle|:apps:js:ktlintCheck :apps:js:detekt :apps:js-worker:ktlintCheck :apps:js-worker:detekt :cbox:web:emulators:ktlintCheck :cbox:web:emulators:detekt -Psage.js=true -Dorg.gradle.isolated-projects=false -Dorg.gradle.configureondemand=false --no-parallel --continue -Pchipbox.skipNative"
   "docker-release|shell|scripts/ci/verify-docker-release.sh"
   # The download page generator against stub `gh` fixtures: no network, no build, no token.
   "download-page|shell|scripts/tests/gen-download-page-test.sh"
@@ -107,6 +111,8 @@ VERIFY_TASKS=(
   "permission-specs-test|shell|scripts/tests/uitest-permission-specs-test.sh"
   # abrender's device renderer against stub adb + gradlew: --serial reaches Gradle, no phone, no build.
   "abrender-serial-test|shell|scripts/tests/abrender-serial-test.sh"
+  # verify.sh's own contract against SAGE's stub harness: no build, no device, no network.
+  "verify-test|shell|scripts/tests/verify-test.sh"
   "benchmark|gradle|:device-bench:compileBenchmarkKotlin -Pchipbox.skipNative"
   "unit-test|gradle|jvmTest buildLogicTest :cbox:android:services:api:testDebugUnitTest :testing:host-bench:test :apps:jvm:test :apps:server:test :apps:cli:test :apps:android:testDebugUnitTest --continue -Pchipbox.skipNative"
   "screenshot|gradle|verifyPaparazziDebug --continue"
