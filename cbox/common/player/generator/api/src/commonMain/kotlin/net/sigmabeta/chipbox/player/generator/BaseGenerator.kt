@@ -17,6 +17,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.yield
 import kotlin.concurrent.Volatile
 import net.sigmabeta.chipbox.contentsource.ContentSourceRegistry
@@ -151,7 +153,12 @@ abstract class BaseGenerator(
         ongoingGenerationJob = null
     }
 
-    override suspend fun stop() {
+    // One stop at a time. A second caller must not return while the first is still closing the source:
+    // it would go on to load the next track into the emulator that is being torn down, and the first
+    // stop would then clear the new loop's job.
+    private val stopping = Mutex()
+
+    override suspend fun stop() = stopping.withLock {
         ongoingGenerationJob?.cancelAndJoin()
         ongoingGenerationJob = null
 

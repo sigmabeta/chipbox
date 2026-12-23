@@ -1,7 +1,9 @@
 package net.sigmabeta.chipbox.player.generator
 
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
@@ -69,6 +71,41 @@ class BaseGeneratorTeardownTest {
     }
 
     @Test
+    fun `a second stop also waits for the source to close`() = runTest {
+        // The caller that returns first starts the next track; if the first stop is still closing the
+        // old source, that load races the native teardown, and the first stop then forgets the new loop.
+        val closing = CompletableDeferred<Unit>()
+        val source = RecordingSource(closing)
+        val factory = RecordingFactory(source)
+        val generator = TestGenerator(
+            repository = FakeRepository(mapOf(TRACK_ID to trackOf(TRACK_ID))),
+            contentSourceRegistry = ContentSourceRegistry(setOf(EmptyContentSource())),
+            bufferManager = NoopBufferManager(),
+            pcmSourceFactory = factory,
+            dispatcher = StandardTestDispatcher(testScheduler),
+        )
+        generator.startTrack(TRACK_ID)
+        advanceUntilIdle()
+        val first = launch { generator.stop() }
+        advanceUntilIdle()
+        assertTrue(source.closeStarted && !source.closeCompleted)
+
+        val second = launch {
+            generator.stop()
+            generator.startTrack(TRACK_ID)
+        }
+        advanceUntilIdle()
+        assertEquals(1, factory.openCount, "the next track must not load while the old source closes")
+
+        closing.complete(Unit)
+        advanceUntilIdle()
+        assertTrue(first.isCompleted && second.isCompleted)
+        assertEquals(2, factory.openCount)
+        assertTrue(generator.debugInfo().value.looping, "the new loop is still the generator's own")
+        generator.release()
+    }
+
+    @Test
     fun `a cold start resets the buffer pool before producing`() = runTest {
         // The buffer manager is a process singleton; a relaunch that finds the process still alive
         // can inherit a drained pool at the same rate, which setSampleRate would no-op on. A fresh
@@ -101,7 +138,9 @@ class BaseGeneratorTeardownTest {
 
     /** Reports end-of-track immediately (so the loop parks after one cycle) and records whether its
      *  suspending [close] ran to completion. */
-    private class RecordingSource : PcmTrackSource {
+    private class RecordingSource(
+        private val closing: CompletableDeferred<Unit>? = null,
+    ) : PcmTrackSource {
         override val sampleRate = SAMPLE_RATE
         override val totalFrames: Long? = null
         override val isOver = true
@@ -117,6 +156,7 @@ class BaseGeneratorTeardownTest {
 
         override suspend fun close() {
             closeStarted = true
+            closing?.await()
             yield() // a fire-and-forget teardown would let stop() return across this suspension
             closeCompleted = true
         }
