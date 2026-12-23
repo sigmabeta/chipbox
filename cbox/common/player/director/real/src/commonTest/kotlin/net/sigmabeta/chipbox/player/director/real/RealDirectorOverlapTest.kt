@@ -30,6 +30,279 @@ import net.sigmabeta.chipbox.player.speaker.fake.FakeSpeaker
 @OptIn(ExperimentalCoroutinesApi::class)
 class RealDirectorOverlapTest {
 
+    // ---- queue edits during a skip ----
+
+    @Test
+    fun `a reorder during a skip keeps the queue on the track being loaded`() = runTest {
+        val (harness, stopping) = slowGenerator()
+        harness.startPlaying(1L, 2L, 3L)
+
+        harness.request(SessionRequest.SkipForward)
+        harness.request(SessionRequest.Reorder(fromIndex = 2, toIndex = 0))
+        stopping.complete(Unit)
+
+        assertEquals(listOf(3L, 1L, 2L), harness.setlist())
+        harness.assertOnTrack(2L)
+        harness.release()
+    }
+
+    @Test
+    fun `removing the track a skip is moving to is a no-op`() = runTest {
+        val (harness, stopping) = slowGenerator()
+        harness.startPlaying(1L, 2L, 3L)
+
+        harness.request(SessionRequest.SkipForward)
+        harness.request(SessionRequest.RemoveTrack(1))
+        stopping.complete(Unit)
+
+        assertEquals(listOf(1L, 2L, 3L), harness.setlist(), "by its turn it is the current track, which stays")
+        harness.assertOnTrack(2L)
+        harness.release()
+    }
+
+    @Test
+    fun `a shuffle toggle during a skip keeps the queue on the track being loaded`() = runTest {
+        val (harness, stopping) = slowGenerator()
+        harness.startPlaying(1L, 2L, 3L, 4L, 5L)
+
+        harness.request(SessionRequest.SkipForward)
+        harness.request(SessionRequest.SetShuffled(true))
+        stopping.complete(Unit)
+
+        harness.assertOnTrack(2L)
+        harness.release()
+    }
+
+    @Test
+    fun `shuffle turned on and off again before the list is read ends off`() = runTest {
+        val harness = DirectorHarness(this)
+        harness.request(SessionRequest.Start(listSession(SessionType.GAME)))
+        val list = CompletableDeferred<Unit>()
+        harness.library.onGetTracks = {
+            list.await()
+            harness.library.tracks
+        }
+
+        harness.request(SessionRequest.SetShuffled(true))
+        harness.request(SessionRequest.SetShuffled(false))
+        list.complete(Unit)
+
+        assertEquals(listOf(1L, 2L, 3L, 4L, 5L), harness.setlist())
+        harness.release()
+    }
+
+    // ---- pause and play in quick succession ----
+
+    @Test
+    fun `play right after pause plays`() = runTest {
+        val (harness, speaker) = slowSpeaker()
+        harness.startPlaying(1L)
+
+        harness.request(SessionRequest.Pause)
+        harness.request(SessionRequest.Play)
+        speaker.finishStopping()
+
+        assertEquals(PlayerState.PLAYING, harness.state())
+        assertTrue(speaker.isRunning, "PLAYING with the consume loop stopped is silence")
+        harness.release()
+    }
+
+    @Test
+    fun `focus regained right after it was lost plays`() = runTest {
+        val (harness, speaker) = slowSpeaker()
+        harness.startPlaying(1L)
+
+        harness.request(SessionRequest.PauseTemporarily)
+        harness.request(SessionRequest.ResumeFocus)
+        speaker.finishStopping()
+
+        assertEquals(PlayerState.PLAYING, harness.state())
+        assertTrue(speaker.isRunning)
+        harness.release()
+    }
+
+    @Test
+    fun `play right after pausing the last track's tail plays it out`() = runTest {
+        val (harness, speaker) = slowSpeaker()
+        harness.startPlaying(1L)
+        harness.emit(GeneratorEvent.TrackChange)
+
+        harness.request(SessionRequest.Pause)
+        harness.request(SessionRequest.Play)
+        speaker.finishStopping()
+
+        assertEquals(PlayerState.ENDING, harness.state())
+        assertTrue(speaker.isRunning, "a tail that never drains never ends")
+        harness.release()
+    }
+
+    @Test
+    fun `pause right after play pauses`() = runTest {
+        val (harness, speaker) = slowSpeaker()
+        harness.startPlaying(1L)
+
+        harness.request(SessionRequest.Pause)
+        harness.request(SessionRequest.Play)
+        harness.request(SessionRequest.Pause)
+        speaker.finishStopping()
+
+        assertEquals(PlayerState.PAUSED, harness.state())
+        assertFalse(speaker.isRunning)
+        harness.release()
+    }
+
+    @Test
+    fun `a session started while stop is still stopping is not stopped by it`() = runTest {
+        val generatorCalls = mutableListOf<String>()
+        lateinit var speaker: LoopSpeaker
+        val harness = DirectorHarness(
+            scope = this,
+            wrapGenerator = { LoggingGenerator(it, generatorCalls) },
+            wrapSpeaker = { fake -> LoopSpeaker(fake).also { speaker = it } },
+        )
+        harness.startPlaying(1L)
+
+        harness.request(SessionRequest.Stop)
+        harness.request(SessionRequest.Start(setlistSession(listOf(2L))))
+        speaker.finishStopping()
+        assertEquals("start 2", generatorCalls.last(), "a stop after it leaves nothing playing")
+        harness.load(2L)
+        harness.emit(SpeakerEvent.Playing(0L))
+
+        assertEquals(PlayerState.PLAYING, harness.state())
+        harness.release()
+    }
+
+    // ---- events that were overtaken ----
+
+    @Test
+    fun `a late track change whose metadata fails leaves the session started meanwhile alone`() = runTest {
+        val harness = DirectorHarness(this)
+        harness.startPlaying(1L, 2L)
+        harness.emit(GeneratorEvent.TrackChange)
+        harness.emit(GeneratorEvent.Loading(2L))
+        val reading = CompletableDeferred<Unit>()
+        val read = harness.library.onGetTrack
+        harness.library.onGetTrack = { id ->
+            if (id == 2L) {
+                reading.await()
+                throw IllegalStateException("Failed to fetch")
+            }
+            read(id)
+        }
+        harness.emit(SpeakerEvent.TrackChange(2L))
+
+        harness.request(SessionRequest.Start(setlistSession(listOf(5L))))
+        reading.complete(Unit)
+        harness.load(5L)
+        harness.emit(SpeakerEvent.TrackChange(5L))
+        harness.emit(SpeakerEvent.Playing(0L))
+
+        assertEquals(PlayerState.PLAYING, harness.state())
+        assertEquals(5L, harness.metadataTrackId())
+        assertTrue(harness.errors.isEmpty())
+        harness.release()
+    }
+
+    @Test
+    fun `a track change reported just before a skip does not put the old track on screen`() = runTest {
+        val harness = DirectorHarness(this)
+        harness.startPlaying(1L, 2L, 3L)
+        harness.request(SessionRequest.PlayPosition(2))
+        harness.load(3L)
+
+        harness.emit(SpeakerEvent.TrackChange(2L))
+
+        assertEquals(1L, harness.metadataTrackId(), "track 3 is announced when it is heard")
+        harness.emit(SpeakerEvent.TrackChange(3L))
+        assertEquals(3L, harness.metadataTrackId())
+        harness.release()
+    }
+
+    @Test
+    fun `one network failure seen by both the director and the generator is one error`() = runTest {
+        val harness = DirectorHarness(this)
+        harness.library.onGetTrack = { throw IllegalStateException("Failed to fetch") }
+        harness.request(SessionRequest.Start(setlistSession(listOf(1L, 2L))))
+
+        harness.emit(GeneratorEvent.Loading(1L))
+        harness.emit(GeneratorEvent.Error("Failed to fetch"))
+
+        assertEquals(PlayerState.ERROR, harness.state())
+        assertEquals(listOf(PlaybackErrorReason.METADATA_UNAVAILABLE), harness.errors.map { it.error.reason })
+        assertEquals(listOf(1L), harness.generator.startTrackCalls, "the session has ended; nothing auto-advances")
+        harness.release()
+    }
+
+    // ---- reads that never answer ----
+
+    @Test
+    fun `a metadata read that never answers becomes the metadata error`() = runTest {
+        val harness = DirectorHarness(this)
+        harness.library.onGetTrack = { awaitCancellation() }
+        harness.request(SessionRequest.Start(setlistSession(listOf(1L))))
+        harness.emit(GeneratorEvent.Loading(1L))
+
+        harness.scheduler.advanceTimeBy(10_000L)
+        assertEquals(PlayerState.IDLE, harness.state(), "a slow server is still given time")
+        harness.scheduler.advanceUntilIdle()
+
+        assertEquals(PlayerState.ERROR, harness.state())
+        assertEquals(listOf(PlaybackErrorReason.METADATA_UNAVAILABLE), harness.errors.map { it.error.reason })
+        harness.release()
+    }
+
+    @Test
+    fun `a metadata read that never answers does not hold up the next track`() = runTest {
+        val harness = DirectorHarness(this)
+        val read = harness.library.onGetTrack
+        harness.library.onGetTrack = { id -> if (id == 1L) awaitCancellation() else read(id) }
+        harness.request(SessionRequest.Start(setlistSession(listOf(1L))))
+        harness.emit(GeneratorEvent.Loading(1L))
+
+        harness.startPlaying(2L)
+
+        assertEquals(PlayerState.PLAYING, harness.state())
+        harness.release()
+    }
+
+    @Test
+    fun `a slow metadata read during playback is neither an error nor a stall`() = runTest {
+        val harness = DirectorHarness(this)
+        harness.startPlaying(1L, 2L, 3L)
+        harness.emit(GeneratorEvent.TrackChange)
+        harness.load(2L)
+        val read = harness.library.onGetTrack
+        harness.library.onGetTrack = { id -> read(id).also { delay(8_000L) } }
+
+        harness.emit(SpeakerEvent.TrackChange(2L))
+        harness.scheduler.advanceTimeBy(8_100L)
+        harness.emit(SpeakerEvent.Playing(0L))
+
+        assertEquals(2L, harness.metadataTrackId())
+        assertEquals(PlayerState.PLAYING, harness.state())
+        assertTrue(harness.errors.isEmpty())
+        assertEquals(listOf(1L, 2L), harness.generator.startTrackCalls)
+        harness.release()
+    }
+
+    @Test
+    fun `an underrun reported while the previous track loads after the tail does not end the session`() = runTest {
+        val harness = DirectorHarness(this)
+        harness.startPlaying(1L, 2L, position = 1)
+        harness.emit(GeneratorEvent.TrackChange)
+        assertEquals(PlayerState.ENDING, harness.state())
+
+        harness.request(SessionRequest.SkipBack)
+        harness.emit(SpeakerEvent.Buffering(0L))
+        assertNotEquals(PlayerState.STOPPED, harness.state(), "the generator would be stopped with it")
+        harness.load(1L)
+        harness.emit(SpeakerEvent.Playing(0L))
+
+        assertEquals(PlayerState.PLAYING, harness.state())
+        harness.release()
+    }
+
     // ---- skip-forward availability ----
 
     @Test
