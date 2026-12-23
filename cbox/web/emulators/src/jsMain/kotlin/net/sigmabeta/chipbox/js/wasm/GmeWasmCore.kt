@@ -1,8 +1,6 @@
 package net.sigmabeta.chipbox.js.wasm
 
-import org.khronos.webgl.Int16Array
 import org.khronos.webgl.Uint8Array
-import org.khronos.webgl.get
 
 /**
  * Low-level Kotlin wrapper around the [ChipboxGmeModule] WASM exports. Not an
@@ -17,12 +15,21 @@ import org.khronos.webgl.get
  */
 class GmeWasmCore(private val module: ChipboxGmeModule) {
 
+    private val pcm = WasmPcmOut(
+        malloc = { module._malloc(it) },
+        free = { module._free(it) },
+        heap16 = { module.HEAP16 },
+        render = { target, frames -> module._chipbox_gme_play(target, frames) },
+        failIfError = ::failIfCoreReportedError,
+    )
+
     /**
      * Hands [bytes] to libgme via the WASM heap and starts [track] (0-based). Throws on any
      * libgme error — caller handles. Returns the emulator's chosen output sample rate (44100
      * for everything except SPC, which uses its native 32000).
      */
     fun loadTrack(bytes: ByteArray, track: Int = 0): Int {
+        pcm.release()
         val size = bytes.size
         val ptr = module._malloc(size)
         if (ptr == 0) error("WASM heap exhausted: failed to allocate $size bytes for track data")
@@ -43,30 +50,10 @@ class GmeWasmCore(private val module: ChipboxGmeModule) {
     }
 
     /**
-     * Renders [frames] stereo frames into a freshly-allocated `ShortArray` (length `frames * 2`,
-     * interleaved L/R, signed 16-bit native byte order). Returns null at end-of-track.
+     * Renders up to [frames] stereo frames into [out] (interleaved L/R, signed 16-bit native
+     * byte order) and returns the number of frames copied. Returns 0 at end-of-track.
      */
-    fun play(frames: Int): ShortArray? {
-        val bytes = frames * 2 * Short.SIZE_BYTES
-        val ptr = module._malloc(bytes)
-        if (ptr == 0) error("WASM heap exhausted: failed to allocate $bytes bytes for PCM output")
-        try {
-            val produced = module._chipbox_gme_play(ptr, frames)
-            if (produced == 0) {
-                val err = lastError()
-                if (err.isNotBlank()) error("libgme: $err")
-                return null
-            }
-            // Snapshot the heap PCM into a Kotlin-owned ShortArray; the heap buffer gets freed in
-            // `finally`. Two interleaved samples per frame → `frames * 2`.
-            val out = ShortArray(produced * 2)
-            val heap = Int16Array(module.HEAP16.buffer, ptr, produced * 2)
-            for (i in 0 until produced * 2) out[i] = heap[i]
-            return out
-        } finally {
-            module._free(ptr)
-        }
-    }
+    fun play(frames: Int, out: ShortArray, outOffset: Int = 0): Int = pcm.play(frames, out, outOffset)
 
     fun seekMs(positionMs: Int): Boolean {
         val rc = module._chipbox_gme_seek_ms(positionMs)
@@ -77,7 +64,15 @@ class GmeWasmCore(private val module: ChipboxGmeModule) {
 
     fun sampleRate(): Int = module._chipbox_gme_sample_rate()
 
-    fun teardown() = module._chipbox_gme_teardown()
+    fun teardown() {
+        pcm.release()
+        module._chipbox_gme_teardown()
+    }
+
+    private fun failIfCoreReportedError() {
+        val err = lastError()
+        if (err.isNotBlank()) error("libgme: $err")
+    }
 
     private fun lastError(): String = module.UTF8ToString(module._chipbox_gme_last_error())
 }
