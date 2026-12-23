@@ -115,6 +115,60 @@ class RealPlaybackSessionPersisterTest {
     }
 
     @Test
+    fun `a skip while paused saves the track moved to`() = runTest {
+        val director = FakeDirector()
+        val store = FakePlaybackSessionStore()
+        val persister = newPersister(director, store)
+        persister.observe()
+        director.emitSession(Session(type = SessionType.GAME, contentId = 3L))
+        director.emitSetlist(listOf(1L, 2L), activeIndex = 0)
+        director.emitMetadata(trackOf(1L))
+        director.emitPlayback(playback(PlayerState.PLAYING, positionMs = 4_000L))
+        director.emitPlayback(playback(PlayerState.PAUSED, positionMs = 8_000L))
+
+        director.emitPlayback(playback(PlayerState.PAUSED, positionMs = 0L))
+        director.emitSetlist(listOf(1L, 2L), activeIndex = 1)
+
+        assertEquals(2L, store.stored?.currentTrackId, "the queue moves on before the metadata is read")
+        assertEquals(0L, store.stored?.positionMs)
+        persister.release()
+    }
+
+    @Test
+    fun `a pause while a track is buffering is saved`() = runTest {
+        val director = FakeDirector()
+        val store = FakePlaybackSessionStore()
+        val persister = newPersister(director, store)
+        persister.observe()
+        director.emitSession(Session(type = SessionType.GAME, contentId = 3L))
+        director.emitSetlist(listOf(1L, 2L), activeIndex = 1)
+        director.emitPlayback(playback(PlayerState.BUFFERING, positionMs = 0L))
+
+        director.emitPlayback(playback(PlayerState.PAUSED, positionMs = 0L))
+
+        assertEquals(2L, store.stored?.currentTrackId)
+        persister.release()
+    }
+
+    @Test
+    fun `a paused session is saved once, not on every update`() = runTest {
+        val director = FakeDirector()
+        val store = FakePlaybackSessionStore()
+        val persister = newPersister(director, store)
+        persister.observe()
+        director.emitSession(Session(type = SessionType.GAME, contentId = 3L))
+        director.emitMetadata(trackOf(1L))
+        director.emitPlayback(playback(PlayerState.PLAYING, positionMs = 4_000L))
+        director.emitPlayback(playback(PlayerState.PAUSED, positionMs = 8_000L))
+
+        // Rendering ahead keeps publishing playback states while paused.
+        director.emitPlayback(playback(PlayerState.PAUSED, positionMs = 8_000L).copy(generatorProducedMs = 9_000L))
+
+        assertEquals(1, store.saveCalls.size)
+        persister.release()
+    }
+
+    @Test
     fun `reaching STOPPED clears the saved snapshot`() = runTest {
         val director = FakeDirector()
         val store = FakePlaybackSessionStore(SessionSnapshot(type = SessionType.GAME, contentId = 1L))

@@ -227,7 +227,7 @@ fun main() {
 /**
  * Flush the playback session to localStorage when the page goes away.
  *
- * The shared persister writes on `PLAYING -> PAUSED`; a reload, tab close, or navigation never
+ * The shared persister writes while `PAUSED`; a reload, tab close, or navigation never
  * emits a pause, so without these hooks the saved position would be stale (or the session would be
  * missing entirely). `pagehide` covers reload/navigation and the back-forward cache;
  * `visibilitychange` covers backgrounding (the only reliable signal on mobile); `beforeunload` is a

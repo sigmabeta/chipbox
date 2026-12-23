@@ -172,8 +172,8 @@ position, shuffle, and repeat come back **paused** at the saved offset. Before
 `Repository.getTracksByIds`; unknown ids are dropped, the current track is
 remapped to the nearest surviving queue position, and the snapshot is cleared if
 nothing survives. A failed lookup leaves the snapshot untouched (a transient
-server error must not erase a resumable session). Saving happens on the
-`PLAYING → PAUSED` edge, and `snapshotNow()` also runs on `pagehide`,
+server error must not erase a resumable session). Saving happens
+whenever the session is `PAUSED` somewhere it wasn't last saved, and `snapshotNow()` also runs on `pagehide`,
 `beforeunload`, and `visibilitychange=hidden`, so reopening a tab after playing
 without pausing keeps the position. Every browser flush is the non-teardown form
 (the page stays alive), so a later real stop still clears; `pageshow` explicitly
