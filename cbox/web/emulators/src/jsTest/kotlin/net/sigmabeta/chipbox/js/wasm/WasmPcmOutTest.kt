@@ -8,6 +8,7 @@ import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertNotEquals
 import kotlin.test.assertTrue
 
 /**
@@ -84,28 +85,52 @@ class WasmPcmOutTest {
     @Test
     fun reusesTheStagingBufferAndGrowsItOnDemand() {
         val heap = FakeHeap()
-        var produced = 1
+        var renderedPtr = 0
         val pcm = heap.pcm { ptr, _ ->
+            renderedPtr = ptr
             heap.write(ptr, intArrayOf(1, 2))
-            produced
+            1
         }
-        val out = ShortArray(32)
+        val out = ShortArray(32) { UNTOUCHED }
+        val expected = expectedOut(32, 1, 2)
         assertEquals(1, pcm.play(4, out))
+        assertContentEquals(expected, out)
         assertEquals(1, heap.mallocCount)
         assertEquals(16, heap.lastMallocBytes)
+        val firstPtr = heap.allocatedPtrs.single()
+        assertEquals(firstPtr, renderedPtr)
+        assertTrue(heap.freedPtrs.isEmpty())
 
+        out.fill(UNTOUCHED)
+        renderedPtr = 0
         assertEquals(1, pcm.play(4, out))
+        assertContentEquals(expected, out)
         assertEquals(1, heap.mallocCount)
         assertEquals(0, heap.freeCount)
+        assertEquals(firstPtr, renderedPtr)
+        assertTrue(heap.freedPtrs.isEmpty())
 
+        out.fill(UNTOUCHED)
+        renderedPtr = 0
         assertEquals(1, pcm.play(8, out))
+        assertContentEquals(expected, out)
         assertEquals(2, heap.mallocCount)
         assertEquals(1, heap.freeCount)
         assertEquals(32, heap.lastMallocBytes)
+        assertEquals(listOf(firstPtr), heap.freedPtrs)
+        val secondPtr = heap.allocatedPtrs.last()
+        assertNotEquals(firstPtr, secondPtr)
+        assertEquals(secondPtr, renderedPtr)
 
+        out.fill(UNTOUCHED)
+        renderedPtr = 0
         assertEquals(1, pcm.play(2, out))
+        assertContentEquals(expected, out)
         assertEquals(2, heap.mallocCount)
         assertEquals(1, heap.freeCount)
+        assertEquals(listOf(firstPtr), heap.freedPtrs)
+        assertEquals(secondPtr, renderedPtr)
+        assertEquals(listOf(firstPtr, secondPtr), heap.allocatedPtrs)
     }
 
     @Test
@@ -115,14 +140,29 @@ class WasmPcmOutTest {
             heap.write(ptr, intArrayOf(1, 2))
             1
         }
-        val out = ShortArray(4)
-        pcm.play(2, out)
+        val out = ShortArray(4) { UNTOUCHED }
+        val expected = expectedOut(4, 1, 2)
+        assertEquals(1, pcm.play(2, out))
+        assertContentEquals(expected, out)
+        val firstPtr = heap.allocatedPtrs.single()
+        assertTrue(heap.freedPtrs.isEmpty())
+
         pcm.release()
         assertEquals(1, heap.freeCount)
+        assertEquals(listOf(firstPtr), heap.freedPtrs)
 
-        pcm.play(2, out)
+        out.fill(UNTOUCHED)
+        assertEquals(1, pcm.play(2, out))
+        assertContentEquals(expected, out)
         assertEquals(2, heap.mallocCount)
         assertEquals(1, heap.freeCount)
+        val secondPtr = heap.allocatedPtrs.last()
+        assertNotEquals(firstPtr, secondPtr)
+        assertEquals(listOf(firstPtr), heap.freedPtrs)
+
+        pcm.release()
+        assertEquals(2, heap.freeCount)
+        assertEquals(listOf(firstPtr, secondPtr), heap.freedPtrs)
     }
 
     @Test
@@ -147,7 +187,7 @@ class WasmPcmOutTest {
     }
 
     @Test
-    fun zeroFramesOrNoRoomSkipsRenderingAndZeroOffsetsAreRejected() {
+    fun zeroFramesOrNoRoomSkipsRenderingAndOutOfRangeOffsetsAreRejected() {
         val heap = FakeHeap()
         var rendered = 0
         val pcm = heap.pcm { ptr, _ ->
@@ -182,12 +222,36 @@ class WasmPcmOutTest {
         )
     }
 
+    @Test
+    fun readsFromASharedArrayBufferBackedHeapWhenTheRuntimeHasOne() {
+        val shared: dynamic =
+            js("typeof SharedArrayBuffer === 'undefined' ? null : new Int16Array(new SharedArrayBuffer(64 * 2))")
+        if (shared == null) return
+        val heap = shared.unsafeCast<Int16Array>()
+        val pcm = WasmPcmOut(
+            malloc = { 4 },
+            free = { },
+            heap16 = { heap },
+            render = { ptr, _ ->
+                val view = Int16Array(heap.buffer, ptr, 4)
+                for (i in 0 until 4) view[i] = (71 + i).toShort()
+                2
+            },
+            failIfError = { error("unexpected core error") },
+        )
+        val out = ShortArray(4) { UNTOUCHED }
+        assertEquals(2, pcm.play(2, out))
+        assertContentEquals(shortArrayOf(71, 72, 73, 74), out)
+    }
+
     private class FakeHeap {
         var data = Int16Array(ArrayBuffer(64 * Short.SIZE_BYTES))
-        val ptr = 4
         var mallocCount = 0
         var freeCount = 0
         var lastMallocBytes = 0
+        val allocatedPtrs = mutableListOf<Int>()
+        val freedPtrs = mutableListOf<Int>()
+        private var nextPtr = 4
 
         fun pcm(
             failIfError: () -> Unit = { error("unexpected core error") },
@@ -196,9 +260,15 @@ class WasmPcmOutTest {
             malloc = { bytes ->
                 mallocCount++
                 lastMallocBytes = bytes
+                val ptr = nextPtr
+                nextPtr += 32
+                allocatedPtrs.add(ptr)
                 ptr
             },
-            free = { freeCount++ },
+            free = { ptr ->
+                freeCount++
+                freedPtrs.add(ptr)
+            },
             heap16 = { data },
             render = render,
             failIfError = failIfError,
@@ -215,9 +285,10 @@ class WasmPcmOutTest {
         }
     }
 
-    private fun IntArray.toShortArray() = ShortArray(size) { this[it].toShort() }
-
     private companion object {
         const val UNTOUCHED: Short = 99
+
+        fun expectedOut(size: Int, vararg prefix: Short) =
+            ShortArray(size) { if (it < prefix.size) prefix[it] else UNTOUCHED }
     }
 }

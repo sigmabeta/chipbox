@@ -9,12 +9,14 @@ import org.khronos.webgl.Int16Array
  * the core's `render` export and bulk-copied straight into the caller's interleaved stereo 16-bit
  * buffer.
  *
- * The staging buffer is kept for the core's lifetime, sized to the largest frame request seen and
- * grown on demand, so playback performs no `_malloc`/`_free` on the audio path and no temporary
- * `ShortArray`. [play] re-derives the source view from [heap16] after every render: Emscripten
- * memory growth keeps the staging pointer (a byte offset) valid but replaces the heap's
- * `ArrayBuffer`, so a cached view would go stale. [release] frees the staging pointer and resets
- * its capacity, so a reload can never reuse freed memory.
+ * The staging buffer is allocated on first use and reused across [play] calls, sized to the
+ * largest frame request seen since the last release and grown on demand (freeing the old buffer
+ * and allocating a larger one), so playback performs no `_malloc`/`_free` on the audio path and
+ * no temporary `ShortArray`. Each core releases it on every `loadTrack` and `teardown`. [play]
+ * re-derives the source view from [heap16] after every render: Emscripten memory growth keeps the
+ * staging pointer (a byte offset) valid but replaces the heap's `ArrayBuffer`, so a cached view
+ * would go stale. [release] frees the staging pointer and resets its capacity, so a reload can
+ * never reuse freed memory.
  */
 internal class WasmPcmOut(
     private val malloc: (bytes: Int) -> Int,

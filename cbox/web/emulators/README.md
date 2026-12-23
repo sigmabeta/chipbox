@@ -39,9 +39,10 @@ files here changed no import in the app.
 - **Core bindings** (`wasm/`): per core, `*Wasm.kt` (the `external interface` of the module's
   exports and its `loadChipbox<Name>()`) and `*WasmCore.kt` (heap marshalling: copy the track in,
   render PCM out). `WasmPcmOut.kt` is their shared PCM output path: every core renders into one
-  reusable WASM-heap staging buffer (`_malloc` once, grown on demand) and copies each produced
-  buffer straight into the caller's `ShortArray` with one typed-array `set`, re-deriving the heap
-  view after every render and respecting partial renders, clamping and caller-buffer offsets.
+  reusable WASM-heap staging buffer (allocated on first play, grown on demand, and released on
+  every `loadTrack` and `teardown`) and copies each produced buffer straight into the caller's
+  `ShortArray` with one typed-array `set`, re-deriving the heap view after every render and
+  respecting partial renders, clamping and caller-buffer offsets.
   `MemfsMirror.kt` copies a staged track directory into a core's MEMFS for the cores whose C side
   opens sibling files (the PSF family, GBA).
 - **Loader** (`wasm/WasmModuleLoader.kt`): `loadWasmModule` loads a core's `.js` loader and calls
@@ -97,7 +98,9 @@ files here changed no import in the app.
   cancellation, seq gaps, malformed messages, liveness, request timeouts); `WorkerLivenessTest`
   covers the liveness decision; `WasmVgmstreamEmulatorTest` covers selection through an extension
   source; `WasmPcmOutTest` covers the shared PCM staging path (buffer reuse and growth, heap-view
-  refresh after growth, partial renders, clamping, offsets, release and core-error checks).
+  refresh after growth, shared-memory heap reads, partial renders, clamping, offsets, release and
+  core-error checks); `WasmCoreReleaseTest` checks every core frees its staging buffer on
+  `loadTrack` and `teardown` over a fake module.
   `WorkerRenderParityTest` plays scripted tracks through the production
   `RealPcmTrackSourceFactory` in process and through `WorkerRenderLauncher` over an in-memory worker
   running the real `WorkerRenders` (every message encoded, structured-cloned and decoded), and
