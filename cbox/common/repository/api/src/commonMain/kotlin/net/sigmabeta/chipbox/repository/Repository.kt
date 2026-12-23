@@ -57,6 +57,15 @@ interface Repository {
         offset: Int = 0
     ): Flow<Data<List<Track>>>
 
+    /**
+     * Every track id in the library, in the same order as [getAllTracks] (title, then id).
+     *
+     * Pass [minLengthMs] to keep only tracks at least that long — the length filter runs in the
+     * query, so callers that only need ids never load the full track rows. [Data.Empty] when no
+     * track matches.
+     */
+    fun getAllTrackIds(minLengthMs: Long? = null): Flow<Data<List<Long>>>
+
     // Resolve a known set of tracks by id. Use this instead of filtering [getAllTracks] when a
     // caller already has the ids (e.g. play-history surfaces): it hydrates only the requested rows
     // rather than the whole library. Order is unspecified — re-sort by the id list if needed.

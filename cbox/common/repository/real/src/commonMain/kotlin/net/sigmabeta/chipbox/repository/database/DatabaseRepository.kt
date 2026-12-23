@@ -138,6 +138,13 @@ class DatabaseRepository(
         { list -> list.suspendMap { it.toTrack(withGame, withArtists) } }
     )
 
+    override fun getAllTrackIds(minLengthMs: Long?) = setupFlow(
+        {
+            if (minLengthMs == null) trackDao.getAllIds() else trackDao.getAllIdsMinLength(minLengthMs)
+        },
+        { ids -> ids }
+    )
+
     override fun getTracksByIds(ids: List<Long>, withGame: Boolean, withArtists: Boolean) = setupFlow(
         { trackDao.getTracksByIds(ids) },
         { list -> list.suspendMap { it.toTrack(withGame, withArtists) } }

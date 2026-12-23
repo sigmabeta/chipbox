@@ -118,11 +118,12 @@ removes the `index.html` splash, and mounts `ChipboxAppUi` in a
   `AppInfo` with `isDebug = false`; `JsMain` logs the version/commit at startup.
   The release `index.html` title/splash are used (no "Debug" title or splash).
 - **Data / platform services:** `repository/RemoteRepository.kt` (Ktor JS client
-  → chipbox-server JSON API; list reads paint partial data immediately and
-  re-read once the startup scan finishes, bounded by the shared `ScanRetryPolicy`;
-  non-2xx and non-JSON responses are
-  classified by the shared `apiErrorMessage`, so a JSON 404 or an HTML page
-  becomes a real error message instead of a deserialization failure),
+  → chipbox-server JSON API; `getAllTrackIds` reads the compact `/api/tracks/ids`
+  array with an optional `minLengthMs`; list reads paint partial data immediately
+  and re-read once the startup scan finishes, bounded by the shared
+  `ScanRetryPolicy`; non-2xx and non-JSON responses are classified by the shared
+  `apiErrorMessage`, so a JSON 404 or an HTML page becomes a real error message
+  instead of a deserialization failure),
   `contentsource/HttpContentSource.kt`,
   (settings use sage's `LocalStorageStorage` over `window.localStorage`, bound in `WebSettingsModule`),
   `cbox/common/browserstate` (versioned favorites/playlists, bounded play

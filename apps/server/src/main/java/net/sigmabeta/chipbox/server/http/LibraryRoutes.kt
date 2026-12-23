@@ -168,6 +168,10 @@ private fun Route.trackRoutes(repository: Repository) {
             }
             call.respond(tracks.map { it.withPublicUrls() })
         }
+        get("/ids") {
+            val minLengthMs = call.longParam("minLengthMs")
+            call.respond(repository.getAllTrackIds(minLengthMs).firstSettled())
+        }
         get("/{id}") {
             val id = call.longPathParam("id") ?: return@get call.notFound()
             val withGame = call.boolParam("withGame")
