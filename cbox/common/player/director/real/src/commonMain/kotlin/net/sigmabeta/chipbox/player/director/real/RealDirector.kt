@@ -551,10 +551,7 @@ class RealDirector(
             "No track to play for ${session.type} ${session.contentId}.",
         )
         hatchet.e("Error: ${error.detail}")
-        // All Tracks over an empty or unreadable library with nothing playing reports the error but
-        // leaves the player idle, rather than putting a player with no track on screen.
-        val staysIdle = session.type == SessionType.ALL_TRACKS && model.playback.state == PlayerState.IDLE
-        commit(if (staysIdle) model.copy(startStage = StartStage.NONE) else model.failed(error))
+        commit(model.failed(error))
         publishError(error, trackId = null)
         if (stopSpeaker) speaker.stop()
     }
