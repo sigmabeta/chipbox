@@ -40,7 +40,15 @@ kotlin {
         browser {
             testTask { enabled = false }
         }
-        nodejs()
+        nodejs {
+            testTask {
+                // Mocha's 2 s default kills the multi-track worker parity render, which allows
+                // itself 5 minutes (TEST_TIMEOUT) and can take longer on a busy CI runner.
+                useMocha {
+                    timeout = "5 minutes"
+                }
+            }
+        }
     }
 
     sourceSets {
