@@ -152,6 +152,23 @@ class RealDirectorOverlapTest {
     }
 
     @Test
+    fun `play after a paused seek stays in that track while the next one is still loading`() = runTest {
+        val harness = DirectorHarness(this)
+        harness.startPlaying(1L, 2L)
+        harness.request(SessionRequest.Pause)
+        harness.request(SessionRequest.Seek(30_000L))
+        harness.emit(GeneratorEvent.TrackChange)
+        harness.emit(GeneratorEvent.Loading(2L))
+
+        harness.request(SessionRequest.Play)
+        harness.load(1L)
+
+        harness.assertOnTrack(1L)
+        assertEquals(listOf(30_000L), harness.generator.seekCalls)
+        harness.release()
+    }
+
+    @Test
     fun `a shuffle toggle while the next track loads ahead keeps the one being heard highlighted`() = runTest {
         val harness = DirectorHarness(this)
         harness.request(SessionRequest.Start(listSession(SessionType.GAME)))

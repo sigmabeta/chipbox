@@ -795,17 +795,18 @@ class RealDirector(
         val resumeMs = model.pendingResumeMs
         val resumed = model.copy(pausedForFocus = false)
         when {
+            // Rendering ahead while paused took the generator past the track the offset is in.
+            // Before asking whether anything has loaded: that would be about the later track.
+            resumeMs != null && model.isGeneratorPastAudible() -> {
+                commit(resumed.inState(PlayerState.BUFFERING))
+                reloadAudibleTrack(resumeMs)
+            }
+
             // The track hasn't loaded yet, so there's nothing to resume or to seek in: wait for it as
             // if never paused. Its first buffer starts the speaker, at the offset if there is one.
             model.startStage != StartStage.NONE || (resumeMs != null && !model.sourceLoaded) -> {
                 commit(resumed.copy(resumeWhenLoaded = true).inState(PlayerState.BUFFERING))
                 armStallWatchdog()
-            }
-
-            // Rendering ahead while paused took the generator past the track the offset is in.
-            resumeMs != null && model.isGeneratorPastAudible() -> {
-                commit(resumed.inState(PlayerState.BUFFERING))
-                reloadAudibleTrack(resumeMs)
             }
 
             // First play of a restored session (or after a paused seek): jump to the offset before
