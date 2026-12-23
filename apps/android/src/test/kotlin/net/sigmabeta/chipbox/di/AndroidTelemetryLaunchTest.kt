@@ -3,17 +3,31 @@ package net.sigmabeta.chipbox.di
 import android.app.Application
 import android.content.Context
 import dev.zacsweers.metro.createGraphFactory
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
 import net.sigmabeta.chipbox.moveTelemetryFilesOutOfBackup
+import net.sigmabeta.chipbox.storage.api.di.StorageModule
+import net.sigmabeta.chipbox.telemetry.fake.CRASH_EVENT
 import net.sigmabeta.chipbox.telemetry.fake.OldInstall
+import net.sigmabeta.chipbox.telemetry.fake.bodiesAfterACrash
 import net.sigmabeta.chipbox.telemetry.fake.bodiesOfOneLaunch
 import net.sigmabeta.chipbox.telemetry.fake.bodiesOfTwoLaunches
 import net.sigmabeta.sage.appinfo.AppInfo
+import net.sigmabeta.sage.coroutines.SageDispatchers
+import net.sigmabeta.sage.crash.StoredCrashes
+import net.sigmabeta.sage.logging.BluntHatchet
+import net.sigmabeta.sage.storage.common.Storage
 import net.sigmabeta.sage.telemetry.TelemetryEndpoint
 import net.sigmabeta.sage.testing.TestCollector
 import org.junit.Rule
 import org.junit.rules.TemporaryFolder
 import java.io.File
+import java.io.IOException
 import kotlin.test.AfterTest
+import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertContains
 import kotlin.test.assertEquals
@@ -28,6 +42,13 @@ class AndroidTelemetryLaunchTest {
     private val noBackupFilesDir by lazy { temporaryFolder.newFolder("no_backup") }
     private val queue get() = File(noBackupFilesDir, "telemetry/queue.jsonl")
     private val collector = TestCollector()
+
+    /** The settings store, like the app's, is one per process: without this a test sees the last one's marker. */
+    @BeforeTest
+    fun forgetCrashMarker(): Unit = withStorage { storage ->
+        storage.saveString(StoredCrashes.MARKER_KEY, "")
+        storage.savedStringFlow(StoredCrashes.MARKER_KEY).first { it == "" }
+    }
 
     @AfterTest
     fun tearDown() = collector.close()
@@ -63,6 +84,21 @@ class AndroidTelemetryLaunchTest {
     }
 
     @Test
+    fun `a crash in one launch is sent once by the next, without its message`() {
+        val sent = collector.bodiesAfterACrash(
+            launch = { graph(it, consent = true) },
+            queue = queue,
+            savedMarker = { withStorage { it.savedStringFlow(StoredCrashes.MARKER_KEY).first() } },
+            crash = IOException("$PRIVATE_TEXT: not found"),
+        )
+
+        assertEquals(1, sent.split(CRASH_EVENT).size - 1, sent)
+        assertContains(sent, "java.io.IOException")
+        assertFalse(PRIVATE_TEXT in sent, sent)
+        assertContains(File(noBackupFilesDir, "crashes").listFiles().orEmpty().single().readText(), PRIVATE_TEXT)
+    }
+
+    @Test
     fun `Events an earlier version could not send are sent from their new place`() {
         File(filesDir, "telemetry").mkdir()
         File(filesDir, "telemetry/queue.jsonl").writeText(OldInstall.queue)
@@ -92,6 +128,17 @@ class AndroidTelemetryLaunchTest {
         )
     }
 
+    private fun <T> withStorage(block: suspend (Storage) -> T): T = runBlocking {
+        val scope = CoroutineScope(Dispatchers.IO)
+        try {
+            val application = FakeApplication(filesDir, noBackupFilesDir)
+            val dispatchers = Dispatchers.IO.let { SageDispatchers(it, it, it, it) }
+            block(StorageModule.provideStorage(application, scope, dispatchers, BluntHatchet()))
+        } finally {
+            scope.cancel()
+        }
+    }
+
     private fun ChipboxAppGraph.recordSomething() {
         telemetryReporter.telemetry.recordScreenView(SomeScreen)
         hatchet.e(PRIVATE_TEXT)
@@ -106,6 +153,8 @@ class AndroidTelemetryLaunchTest {
 
     private class FakeApplication(private val files: File, private val noBackupFiles: File) : Application() {
         override fun getApplicationContext(): Context = this
+
+        override fun getPackageName(): String = "net.sigmabeta.chipbox"
 
         override fun getFilesDir(): File = files
 

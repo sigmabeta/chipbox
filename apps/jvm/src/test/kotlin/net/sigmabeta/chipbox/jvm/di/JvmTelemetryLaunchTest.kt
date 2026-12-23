@@ -1,17 +1,21 @@
 package net.sigmabeta.chipbox.jvm.di
 
 import dev.zacsweers.metro.createGraphFactory
+import net.sigmabeta.chipbox.telemetry.fake.CRASH_EVENT
 import net.sigmabeta.chipbox.telemetry.fake.OldInstall
+import net.sigmabeta.chipbox.telemetry.fake.bodiesAfterACrash
 import net.sigmabeta.chipbox.telemetry.fake.bodiesOfOneLaunch
 import net.sigmabeta.chipbox.telemetry.fake.bodiesOfTwoLaunches
 import net.sigmabeta.sage.crash.CrashReportStore
 import net.sigmabeta.sage.crash.FileCrashReportStore
+import net.sigmabeta.sage.crash.StoredCrashes
 import net.sigmabeta.sage.telemetry.TelemetryEndpoint
 import net.sigmabeta.sage.testing.TestCollector
 import org.junit.Rule
 import org.junit.rules.TemporaryFolder
 import java.io.File
 import java.io.IOException
+import java.util.Properties
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -55,21 +59,11 @@ class JvmTelemetryLaunchTest {
 
     @Test
     fun `a crash in one launch is sent once by the next, without its message`() {
-        File(workDir, "settings.properties").writeText(OldInstall.settings)
-        collector.bodiesOfOneLaunch(graph(collector.endpoint)) {
-            Thread.getDefaultUncaughtExceptionHandler()!!
-                .uncaughtException(Thread.currentThread(), IOException("$PRIVATE_TEXT: not found"))
-        }
-        assertEquals(0, collector.bodies.countOf(CRASH), "a dying process sends nothing")
+        val crash = IOException("$PRIVATE_TEXT: not found")
 
-        val sent = collector.bodiesOfTwoLaunches(
-            first = graph(collector.endpoint),
-            next = { graph(collector.endpoint) },
-            queue = queue,
-            expected = listOf(CRASH),
-        ) { }
+        val sent = collector.bodiesAfterACrash(::graph, queue, ::savedCrashMarker, crash)
 
-        assertEquals(1, listOf(sent).countOf(CRASH), sent)
+        assertEquals(1, listOf(sent).countOf(CRASH_EVENT), sent)
         assertFalse(PRIVATE_TEXT in sent, sent)
     }
 
@@ -81,7 +75,7 @@ class JvmTelemetryLaunchTest {
             first = graph(collector.endpoint),
             next = { graph(collector.endpoint) },
             queue = queue,
-            expected = listOf(CRASH, WAITING_PLAY),
+            expected = listOf(CRASH_EVENT, WAITING_PLAY),
         ) {
             assertEquals(
                 listOf(NEW_CRASH_MS, OldInstall.CRASH_TIME_MS),
@@ -93,7 +87,7 @@ class JvmTelemetryLaunchTest {
         val installIds = INSTALL_ID.findAll(sent).map { it.groupValues[1] }.toSet()
         // The waiting Events are of another captured install, which had its own.
         assertEquals(setOf(OldInstall.INSTALL_ID, OldInstall.QUEUE_INSTALL_ID), installIds)
-        assertEquals(1, listOf(sent).countOf(CRASH), "only the crash that was not reported yet: $sent")
+        assertEquals(1, listOf(sent).countOf(CRASH_EVENT), "only the crash that was not reported yet: $sent")
         assertEquals(1, listOf(sent).countOf(WAITING_PLAY), sent)
         OldInstall.crashTexts.forEach { assertFalse(it in sent, "$it in $sent") }
     }
@@ -118,6 +112,10 @@ class JvmTelemetryLaunchTest {
         queue.writeText(OldInstall.queue)
     }
 
+    private fun savedCrashMarker(): String? = Properties()
+        .apply { File(workDir, "settings.properties").takeIf(File::exists)?.inputStream()?.use(::load) }
+        .getProperty("string.${StoredCrashes.MARKER_KEY}")
+
     private fun JvmChipboxGraph.recordSomething() {
         telemetryReporter.telemetry.recordScreenView(SomeScreen)
         hatchet.e(PRIVATE_TEXT)
@@ -138,7 +136,6 @@ class JvmTelemetryLaunchTest {
 
     private companion object {
         const val PRIVATE_TEXT = "Private text"
-        const val CRASH = """"eventName":"crash""""
         const val WAITING_PLAY = """"stringValue":"244f656de6b67aa7""""
         const val NEW_CRASH_MS = OldInstall.CRASH_TIME_MS + 1_000
         val INSTALL_ID = Regex(""""key":"service.instance.id","value":\{"stringValue":"([^"]*)"""")
