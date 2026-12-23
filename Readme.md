@@ -32,7 +32,7 @@ Get a release from the [download page](https://sigmabeta.github.io/chipbox/downl
 
 ## Building
 
-You need JDK 17 or newer and the Android SDK, including the NDK and CMake for the native emulator
+You need JDK 25 or newer and the Android SDK, including the NDK and CMake for the native emulator
 cores. On a new machine, `scripts/dev/doctor.sh` reports which of these are missing and how to get
 them.
 

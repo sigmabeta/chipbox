@@ -32,13 +32,13 @@ tasks.withType<DetektCreateBaselineTask>().configureEach { setSource(lintedKotli
 // module's build script classpath (that classpath is set up on every build, configuration cache
 // hit or not).
 java {
-    sourceCompatibility = JavaVersion.VERSION_21
-    targetCompatibility = JavaVersion.VERSION_21
+    sourceCompatibility = JavaVersion.VERSION_25
+    targetCompatibility = JavaVersion.VERSION_25
 }
 
 kotlin {
     compilerOptions {
-        jvmTarget = JvmTarget.JVM_21
+        jvmTarget = JvmTarget.JVM_25
     }
 }
 

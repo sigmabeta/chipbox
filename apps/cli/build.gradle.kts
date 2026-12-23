@@ -11,6 +11,9 @@ sageJvm {
 application {
     mainClass.set("net.sigmabeta.chipbox.cli.MainKt")
     applicationName = "chipbox-cli"
+    // Mordant (through JNA) and bundled SQLite load native libraries, which Java 24 and newer warn
+    // about, above the menu.
+    applicationDefaultJvmArgs = listOf("--enable-native-access=ALL-UNNAMED")
 }
 
 // Mordant's interactive folder picker enters raw terminal mode, which needs a real TTY on stdin.

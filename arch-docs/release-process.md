@@ -238,7 +238,7 @@ hardware — especially the desktop installers, whose native `System.loadLibrary
 
 ## Gotchas
 
-- **jpackage needs a full JDK** (not a stripped JBR). CI's Temurin 21 has it; a machine building
+- **jpackage needs a full JDK** (not a stripped JBR). CI's Temurin has it; a machine building
   installers locally needs `-Pchipbox.jvm.jpackageJdk=/path/to/jdk`.
 - **`publish` needs the whole build and the image check green** — a Windows or web-image failure
   skips publish, so a broken build never produces a partial release.

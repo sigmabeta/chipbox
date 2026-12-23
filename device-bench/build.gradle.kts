@@ -1,5 +1,5 @@
 plugins {
-    // com.android.test with SDK levels, Java/Kotlin 17, detekt + ktlint, the AndroidX runner (emulator
+    // com.android.test with SDK levels, Java/Kotlin 25, detekt + ktlint, the AndroidX runner (emulator
     // errors suppressed), self-instrumentation and a non-debuggable `benchmark` build type matching the
     // app's: the audio and cache axes run their Kotlin inside this APK's process, and ART runs a
     // debuggable app's code several times slower.

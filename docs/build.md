@@ -82,7 +82,7 @@ development-signed APK; a dev build (local, CI checks) falls back to debug signi
 
 The self-hosted browser app ships as a multi-stage image: the Kotlin/JS bundle and
 all nine Emscripten emulators are built on `$BUILDPLATFORM` (the `build` stage),
-and a non-root glibc JRE 21 runtime (`runtime-base`) serves both on
+and a non-root glibc JRE 25 runtime (`runtime-base`) serves both on
 `$TARGETPLATFORM`. The server ships no host native library — scanning parses
 headers in pure Kotlin and the server does not play audio. The `sage` submodule
 is a build input:
@@ -218,7 +218,7 @@ from the network). Every `FROM` in the `Dockerfile` keeps its human-readable tag
 and adds the **manifest-list (OCI image index)** digest:
 
 ```dockerfile
-FROM --platform=$BUILDPLATFORM eclipse-temurin:21-jdk-jammy@sha256:742daacb… AS build
+FROM --platform=$BUILDPLATFORM eclipse-temurin:25-jdk-jammy@sha256:511b1bc3… AS build
 ```
 
 One index digest covers both `linux/amd64` and `linux/arm64`; the tag stays so
@@ -226,17 +226,17 @@ the pin is reviewable and so a human can tell which line to bump. Each base
 image is pinned once, and `verify-docker-release.sh` fails a half-applied bump
 that leaves the same tag on two different digests.
 
-Recorded **2026-10-18** (index digest = `Dockerfile` pin; per-platform manifests
+Recorded **2026-12-22** (index digest = `Dockerfile` pin; per-platform manifests
 come from the index):
 
-- `eclipse-temurin:21-jdk-jammy`
-  - index `sha256:742daacb9316be4b6fc60258f6e4ac2a11882f6c597373c92290a57bfad0d2e0`
-  - `linux/amd64` manifest `sha256:074d6f95f1e69965dbd23750a37ec3b234025d0864e9821e0b1fba0763a3e853`
-  - `linux/arm64` manifest `sha256:e33a8f4ed06638221c62b6211ee90b86dca83d71a3a6d6488bf62895fbc81f10`
-- `eclipse-temurin:21-jre-jammy`
-  - index `sha256:affcab5356e1270ac35d2361ee83135af2f03e8d580eca78a6d5d6fdbf048db0`
-  - `linux/amd64` manifest `sha256:8ecbec1f32912979c15b86aaf98f7082a77d318a7f92af3d9fe2c0fd2723df10`
-  - `linux/arm64` manifest `sha256:900b7ac325b25c3a7b67351d6595403eba379e7d35babed3cebbb0a9fdc54112`
+- `eclipse-temurin:25-jdk-jammy`
+  - index `sha256:511b1bc3d37a73f53a66a5bb38f15ec4564214eb4db3ecc3dad364352e7429e5`
+  - `linux/amd64` manifest `sha256:ac257baf5be3e7e9ab51027ee084651c90340449a0f33975867317fdab95981c`
+  - `linux/arm64` manifest `sha256:07d8e3fa0ad52c4a4e1055f2a71e36f1e92a74c2bf6bf43633b02b9d1b519801`
+- `eclipse-temurin:25-jre-jammy`
+  - index `sha256:61902da0fe68cdaaf5f17c467b2caefad3fe5c82c8de7bc5a994b6d3cb32c9d0`
+  - `linux/amd64` manifest `sha256:065e253e1737ad6b1591f5ff7db9495fcb0d81c1a10ccb55991c346fc245e401`
+  - `linux/arm64` manifest `sha256:e6d9a4dcb326027d5a57eea96cdcfe83f34a26e5892f4a0b6a7b47b237e19316`
 
 The per-platform digests are recorded for audit/comparison, not used in the
 `Dockerfile`: the index digest is what buildx resolves per target platform.
@@ -249,7 +249,7 @@ Manual, in one commit (there is no automated digest bot):
    registry. No Docker daemon is required (Docker Hub anonymous token flow):
 
    ```sh
-   tag=21-jdk-jammy   # or 21-jre-jammy
+   tag=25-jdk-jammy   # or 25-jre-jammy
    token=$(curl -fsSL \
      "https://auth.docker.io/token?service=registry.docker.io&scope=repository:library/eclipse-temurin:pull" \
      | jq -r .token)

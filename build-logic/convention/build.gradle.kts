@@ -29,17 +29,17 @@ val lintedKotlin = layout.projectDirectory.dir("src").asFileTree.matching { incl
 tasks.withType<Detekt>().configureEach { setSource(lintedKotlin) }
 tasks.withType<DetektCreateBaselineTask>().configureEach { setSource(lintedKotlin) }
 
-// Build-logic runs inside the Gradle daemon (JDK 21); targeting 21 lets the convention classpath
-// consume Gradle plugins published for Java 21 (e.g. Paparazzi 2.0.0-alpha). Module targets are
-// still JVM 17 (set by the SAGE base plugins these chipbox plugins layer on).
+// The build logic's own level, the same as SAGE's: it runs inside the Gradle daemon and depends on SAGE's
+// convention plugins, so Gradle needs this Java or newer. What modules compile to is set by the SAGE base
+// plugins these chipbox plugins layer on.
 java {
-    sourceCompatibility = JavaVersion.VERSION_21
-    targetCompatibility = JavaVersion.VERSION_21
+    sourceCompatibility = JavaVersion.VERSION_25
+    targetCompatibility = JavaVersion.VERSION_25
 }
 
 kotlin {
     compilerOptions {
-        jvmTarget = JvmTarget.JVM_21
+        jvmTarget = JvmTarget.JVM_25
     }
 }
 

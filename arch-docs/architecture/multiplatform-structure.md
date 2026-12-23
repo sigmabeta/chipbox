@@ -4,7 +4,7 @@ Current-state map of the KMP layout. The Android→KMP migration is complete; th
 doc is the end-state reference. Trust the code when it disagrees.
 
 Targets: `androidTarget` + `jvm()` everywhere; some modules also add
-`js { nodejs() }` as a purity-enforcement target. JVM 17. compileSdk 37 /
+`js { nodejs() }` as a purity-enforcement target. JVM 25. compileSdk 37 /
 minSdk 26, targetSdk 36.
 
 ## Top-level layout
@@ -82,7 +82,7 @@ applied as `alias(libs.plugins.sage.*)`):
 - `sage.kmp` (`SageKmpModulePlugin`) — `kotlin.multiplatform` + AGP 9
   `com.android.kotlin.multiplatform.library` (note: the old `com.android.library`
   is rejected alongside the KMP plugin in AGP 9), the `jvmSharedMain`/`jvmSharedTest`
-  source sets, JVM 17, detekt, warnings-as-errors, coroutines opt-in.
+  source sets, JVM 25, detekt, warnings-as-errors, coroutines opt-in.
 - `sage.jvm` / `sage.android` — single-target Kotlin/JVM or Android library.
 - `sage.compose.kmp` / `sage.compose.android` — layer Compose Multiplatform
   (runtime/foundation/material3/ui + compiler plugin) over the above.

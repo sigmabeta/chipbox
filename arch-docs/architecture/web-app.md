@@ -379,10 +379,10 @@ saved snapshot, and reloading a tab restores that snapshot.
   file headers in pure Kotlin, and the server does not play audio.
 - The Docker image (`/Dockerfile`, `/.dockerignore`) is multi-stage, with two
   targets on a shared base (SAGE's build-once convention):
-  - `build` (BUILDPLATFORM, release path only): JDK 21, Node 22 + Yarn, pinned
+  - `build` (BUILDPLATFORM, release path only): JDK 25, Node 22 + Yarn, pinned
     emsdk, CMake → WASM, bundle, bundle assertion, and the server distribution
     (`-Pchipbox.skipNative`, so no Android SDK is needed).
-  - `runtime-base` (TARGETPLATFORM): JRE 21 on Ubuntu/glibc, non-root uid 10001,
+  - `runtime-base` (TARGETPLATFORM): JRE 25 on Ubuntu/glibc, non-root uid 10001,
     `/music` (read-only library) and `/data` (DB + work dir, persistent), `curl`
     healthcheck. No distribution.
   - `smoke`: `runtime-base` + the `dist` build context (an `installDist` built
@@ -433,7 +433,7 @@ saved snapshot, and reloading a tab restores that snapshot.
 - CI: the `js-lint` job lints the JS-only modules (`:apps:js`, `:apps:js-worker`,
   `:cbox:web:emulators`) with `-Psage.js=true`, which `static-analysis` never enables, and
   uploads its reports. The `web` job (after `static-analysis`) calls SAGE's reusable `web.yml`.
-  It sets up JDK 21, Node + Yarn from `docker/`, a cached pinned emsdk
+  It sets up JDK 25, Node + Yarn from `docker/`, a cached pinned emsdk
   (`~/emsdk`, installed by `scripts/ci/install-emsdk.sh`), and the Gradle cache;
   one Gradle run builds WASM + the bundle + the server distribution; on pushes to
   `main` and `workflow_dispatch` it also runs `jsNodeTest`. The server tests are

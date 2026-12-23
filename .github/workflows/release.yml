@@ -64,7 +64,7 @@ jobs:
       # printAppVersion. No Android SDK and no LFS: nothing here builds Android or reads goldens. No
       # cache credentials either: this job consumes no secrets (verify-docker-release.sh), and one
       # configuration-only Gradle run only reads the cache, which is anonymous.
-      - uses: sigmabeta/sage/.github/actions/setup@v14
+      - uses: sigmabeta/sage/.github/actions/setup@v15
         with:
           android-packages: ''
           lfs: 'false'
@@ -184,7 +184,7 @@ jobs:
     permissions:
       contents: write
       actions: read
-    uses: sigmabeta/sage/.github/workflows/release-publish.yml@v14
+    uses: sigmabeta/sage/.github/workflows/release-publish.yml@v15
     with:
       artifact-pattern: 'release-*'
 

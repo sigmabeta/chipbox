@@ -2,7 +2,7 @@ import net.sigmabeta.sage.plugins.versioning.VersioningMode
 import net.sigmabeta.sage.plugins.versioning.versioningMode
 
 plugins {
-    // AGP application + Compose, SDK levels, Java/Kotlin 17, detekt + ktlint (root configs, per-module
+    // AGP application + Compose, SDK levels, Java/Kotlin 25, detekt + ktlint (root configs, per-module
     // baseline) and `<variant>PrintTestApk`. It also versions release builds from the strict X.Y.Z tag
     // (SAGE's standard layout, name "<tag>.<commits>") in a release build and from SAGE_NIGHTLY_DATE
     // in a nightly; every other build is versionCode 1 / "0.0.0-dev".
