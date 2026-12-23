@@ -11,9 +11,12 @@
 # Mirrors the gradle commands in .github/workflows/ci.yml. CI splits these across parallel jobs;
 # locally they run sequentially with --continue-style independence: a failing task does NOT stop
 # the others, so one run gives you the full picture. Differences from CI, on purpose: the Gradle
-# daemon is left on (faster local reruns; CI uses --no-daemon in throwaway containers) and
-# --max-workers is left at the machine default. The script tests (download-page, r8-keepnames-test,
-# permission-specs-test, abrender-serial-test and verify-test) have no CI job and are local-only.
+# daemon is left on (faster local reruns; CI uses --no-daemon in throwaway containers). Gradle's
+# workers and the desktop native compile are capped (see VERIFY_GRADLE_FLAGS) because one worker
+# runs a test JVM each and the natives otherwise compile with one job per core, which pushes a full
+# run's memory use past what a 32 GB machine comfortably has. The script tests (download-page,
+# r8-keepnames-test, permission-specs-test, abrender-serial-test and verify-test) have no CI job and
+# are local-only.
 #
 # The `device-*` tasks are the ones CI does NOT mirror: each runs ONE on-device benchmark axis
 # (scripts/benchmark/device-<axis>.sh) and measures it. They are opt-in, each takes the host corpus to push
@@ -63,8 +66,32 @@ fi
 . "$ROOT/sage/scripts/verify-lib.sh"
 
 VERIFY_ROOT="$ROOT"
-# Match CI's caching flags; plain console so logs are grep-friendly.
-VERIFY_GRADLE_FLAGS=(--build-cache --configuration-cache --console=plain)
+# Print the machine's core count, or nothing when neither nproc nor sysctl reports a usable one.
+verify_core_count() {
+  local cores=""
+  if command -v nproc >/dev/null 2>&1; then
+    cores="$(nproc 2>/dev/null || true)"
+  fi
+  if [ -z "$cores" ] && command -v sysctl >/dev/null 2>&1; then
+    cores="$(sysctl -n hw.ncpu 2>/dev/null || true)"
+  fi
+  case "$cores" in
+    '' | *[!0-9]*) return 0 ;;
+  esac
+  [ "$cores" -gt 0 ] || return 0
+  printf '%s' "$cores"
+}
+# Match CI's caching flags; plain console so logs are grep-friendly. Cap Gradle workers (each runs
+# a test JVM) and the desktop native compile's jobs at the core count, up to 6 and 8, so a
+# many-core machine stays within its memory; with no core count, use the caps themselves.
+max_workers=6
+native_parallel=8
+cores="$(verify_core_count)"
+if [ -n "$cores" ]; then
+  if [ "$cores" -lt "$max_workers" ]; then max_workers="$cores"; fi
+  if [ "$cores" -lt "$native_parallel" ]; then native_parallel="$cores"; fi
+fi
+VERIFY_GRADLE_FLAGS=(--build-cache --configuration-cache --console=plain "--max-workers=$max_workers" "-Pchipbox.native.maxParallel=$native_parallel")
 
 # name|kind|command. Order = cheapest feedback first, then the heavy builds. Mirrors the CI jobs;
 # `setup`'s `:dependencies` step is dependency resolution, not verification, so it's omitted.

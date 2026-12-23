@@ -30,6 +30,15 @@ app_test_stub scripts/benchmark/device-audio.sh STUB_DEVICE_RC
 app_test_stub scripts/benchmark/device-ui.sh STUB_DEVICE_RC
 app_test_stub scripts/benchmark/device-startup.sh STUB_DEVICE_RC
 
+# Make the core count deterministic: nproc reports 16 unless the case says otherwise.
+cores_bin="$APP_TEST_CASE/bin"
+cat >"$cores_bin/nproc" <<'EOF'
+#!/usr/bin/env bash
+echo "${STUB_NPROC_CORES:-16}"
+EOF
+chmod +x "$cores_bin/nproc"
+app_test_path_prepend "$cores_bin"
+
 # ---- --list keeps every task name, device axes included
 app_test_run -- --list
 assert_rc "--list rc" 0 "$RC"
@@ -42,10 +51,16 @@ assert_contains "--help" "$OUT" "verify.sh — run the same verification tasks C
 # ---- default run: no opt-in tasks, gradle flags kept, summary table
 app_test_run -- unit-test screenshot
 assert_rc "default rc" 0 "$RC"
-assert_contains "gradle flags" "$CALLS" "gradlew jvmTest buildLogicTest :cbox:android:services:api:testDebugUnitTest :testing:host-bench:test :apps:jvm:test :apps:server:test :apps:cli:test :apps:android:testDebugUnitTest --continue -Pchipbox.skipNative --build-cache --configuration-cache --console=plain"
+assert_contains "gradle flags" "$CALLS" "gradlew jvmTest buildLogicTest :cbox:android:services:api:testDebugUnitTest :testing:host-bench:test :apps:jvm:test :apps:server:test :apps:cli:test :apps:android:testDebugUnitTest --continue -Pchipbox.skipNative --build-cache --configuration-cache --console=plain --max-workers=6 -Pchipbox.native.maxParallel=8"
 assert_contains "table" "$OUT" "OVERALL: PASS"
 assert_file "summary" "$APP/build/verification/summary.txt"
 assert_file "log" "$APP/build/verification/logs/unit-test.log"
+
+# ---- a machine with fewer cores gets its own core count for both limits
+app_test_run STUB_NPROC_CORES=4 -- unit-test
+assert_rc "fewer cores rc" 0 "$RC"
+assert_contains "fewer cores limits" "$CALLS" \
+  "gradlew jvmTest buildLogicTest :cbox:android:services:api:testDebugUnitTest :testing:host-bench:test :apps:jvm:test :apps:server:test :apps:cli:test :apps:android:testDebugUnitTest --continue -Pchipbox.skipNative --build-cache --configuration-cache --console=plain --max-workers=4 -Pchipbox.native.maxParallel=4"
 
 app_test_run -- --rerun unit-test
 assert_contains "--rerun" "$CALLS" "--rerun-tasks"
@@ -54,7 +69,7 @@ assert_contains "--rerun" "$CALLS" "--rerun-tasks"
 app_test_run -- release-jvm
 assert_rc "release-jvm rc" 0 "$RC"
 assert_contains "release-jvm natives + abrender test" "$CALLS" \
-  "gradlew :apps:jvm:chipboxHostNativeLibs :testing:abrender:test --build-cache --configuration-cache --console=plain"
+  "gradlew :apps:jvm:chipboxHostNativeLibs :testing:abrender:test --build-cache --configuration-cache --console=plain --max-workers=6 -Pchipbox.native.maxParallel=8"
 
 # ---- static-analysis: three script steps + gradle, first failure wins
 app_test_run -- static-analysis
@@ -72,7 +87,7 @@ assert_contains "sa still ran later steps" "$CALLS" "verify-no-config-git"
 # ---- js-lint: the JS-only modules with the sage.js gate
 app_test_run -- js-lint
 assert_rc "js-lint rc" 0 "$RC"
-assert_contains "js-lint gradle" "$CALLS" "gradlew :apps:js:ktlintCheck :apps:js:detekt :apps:js-worker:ktlintCheck :apps:js-worker:detekt :cbox:web:emulators:ktlintCheck :cbox:web:emulators:detekt -Psage.js=true -Dorg.gradle.isolated-projects=false -Dorg.gradle.configureondemand=false --no-parallel --continue -Pchipbox.skipNative --build-cache --configuration-cache --console=plain"
+assert_contains "js-lint gradle" "$CALLS" "gradlew :apps:js:ktlintCheck :apps:js:detekt :apps:js-worker:ktlintCheck :apps:js-worker:detekt :cbox:web:emulators:ktlintCheck :cbox:web:emulators:detekt -Psage.js=true -Dorg.gradle.isolated-projects=false -Dorg.gradle.configureondemand=false --no-parallel --continue -Pchipbox.skipNative --build-cache --configuration-cache --console=plain --max-workers=6 -Pchipbox.native.maxParallel=8"
 
 # ---- --skip-apps leaves out the heavy tasks
 app_test_run -- --skip-apps unit-test apk
@@ -83,7 +98,7 @@ app_test_stub scripts/ci/check-r8-keepnames.sh STUB_R8_RC
 app_test_run -- apk
 assert_rc "apk rc" 0 "$RC"
 assert_contains "apk build" "$CALLS" \
-  "gradlew :apps:android:collectReleaseApks --build-cache --configuration-cache --console=plain"
+  "gradlew :apps:android:collectReleaseApks --build-cache --configuration-cache --console=plain --max-workers=6 -Pchipbox.native.maxParallel=8"
 assert_contains "apk mapping check" "$CALLS" "check-r8-keepnames.sh"
 app_test_run STUB_R8_RC=1 -- apk
 assert_rc "apk mapping fail rc" 1 "$RC"
