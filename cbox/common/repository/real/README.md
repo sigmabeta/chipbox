@@ -34,8 +34,9 @@ the `@Dao` interfaces directly (not the Room `@Database`), so it builds for the
 - **Tests** (`commonTest`, drive the impl over `:cbox:common:database:fake`):
   `DatabaseRepositoryTest` (general reads/writes/reconciliation),
   `DatabaseRepositoryArtistCacheTest` (artist hydration caching),
-  `DatabaseRepositoryTracksByIdsTest` (`getTracksByIds`), and `LruCacheTest`
-  (the cache itself).
+  `DatabaseRepositoryTracksByIdsTest` (`getTracksByIds`),
+  `DatabaseRepositoryTrackIdsTest` (`getAllTrackIds` order and length filter),
+  and `LruCacheTest` (the cache itself).
 
 ## Why depend on this module
 

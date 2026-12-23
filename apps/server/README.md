@@ -49,6 +49,12 @@ the `ServerChipboxGraph` Metro graph and is a leaf — nothing depends on it.
     coerced, not rejected — no 400 for paging parameters.
   - `?ids=1,2,3` bypasses paging on all three endpoints and returns exactly the
     requested rows; `limit`/`offset` are ignored on that path.
+  - `GET /api/tracks/ids` returns a JSON array of every track id in the same
+    title-then-id order as `GET /api/tracks`, without the track bodies. An
+    optional `minLengthMs` query parameter keeps only tracks at least that long
+    (handled like the other optional numeric parameters: a missing or
+    malformed value means no minimum). The literal `ids` route wins over
+    `GET /api/tracks/{id}`.
   - Ordering is `title`/`name` (`COLLATE NOCASE`) followed by `id`. The `id`
     tiebreaker is a total order, so page boundaries through a tie group (many
     games called "Unknown Title", artists differing only by case) do not repeat

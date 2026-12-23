@@ -6,6 +6,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.channels.BufferOverflow
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -1024,12 +1025,23 @@ class RealDirector(
     private suspend fun getTrackListForFavorites(): List<Long> =
         favoritesRepository.favoriteTrackIds().first()
 
-    private suspend fun getTrackListForAllTracks(skipShort: Boolean): List<Long> = repository
-        .getAllTracks(withGame = false, withArtists = false)
-        .filter { it is Data.Succeeded }
+    // All Tracks only needs ids, so it reads the id-only catalog instead of hydrating every track.
+    // With skipShort, the length filter runs in the query; an empty filtered read falls back to the
+    // unfiltered ids so all-short libraries still play (the "never to nothing" rule).
+    private suspend fun getTrackListForAllTracks(skipShort: Boolean): List<Long> {
+        if (!skipShort) return repository.getAllTrackIds().succeededIds()
+        val kept = repository.getAllTrackIds(MIN_SHUFFLE_TRACK_MS)
+            .filter { it is Data.Succeeded || it is Data.Empty }
+            .map { (it as? Data.Succeeded)?.data.orEmpty() }
+            .first()
+        return kept.ifEmpty { repository.getAllTrackIds().succeededIds() }
+    }
+
+    // Mirrors the old filter/first chain: wait through Loading and ignore Empty/Failed, taking the
+    // first successful list (so a failed or empty read never starts the session, as before).
+    private suspend fun Flow<Data<List<Long>>>.succeededIds(): List<Long> = filter { it is Data.Succeeded }
         .map { (it as Data.Succeeded).data }
         .first()
-        .toSetlistIds(skipShort)
 
     // ---- generator-event reducers ----
 
