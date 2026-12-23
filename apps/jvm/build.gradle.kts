@@ -123,7 +123,7 @@ compose.desktop {
     application {
         mainClass = "net.sigmabeta.chipbox.jvm.MainKt"
         // jpackage lives in a full JDK; a dev machine's Gradle JDK may be a stripped JBR without it.
-        // Override locally with -Pchipbox.jvm.jpackageJdk=/path/to/jdk21. CI's Temurin 21 has jpackage,
+        // Override locally with -Pchipbox.jvm.jpackageJdk=/path/to/jdk25. CI's Temurin has jpackage,
         // so it leaves this unset and Compose uses the build JDK.
         providers.gradleProperty("chipbox.jvm.jpackageJdk").orNull?.let { javaHome = it }
         // Passed to the packaged jpackage launcher (--java-options); jpackage substitutes $APPDIR at
@@ -145,10 +145,7 @@ compose.desktop {
             // install beside the release instead of over it.
             packageName = if (sageAppVersion.nightly.get()) "chipbox-nightly" else "chipbox"
             // No packageVersion: sage.desktop.app sets it from the latest tag (a nightly's date).
-            // Bundle the full JDK runtime: the app pulls in modules (java.sql via sqlite, java.naming,
-            // java.desktop via Swing/AWT, the unix-socket transport) that module inference can miss
-            // and would surface only as runtime ClassNotFound. Trim later via suggestRuntimeModules.
-            includeAllModules = true
+            // No includeAllModules either: sage.desktop.app bundles every module the JDK can link.
             appResourcesRootDir.set(appResourcesRoot)
             windows {
                 // Stable UUID so future versions upgrade the install in place rather than stacking

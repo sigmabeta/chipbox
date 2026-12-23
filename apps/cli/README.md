@@ -27,7 +27,9 @@ re-exported by `:common:tui`.
   parsed from its file header by the pure-Kotlin `:cbox:common:readers:api`
   module, and the CLI never plays audio, so the distribution neither ships nor
   loads `libvgmstream` (or any other native emulator library). A scan reads
-  bytes and parses headers; it never reaches a decoder.
+  bytes and parses headers; it never reaches a decoder. Mordant (through JNA)
+  and bundled SQLite do load libraries of their own, so the start script passes
+  `--enable-native-access=ALL-UNNAMED`; without it Java 25 prints a warning above the menu.
 - The CLI never renders Compose; the build excludes the transitively-pulled
   Compose/skiko groups from the runtime classpath to keep the distribution slim.
 

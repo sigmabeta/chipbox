@@ -90,10 +90,12 @@ the `ServerChipboxGraph` Metro graph and is a leaf — nothing depends on it.
   the server does no playback, so neither the distribution nor the Docker image
   ships `libvgmstream` (or any `lib/native/` directory) and the launch scripts
   do not set `java.library.path`. Scanning only opens bytes and parses headers;
-  it never reaches a decoder.
+  it never reaches a decoder. Bundled SQLite does load a library of its own, so the
+  scripts pass `--enable-native-access=ALL-UNNAMED`; without it Java 25 prints a
+  warning at every start.
 - **Docker image:** the deployment artifact is the root `Dockerfile` (multi-stage:
-  the `build` stage — JDK 21 + Node 22/Yarn + pinned emsdk — builds the bundle/WASM
-  on `$BUILDPLATFORM`; `runtime-base` is a JRE 21 that runs non-root on glibc). The
+  the `build` stage — JDK 25 + Node 22/Yarn + pinned emsdk — builds the bundle/WASM
+  on `$BUILDPLATFORM`; `runtime-base` is a JRE 25 that runs non-root on glibc). The
   default `runtime` target builds from source; the `smoke` target instead copies an
   `installDist` passed as the `dist` build context, which is how CI builds the image
   once (`docs/build.md` → "Two targets: build once in CI"). The image ships no

@@ -15,6 +15,8 @@ sageJvm {
 application {
     mainClass.set("net.sigmabeta.chipbox.server.MainKt")
     applicationName = "chipbox-server"
+    // Bundled SQLite loads a native library, which Java 24 and newer warn about at every start.
+    applicationDefaultJvmArgs = listOf("--enable-native-access=ALL-UNNAMED")
 }
 
 // Headless HTTP server that serves the apps/js bundle + JSON library API. Reuses the entire
