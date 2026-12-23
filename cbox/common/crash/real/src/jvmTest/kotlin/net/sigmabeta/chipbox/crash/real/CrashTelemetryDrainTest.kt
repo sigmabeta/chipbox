@@ -122,6 +122,33 @@ class CrashTelemetryDrainTest {
     }
 
     @Test
+    fun `a file without a structural stack is sent with its type and frames, and no chained type`() = runTest {
+        File(crashDir, "crash-12345.json").writeText(CRASH_12345_JSON)
+
+        drain(FakeStorage(mapOf(MARKER to "100"))).drain()
+
+        assertEquals(
+            """
+            java.lang.IllegalStateException
+            	at net.sigmabeta.chipbox.Reader.read(Reader.kt:42)
+            	at java.io.FileInputStream.open0(Native Method)
+            """.trimIndent(),
+            sentCrashes().single().stack,
+        )
+    }
+
+    @Test
+    fun `a report whose stack could not be built is sent without one`() = runTest {
+        val report = CRASH_12345_JSON.replaceFirst("{", """{"structuralStack": "",""")
+        File(crashDir, "crash-12345.json").writeText(report)
+
+        drain(FakeStorage(mapOf(MARKER to "100"))).drain()
+
+        assertEquals("java.lang.IllegalStateException", sentCrashes().single().exceptionClass)
+        assertEquals("", sentCrashes().single().stack)
+    }
+
+    @Test
     fun `a sent crash Event carries the crash's own time`() = runTest {
         writeReport(timestampMs = 150L, threadName = "first")
         writeReport(timestampMs = 250L, threadName = "second")
@@ -213,5 +240,21 @@ class CrashTelemetryDrainTest {
 
     private companion object {
         const val MARKER = "telemetry.crash.reported_through_ms"
+
+        /** A report as installed apps have it on disk. Never edit it to make a test pass. */
+        val CRASH_12345_JSON = """
+            {
+                "timestampMs": 12345,
+                "threadName": "scan-1",
+                "exceptionClass": "java.lang.IllegalStateException",
+                "message": "Zelda",
+                "stackTrace": "Zelda: not found\nCaused by: Zelda\nat /home/alice/Zelda(draft)\n\tat /home/alice/Zelda(draft)\n\tat net.sigmabeta.chipbox.Reader.read(Reader.kt:42)\nCaused by: java.io.IOException: Zelda\n\tat java.io.FileInputStream.open0(Native Method)\n\t... 1 more\n",
+                "appVersionName": "1.2.3",
+                "appVersionCode": 7,
+                "appBuildBranch": "main",
+                "isDebugBuild": false,
+                "recentErrors": []
+            }
+        """.trimIndent()
     }
 }

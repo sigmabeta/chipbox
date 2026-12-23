@@ -15,6 +15,7 @@ class BrowserCrashTest {
     fun `an uncaught error becomes a crash with its name, its frames and the recent error tags`() {
         val crash = browserCrash(
             name = "TypeError",
+            message = "Cannot read properties of undefined",
             stack = "TypeError: Cannot read properties of undefined\n" +
                 "    at play (https://music.example.org/chipbox.js:12:345)",
             rejection = false,
@@ -36,6 +37,7 @@ class BrowserCrashTest {
     fun `a rejection without an error name is an UnhandledRejection`() {
         val crash = browserCrash(
             name = null,
+            message = null,
             stack = null,
             rejection = true,
             recentErrors = emptyList(),
@@ -48,6 +50,7 @@ class BrowserCrashTest {
     fun `an error event without an error object is an Error`() {
         val crash = browserCrash(
             name = "",
+            message = null,
             stack = null,
             rejection = false,
             recentErrors = emptyList(),

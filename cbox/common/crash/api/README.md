@@ -14,7 +14,7 @@ types; the JVM-family implementations live in `:real`.
 | --- | --- |
 | `CrashReporter.kt` | Write side: `install()` registers the (idempotent) uncaught-exception handler that serializes a `CrashReport`, then delegates to the previously installed handler so the platform's normal crash behaviour still fires. |
 | `CrashReportStore.kt` | Read side: `list()` returns persisted reports newest-first (corrupt files skipped), `clear()` deletes them. Split from the writer so the read path has no business with the exception handler. |
-| `CrashReport.kt` | `@Serializable` record: timestamp, thread, exception class/message, full stack trace, app version/branch/debug flag, and `recentErrors` (a serializable mirror of `Hatchet`'s error ring buffer). |
+| `CrashReport.kt` | `@Serializable` record: timestamp, thread, exception class/message, full stack trace, app version/branch/debug flag, `recentErrors` (a serializable mirror of `Hatchet`'s error ring buffer) and `structuralStack` (the stack as types and frames only, so without any message; null in a file from before the field). |
 
 ## Why depend on this module
 

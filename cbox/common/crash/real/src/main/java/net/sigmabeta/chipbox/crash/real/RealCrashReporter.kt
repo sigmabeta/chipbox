@@ -24,12 +24,20 @@ import kotlinx.serialization.json.Json
  * handler delegates to whatever handler was installed before it, preserving the platform's default
  * crash behaviour (Android's dialog, the JVM's stderr dump).
  */
-class RealCrashReporter(
+class RealCrashReporter internal constructor(
     private val crashDir: File,
     private val appInfo: AppInfo,
     private val hatchet: Hatchet,
-    private val now: () -> Long = System::currentTimeMillis,
+    private val now: () -> Long,
+    private val buildStack: (Throwable) -> String,
 ) : CrashReporter {
+    constructor(
+        crashDir: File,
+        appInfo: AppInfo,
+        hatchet: Hatchet,
+        now: () -> Long = System::currentTimeMillis,
+    ) : this(crashDir, appInfo, hatchet, now, ::structuralStack)
+
     private val installed = AtomicBoolean(false)
     private val json = Json { prettyPrint = true }
 
@@ -61,6 +69,8 @@ class RealCrashReporter(
             appBuildBranch = appInfo.buildBranch,
             isDebugBuild = appInfo.isDebug,
             recentErrors = hatchet.recentErrors.map(::toRecentError),
+            // Empty, not null, if it can't be built: null means an older file, whose printed stack is sent.
+            structuralStack = runCatching { buildStack(throwable) }.getOrDefault(""),
         )
 
         crashDir.mkdirs()

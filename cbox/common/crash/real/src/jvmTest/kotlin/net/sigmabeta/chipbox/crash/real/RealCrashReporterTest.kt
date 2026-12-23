@@ -63,6 +63,48 @@ class RealCrashReporterTest {
     }
 
     @Test
+    fun `the report keeps the message and the whole printed stack for the crash-log screen`() {
+        newReporter(now = { 5L }).install()
+        val boom = IllegalStateException("Zelda\nCaused by: Zelda", RuntimeException("Link"))
+
+        currentHandler().uncaughtException(Thread.currentThread(), boom)
+
+        val report = readReport(File(crashDir, "crash-5.json"))
+        assertEquals(boom.message, report.message)
+        assertEquals(boom.stackTraceToString(), report.stackTrace)
+    }
+
+    @Test
+    fun `an exception whose stack can't be read is still reported and passed on`() {
+        var delegatedTo: Throwable? = null
+        Thread.setDefaultUncaughtExceptionHandler { _, throwable -> delegatedTo = throwable }
+        newReporter(now = { 5L }).install()
+        val boom = Unreadable()
+
+        currentHandler().uncaughtException(Thread.currentThread(), boom)
+
+        assertEquals("Zelda", readReport(File(crashDir, "crash-5.json")).message)
+        assertEquals<Throwable?>(boom, delegatedTo)
+    }
+
+    @Test
+    fun `a stack that can't be built costs neither the report nor the previous handler`() {
+        var delegatedTo: Throwable? = null
+        Thread.setDefaultUncaughtExceptionHandler { _, throwable -> delegatedTo = throwable }
+        newReporter(now = { 5L }, buildStack = { throw OutOfMemoryError() }).install()
+        val boom = IllegalStateException("Zelda")
+
+        currentHandler().uncaughtException(Thread.currentThread(), boom)
+
+        val report = readReport(File(crashDir, "crash-5.json"))
+        assertEquals("Zelda", report.message)
+        assertEquals(boom.stackTraceToString(), report.stackTrace)
+        // Not null, which would mean an older file, whose printed stack is sent.
+        assertEquals("", report.structuralStack)
+        assertEquals<Throwable?>(boom, delegatedTo)
+    }
+
+    @Test
     fun `delegates to the previously-installed handler`() {
         var delegatedTo: Throwable? = null
         Thread.setDefaultUncaughtExceptionHandler { _, throwable -> delegatedTo = throwable }
@@ -118,9 +160,14 @@ class RealCrashReporterTest {
         assertTrue(leftovers.isEmpty(), "a failed write must not strand a temp file: $leftovers")
     }
 
+    private class Unreadable : Exception("Zelda") {
+        override fun getStackTrace(): Array<StackTraceElement> = error("unreadable")
+    }
+
     private fun newReporter(
         hatchet: Hatchet = RecordingHatchet(),
         now: () -> Long = { 0L },
+        buildStack: (Throwable) -> String = ::structuralStack,
     ) = RealCrashReporter(
         crashDir = crashDir,
         appInfo = AppInfo(
@@ -132,6 +179,7 @@ class RealCrashReporterTest {
         ),
         hatchet = hatchet,
         now = now,
+        buildStack = buildStack,
     )
 
     private fun currentHandler(): Thread.UncaughtExceptionHandler =

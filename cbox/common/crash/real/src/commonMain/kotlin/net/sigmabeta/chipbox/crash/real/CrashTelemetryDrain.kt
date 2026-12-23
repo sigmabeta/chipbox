@@ -51,11 +51,12 @@ class CrashTelemetryDrain(
     }
 
     // The report's message and its recent errors' text stay in the file on disk; the Event takes
-    // only the type, the thread, the stack's structural lines and the recent errors' tags.
+    // only the type, the thread, the stack's structural lines and the recent errors' tags. A file from
+    // before structuralStack has printed text alone, in which a message can still hold a perfect frame.
     private fun CrashReport.toTelemetryCrash() = TelemetryCrash(
         exceptionClass = TelemetryCrashFields.exceptionClass(exceptionClass),
         thread = TelemetryCrashFields.name(threadName),
-        stack = TelemetryCrashFields.stack(stackTrace),
+        stack = structuralStack ?: TelemetryCrashFields.printedStack(exceptionClass, message, stackTrace),
         recentErrors = TelemetryCrashFields.recentErrors(recentErrors.map { it.tag }),
         timestamp = Instant.fromEpochMilliseconds(timestampMs),
     )

@@ -57,6 +57,15 @@ class RealCrashReportStoreTest {
     }
 
     @Test
+    fun `a report with a field this build does not know is still read`() {
+        writeReport(timestampMs = 100L, message = "newer")
+        val file = File(crashDir, "crash-100.json")
+        file.writeText(file.readText().replaceFirst("{", """{"addedLater":{"a":1},"""))
+
+        assertEquals(listOf("newer"), store.list().map { it.message })
+    }
+
+    @Test
     fun `list ignores files that are not crash reports`() {
         writeReport(timestampMs = 100L, message = "real")
         File(crashDir, "notes.txt").writeText("ignore me")
