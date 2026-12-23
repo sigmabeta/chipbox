@@ -438,9 +438,8 @@ saved snapshot, and reloading a tab restores that snapshot.
   one Gradle run builds WASM + the bundle + the server distribution; on pushes to
   `main` and `workflow_dispatch` it also runs `jsNodeTest`. The server tests are
   plain JVM and run in the `unit-test` job and `scripts/ci/verify.sh`'s
-  `unit-test` task. Pull requests run `jsNodeTest` only for the three modules
-  with JS-only tests (`:cbox:web:emulators`, `:cbox:common:player:cache:real` and
-  `:cbox:common:telemetry:real`): every other one re-runs `commonTest` that the unit-test job's `jvmTest`
+  `unit-test` task. Pull requests run `jsNodeTest` only for the two modules
+  with JS-only tests (`:cbox:web:emulators` and `:cbox:common:player:cache:real`): every other one re-runs `commonTest` that the unit-test job's `jvmTest`
   already covers, and linking the 32 JS test executables takes about two
   thirds of a cold web build; the main-push run right after merge keeps the
   Kotlin/JS-platform coverage. Both daemons stay at the 4 GB cap from

@@ -68,8 +68,8 @@ ARG CHIPBOX_BUILD_TIME_MS=""
 # them; empty locally and in PR builds, which ships a bundle that sends nothing. They only reach the
 # build stage: the runtime image carries the generated script, not the build args. The token is
 # write-only and is public by design once served to browsers.
-ARG CHIPBOX_TELEMETRY_URL=""
-ARG CHIPBOX_TELEMETRY_TOKEN=""
+ARG SAGE_TELEMETRY_BUILD_URL=""
+ARG SAGE_TELEMETRY_BUILD_TOKEN=""
 
 SHELL ["/bin/bash", "-c"]
 
