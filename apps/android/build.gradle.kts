@@ -12,8 +12,6 @@ plugins {
     // it must be signed, and a nightly is a separate app with its own launcher label.
     alias(libs.plugins.sage.app.versioning)
     alias(libs.plugins.metro)
-    // The Telemetry endpoint and write token, resolved at execution time into a generated asset.
-    id("chipbox.telemetry.config")
 }
 
 /** The build's versioning mode: a release, a nightly, or a dev build. */
@@ -40,6 +38,10 @@ sageAndroidApp {
     buildInfoAsset = true
     overrideEnvironmentPrefix = "CHIPBOX_BUILD"
     overridePropertyPrefix = "chipbox.build"
+    // Packages telemetry.properties: where a published release sends Telemetry. Blank, and the app
+    // silent, in every other build type and unless the build was given SAGE_TELEMETRY_BUILD_URL and
+    // SAGE_TELEMETRY_BUILD_TOKEN.
+    telemetryEndpoint = true
 }
 
 android {
@@ -134,6 +136,9 @@ android {
         buildConfig = false
     }
 
+    // The graph's host tests run the real logger and device facts over Android's stubs.
+    testOptions.unitTests.isReturnDefaultValues = true
+
     lint {
         // Library folders are read by raw path, so the app asks for All Files Access by design (see
         // the manifest); the Play policy warning is about a store listing, not this build.
@@ -209,25 +214,6 @@ abstract class CheckReleaseSigning : DefaultTask() {
     }
 }
 
-// The Telemetry endpoint and write token as an asset, `telemetry.properties` (see AndroidTelemetryConfig).
-// `CHIPBOX_TELEMETRY_URL` / `_TOKEN` win over `-Pchipbox.telemetry.url` / `.token`; with neither the
-// values are blank and the app binds SAGE's no-op reporter, so dev builds and forks send nothing.
-// Release and nightly CI pass them; the asset is generated, never committed, and its task is not
-// build-cached because it holds the token.
-androidComponents {
-    onVariants { variant ->
-        val writeTelemetryConfig = tasks.register<WriteTelemetryConfig>(
-            "write${variant.name.replaceFirstChar(Char::uppercaseChar)}TelemetryConfig",
-        ) {
-            format = TelemetryConfigFormat.PROPERTIES
-            fileName = "telemetry.properties"
-            url = telemetryConfig.url()
-            token = telemetryConfig.token()
-        }
-        variant.sources.assets?.addGeneratedSourceDirectory(writeTelemetryConfig, WriteTelemetryConfig::outputDirectory)
-    }
-}
-
 dependencies {
     implementation(projects.cbox.common.appui.api)
     // Host capability policy bound to the Android surface (full library + debug).
@@ -235,7 +221,6 @@ dependencies {
     // Pure contract module — used only for the fixed device-benchmark layout
     // (DeviceBenchmarkLayout) the `benchmark`-variant seed rebases onto.
     implementation(projects.testing.benchResults)
-    implementation(projects.cbox.common.crash.real)
     implementation(projects.cbox.common.strings.real)
     implementation(libs.sage.common.ui.stringResources)
     implementation(projects.cbox.android.artworkprovider.api)
@@ -270,8 +255,9 @@ dependencies {
     implementation(libs.sage.common.viewmodel.factory)
     implementation(projects.cbox.common.notif.di)
     implementation(projects.cbox.common.settings.di)
-    // Telemetry: the shared bindings plus this app's reporter (OkHttp engine, filesDir queue).
-    implementation(projects.cbox.common.telemetry.real)
+    // Telemetry and crash reporting, minus Android's own parts (AndroidTelemetryBindings).
+    implementation(projects.cbox.common.telemetry)
+    // The engine Telemetry is sent with.
     implementation(libs.ktor.client.okhttp)
     implementation(projects.features.settings.api)
     implementation(projects.features.settings.real)
@@ -307,6 +293,7 @@ dependencies {
     implementation(libs.metrox.viewmodel.compose)
 
     testImplementation(libs.kotlin.test.junit)
+    testImplementation(projects.cbox.common.telemetry.fake)
 }
 
 // One-shot dependency warm-up for CI's `setup` job (moved here from the root build for Isolated

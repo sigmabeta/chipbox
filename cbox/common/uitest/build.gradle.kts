@@ -55,10 +55,9 @@ val harnessDependencies: KotlinDependencyHandler.() -> Unit = {
     implementation(libs.sage.testing.testSupport)
     implementation(projects.cbox.common.debugInfo.api)
     implementation(projects.cbox.common.debugInfo.fake)
-    implementation(projects.cbox.common.crash.api)
+    implementation(libs.sage.common.crash)
     // Telemetry fakes: the shell records screen_views and Settings reads/writes the consent setting.
-    implementation(projects.cbox.common.telemetry.api)
-    implementation(projects.cbox.common.telemetry.fake)
+    implementation(projects.cbox.common.telemetry)
     implementation(libs.okio.fakefilesystem)
     implementation(projects.cbox.common.models.api)
     implementation(projects.cbox.common.ui.list.api)

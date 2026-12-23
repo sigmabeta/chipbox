@@ -14,8 +14,10 @@ import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.launch
 import net.sigmabeta.chipbox.appcomm.ChipboxEvent
+import net.sigmabeta.chipbox.common.ui.list.api.ChipboxListViewModel
 import net.sigmabeta.chipbox.features.artistdetail.ArtistDetail
 import net.sigmabeta.chipbox.features.gamedetail.GameDetail
+import net.sigmabeta.chipbox.features.search.Search
 import net.sigmabeta.chipbox.models.Artist
 import net.sigmabeta.chipbox.models.Game
 import net.sigmabeta.chipbox.models.Track
@@ -23,8 +25,6 @@ import net.sigmabeta.chipbox.player.director.Director
 import net.sigmabeta.chipbox.player.director.SessionRequest
 import net.sigmabeta.chipbox.repository.Data
 import net.sigmabeta.chipbox.repository.Repository
-import net.sigmabeta.chipbox.telemetry.ChipboxTelemetry
-import net.sigmabeta.chipbox.common.ui.list.api.ChipboxListViewModel
 import net.sigmabeta.sage.appcomm.LCE
 import net.sigmabeta.sage.appcomm.SageAction
 import net.sigmabeta.sage.appcomm.SageEvent
@@ -35,6 +35,7 @@ import net.sigmabeta.sage.search.SearchSubmission
 import net.sigmabeta.sage.search.SearchTimings
 import net.sigmabeta.sage.search.allSettled
 import net.sigmabeta.sage.search.anyHasContent
+import net.sigmabeta.sage.telemetry.Telemetry
 import net.sigmabeta.sage.ui.StringProvider
 
 private const val OP_HISTORY = "search.history"
@@ -42,16 +43,13 @@ private const val OP_GAMES = "search.games"
 private const val OP_SONGS = "search.songs"
 private const val OP_ARTISTS = "search.artists"
 
-/** The screen name a `search_performed` Event carries. */
-private const val SEARCH_SCREEN = "Search"
-
 @ContributesIntoMap(AppScope::class, binding = binding<ViewModel>())
 @ViewModelKey
 @Inject
 class SearchViewModel(
     private val repository: Repository,
     private val director: Director,
-    private val telemetry: ChipboxTelemetry,
+    private val telemetry: Telemetry,
     stringProvider: StringProvider,
     hatchet: Hatchet,
 ) : ChipboxListViewModel<SearchState>(
@@ -73,7 +71,7 @@ class SearchViewModel(
 
     /** Counts one `search_performed` per settled submission; see [SearchTelemetryReporter]. */
     private val searchTelemetry = SearchTelemetryReporter { resultCount ->
-        telemetry.recordSearch(resultCount = resultCount, screen = SEARCH_SCREEN)
+        telemetry.recordSearch(resultCount = resultCount, destination = Search)
     }
 
     init {

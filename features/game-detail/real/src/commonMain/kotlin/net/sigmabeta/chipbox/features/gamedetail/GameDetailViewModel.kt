@@ -9,6 +9,7 @@ import dev.zacsweers.metrox.viewmodel.ManualViewModelAssistedFactory
 import dev.zacsweers.metrox.viewmodel.ManualViewModelAssistedFactoryKey
 import kotlinx.coroutines.launch
 import net.sigmabeta.chipbox.appcomm.ChipboxEvent.NavigateTo
+import net.sigmabeta.chipbox.common.ui.list.api.ChipboxListViewModel
 import net.sigmabeta.chipbox.favorites.FavoritesRepository
 import net.sigmabeta.chipbox.features.artistdetail.ArtistDetail
 import net.sigmabeta.chipbox.features.playlists.Playlists
@@ -19,15 +20,15 @@ import net.sigmabeta.chipbox.player.director.SessionRequest
 import net.sigmabeta.chipbox.repository.Data
 import net.sigmabeta.chipbox.repository.Repository
 import net.sigmabeta.chipbox.strings.api.ChipboxStringId
-import net.sigmabeta.chipbox.telemetry.ChipboxTelemetry
+import net.sigmabeta.chipbox.telemetry.ChipboxAction
+import net.sigmabeta.chipbox.telemetry.ChipboxDetailName
 import net.sigmabeta.chipbox.telemetry.FavoriteKind
-import net.sigmabeta.chipbox.telemetry.TelemetryAction
-import net.sigmabeta.chipbox.telemetry.TelemetryDetail
-import net.sigmabeta.chipbox.common.ui.list.api.ChipboxListViewModel
 import net.sigmabeta.sage.appcomm.LCE
 import net.sigmabeta.sage.appcomm.SageAction
 import net.sigmabeta.sage.di.AppScope
 import net.sigmabeta.sage.logging.Hatchet
+import net.sigmabeta.sage.telemetry.Telemetry
+import net.sigmabeta.sage.telemetry.TelemetryDetail
 import net.sigmabeta.sage.ui.StringProvider
 
 // `gameId` is the only route arg; took it as `@Assisted` directly after the AndroidX-nav
@@ -40,7 +41,7 @@ class GameDetailViewModel(
     private val repository: Repository,
     private val director: Director,
     private val favorites: FavoritesRepository,
-    private val telemetry: ChipboxTelemetry,
+    private val telemetry: Telemetry,
     stringProvider: StringProvider,
     hatchet: Hatchet,
 ) : ChipboxListViewModel<GameDetailState>(
@@ -97,8 +98,8 @@ class GameDetailViewModel(
         viewModelScope.launch {
             favorites.setGameFavorite(gameId, !state.value.isFavorite)
             telemetry.recordAction(
-                TelemetryAction.FAVORITE_TOGGLED,
-                TelemetryDetail.kind(FavoriteKind.GAME),
+                ChipboxAction.FAVORITE_TOGGLED,
+                TelemetryDetail.of(ChipboxDetailName.KIND, FavoriteKind.GAME),
             )
         }
     }

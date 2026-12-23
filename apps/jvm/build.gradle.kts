@@ -13,8 +13,6 @@ plugins {
     // travel through the future sage.compose.kmp convention for shared UI modules.
     alias(libs.plugins.compose.compiler)
     alias(libs.plugins.compose.multiplatform)
-    // The Telemetry endpoint and write token, resolved at execution time into generated source.
-    id("chipbox.telemetry.config")
 }
 
 sageJvm {
@@ -77,22 +75,10 @@ sageDesktopApp {
     overrideEnvironmentPrefix.set("CHIPBOX_BUILD")
     overridePropertyPrefix.set("chipbox.build")
     fallbackBranch.set("desktop")
+    // TelemetryBuildConfig: where a published build sends Telemetry. Blank, and the app silent, unless
+    // the build was given SAGE_TELEMETRY_BUILD_URL and SAGE_TELEMETRY_BUILD_TOKEN.
+    telemetryEndpoint = true
 }
-
-// The Telemetry endpoint and write token as generated source, `TelemetryBuildConfig` (read by
-// JvmTelemetryModule). `CHIPBOX_TELEMETRY_URL` / `_TOKEN` win over `-Pchipbox.telemetry.url` / `.token`;
-// with neither the values are blank and the app binds SAGE's no-op reporter, so dev builds and forks
-// send nothing. Release and nightly CI pass them; the file is generated under build/, never committed,
-// and its task is not build-cached because it holds the token.
-val writeTelemetryConfig = tasks.register<WriteTelemetryConfig>("writeTelemetryConfig") {
-    format = TelemetryConfigFormat.KOTLIN
-    fileName = "TelemetryBuildConfig.kt"
-    kotlinPackage = "net.sigmabeta.chipbox.jvm"
-    url = telemetryConfig.url()
-    token = telemetryConfig.token()
-    outputDirectory = layout.buildDirectory.dir("generated/telemetryConfig")
-}
-kotlin.sourceSets.named("main") { kotlin.srcDir(writeTelemetryConfig.flatMap { it.outputDirectory }) }
 
 val appResourcesRoot: Provider<Directory> = layout.buildDirectory.dir("jpackage-resources")
 // Windows .msi must be packaged on windows-latest (jpackage can't cross-compile), but there's no
@@ -208,7 +194,6 @@ tasks.withType<JavaExec>().matching { it.name == "run" }.configureEach {
 }
 
 dependencies {
-    implementation(projects.cbox.common.crash.real)
     implementation(projects.cbox.common.player.generator.real)
     // SynthGenerator (the "fake" generator) selected by the debug generator-source setting.
     implementation(projects.cbox.common.player.generator.fake)
@@ -233,8 +218,9 @@ dependencies {
     implementation(projects.cbox.common.settings.api)
     implementation(projects.cbox.common.settings.real)
     implementation(libs.sage.common.settings.general)
-    // Telemetry: the shared bindings plus this app's reporter (OkHttp engine, app-data queue).
-    implementation(projects.cbox.common.telemetry.real)
+    // Telemetry and crash reporting, minus the desktop's own parts (JvmTelemetryBindings).
+    implementation(projects.cbox.common.telemetry)
+    // The engine Telemetry is sent with.
     implementation(libs.ktor.client.okhttp)
     // The JVM target now reuses the same `ChipboxAppUi` composable as Android — see
     // `cbox/android/appui/api` (now sage.kmp). `appui:api` already pulls in every feature
@@ -374,6 +360,7 @@ dependencies {
     // the action methods are exercised directly without a live bus.
     testImplementation(kotlin("test"))
     testImplementation(libs.junit4)
+    testImplementation(projects.cbox.common.telemetry.fake)
     testImplementation(libs.sage.testing.testSupport)
     // DesktopWindowTest drives the window-state helper with Compose's UI test rule on the desktop runtime.
     testImplementation(libs.jetbrains.compose.ui.test)

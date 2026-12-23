@@ -12,8 +12,6 @@ import net.sigmabeta.chipbox.notif.ScanFailureNotifRecorder
 import net.sigmabeta.chipbox.notif.real.InsecureOriginNotifRecorder
 import net.sigmabeta.chipbox.player.director.Director
 import net.sigmabeta.chipbox.player.persistence.PlaybackSessionPersister
-import net.sigmabeta.chipbox.telemetry.real.ChipboxTelemetryReporter
-import net.sigmabeta.chipbox.telemetry.real.TelemetryBindings
 import net.sigmabeta.sage.analytics.Analytics
 import net.sigmabeta.sage.appinfo.AppInfo
 import net.sigmabeta.sage.coroutines.bindings.AllDefaultDispatcherBindings
@@ -21,6 +19,10 @@ import net.sigmabeta.sage.coroutines.bindings.AppScopeBindings
 import net.sigmabeta.sage.debug.ListItemOverlayProvider
 import net.sigmabeta.sage.di.AppScope
 import net.sigmabeta.sage.logging.Hatchet
+import net.sigmabeta.sage.telemetry.StoredTelemetryConsentBindings
+import net.sigmabeta.sage.telemetry.TelemetryBindings
+import net.sigmabeta.sage.telemetry.TelemetryConsent
+import net.sigmabeta.sage.telemetry.TelemetryReporter
 import net.sigmabeta.sage.ui.StringProvider
 import net.sigmabeta.sage.viewmodel.factory.ViewModelFactoryBindings
 
@@ -45,6 +47,7 @@ import net.sigmabeta.sage.viewmodel.factory.ViewModelFactoryBindings
         AppScopeBindings::class,
         ViewModelFactoryBindings::class,
         TelemetryBindings::class,
+        StoredTelemetryConsentBindings::class,
     ],
 )
 interface WebChipboxGraph : ViewModelGraph {
@@ -55,7 +58,10 @@ interface WebChipboxGraph : ViewModelGraph {
     val analytics: Analytics
 
     /** This launch's Telemetry; `JsMain` starts it right after the graph exists. */
-    val telemetryReporter: ChipboxTelemetryReporter
+    val telemetryReporter: TelemetryReporter
+
+    /** The Settings → Privacy choice; crashes seen before it is read wait for it. */
+    val telemetryConsent: TelemetryConsent
 
     /** Build metadata; `isDebug` is false and the version comes from git at build time. */
     val appInfo: AppInfo

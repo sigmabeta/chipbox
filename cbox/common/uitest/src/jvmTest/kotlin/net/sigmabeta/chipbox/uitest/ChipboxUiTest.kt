@@ -14,10 +14,10 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ComposeTimeoutException
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
-import androidx.compose.ui.test.assert
-import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
@@ -33,7 +33,6 @@ import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import dev.zacsweers.metrox.viewmodel.MetroViewModelFactory
-import kotlin.reflect.KClass
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -56,12 +55,15 @@ import net.sigmabeta.chipbox.scanner.state.ScannerState
 import net.sigmabeta.chipbox.uitest.harness.createTestAppGraph
 import net.sigmabeta.sage.components.ListModel
 import net.sigmabeta.sage.components.NameCaptionCheckboxListModel
-import net.sigmabeta.sage.ui.SageComponentStringId
 import net.sigmabeta.sage.logging.Hatchet
+import net.sigmabeta.sage.telemetry.ScreenViewRecorder
 import net.sigmabeta.sage.testing.uitest.SageUiTest
 import net.sigmabeta.sage.testing.uitest.UiTestConfig
 import net.sigmabeta.sage.testing.uitest.runSageUiTest
+import net.sigmabeta.sage.ui.SageComponentStringId
 import org.junit.Assume
+import kotlin.reflect.KClass
+import kotlin.time.TimeSource
 
 /**
  * Entry point for the Chipbox UI test DSL. Hosts the real `ChipboxAppUi` shell over the fake
@@ -227,8 +229,15 @@ class ChipboxUiTest internal constructor(compose: ComposeUiTest) : SageUiTest(co
     /** The Settings → Privacy choice as the (fake) consent store holds it, re-read after the UI wrote it. */
     fun storedTelemetryConsent(): Boolean = graph.fakeTelemetryConsent.stored
 
-    /** The destinations the shell has recorded a `screen_view` for, in order. */
-    fun recordedScreenViews(): List<Any> = graph.fakeChipboxTelemetry.screenViews
+    /**
+     * The destinations the shell has recorded a `screen_view` for, in order. Waits first, because a
+     * screen counts only once it has stayed on display for a moment.
+     */
+    fun recordedScreenViews(): List<Any> {
+        val asked = TimeSource.Monotonic.markNow()
+        compose.waitUntil(timeoutMillis = LOAD_TIMEOUT_MS) { asked.elapsedNow() >= SCREEN_SETTLED }
+        return graph.fakeTelemetry.screenViews
+    }
 
     /**
      * Asserts the captioned checkbox row reading [name] is shown [checked], by the state it
@@ -761,6 +770,7 @@ class ChipboxUiTest internal constructor(compose: ComposeUiTest) : SageUiTest(co
 
     private companion object {
         const val LOAD_TIMEOUT_MS = 10_000L
+        val SCREEN_SETTLED = ScreenViewRecorder.SETTLE_TIME * 3
 
         // NowPlayingContent's wide-layout breakpoint (its `WideLayoutBreakpoint`, private to that module).
         const val WIDE_NOW_PLAYING_BREAKPOINT_DP = 780f

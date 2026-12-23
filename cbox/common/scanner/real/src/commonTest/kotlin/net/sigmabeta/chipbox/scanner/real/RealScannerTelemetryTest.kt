@@ -14,16 +14,17 @@ import net.sigmabeta.chipbox.contentsource.fake.FakeLibrarySource
 import net.sigmabeta.chipbox.readers.Readers
 import net.sigmabeta.chipbox.repository.fake.FakeRepository
 import net.sigmabeta.chipbox.scanner.state.ScannerState
-import net.sigmabeta.chipbox.telemetry.TelemetryAction
-import net.sigmabeta.chipbox.telemetry.fake.FakeChipboxTelemetry
-import net.sigmabeta.chipbox.telemetry.fake.FakeChipboxTelemetry.Call
+import net.sigmabeta.chipbox.telemetry.ChipboxAction
+import net.sigmabeta.chipbox.telemetry.recordRescanFinished
 import net.sigmabeta.sage.logging.BluntHatchet
+import net.sigmabeta.sage.testing.FakeTelemetry
+import net.sigmabeta.sage.testing.FakeTelemetry.Call
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
 
 /**
- * A scan reports itself through [net.sigmabeta.chipbox.telemetry.ChipboxTelemetry] where it runs,
+ * A scan reports itself through [net.sigmabeta.sage.telemetry.Telemetry] where it runs,
  * not from a screen: every entry point (Settings' rescan row, adding a folder, the library screen)
  * calls the same `Scanner` and so counts exactly once. A scan that aborts before walking — no
  * location configured, overlapping locations refused — counts nothing, so `rescan_started` only
@@ -33,7 +34,7 @@ class RealScannerTelemetryTest {
 
     @Test
     fun `a scan reports started once and finished once with the Complete counts`() = runTest {
-        val telemetry = FakeChipboxTelemetry()
+        val telemetry = FakeTelemetry()
         val folderId = "/library/Test Game"
         val file = psfFile(folderId = folderId)
         val scanner = RealScanner(
@@ -54,14 +55,15 @@ class RealScannerTelemetryTest {
         val complete = terminal as ScannerState.Complete
         assertEquals(
             listOf(
-                Call.Action(TelemetryAction.RESCAN_STARTED, null),
-                Call.RescanFinished(
+                Call.Action(ChipboxAction.RESCAN_STARTED, null),
+            ) + FakeTelemetry().apply {
+                recordRescanFinished(
                     games = complete.gamesFound,
                     tracks = complete.tracksFound,
                     failures = complete.tracksFailed,
                     skipped = complete.filesSkipped,
-                ),
-            ),
+                )
+            }.calls,
             telemetry.calls,
         )
         assertEquals(1, complete.gamesFound)
@@ -70,7 +72,7 @@ class RealScannerTelemetryTest {
 
     @Test
     fun `an empty library reports nothing`() = runTest {
-        val telemetry = FakeChipboxTelemetry()
+        val telemetry = FakeTelemetry()
         val scanner = RealScanner(
             repository = FakeRepository(emptyMap()),
             librarySource = OneFolderSource(folder = null, contents = emptyMap()),
@@ -89,7 +91,7 @@ class RealScannerTelemetryTest {
 
     @Test
     fun `a refused overlapping configuration reports nothing`() = runTest {
-        val telemetry = FakeChipboxTelemetry()
+        val telemetry = FakeTelemetry()
         val scanner = RealScanner(
             repository = FakeRepository(emptyMap()),
             librarySource = FakeLibrarySource(

@@ -14,13 +14,13 @@ import net.sigmabeta.chipbox.common.ui.list.api.ChipboxListViewModel
 import net.sigmabeta.chipbox.features.playlistdetail.PlaylistDetail
 import net.sigmabeta.chipbox.playlists.PlaylistsRepository
 import net.sigmabeta.chipbox.strings.api.ChipboxStringId
-import net.sigmabeta.chipbox.telemetry.ChipboxTelemetry
-import net.sigmabeta.chipbox.telemetry.TelemetryAction
+import net.sigmabeta.chipbox.telemetry.ChipboxAction
 import net.sigmabeta.sage.appcomm.LCE
 import net.sigmabeta.sage.appcomm.SageAction
 import net.sigmabeta.sage.appcomm.SageEvent
 import net.sigmabeta.sage.di.AppScope
 import net.sigmabeta.sage.logging.Hatchet
+import net.sigmabeta.sage.telemetry.Telemetry
 import net.sigmabeta.sage.ui.StringProvider
 
 // Route args, taken as `@Assisted` and passed by the pushed Screen: [pendingTrackIds] empty = normal
@@ -31,7 +31,7 @@ class PlaylistsViewModel(
     @Assisted private val pendingTrackIds: List<Long>,
     @Assisted private val suggestedName: String?,
     private val playlists: PlaylistsRepository,
-    private val telemetry: ChipboxTelemetry,
+    private val telemetry: Telemetry,
     stringProvider: StringProvider,
     hatchet: Hatchet,
 ) : ChipboxListViewModel<PlaylistsState>(
@@ -64,7 +64,7 @@ class PlaylistsViewModel(
             // Picker mode: drop the tracks into the chosen playlist and return to where we came from.
             viewModelScope.launch {
                 playlists.addTracks(id, pendingTrackIds)
-                telemetry.recordAction(TelemetryAction.PLAYLIST_TRACKS_ADDED)
+                telemetry.recordAction(ChipboxAction.PLAYLIST_TRACKS_ADDED)
                 emit(SageEvent.NavigateBack(source = "Playlists"))
             }
         }
@@ -78,7 +78,7 @@ class PlaylistsViewModel(
             val existingNames = playlists.playlists().first().mapTo(mutableSetOf()) { it.name }
             val id = playlists.createPlaylist(uniqueDefaultName(base, existingNames)) ?: return@launch
             // A create that also adds tracks is one action: the add is part of creating it.
-            telemetry.recordAction(TelemetryAction.PLAYLIST_CREATED)
+            telemetry.recordAction(ChipboxAction.PLAYLIST_CREATED)
             if (pendingTrackIds.isNotEmpty()) {
                 // Picker (bulk add): drop the tracks in and back out, like adding to an existing playlist.
                 playlists.addTracks(id, pendingTrackIds)

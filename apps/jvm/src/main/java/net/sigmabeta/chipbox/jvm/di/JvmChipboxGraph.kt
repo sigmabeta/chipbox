@@ -5,29 +5,31 @@ import dev.zacsweers.metro.Named
 import dev.zacsweers.metro.Provides
 import dev.zacsweers.metro.SingleIn
 import dev.zacsweers.metrox.viewmodel.ViewModelGraph
-import java.io.File
 import kotlinx.coroutines.CoroutineScope
 import net.sigmabeta.chipbox.contentsource.LocalFileContentSource
-import net.sigmabeta.chipbox.crash.CrashReporter
 import net.sigmabeta.chipbox.history.PlaybackHistoryRecorder
 import net.sigmabeta.chipbox.notif.ScanFailureNotifRecorder
 import net.sigmabeta.chipbox.player.director.Director
+import net.sigmabeta.chipbox.player.generator.real.RealGenerator
 import net.sigmabeta.chipbox.player.persistence.PlaybackSessionPersister
 import net.sigmabeta.chipbox.player.speaker.real.SourceDataLineSpeaker
-import net.sigmabeta.chipbox.player.generator.real.RealGenerator
 import net.sigmabeta.chipbox.repository.Repository
 import net.sigmabeta.chipbox.scanner.real.RealScanner
-import net.sigmabeta.chipbox.telemetry.real.ChipboxTelemetryReporter
-import net.sigmabeta.chipbox.telemetry.real.TelemetryBindings
+import net.sigmabeta.chipbox.telemetry.ChipboxTelemetryLaunch
 import net.sigmabeta.sage.appinfo.AppInfo
 import net.sigmabeta.sage.coroutines.bindings.AppScopeBindings
 import net.sigmabeta.sage.coroutines.bindings.JvmDispatcherBindings
+import net.sigmabeta.sage.crash.CrashBindings
 import net.sigmabeta.sage.debug.ListItemOverlayProvider
 import net.sigmabeta.sage.di.AppScope
 import net.sigmabeta.sage.logging.Hatchet
 import net.sigmabeta.sage.storage.common.Storage
+import net.sigmabeta.sage.telemetry.StoredTelemetryConsentBindings
+import net.sigmabeta.sage.telemetry.TelemetryBindings
+import net.sigmabeta.sage.telemetry.TelemetryEndpoint
 import net.sigmabeta.sage.ui.StringProvider
 import net.sigmabeta.sage.viewmodel.factory.ViewModelFactoryBindings
+import java.io.File
 
 /**
  * Metro graph for the JVM/desktop target — the JVM equivalent of
@@ -35,9 +37,8 @@ import net.sigmabeta.sage.viewmodel.factory.ViewModelFactoryBindings
  * binding the desktop UI needs; consumed via `metroViewModel<T>()` (through the inherited
  * [ViewModelGraph]) and via direct accessors on `Main.kt` / `DesktopMain.kt`.
  *
- * Caller-supplied paths (db file, render-cache workdir) enter the graph through a
- * `@DependencyGraph.Factory` taking the two `@Named`-qualified params via `@Provides` factory
- * params.
+ * Caller-supplied paths (db file, render-cache workdir) and the build's Telemetry endpoint enter the
+ * graph through a `@DependencyGraph.Factory`'s `@Provides` params, so tests can pass their own.
  */
 @SingleIn(AppScope::class)
 @DependencyGraph(
@@ -47,9 +48,13 @@ import net.sigmabeta.sage.viewmodel.factory.ViewModelFactoryBindings
         AppScopeBindings::class,
         ViewModelFactoryBindings::class,
         TelemetryBindings::class,
+        StoredTelemetryConsentBindings::class,
+        CrashBindings::class,
     ],
 )
-interface JvmChipboxGraph : ViewModelGraph {
+interface JvmChipboxGraph :
+    ViewModelGraph,
+    ChipboxTelemetryLaunch {
     val hatchet: Hatchet
     val stringProvider: StringProvider
     val repository: Repository
@@ -60,11 +65,6 @@ interface JvmChipboxGraph : ViewModelGraph {
     /** Build metadata; `isDebug` drives the debug window title/icon in `DesktopMain.kt`. */
     val appInfo: AppInfo
 
-    /** Installs the uncaught-exception handler that serializes fatal crashes (see `Main.kt`). */
-    val crashReporter: CrashReporter
-
-    /** This launch's Telemetry, started from `Main.kt`; a no-op when the build has no endpoint. */
-    val telemetryReporter: ChipboxTelemetryReporter
     val librarySource: LocalFileContentSource
     val scanner: RealScanner
     val generator: RealGenerator
@@ -83,7 +83,7 @@ interface JvmChipboxGraph : ViewModelGraph {
 
     /** App-lifetime scope (Default dispatcher, SupervisorJob) from SAGE's `AppScopeBindings`; the
      *  media-control bridge collects the Director's flows on it. */
-    val appScope: CoroutineScope
+    override val appScope: CoroutineScope
 
     /** Effective list-item debug overlay flag, handed to the renderer suite at the root. */
     val listItemOverlayProvider: ListItemOverlayProvider
@@ -99,6 +99,7 @@ interface JvmChipboxGraph : ViewModelGraph {
         fun create(
             @Provides @Named("dbPath") dbPath: String,
             @Provides @Named("workDir") workDir: File,
+            @Provides telemetryEndpoint: TelemetryEndpoint,
         ): JvmChipboxGraph
     }
 }

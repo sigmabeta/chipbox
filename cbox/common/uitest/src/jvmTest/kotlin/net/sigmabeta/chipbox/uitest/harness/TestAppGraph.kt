@@ -10,10 +10,10 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import net.sigmabeta.chipbox.capabilities.AppCapabilities
+import net.sigmabeta.chipbox.common.strings.real.generated.resources.Res
+import net.sigmabeta.chipbox.common.strings.real.generated.resources.allStringResources
 import net.sigmabeta.chipbox.contentsource.LibrarySource
 import net.sigmabeta.chipbox.contentsource.fake.FakeLibrarySource
-import net.sigmabeta.chipbox.crash.CrashReport
-import net.sigmabeta.chipbox.crash.CrashReportStore
 import net.sigmabeta.chipbox.debug.DebugSettingsManager
 import net.sigmabeta.chipbox.debug.ImageLoaderSource
 import net.sigmabeta.chipbox.debug.fake.FakeDebugSettingsManager
@@ -27,10 +27,10 @@ import net.sigmabeta.chipbox.history.PlaybackHistoryRepository
 import net.sigmabeta.chipbox.history.fake.FakePlaybackHistoryRepository
 import net.sigmabeta.chipbox.notif.NotifManager
 import net.sigmabeta.chipbox.notif.fake.FakeNotifManager
-import net.sigmabeta.chipbox.playlists.PlaylistsRepository
-import net.sigmabeta.chipbox.playlists.fake.FakePlaylistsRepository
 import net.sigmabeta.chipbox.player.director.Director
 import net.sigmabeta.chipbox.player.director.fake.FakeDirector
+import net.sigmabeta.chipbox.playlists.PlaylistsRepository
+import net.sigmabeta.chipbox.playlists.fake.FakePlaylistsRepository
 import net.sigmabeta.chipbox.repository.Repository
 import net.sigmabeta.chipbox.repository.memory.MemoryRepository
 import net.sigmabeta.chipbox.repository.memory.RandomMemoryRepository
@@ -38,27 +38,28 @@ import net.sigmabeta.chipbox.scanner.Scanner
 import net.sigmabeta.chipbox.scanner.fake.CountingScanner
 import net.sigmabeta.chipbox.settings.ChipboxSettingsManager
 import net.sigmabeta.chipbox.settings.fake.FakeChipboxSettingsManager
-import net.sigmabeta.chipbox.common.strings.real.generated.resources.Res
-import net.sigmabeta.chipbox.common.strings.real.generated.resources.allStringResources
 import net.sigmabeta.chipbox.strings.api.chipboxStringIds
-import net.sigmabeta.sage.ui.strings.loadStringTable
-import net.sigmabeta.chipbox.telemetry.ChipboxTelemetry
-import net.sigmabeta.chipbox.telemetry.TelemetryConsent
-import net.sigmabeta.chipbox.telemetry.fake.FakeChipboxTelemetry
-import net.sigmabeta.chipbox.telemetry.fake.FakeTelemetryConsent
 import net.sigmabeta.sage.appinfo.AppInfo
 import net.sigmabeta.sage.coroutines.SageDispatchers
 import net.sigmabeta.sage.coroutines.appCoroutineScope
 import net.sigmabeta.sage.coroutines.jvm
+import net.sigmabeta.sage.crash.CrashReport
+import net.sigmabeta.sage.crash.CrashReportStore
 import net.sigmabeta.sage.debug.ListItemOverlayProvider
 import net.sigmabeta.sage.di.AppScope
 import net.sigmabeta.sage.logging.BasicHatchet
 import net.sigmabeta.sage.logging.Hatchet
-import net.sigmabeta.sage.settings.GeneralSettingsManager
 import net.sigmabeta.sage.settings.DebugSettingsManager as SageDebugSettingsManager
+import net.sigmabeta.sage.settings.GeneralSettingsManager
+import net.sigmabeta.sage.telemetry.ScreenViewRecorder
+import net.sigmabeta.sage.telemetry.Telemetry
+import net.sigmabeta.sage.telemetry.TelemetryConsent
 import net.sigmabeta.sage.testing.FakeStorage
+import net.sigmabeta.sage.testing.FakeTelemetry
+import net.sigmabeta.sage.testing.FakeTelemetryConsent
 import net.sigmabeta.sage.ui.MapStringProvider
 import net.sigmabeta.sage.ui.StringProvider
+import net.sigmabeta.sage.ui.strings.loadStringTable
 import net.sigmabeta.sage.viewmodel.factory.ViewModelFactoryBindings
 import okio.FileSystem
 import okio.Path.Companion.toPath
@@ -108,8 +109,8 @@ interface TestAppGraph : ViewModelGraph {
      *  Settings → Privacy choice after toggling it. */
     val fakeTelemetryConsent: FakeTelemetryConsent
 
-    /** The bound [ChipboxTelemetry] as a [FakeChipboxTelemetry]: records Events, sends nothing. */
-    val fakeChipboxTelemetry: FakeChipboxTelemetry
+    /** The bound [Telemetry] as a [FakeTelemetry]: records Events, sends nothing. */
+    val fakeTelemetry: FakeTelemetry
 
     /** The shared logger — screens log through it, and the harness reuses it to announce where it
      *  wrote failure artifacts. A real [BasicHatchet] (prints to stdout), not a no-op stub. */
@@ -292,11 +293,15 @@ interface TestAppGraph : ViewModelGraph {
 
     @Provides
     @SingleIn(AppScope::class)
-    fun provideFakeChipboxTelemetry(): FakeChipboxTelemetry = FakeChipboxTelemetry()
+    fun provideFakeTelemetry(): FakeTelemetry = FakeTelemetry()
 
     @Provides
     @SingleIn(AppScope::class)
-    fun provideChipboxTelemetry(fake: FakeChipboxTelemetry): ChipboxTelemetry = fake
+    fun provideTelemetry(fake: FakeTelemetry): Telemetry = fake
+
+    @Provides
+    fun provideScreenViewRecorder(telemetry: Telemetry, consent: TelemetryConsent): ScreenViewRecorder =
+        ScreenViewRecorder(telemetry, consent)
 
     @Provides
     @SingleIn(AppScope::class)

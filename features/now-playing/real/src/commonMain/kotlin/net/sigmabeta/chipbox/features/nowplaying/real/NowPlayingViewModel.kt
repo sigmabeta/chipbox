@@ -13,6 +13,7 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import net.sigmabeta.chipbox.appcomm.ChipboxEvent
+import net.sigmabeta.chipbox.common.ui.freeform.api.ChipboxFreeformViewModel
 import net.sigmabeta.chipbox.favorites.FavoritesRepository
 import net.sigmabeta.chipbox.features.artistdetail.ArtistDetail
 import net.sigmabeta.chipbox.features.gamedetail.GameDetail
@@ -22,7 +23,6 @@ import net.sigmabeta.chipbox.models.Platform
 import net.sigmabeta.chipbox.models.Track
 import net.sigmabeta.chipbox.player.common.RepeatMode
 import net.sigmabeta.chipbox.player.common.SessionType
-import net.sigmabeta.chipbox.strings.api.ChipboxStringId
 import net.sigmabeta.chipbox.player.director.Director
 import net.sigmabeta.chipbox.player.director.PlayerErrorEvent
 import net.sigmabeta.chipbox.player.director.PlayerState
@@ -30,16 +30,17 @@ import net.sigmabeta.chipbox.player.director.SessionRequest
 import net.sigmabeta.chipbox.player.director.SetlistEntry
 import net.sigmabeta.chipbox.player.director.playbackErrorStringId
 import net.sigmabeta.chipbox.repository.Repository
-import net.sigmabeta.chipbox.telemetry.ChipboxTelemetry
+import net.sigmabeta.chipbox.strings.api.ChipboxStringId
+import net.sigmabeta.chipbox.telemetry.ChipboxAction
+import net.sigmabeta.chipbox.telemetry.ChipboxDetailName
 import net.sigmabeta.chipbox.telemetry.FavoriteKind
-import net.sigmabeta.chipbox.telemetry.TelemetryAction
-import net.sigmabeta.chipbox.telemetry.TelemetryDetail
-import net.sigmabeta.chipbox.common.ui.freeform.api.ChipboxFreeformViewModel
 import net.sigmabeta.sage.appcomm.SageAction
 import net.sigmabeta.sage.appcomm.SageEvent
 import net.sigmabeta.sage.coroutines.SageDispatchers
 import net.sigmabeta.sage.di.AppScope
 import net.sigmabeta.sage.logging.Hatchet
+import net.sigmabeta.sage.telemetry.Telemetry
+import net.sigmabeta.sage.telemetry.TelemetryDetail
 import net.sigmabeta.sage.ui.StringProvider
 
 /** How many recent errors the now-playing error log keeps visible at once. */
@@ -66,7 +67,7 @@ class NowPlayingViewModel(
     private val director: Director,
     private val repository: Repository,
     private val favorites: FavoritesRepository,
-    private val telemetry: ChipboxTelemetry,
+    private val telemetry: Telemetry,
     private val stringProvider: StringProvider,
     hatchet: Hatchet,
     dispatchers: SageDispatchers,
@@ -383,8 +384,8 @@ class NowPlayingViewModel(
         viewModelScope.launch {
             favorites.setTrackFavorite(trackId, makeFavorite)
             telemetry.recordAction(
-                TelemetryAction.FAVORITE_TOGGLED,
-                TelemetryDetail.kind(FavoriteKind.TRACK),
+                ChipboxAction.FAVORITE_TOGGLED,
+                TelemetryDetail.of(ChipboxDetailName.KIND, FavoriteKind.TRACK),
             )
         }
     }

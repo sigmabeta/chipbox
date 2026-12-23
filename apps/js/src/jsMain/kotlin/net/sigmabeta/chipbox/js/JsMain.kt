@@ -22,31 +22,31 @@ import dev.zacsweers.metro.createGraphFactory
 import dev.zacsweers.metrox.viewmodel.LocalMetroViewModelFactory
 import kotlinx.browser.document
 import kotlinx.browser.window
-import net.sigmabeta.chipbox.js.image.buildWebImageLoader
-import net.sigmabeta.chipbox.js.mediasession.WebMediaSession
-import net.sigmabeta.chipbox.js.repository.RemoteRepository
 import kotlinx.coroutines.MainScope
-import kotlinx.coroutines.launch
-import net.sigmabeta.chipbox.common.appui.api.ChipboxAppUi
-import net.sigmabeta.chipbox.common.appui.api.chipboxBrowserNavigation
-import net.sigmabeta.chipbox.js.di.WebChipboxGraph
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.merge
-import net.sigmabeta.chipbox.player.director.playbackErrorStringId
-import net.sigmabeta.chipbox.player.persistence.PlaybackSessionPersister
-import net.sigmabeta.chipbox.common.ui.components.api.ProvideChipboxText
+import kotlinx.coroutines.launch
+import net.sigmabeta.chipbox.common.appui.api.ChipboxAppUi
+import net.sigmabeta.chipbox.common.appui.api.chipboxBrowserNavigation
 import net.sigmabeta.chipbox.common.strings.real.generated.resources.Res
 import net.sigmabeta.chipbox.common.strings.real.generated.resources.allStringResources
+import net.sigmabeta.chipbox.common.ui.components.api.ProvideChipboxText
+import net.sigmabeta.chipbox.js.di.WebChipboxGraph
+import net.sigmabeta.chipbox.js.image.buildWebImageLoader
+import net.sigmabeta.chipbox.js.mediasession.WebMediaSession
+import net.sigmabeta.chipbox.js.repository.RemoteRepository
+import net.sigmabeta.chipbox.player.director.playbackErrorStringId
+import net.sigmabeta.chipbox.player.persistence.PlaybackSessionPersister
 import net.sigmabeta.chipbox.strings.api.chipboxStringIds
-import net.sigmabeta.sage.ui.strings.loadStringTable
-import net.sigmabeta.chipbox.telemetry.real.PendingCrashes
-import net.sigmabeta.chipbox.telemetry.real.TelemetryErrorForwarder
-import net.sigmabeta.chipbox.telemetry.real.TelemetryHatchet
-import net.sigmabeta.chipbox.telemetry.real.installBrowserCrashListeners
 import net.sigmabeta.sage.logging.ConsoleHatchet
+import net.sigmabeta.sage.telemetry.PendingCrashes
+import net.sigmabeta.sage.telemetry.TelemetryErrorForwarder
+import net.sigmabeta.sage.telemetry.TelemetryHatchet
+import net.sigmabeta.sage.telemetry.installBrowserCrashListeners
 import net.sigmabeta.sage.ui.MapStringProvider
 import net.sigmabeta.sage.ui.perf.LocalLogger
+import net.sigmabeta.sage.ui.strings.loadStringTable
 import net.sigmabeta.sage.webshell.WindowHistory
 import net.sigmabeta.sage.webshell.installEscapeListener
 import net.sigmabeta.sage.webshell.removeSplashElement
@@ -103,7 +103,7 @@ fun main() {
         // localStorage; a no-op when telemetry-config.js carries no endpoint.
         graph.telemetryReporter.start()
         errorForwarder.attach(graph.telemetryReporter.telemetry)
-        crashes.attach(graph.telemetryReporter.telemetry)
+        graph.appScope.launch { crashes.attach(graph.telemetryReporter.telemetry, graph.telemetryConsent) }
         // Install Coil's image loader before any Composable touches `LocalAsyncImagePainter` /
         // `rememberAsyncImagePainter`. Without this, JS has no http(s) fetcher and no Mapper to
         // prefix the server's relative photoUrl paths (`/api/games/{id}/cover`,

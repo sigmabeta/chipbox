@@ -10,7 +10,7 @@ android {
 dependencies {
     api(projects.cbox.common.scanner.api)
     api(projects.cbox.common.scanner.real)
-    implementation(projects.cbox.common.telemetry.api)
+    implementation(projects.cbox.common.telemetry)
     // scanner.real is now KMP and takes the platform-neutral LibrarySource interface;
     // the Android Hilt module here picks the concrete AndroidFileContentSource impl,
     // so it depends on contentsource:file:real directly (no longer pulled transitively).
