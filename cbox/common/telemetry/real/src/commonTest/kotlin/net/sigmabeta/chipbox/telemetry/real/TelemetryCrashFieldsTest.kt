@@ -124,6 +124,62 @@ class TelemetryCrashFieldsTest {
     }
 
     @Test
+    fun `a first frame that can't be kept costs a Firefox or Safari stack only that line`() {
+        val frame = "play@https://music.example.org/chipbox.js:3:4"
+        val first = listOf(
+            "get size@https://music.example.org/chipbox.js:1:2",
+            "#load@https://music.example.org/chipbox.js:1:2",
+            "読む@https://music.example.org/chipbox.js:1:2",
+            "load@blob:https://music.example.org/1234:1:2",
+            "std::sort(int*, int*)@wasm-function[12]",
+            "load@",
+            "@",
+        )
+
+        first.forEach {
+            assertEquals("play@https://…/chipbox.js:3:4", browserStack("TypeError", "x", "$it\n$frame"), it)
+        }
+    }
+
+    @Test
+    fun `a V8 header that has an address in its message is not a first frame`() {
+        val stack = "TypeError: alice@https://nas.example.org:1\nZelda@https://nas.example.org/zelda.js:1:2"
+
+        assertEquals("", browserStack("TypeError", "changed", stack))
+    }
+
+    @Test
+    fun `a V8 stack made before the message was set keeps its frames`() {
+        val frame = "    at open (https://music.example.org/chipbox.js:1:2)"
+        val kept = "    at open (https://…/chipbox.js:1:2)"
+
+        assertEquals("Error\n$kept", browserStack("Error", "Loading failed", "Error\n$frame"))
+        assertEquals("LoadError\n$kept", browserStack("LoadError", "Loading failed", "LoadError\n$frame"))
+        // The name was set later too.
+        assertEquals("LoadError\n$kept", browserStack("LoadError", "Loading failed", "RangeError\n$frame"))
+    }
+
+    @Test
+    fun `only the error's own type or a built-in one is a V8 header without a message`() {
+        val frame = "    at open (https://music.example.org/chipbox.js:1:2)"
+
+        listOf("Zelda\n$frame", "Error\nZelda\n$frame", "Error \n$frame", "Errors\n$frame").forEach {
+            assertEquals("", browserStack("TypeError", "changed", it), it)
+        }
+    }
+
+    @Test
+    fun `a message that starts like a V8 header is still taken off whole`() {
+        val message = "Error\n    at Zelda (https://nas.example.org/zelda.js:1:2)"
+        val frame = "    at open (https://music.example.org/chipbox.js:1:2)"
+
+        assertEquals(
+            "Error\n    at open (https://…/chipbox.js:1:2)",
+            TelemetryCrashFields.browserStack("Error", "", message, "$message\n$frame"),
+        )
+    }
+
+    @Test
     fun `a message shaped like frames is not in a browser stack`() {
         val message = "x\nalice@https://nas.example.org:1\n    at Secret (https://nas.example.org/zelda.js:1:2)"
         val frame = "    at open (https://music.example.org/chipbox.js:1:2)"

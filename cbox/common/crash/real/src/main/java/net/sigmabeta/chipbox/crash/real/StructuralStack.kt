@@ -7,7 +7,7 @@ import java.util.IdentityHashMap
 /**
  * [throwable]'s stack laid out as `printStackTrace` does, with its causes and suppressed exceptions, but
  * built from class names and frames, so that no message can be in it. As long as `TelemetryCrashFields`
- * allows. Never throws: an exception whose own getters fail gives what was read before that.
+ * allows. An exception whose own getters fail gives what was read before that.
  */
 internal fun structuralStack(throwable: Throwable): String {
     val stack = StructuralStack()

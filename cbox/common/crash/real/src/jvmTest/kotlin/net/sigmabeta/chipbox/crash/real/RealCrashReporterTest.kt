@@ -88,6 +88,23 @@ class RealCrashReporterTest {
     }
 
     @Test
+    fun `a stack that can't be built costs neither the report nor the previous handler`() {
+        var delegatedTo: Throwable? = null
+        Thread.setDefaultUncaughtExceptionHandler { _, throwable -> delegatedTo = throwable }
+        newReporter(now = { 5L }, buildStack = { throw OutOfMemoryError() }).install()
+        val boom = IllegalStateException("Zelda")
+
+        currentHandler().uncaughtException(Thread.currentThread(), boom)
+
+        val report = readReport(File(crashDir, "crash-5.json"))
+        assertEquals("Zelda", report.message)
+        assertEquals(boom.stackTraceToString(), report.stackTrace)
+        // Not null, which would mean an older file, whose printed stack is sent.
+        assertEquals("", report.structuralStack)
+        assertEquals<Throwable?>(boom, delegatedTo)
+    }
+
+    @Test
     fun `delegates to the previously-installed handler`() {
         var delegatedTo: Throwable? = null
         Thread.setDefaultUncaughtExceptionHandler { _, throwable -> delegatedTo = throwable }
@@ -150,6 +167,7 @@ class RealCrashReporterTest {
     private fun newReporter(
         hatchet: Hatchet = RecordingHatchet(),
         now: () -> Long = { 0L },
+        buildStack: (Throwable) -> String = ::structuralStack,
     ) = RealCrashReporter(
         crashDir = crashDir,
         appInfo = AppInfo(
@@ -161,6 +179,7 @@ class RealCrashReporterTest {
         ),
         hatchet = hatchet,
         now = now,
+        buildStack = buildStack,
     )
 
     private fun currentHandler(): Thread.UncaughtExceptionHandler =

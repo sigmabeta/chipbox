@@ -12,7 +12,7 @@ import net.sigmabeta.sage.analytics.http.redactPaths
  *
  * A message can hold any text, a line that looks like a frame included. So a stack is best built from the
  * exception itself ([stack]); [printedStack] and [browserStack], which only have text, first take the
- * known message off the front and keep nothing they can't tell from one.
+ * known message off the front and drop what doesn't look like a frame; each says what can still get through.
  */
 object TelemetryCrashFields {
     /**
@@ -81,6 +81,11 @@ object TelemetryCrashFields {
      *
      * V8 prints the message the error was made with. If code has since cut lines off the end of [message],
      * they are still in [stack], and any that are perfect copies of a frame are kept.
+     *
+     * If the message was set only after that, V8 has printed the type alone. So the error's own [name] or a
+     * built-in type right above V8's first frame is a header too. Text can only pass for one if the error
+     * had no name when V8 printed it, its message was such a type and then a line starting with `    at `,
+     * and the message has changed since; its lines that are perfect copies of a frame are then kept.
      */
     internal fun browserStack(type: String, name: String?, message: String?, stack: String): String {
         val frames = afterMessage(name.orEmpty(), message.orEmpty(), stack)
@@ -99,12 +104,24 @@ object TelemetryCrashFields {
         return headers.filter(stack::startsWith)
             .map { stack.substring(it.length) }
             .firstOrNull { it.isEmpty() || it.startsWith('\n') }
+            ?: afterBareType(name, stack)
     }
 
-    // Firefox and Safari start with a frame. So can V8, if the message looks like one, but only V8 prints
-    // `    at`.
-    private fun isFramesOnly(stack: String): Boolean =
-        FIRST_FRAME.containsMatchIn(stack) && CHROME_AT !in stack
+    /** What follows a header that is only a type, printed before the error had its message. */
+    private fun afterBareType(name: String, stack: String): String? =
+        (BUILT_IN_ERRORS + name).filter(String::isNotEmpty)
+            .firstOrNull { stack.startsWith(it + CHROME_AT) }
+            ?.let(stack::removePrefix)
+
+    // Firefox and Safari start with a frame: a function, which can have any name, then `@` and where it is.
+    // V8 can too, if the message looks like one, but only V8 prints `    at`. A `: ` before the `@` is
+    // V8's `name: message`.
+    private fun isFramesOnly(stack: String): Boolean {
+        val firstLine = stack.substringBefore('\n')
+        val at = firstLine.indexOf('@')
+        return at >= 0 && ": " !in firstLine.take(at) && FRAME_SOURCE.matchesAt(firstLine, at + 1) &&
+            CHROME_AT !in stack
+    }
 
     // Only a bounded part is scanned, so a huge stack costs bounded time.
     private fun linesOf(text: String): List<String> = text.take(MAX_STACK_LENGTH * WINDOW_FACTOR).lines()
@@ -163,10 +180,14 @@ object TelemetryCrashFields {
 
     private val FIREFOX_FRAME = Regex("""^(\s*$FIREFOX_FUNCTION)$URL()\s*$""")
 
-    // JavaScriptCore's frames outside any script: `map@[native code]`, `<?>.wasm-function[12]@[wasm code]`,
-    // `render@wasm-function[12]`, `render@skiko:wasm-function[12]`.
-    private const val NO_SCRIPT = """[^\s@]*@(?:\[(?:native|wasm) code\]|(?:[^\s@]*:)?wasm-function\[\d+\])"""
+    // Where a Firefox or Safari frame is: a URL, `[native code]`, `[wasm code]`, `wasm-function[12]`,
+    // `skiko:wasm-function[12]` or nothing.
+    private val FRAME_SOURCE =
+        Regex("""\[(?:native|wasm) code\]|wasm-function\[|[A-Za-z][A-Za-z0-9+.-]*:|$""")
 
-    // A first line that is a frame.
-    private val FIRST_FRAME = Regex("""^(?:$FIREFOX_FUNCTION[A-Za-z][A-Za-z0-9+.-]*://|$NO_SCRIPT)""")
+    // The types V8 itself throws.
+    private val BUILT_IN_ERRORS = listOf(
+        "Error", "AggregateError", "EvalError", "RangeError", "ReferenceError", "SyntaxError", "TypeError",
+        "URIError", "CompileError", "LinkError", "RuntimeError",
+    )
 }

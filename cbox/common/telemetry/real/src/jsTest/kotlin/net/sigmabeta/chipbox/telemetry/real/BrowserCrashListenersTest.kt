@@ -73,6 +73,18 @@ class BrowserCrashListenersTest {
         assertTrue("Zelda" !in crash.toString(), crash.toString())
     }
 
+    @Test
+    fun `an error whose message was set after it was made keeps its frames`() {
+        val error: dynamic = js("new Error()")
+        // As Chrome prints it when the error is made. The test runner formats stacks itself, so its own won't do.
+        error.stack = "Error$FRAME_IN_FULL"
+        error.message = "Zelda"
+
+        dispatch("error", "error", error)
+
+        assertEquals(listOf(crash("Error", "Error$FRAME")), crashes())
+    }
+
     private fun crashes() = telemetry.calls.map { (it as FakeChipboxTelemetry.Call.Crash).crash }
 
     private fun crash(type: String, stack: String) = TelemetryCrash(type, "main", stack, listOf("Scanner"))

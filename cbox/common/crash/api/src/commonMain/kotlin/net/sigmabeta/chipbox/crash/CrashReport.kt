@@ -27,7 +27,7 @@ data class CrashReport(
     val recentErrors: List<RecentError>,
     /**
      * The stack as types and frames only, taken from the exception itself, so no message can be in it. Null
-     * in a file from before this field; [stackTrace] is then all there is.
+     * in a file from before this field; [stackTrace] is then all there is. Empty if it could not be built.
      */
     val structuralStack: String? = null,
 ) {

@@ -138,6 +138,17 @@ class CrashTelemetryDrainTest {
     }
 
     @Test
+    fun `a report whose stack could not be built is sent without one`() = runTest {
+        val report = CRASH_12345_JSON.replaceFirst("{", """{"structuralStack": "",""")
+        File(crashDir, "crash-12345.json").writeText(report)
+
+        drain(FakeStorage(mapOf(MARKER to "100"))).drain()
+
+        assertEquals("java.lang.IllegalStateException", sentCrashes().single().exceptionClass)
+        assertEquals("", sentCrashes().single().stack)
+    }
+
+    @Test
     fun `a sent crash Event carries the crash's own time`() = runTest {
         writeReport(timestampMs = 150L, threadName = "first")
         writeReport(timestampMs = 250L, threadName = "second")
