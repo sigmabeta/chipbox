@@ -80,18 +80,13 @@ block in `build.gradle.kts`), which reads the latest git tag (`git describe --ta
 
 ## Telemetry
 
-`Main.kt` starts this launch's Telemetry right after installing the crash handler: the logged
-errors become error Events from there on, and the crashes recorded since the last launch are sent
-by the crash drain on `JvmTelemetryLaunch`'s `telemetryScope` (the app scope) and disk dispatcher —
-the same launch shape `ChipboxApplication` uses on Android. The graph lists
-`TelemetryBindings` (`:cbox:common:telemetry:real`); `di/JvmTelemetryModule.kt` provides the
-`ChipboxTelemetryReporter` (OkHttp engine, queue in
-`<appDataDir>/telemetry/queue.jsonl`, OS name/version and `os.arch` as device facts). The
-endpoint and write token are compiled into the generated
-`net.sigmabeta.chipbox.jvm.TelemetryBuildConfig` (`writeTelemetryConfig`, under
-`build/generated/telemetryConfig`) from `CHIPBOX_TELEMETRY_URL` / `_TOKEN` or
-`-Pchipbox.telemetry.url` / `.token`. Without them both are blank and the app binds SAGE's
-no-op, so local builds send nothing. See `PRIVACY.md`.
+`Main.kt` calls `startTelemetry()` as soon as the graph exists, the same launch Android uses
+([`:cbox:common:telemetry`](../../cbox/common/telemetry/README.md)): crash handler, reporter, error
+forwarding, then the crashes recorded since the last launch. `di/JvmTelemetryBindings.kt` provides
+what is the desktop's own: the OkHttp engine, the queue in `<appDataDir>/telemetry/queue.jsonl` and
+the crash files in `<appDataDir>/crashes`. The endpoint and write token are compiled in by SAGE's
+plugin (`telemetryEndpoint = true`) from `SAGE_TELEMETRY_BUILD_URL` / `SAGE_TELEMETRY_BUILD_TOKEN`.
+Without them the app sends nothing and keeps no queue. See `PRIVACY.md`.
 
 ## Verification status (host, x86-64 Linux)
 

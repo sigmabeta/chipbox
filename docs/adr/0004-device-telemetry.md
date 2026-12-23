@@ -39,3 +39,11 @@ write-only abuse guard rather than a secret. There is no per-user deletion path
 beyond clearing app or site data. Adding an event kind is a code change reviewed
 like any other, and the SAGE module stays generic so other apps can adopt the
 same pipeline.
+
+## Update: the pipeline is SAGE's
+
+The reporter, consent, queue, crash files and build-time endpoint that started here are now SAGE's
+`:common:telemetry` and `:common:crash`, which every SAGE app shares. How they work and why is in
+[SAGE's own record](../../sage/docs/adr/0001-telemetry-is-shared-and-silent-by-default.md). The
+decision above still holds for chipbox; chipbox keeps only its own Events and pseudonyms
+(`:cbox:common:telemetry`).

@@ -35,7 +35,7 @@ val recorder = RealPlaybackHistoryRecorder(
     director = director,
     repository = repository,
     hatchet = hatchet,
-    telemetry = telemetry,      // the graph's ChipboxTelemetry: one play Event per history row
+    telemetry = telemetry,      // the graph's Telemetry: one play Event per history row
     library = libraryRepository, // the library Repository: hydrates a play's game / artists
 )
 recorder.observe()
@@ -50,4 +50,4 @@ sends one `play` Event.
 - **Plugin:** `sage.kmp` + `ksp` + `chipbox.plugins.kmp.test`
 - **Targets:** Android + JVM
 - **Source set:** `jvmSharedMain`/`src/main/java` (the `@Database`) + `commonMain` (repository, recorder); `jvmMain` adds the bundled SQLite driver
-- **SAGE/module dependencies:** `:cbox:common:history:api`, `:cbox:common:entities:api`, `room-runtime`, `:cbox:common:models:api`, `:cbox:common:player:director:api`, `:cbox:common:player:common:api`, `:cbox:common:repository:api`, `:cbox:common:telemetry:api` (the facade and `Pseudonyms`), `kotlinx-coroutines-core`, `sage.common.logging`; `room-compiler` (KSP)
+- **SAGE/module dependencies:** `:cbox:common:history:api`, `:cbox:common:entities:api`, `room-runtime`, `:cbox:common:models:api`, `:cbox:common:player:director:api`, `:cbox:common:player:common:api`, `:cbox:common:repository:api`, `:cbox:common:telemetry` (`recordPlay` and `Pseudonyms`), `kotlinx-coroutines-core`, `sage.common.logging`; `room-compiler` (KSP)

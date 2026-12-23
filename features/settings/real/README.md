@@ -26,14 +26,14 @@ the injected `Hatchet`, and **Force a crash** calls the injected `CrashTrigger` 
 pass their own trigger. Both are inert unless the host shows the debug section and the
 shared developer-options toggle is on.
 
-The **Privacy** section's toggle is backed by the injected `TelemetryConsent`: the VM
-mirrors `enabled` into `telemetryEnabled` and `ShareTelemetryToggled` stores the flipped
-value. It is shown on every host.
+The **Privacy** section is SAGE's: the VM hands it a `SageTelemetrySetting` over the injected
+`TelemetryConsent`, with chipbox's own caption. It is shown on every host, after chipbox's sections.
 
 Each app Settings entry a user can change reports `setting_changed` through
-`ChipboxTelemetry.recordAction` — theme (wrapped around SAGE's `ThemeSelected`), resampler,
-brand and plain fonts, the audio toggles and the Privacy toggle — and adding a library
-folder reports `folder_added`. The hidden debug switches send nothing.
+`Telemetry.recordAction` — theme (wrapped around SAGE's `ThemeSelected`), resampler,
+brand and plain fonts, the audio toggles — and adding a library folder reports `folder_added`. The
+Privacy toggle is reported from the stored consent, so only turning it on can be sent. The hidden
+debug switches send nothing.
 
 Host policy comes from `AppCapabilities` (injected). It seeds
 `canManageLibrary` / `showDebugSection` / `showErrorLog` in `SettingsState` and is enforced
@@ -69,4 +69,4 @@ Settings -> SettingsDeepScreen    // SettingsRoute(onEvent = LocalChipboxEventSi
 - **Plugin:** `chipbox.feature.real` + `chipbox.kmp.test`
 - **Targets:** Android + JVM; JS (Node) when built with `-Psage.js`
 - **Source set:** `commonMain` (VM, shared entry, `expect` Route); `androidMain` / `jvmMain` / `jsMain` Route actuals; `commonTest` for `SettingsViewModelTest`, `SettingsCapabilitiesTest`, `SettingsPrivacyTest`, `SettingsTelemetryTest` and `SettingsDropdownsTest`
-- **SAGE/module dependencies:** `:features:settings:api`; SAGE's `sage.common.ui.settingsScreen`, `sage.common.settings.general`, `sage.common.coroutines`, `sage.common.list`, `sage.common.ui.listScreens`, `sage.common.ui.voyager`, `sage.common.appinfo`, `sage.common.ui.components`; `:cbox:common:ui:chrome:api`, `:cbox:common:ui:fonts:api`, `:cbox:common:appcomm:api`, `:cbox:common:capabilities:api`, `:cbox:common:strings:api`, `:cbox:common:settings:api`, `:cbox:common:debug:api`, `:cbox:common:repository:api`, `:cbox:common:history:api`, `:cbox:common:scanner:api`, `:cbox:common:contentsource:api`, `:cbox:common:telemetry:api`; the `:api` route keys of `:features:playback-status`, `:error-log`, `:crash-log`, `:component-library`, `:manage-library`, `:rescan-status`, and `:folder-picker` (android/jvm); `kotlinx.collections.immutable`
+- **SAGE/module dependencies:** `:features:settings:api`; SAGE's `sage.common.ui.settingsScreen`, `sage.common.settings.general`, `sage.common.coroutines`, `sage.common.list`, `sage.common.ui.listScreens`, `sage.common.ui.voyager`, `sage.common.appinfo`, `sage.common.ui.components`; `:cbox:common:ui:chrome:api`, `:cbox:common:ui:fonts:api`, `:cbox:common:appcomm:api`, `:cbox:common:capabilities:api`, `:cbox:common:strings:api`, `:cbox:common:settings:api`, `:cbox:common:debug:api`, `:cbox:common:repository:api`, `:cbox:common:history:api`, `:cbox:common:scanner:api`, `:cbox:common:contentsource:api`, `:cbox:common:telemetry`; the `:api` route keys of `:features:playback-status`, `:error-log`, `:crash-log`, `:component-library`, `:manage-library`, `:rescan-status`, and `:folder-picker` (android/jvm); `kotlinx.collections.immutable`

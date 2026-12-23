@@ -45,7 +45,7 @@ kotlin {
                 // Host capability policy (which surfaces this installation exposes), seeded by each
                 // app graph. The shell reads it to refuse blocked destinations.
                 implementation(projects.cbox.common.capabilities.api)
-                // ChipboxTelemetry: the shell records one screen_view per visible screen.
+                // Telemetry: the shell reports each screen it shows.
                 implementation(projects.cbox.common.telemetry)
                 // The route<->URL codec's pure home — it owns the shared `allowsNavigation`
                 // policy so the shell and the browser decoder cannot drift.
