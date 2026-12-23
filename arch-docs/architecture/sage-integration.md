@@ -110,7 +110,7 @@ Chipbox uses two of `sage/common/audio/*`, both on every target including JS:
   browser implementation.
 
 `sage/android/*` — Android impls: `AndroidHatchet` (logging), `ui/themes`
-(`ThemedSystemBars`, `SageMaterial`), `ui/strings`, `analytics` (Firebase), `coroutines`,
+(`ThemedSystemBars`, `SageMaterial`), `ui/strings`, `coroutines`,
 `resources`, `ui/icons-real`. `sage/fake/*` — no-op `analytics`/`perf` for the
 JVM classpath.
 
