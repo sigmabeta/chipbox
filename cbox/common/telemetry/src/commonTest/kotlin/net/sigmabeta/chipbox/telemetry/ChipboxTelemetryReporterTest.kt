@@ -15,7 +15,12 @@ import kotlinx.coroutines.test.runTest
 import net.sigmabeta.sage.appinfo.AppInfo
 import net.sigmabeta.sage.coroutines.SageDispatchers
 import net.sigmabeta.sage.logging.BluntHatchet
+import net.sigmabeta.sage.storage.common.AreaStorage
+import net.sigmabeta.sage.storage.common.Storage
+import net.sigmabeta.sage.storage.common.StorageArea
 import net.sigmabeta.sage.telemetry.InstallIdStore
+import net.sigmabeta.sage.telemetry.StorageTelemetryConsent
+import net.sigmabeta.sage.telemetry.TelemetryConsent
 import net.sigmabeta.sage.telemetry.TelemetryDetail
 import net.sigmabeta.sage.telemetry.TelemetryDevice
 import net.sigmabeta.sage.telemetry.TelemetryEndpoint
@@ -93,11 +98,48 @@ class ChipboxTelemetryReporterTest {
         assertEquals(emptyList(), bodies)
     }
 
+    /**
+     * Over the storage the browser uses, with a map for `window.localStorage`, which Node lacks. The keys are written
+     * out: they are in users' browsers, and a renamed constant must fail here.
+     */
+    @Test
+    fun `what an earlier version left in the browser keeps its Install id and opt-out`() = runTest {
+        val area = MapStorageArea("telemetry.install_id" to "old-install-id", "setting.telemetry.enabled" to "false")
+        val storage = AreaStorage(area)
+        val consent = StorageTelemetryConsent(storage, backgroundScope, BluntHatchet())
+        val reporter = reporter("https://collector.example.com/v1/logs", consent, storage)
+
+        reporter.start()
+        reporter.telemetry.recordScreenView(Search)
+        advanceTimeBy(5.minutes)
+
+        assertEquals(emptyList(), bodies)
+        assertEquals("false", area.getItem("setting.telemetry.enabled"))
+
+        consent.setEnabled(true)
+        reporter.telemetry.recordScreenView(Search)
+        advanceTimeBy(5.minutes)
+
+        assertContains(bodies.single(), """"key":"service.instance.id","value":{"stringValue":"old-install-id"}""")
+        assertEquals("old-install-id", area.getItem("telemetry.install_id"))
+    }
+
     private data object Search
+
+    private class MapStorageArea(vararg stored: Pair<String, String>) : StorageArea {
+        private val items = mutableMapOf(*stored)
+
+        override fun getItem(key: String): String? = items[key]
+
+        override fun setItem(key: String, value: String) {
+            items[key] = value
+        }
+    }
 
     private fun TestScope.reporter(
         endpointUrl: String,
-        consent: FakeTelemetryConsent = FakeTelemetryConsent(),
+        consent: TelemetryConsent = FakeTelemetryConsent(),
+        storage: Storage = FakeStorage(),
     ): TelemetryReporter = ChipboxTelemetryBindings.provideTelemetryReporter(
         platform = ChipboxTelemetryPlatform(
             endpoint = TelemetryEndpoint(endpointUrl, "test-token"),
@@ -120,7 +162,7 @@ class ChipboxTelemetryReporterTest {
             queuePath = "/telemetry/queue.jsonl".toPath(),
         ),
         session = TelemetrySession(),
-        installIdStore = InstallIdStore(FakeStorage()),
+        installIdStore = InstallIdStore(storage),
         consent = consent,
         appInfo = AppInfo(
             isDebug = false,

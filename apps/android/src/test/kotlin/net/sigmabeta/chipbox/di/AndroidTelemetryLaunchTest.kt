@@ -45,10 +45,7 @@ class AndroidTelemetryLaunchTest {
 
     /** The settings store, like the app's, is one per process: without this a test sees the last one's marker. */
     @BeforeTest
-    fun forgetCrashMarker(): Unit = withStorage { storage ->
-        storage.saveString(StoredCrashes.MARKER_KEY, "")
-        storage.savedStringFlow(StoredCrashes.MARKER_KEY).first { it == "" }
-    }
+    fun forgetCrashMarker() = store(StoredCrashes.MARKER_KEY, "")
 
     @AfterTest
     fun tearDown() = collector.close()
@@ -84,11 +81,36 @@ class AndroidTelemetryLaunchTest {
     }
 
     @Test
+    fun `an update keeps the Install id and an opt-out`() {
+        // As the old version stored them: today's constants could change without this test noticing.
+        store("telemetry.install_id", OldInstall.INSTALL_ID)
+        store("setting.telemetry.enabled", "false")
+
+        val sentWhileOff = collector.bodiesOfOneLaunch(updatedGraph()) {
+            assertFalse(runBlocking { telemetryConsent.enabled.first() })
+            recordSomething()
+        }
+
+        assertEquals(emptyList(), sentWhileOff)
+        assertEquals("false", stored("setting.telemetry.enabled"))
+        assertEquals(OldInstall.INSTALL_ID, stored("telemetry.install_id"))
+
+        // Turned on again, the same install reports under its old id.
+        val sent = collector.bodiesOfTwoLaunches(
+            first = graph(collector.endpoint, consent = true),
+            next = { updatedGraph() },
+            queue = queue,
+            expected = listOf("app_open"),
+        ) { }
+        assertEquals(setOf(OldInstall.INSTALL_ID), INSTALL_ID.findAll(sent).map { it.groupValues[1] }.toSet(), sent)
+    }
+
+    @Test
     fun `a crash in one launch is sent once by the next, without its message`() {
         val sent = collector.bodiesAfterACrash(
             launch = { graph(it, consent = true) },
             queue = queue,
-            savedMarker = { withStorage { it.savedStringFlow(StoredCrashes.MARKER_KEY).first() } },
+            savedMarker = { stored(StoredCrashes.MARKER_KEY) },
             crash = IOException("$PRIVATE_TEXT: not found"),
         )
 
@@ -128,6 +150,13 @@ class AndroidTelemetryLaunchTest {
         )
     }
 
+    private fun store(key: String, value: String): Unit = withStorage { storage ->
+        storage.saveString(key, value)
+        storage.savedStringFlow(key).first { it == value }
+    }
+
+    private fun stored(key: String): String? = withStorage { it.savedStringFlow(key).first() }
+
     private fun <T> withStorage(block: suspend (Storage) -> T): T = runBlocking {
         val scope = CoroutineScope(Dispatchers.IO)
         try {
@@ -145,9 +174,13 @@ class AndroidTelemetryLaunchTest {
     }
 
     /** The settings store is one per process, so each test sets the [consent] it needs. */
-    private fun graph(endpoint: TelemetryEndpoint, consent: Boolean) = createGraphFactory<ChipboxAppGraph.Factory>()
-        .create(FakeApplication(filesDir, noBackupFilesDir), APP_INFO, endpoint)
+    private fun graph(endpoint: TelemetryEndpoint, consent: Boolean) = updatedGraph(endpoint)
         .apply { telemetryConsent.setEnabled(consent) }
+
+    /** The graph over whatever is stored. */
+    private fun updatedGraph(endpoint: TelemetryEndpoint = collector.endpoint) =
+        createGraphFactory<ChipboxAppGraph.Factory>()
+            .create(FakeApplication(filesDir, noBackupFilesDir), APP_INFO, endpoint)
 
     private data object SomeScreen
 
@@ -163,6 +196,7 @@ class AndroidTelemetryLaunchTest {
 
     private companion object {
         const val PRIVATE_TEXT = "Private text"
+        val INSTALL_ID = Regex(""""key":"service.instance.id","value":\{"stringValue":"([^"]*)"""")
         val APP_INFO = AppInfo(
             isDebug = false,
             versionName = "test",
