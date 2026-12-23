@@ -187,7 +187,7 @@ class RealDirectorSetlistLoadTest {
         harness.request(SessionRequest.Start(listSession(SessionType.GAME)))
 
         harness.emit(GeneratorEvent.Emitting(producedMs = 300L, trackId = 1L)) // left over from the stopped render
-        harness.scheduler.advanceUntilIdle()
+        harness.scheduler.advanceTimeBy(59_000L) // reading the list may take a minute
 
         assertEquals(listOf(1L), harness.generator.startTrackCalls)
         assertTrue(harness.errors.isEmpty())

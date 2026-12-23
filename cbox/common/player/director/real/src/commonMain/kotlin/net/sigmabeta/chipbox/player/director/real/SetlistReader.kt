@@ -2,6 +2,7 @@ package net.sigmabeta.chipbox.player.director.real
 
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeoutOrNull
 import net.sigmabeta.chipbox.favorites.FavoritesRepository
 import net.sigmabeta.chipbox.models.Platform
 import net.sigmabeta.chipbox.models.Track
@@ -17,6 +18,10 @@ import net.sigmabeta.sage.logging.Hatchet
  *  short stings don't ambush the listener mid-shuffle. */
 private const val MIN_SHUFFLE_TRACK_MS = 10_000L
 
+/** How long reading a list may take before it counts as failed. Large lists on slow servers take a
+ *  while, but a server that never answers would leave the player loading forever. */
+private const val LIST_READ_TIMEOUT_MS = 60_000L
+
 /** Reads the tracks a [Session] is made of from the library it names. */
 internal class SetlistReader(
     private val repository: Repository,
@@ -26,10 +31,13 @@ internal class SetlistReader(
     private val hatchet: Hatchet,
 ) {
     /** The tracks [session] plays, in list order. Empty when there are none, or when they can't be
-     *  read: a failed read must reach the caller as "nothing to play", not end its coroutine with the
+     *  read in time: a failed read must reach the caller as "nothing to play", not end its coroutine with the
      *  old track already stopped. */
     suspend fun readTrackIds(session: Session): List<Long> = try {
-        getSetlistForSession(session)
+        withTimeoutOrNull(LIST_READ_TIMEOUT_MS) { getSetlistForSession(session) }
+            ?: emptyList<Long>().also {
+                hatchet.e("Reading the tracks for ${session.type} ${session.contentId} timed out.")
+            }
     } catch (e: CancellationException) {
         throw e
     } catch (@Suppress("TooGenericExceptionCaught") t: Throwable) {

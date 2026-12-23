@@ -478,6 +478,21 @@ class RealDirectorOverlapTest {
     }
 
     @Test
+    fun `a list that never loads is an error after a minute`() = runTest {
+        val harness = DirectorHarness(this)
+        harness.library.onGetTracks = { awaitCancellation() }
+        harness.request(SessionRequest.Start(listSession(SessionType.GAME)))
+
+        harness.scheduler.advanceTimeBy(59_000L)
+        assertTrue(harness.errors.isEmpty(), "a large list on a slow server is still given time")
+        harness.scheduler.advanceTimeBy(1_100L)
+
+        assertEquals(PlayerState.ERROR, harness.state())
+        assertEquals(listOf(PlaybackErrorReason.NO_TRACK_TO_PLAY), harness.errors.map { it.error.reason })
+        harness.release()
+    }
+
+    @Test
     fun `an underrun reported while the previous track loads after the tail does not end the session`() = runTest {
         val harness = DirectorHarness(this)
         harness.startPlaying(1L, 2L, position = 1)
