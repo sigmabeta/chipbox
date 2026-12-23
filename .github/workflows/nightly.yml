@@ -29,7 +29,7 @@ jobs:
   prepare:
     permissions:
       contents: read
-    uses: sigmabeta/sage/.github/workflows/nightly-prepare.yml@v14
+    uses: sigmabeta/sage/.github/workflows/nightly-prepare.yml@v15
     with:
       force: ${{ inputs.force || false }}
 
@@ -96,7 +96,7 @@ jobs:
     permissions:
       contents: write
       actions: read
-    uses: sigmabeta/sage/.github/workflows/nightly-publish.yml@v14
+    uses: sigmabeta/sage/.github/workflows/nightly-publish.yml@v15
     with:
       date: ${{ needs.prepare.outputs.date }}
       sha: ${{ needs.prepare.outputs.sha }}
