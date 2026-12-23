@@ -6,37 +6,6 @@ import kotlin.test.assertTrue
 
 class TelemetryCrashFieldsTest {
     @Test
-    fun `a JVM stack keeps its frames and exception types and drops every message`() {
-        val stack = """
-            java.lang.IllegalStateException: cannot read /storage/emulated/0/Music/alice/track.spc
-            and a second line of the message
-            	at net.sigmabeta.chipbox.reader.SpcReader.read(SpcReader.kt:42)
-            	at java.base/java.lang.Thread.run(Thread.java:1583)
-            	at net.sigmabeta.chipbox.R8.a(Unknown Source:3)
-            	Suppressed: java.lang.RuntimeException: close failed for Secret Title
-            		at java.io.FileInputStream.close(FileInputStream.java:10)
-            Caused by: java.io.FileNotFoundException: /storage/emulated/0/Music/alice/track.spc (No such file)
-            	at java.io.FileInputStream.open0(Native Method)
-            	... 3 more
-        """.trimIndent()
-
-        assertEquals(
-            """
-            java.lang.IllegalStateException
-            	at net.sigmabeta.chipbox.reader.SpcReader.read(SpcReader.kt:42)
-            	at java.base/java.lang.Thread.run(Thread.java:1583)
-            	at net.sigmabeta.chipbox.R8.a(Unknown Source:3)
-            	Suppressed: java.lang.RuntimeException
-            		at java.io.FileInputStream.close(FileInputStream.java:10)
-            Caused by: java.io.FileNotFoundException
-            	at java.io.FileInputStream.open0(Native Method)
-            	... 3 more
-            """.trimIndent(),
-            TelemetryCrashFields.stack(stack),
-        )
-    }
-
-    @Test
     fun `a printed JVM stack keeps its type and frames and drops every other line`() {
         val message = "cannot read /home/alice/notes.txt\nand a second line of the message"
         val printed = "java.lang.IllegalStateException: $message\n" + """
@@ -101,41 +70,106 @@ class TelemetryCrashFieldsTest {
     }
 
     @Test
-    fun `a line shaped like a frame but carrying text is dropped`() {
-        assertEquals(
-            "java.lang.Error",
-            TelemetryCrashFields.stack("java.lang.Error: x\n\tat a.B.c(Secret Title.spc)"),
-        )
-    }
-
-    @Test
-    fun `a browser frame whose function part carries text is dropped`() {
-        assertEquals(
-            "TypeError",
-            TelemetryCrashFields.stack(
-                "TypeError: x\n    at Secret Title (https://music.example.org/app/chipbox.js:1:2)",
-            ),
-        )
-    }
-
-    @Test
-    fun `a browser frame keeps its new, async and as-function prefixes`() {
+    fun `a V8 stack keeps the error's type and its frames, with each URL reduced`() {
         val stack = listOf(
-            "TypeError",
-            "    at new Foo (https://music.example.org/app/chipbox.js:1:2)",
+            "TypeError: Secret Title is undefined",
+            "    at open (https://music.example.org/app/chipbox.js:12:345)",
+            "    at new Viewer (https://music.example.org/chipbox.js:1:2)",
             "    at async bar (https://music.example.org/app/chipbox.js:3:4)",
             "    at Object.baz [as qux] (https://music.example.org/app/chipbox.js:5:6)",
+            "    at https://music.example.org/chipbox.js?v=3:4:5",
         ).joinToString("\n")
 
         assertEquals(
             listOf(
                 "TypeError",
-                "    at new Foo (https://…/chipbox.js:1:2)",
+                "    at open (https://…/chipbox.js:12:345)",
+                "    at new Viewer (https://…/chipbox.js:1:2)",
                 "    at async bar (https://…/chipbox.js:3:4)",
                 "    at Object.baz [as qux] (https://…/chipbox.js:5:6)",
+                "    at https://…/chipbox.js:4:5",
             ).joinToString("\n"),
-            TelemetryCrashFields.stack(stack),
+            browserStack("TypeError", "Secret Title is undefined", stack),
         )
+    }
+
+    @Test
+    fun `a Firefox or Safari stack is frames only`() {
+        val stack = listOf(
+            "map@[native code]",
+            "open@https://music.example.org/app/chipbox.js:12:345",
+            "@https://music.example.org/chipbox.js:7:8",
+            "global code@https://music.example.org/chipbox.js:9:1",
+        ).joinToString("\n")
+
+        assertEquals(
+            "open@https://…/chipbox.js:12:345\n@https://…/chipbox.js:7:8\nglobal code@https://…/chipbox.js:9:1",
+            browserStack("TypeError", "Secret Title", stack),
+        )
+    }
+
+    @Test
+    fun `a Safari stack can start with native or WASM code and have async frames`() {
+        val frames = "@https://music.example.org/chipbox.js:1:2\nasync play@https://music.example.org/chipbox.js:3:4"
+        val kept = "@https://…/chipbox.js:1:2\nasync play@https://…/chipbox.js:3:4"
+        val first = listOf(
+            "map@[native code]",
+            "@[native code]",
+            "<?>.wasm-function[12]@[wasm code]",
+            "render@wasm-function[12]",
+            "wasm-stub@skiko:wasm-function[12]",
+        )
+
+        first.forEach { assertEquals(kept, browserStack("RuntimeError", "x", "$it\n$frames"), it) }
+    }
+
+    @Test
+    fun `a message shaped like frames is not in a browser stack`() {
+        val message = "x\nalice@https://nas.example.org:1\n    at Secret (https://nas.example.org/zelda.js:1:2)"
+        val frame = "    at open (https://music.example.org/chipbox.js:1:2)"
+
+        assertEquals(
+            "TypeError\n    at open (https://…/chipbox.js:1:2)",
+            browserStack("TypeError", message, "TypeError: $message\n$frame"),
+        )
+        // The name was set after the stack was made.
+        assertEquals(
+            "TypeError\n    at open (https://…/chipbox.js:1:2)",
+            browserStack("TypeError", message, "Error: $message\n$frame"),
+        )
+        // An empty name: V8 prints the message alone.
+        assertEquals(
+            "Error\n    at open (https://…/chipbox.js:1:2)",
+            TelemetryCrashFields.browserStack("Error", "", message, "$message\n$frame"),
+        )
+        // The message was changed after the stack was made, so where it ends is unknown.
+        assertEquals("", browserStack("TypeError", "changed", "TypeError: $message\n$frame"))
+        assertEquals("", browserStack("TypeError", "", "Zelda: not found\n$frame"))
+        assertEquals("", browserStack("TypeError", "changed", "alice@https://nas.example.org:1\n$frame"))
+    }
+
+    @Test
+    fun `a browser stack without a message starts with its type`() {
+        assertEquals(
+            "TypeError\n    at open (https://…/chipbox.js:1:2)",
+            browserStack("TypeError", null, "TypeError\n    at open (https://music.example.org/chipbox.js:1:2)"),
+        )
+    }
+
+    @Test
+    fun `a browser frame whose function part carries text is dropped`() {
+        val stack = "TypeError: x\n    at Secret Title (https://music.example.org/chipbox.js:1:2)"
+
+        assertEquals("TypeError", browserStack("TypeError", "x", stack))
+    }
+
+    @Test
+    fun `a frame in the page itself keeps no part of the page's address`() {
+        assertEquals(
+            "TypeError\n    at https://…:12:3",
+            browserStack("TypeError", "x", "TypeError: x\n    at https://music.example.org/search/Secret%20Title:12:3"),
+        )
+        assertEquals("open@https://…:1:2", browserStack("TypeError", "x", "open@https://music.example.org/Secret:1:2"))
     }
 
     @Test
@@ -144,36 +178,10 @@ class TelemetryCrashFieldsTest {
     }
 
     @Test
-    fun `a browser stack keeps the error name and its frames, with each URL reduced`() {
-        val stack = listOf(
-            "TypeError: Secret Title is undefined",
-            "and more of the message",
-            "    at play (https://music.example.org/app/chipbox.js:12:345)",
-            "    at new Player (https://music.example.org/chipbox.js:1:2)",
-            "    at https://music.example.org/chipbox.js?v=3:4:5",
-            "play@https://music.example.org/app/chipbox.js:12:345",
-            "@https://music.example.org/chipbox.js:7:8",
-        ).joinToString("\n")
-
-        assertEquals(
-            listOf(
-                "TypeError",
-                "    at play (https://…/chipbox.js:12:345)",
-                "    at new Player (https://…/chipbox.js:1:2)",
-                "    at https://…/chipbox.js:4:5",
-                "play@https://…/chipbox.js:12:345",
-                "@https://…/chipbox.js:7:8",
-            ).joinToString("\n"),
-            TelemetryCrashFields.stack(stack),
-        )
-    }
-
-    @Test
     fun `a long stack is cut at a line boundary within the limit`() {
         val frame = "\tat net.sigmabeta.chipbox.Deep.recurse(Deep.kt:10)"
-        val stack = (listOf("java.lang.StackOverflowError") + List(1_000) { frame }).joinToString("\n")
 
-        val capped = TelemetryCrashFields.stack(stack)
+        val capped = TelemetryCrashFields.stack(listOf("java.lang.StackOverflowError") + List(1_000) { frame })
 
         assertTrue(capped.length <= TelemetryCrashFields.MAX_STACK_LENGTH, "length ${capped.length}")
         val lines = capped.lines()
@@ -190,4 +198,7 @@ class TelemetryCrashFieldsTest {
 
         assertEquals((5..19).map { "Tag$it" } + "unknown", kept)
     }
+
+    private fun browserStack(name: String, message: String?, stack: String) =
+        TelemetryCrashFields.browserStack(type = name, name = name, message = message, stack = stack)
 }

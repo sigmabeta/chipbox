@@ -38,5 +38,12 @@ kotlin {
                 implementation(libs.okio.fakefilesystem)
             }
         }
+
+        // Only there when the build has a JS target. BrowserCrashListeners takes the page's `window`.
+        matching { it.name == "jsMain" }.configureEach {
+            dependencies {
+                implementation(chipbox.kotlinx.browser)
+            }
+        }
     }
 }

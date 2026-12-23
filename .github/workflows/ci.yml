@@ -68,8 +68,8 @@ jobs:
     # Not pushed (no registry in v1). The release workflow builds the default `runtime` target from
     # source.
     #
-    # Only two modules have JS-only tests (:cbox:web:emulators and :cbox:common:player:cache:real),
-    # so pull requests run just those two module-qualified jsNodeTest tasks. Every other module's
+    # Only three modules have JS-only tests (:cbox:web:emulators, :cbox:common:player:cache:real and
+    # :cbox:common:telemetry:real), so pull requests run just those module-qualified jsNodeTest tasks. Every other module's
     # jsNodeTest only re-runs commonTest that the unit-test job's jvmTest already covers, and
     # linking all 32 JS test executables takes about two thirds of a cold web build, so the bare
     # `jsNodeTest` runs only on pushes to main and workflow_dispatch.
@@ -88,7 +88,7 @@ jobs:
       tool-cache-path: ~/emsdk
       tool-cache-key-files: docker/emsdk-version
       pre-build: scripts/ci/install-emsdk.sh
-      gradle-tasks: "${{ github.event_name == 'pull_request' && ':apps:js:verifyWebBundle :apps:server:installDist :cbox:web:emulators:jsNodeTest :cbox:common:player:cache:real:jsNodeTest' || ':apps:js:verifyWebBundle :apps:server:installDist jsNodeTest' }}"
+      gradle-tasks: "${{ github.event_name == 'pull_request' && ':apps:js:verifyWebBundle :apps:server:installDist :cbox:web:emulators:jsNodeTest :cbox:common:player:cache:real:jsNodeTest :cbox:common:telemetry:real:jsNodeTest' || ':apps:js:verifyWebBundle :apps:server:installDist jsNodeTest' }}"
       # --no-parallel avoids the cross-project npm configuration lock. Both daemons are capped at 4 GB
       # (gradle.properties), so SAGE's link service caps concurrent JS test-executable links at two
       # (~1.5-2 GB of live heap, about half the old peak with four links at once). The 4 GB cap holds
