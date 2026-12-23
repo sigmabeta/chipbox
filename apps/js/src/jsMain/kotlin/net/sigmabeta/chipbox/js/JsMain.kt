@@ -46,6 +46,7 @@ import net.sigmabeta.sage.telemetry.TelemetryHatchet
 import net.sigmabeta.sage.telemetry.installBrowserCrashListeners
 import net.sigmabeta.sage.ui.MapStringProvider
 import net.sigmabeta.sage.ui.perf.LocalLogger
+import net.sigmabeta.sage.ui.perf.isPerfMeasurementEnabled
 import net.sigmabeta.sage.ui.strings.loadStringTable
 import net.sigmabeta.sage.webshell.WindowHistory
 import net.sigmabeta.sage.webshell.installEscapeListener
@@ -104,6 +105,9 @@ fun main() {
         graph.telemetryReporter.start()
         errorForwarder.attach(graph.telemetryReporter.telemetry)
         graph.appScope.launch { crashes.attach(graph.telemetryReporter.telemetry, graph.telemetryConsent) }
+        // As on Android, only a development build times its composables: a slow one is logged as an
+        // error, which Telemetry would count.
+        isPerfMeasurementEnabled = graph.appInfo.isDebug
         // Install Coil's image loader before any Composable touches `LocalAsyncImagePainter` /
         // `rememberAsyncImagePainter`. Without this, JS has no http(s) fetcher and no Mapper to
         // prefix the server's relative photoUrl paths (`/api/games/{id}/cover`,

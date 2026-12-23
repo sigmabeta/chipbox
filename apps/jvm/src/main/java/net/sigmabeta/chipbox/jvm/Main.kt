@@ -7,6 +7,7 @@ import net.sigmabeta.chipbox.jvm.mediasession.createDesktopMediaControls
 import net.sigmabeta.chipbox.telemetry.startTelemetry
 import net.sigmabeta.sage.appdirs.appDataDir
 import net.sigmabeta.sage.telemetry.TelemetryEndpoint
+import net.sigmabeta.sage.ui.perf.isPerfMeasurementEnabled
 import java.io.File
 
 private const val LIBRARY_DB_NAME = "library.sqlite"
@@ -20,6 +21,9 @@ fun main() {
     val graph = buildGraph()
     // First, so that a crash while the app starts is kept too.
     graph.startTelemetry()
+    // As on Android, only a development build times its composables: a slow one is logged as an error,
+    // which Telemetry would count.
+    isPerfMeasurementEnabled = graph.appInfo.isDebug
     installMediaControls(graph)
     installSessionPersistence(graph)
     graph.playbackHistoryRecorder.observe()
