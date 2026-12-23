@@ -20,6 +20,7 @@ import net.sigmabeta.chipbox.player.director.SessionRequest
 import net.sigmabeta.chipbox.player.generator.Generator
 import net.sigmabeta.chipbox.player.generator.GeneratorEvent
 import net.sigmabeta.chipbox.player.generator.fake.FakeGenerator
+import net.sigmabeta.chipbox.player.speaker.Speaker
 import net.sigmabeta.chipbox.player.speaker.SpeakerEvent
 import net.sigmabeta.chipbox.player.speaker.fake.FakeSpeaker
 import net.sigmabeta.chipbox.playlists.PlaylistsRepository
@@ -39,6 +40,7 @@ internal class DirectorHarness(
     skipShortTracks: Boolean = true,
     dispatcher: CoroutineDispatcher = UnconfinedTestDispatcher(scope.testScheduler),
     wrapGenerator: (FakeGenerator) -> Generator = { it },
+    wrapSpeaker: (FakeSpeaker) -> Speaker = { it },
 ) {
     val generator = FakeGenerator()
     val speaker = FakeSpeaker()
@@ -48,7 +50,7 @@ internal class DirectorHarness(
 
     val director = RealDirector(
         generator = wrapGenerator(generator),
-        speaker = speaker,
+        speaker = wrapSpeaker(speaker),
         repository = library,
         playlistsRepository = playlists,
         favoritesRepository = favorites,
@@ -77,6 +79,9 @@ internal class DirectorHarness(
 
     suspend fun setlist(): List<Long> = director.setlistState().first().map { it.trackId }
 
+    suspend fun activeTrackIds(): List<Long> =
+        director.setlistState().first().filter { it.active }.map { it.trackId }
+
     suspend fun currentPosition(): Int? = director.sessionState().first()?.currentPosition
 
     suspend fun metadataTrackId(): Long? = director.metadataState().first()?.id
@@ -87,6 +92,12 @@ internal class DirectorHarness(
         emit(GeneratorEvent.Loading(ids[position]))
         emit(GeneratorEvent.Emitting(producedMs = 100L, trackId = ids[position]))
         emit(SpeakerEvent.Playing(0L))
+    }
+
+    /** The generator loads [trackId] and produces its first buffer. */
+    suspend fun load(trackId: Long) {
+        emit(GeneratorEvent.Loading(trackId))
+        emit(GeneratorEvent.Emitting(producedMs = 200L, trackId = trackId))
     }
 
     fun release() = director.release()

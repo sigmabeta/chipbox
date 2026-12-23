@@ -355,7 +355,9 @@ class RealDirector(
 
     /** Publish [next] as the live model: stamp the speaker's position onto the playback slice (so
      *  pause/resume and track-change reports anchor the notification's progress bar to actual
-     *  played audio) and re-emit the playback (and, when it changed, the session). */
+     *  played audio), derive whether skip-forward has somewhere to go (so no change to the session or
+     *  the setlist can leave the button behind), and re-emit the playback (and, when it changed, the
+     *  session). */
     private fun commit(next: Model) {
         val sessionChanged = model.session != next.session
         // Re-publish the setlist when its order/membership changes OR when the audible slot moves,
@@ -367,7 +369,10 @@ class RealDirector(
         // While a restore is pending the speaker hasn't played a frame (position 0), so anchor the
         // paused progress bar to the saved offset until the first play() seeks there for real.
         val position = next.pendingResumeMs ?: if (next.unheard) 0L else speaker.currentPositionMs()
-        val stampedPlayback = next.playback.copy(position = position)
+        val stampedPlayback = next.playback.copy(
+            position = position,
+            skipForwardAllowed = next.skipForwardAllowed(),
+        )
         model = next.copy(playback = stampedPlayback)
         directorScope.launch { playbackStateMutable.emit(stampedPlayback) }
         if (sessionChanged) {
@@ -993,17 +998,12 @@ class RealDirector(
                 modified = true,
             )
 
-            // Removing the track after the current one can make the current one the last, so the
-            // "next" affordance must be recomputed (mirrors setRepeatMode).
-            val skipAllowed = skipForwardAllowed(updatedSession, newSetlist)
-
             // The playing track is untouched, so no generator/speaker switch.
             commit(
                 model.copy(
                     setlist = newSetlist,
                     setlistSlotIds = newSlotIds,
                     session = updatedSession,
-                    playback = model.playback.copy(skipForwardAllowed = skipAllowed),
                 )
             )
         }
@@ -1046,20 +1046,9 @@ class RealDirector(
             if (session.repeatMode == mode) return@launch
 
             // Repeat is consulted lazily on the next track change, so this neither touches the
-            // setlist nor interrupts the current track. The one immediate effect is the
-            // skip-forward gate: repeat-all makes "next" available even on the last track (it
-            // wraps), so recompute and re-publish it as part of the same commit.
-            val updated = session.copy(repeatMode = mode)
-            val setlist = model.setlist
-            val skipAllowed = setlist
-                ?.let { skipForwardAllowed(updated, it) }
-                ?: model.playback.skipForwardAllowed
-            commit(
-                model.copy(
-                    session = updated,
-                    playback = model.playback.copy(skipForwardAllowed = skipAllowed),
-                )
-            )
+            // setlist nor interrupts the current track. The one immediate effect is on skip-forward:
+            // repeat-all makes "next" available even on the last track (it wraps).
+            commit(model.copy(session = session.copy(repeatMode = mode)))
         }
     }
 
@@ -1111,9 +1100,9 @@ class RealDirector(
         session.repeatMode == RepeatMode.ALL && setlist.isNotEmpty()
 
     /** Whether "skip forward" has somewhere to go: another track ahead, or a wrap to the top when
-     *  repeat-all is on. Drives both the UI's enabled state and the [skipForward] no-op guard. */
-    private fun skipForwardAllowed(session: Session, setlist: List<Long>): Boolean =
-        !isLast(session, setlist) || wrapsAtEnd(session, setlist)
+     *  repeat-all is on. The UI's enabled state; [skipForward] applies the same gate. */
+    private fun Model.skipForwardAllowed(): Boolean =
+        session != null && setlist != null && (!isLast(session, setlist) || wrapsAtEnd(session, setlist))
 
     /** Slot the generator is on, from the live setlist position; see [Model.audibleSlotId] for the
      *  one being heard. */
@@ -1271,13 +1260,12 @@ class RealDirector(
         // A new track is loading: we now expect audio, so start guarding for a stall and reset the
         // render-progress mark this track will be measured against.
         val armed = m.copy(lastRenderProgressMs = 0L, startStage = StartStage.NONE)
-        val skipForwardAllowed = skipForwardAllowed(session, setlist)
 
         // Already mid-playback (audio flowing) or mid-buffer (starved), or paused with the previous
         // track still to be heard: a track change is in flight. Don't force a state — the speaker
         // decides PLAYING vs BUFFERING by whether audio keeps flowing, and the now-playing metadata
         // updates when the new track's first buffer plays (SpeakerEvent.TrackChange). Just reset the
-        // high-water mark, cache progress, and skip-forward gate.
+        // high-water mark and cache progress.
         if (m.isLoadingAhead()) {
             hatchet.i(
                 "handleGeneratorLoading(track=${event.trackId}): " +
@@ -1287,7 +1275,6 @@ class RealDirector(
                 playback = m.playback.copy(
                     generatorProducedMs = 0L,
                     cachedMs = 0L,
-                    skipForwardAllowed = skipForwardAllowed,
                 ),
             ).with(Effect.ArmWatchdog)
         }
@@ -1314,7 +1301,6 @@ class RealDirector(
                     state = PlayerState.PAUSED,
                     generatorProducedMs = 0L,
                     cachedMs = 0L,
-                    skipForwardAllowed = skipForwardAllowed,
                 ),
             ).with(Effect.EmitMetadata(newTrack))
         }
@@ -1328,7 +1314,6 @@ class RealDirector(
                 state = PlayerState.BUFFERING,
                 generatorProducedMs = 0L,
                 cachedMs = 0L,
-                skipForwardAllowed = skipForwardAllowed,
             ),
         ).with(Effect.ArmWatchdog, Effect.EmitMetadata(newTrack))
     }

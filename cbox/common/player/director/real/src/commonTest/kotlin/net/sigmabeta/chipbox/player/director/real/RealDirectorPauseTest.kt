@@ -357,12 +357,6 @@ class RealDirectorPauseTest {
         harness.release()
     }
 
-    /** The generator loads [trackId] and produces its first buffer. */
-    private suspend fun DirectorHarness.load(trackId: Long) {
-        emit(GeneratorEvent.Loading(trackId))
-        emit(GeneratorEvent.Emitting(producedMs = 200L, trackId = trackId))
-    }
-
     /** The tail plays, no stall is reported however long it takes, and draining it ends the session. */
     private suspend fun DirectorHarness.assertPlaysOutTheTail() {
         assertEquals(PlayerState.ENDING, state())
