@@ -91,6 +91,75 @@ class RealDirectorOverlapTest {
         harness.release()
     }
 
+    // ---- seeking once the generator has moved on ----
+
+    @Test
+    fun `a seek after the generator has moved on seeks in the track being heard`() = runTest {
+        val harness = DirectorHarness(this)
+        harness.startPlaying(1L, 2L)
+        harness.emit(GeneratorEvent.TrackChange)
+        harness.load(2L)
+
+        harness.request(SessionRequest.Seek(30_000L))
+        assertEquals(30_000L, harness.playback().position)
+        harness.load(1L)
+
+        assertEquals(listOf(1L, 2L, 1L), harness.generator.startTrackCalls)
+        assertEquals(listOf(30_000L), harness.generator.seekCalls)
+        harness.assertOnTrack(1L)
+        harness.emit(SpeakerEvent.Playing(30_000L))
+        assertEquals(PlayerState.PLAYING, harness.state())
+        harness.release()
+    }
+
+    @Test
+    fun `a paused seek after the generator has moved on resumes in the track being heard`() = runTest {
+        val harness = DirectorHarness(this)
+        harness.startPlaying(1L, 2L)
+        harness.request(SessionRequest.Pause)
+        harness.emit(GeneratorEvent.TrackChange)
+        harness.load(2L)
+
+        harness.request(SessionRequest.Seek(30_000L))
+        harness.load(1L)
+        assertEquals(PlayerState.PAUSED, harness.state())
+        harness.request(SessionRequest.Play)
+
+        assertEquals(listOf(30_000L), harness.generator.seekCalls)
+        harness.assertOnTrack(1L)
+        harness.release()
+    }
+
+    @Test
+    fun `a seek while the skipped-to track loads is applied once it has`() = runTest {
+        val harness = DirectorHarness(this)
+        harness.startPlaying(1L, 2L)
+        harness.request(SessionRequest.SkipForward)
+
+        harness.request(SessionRequest.Seek(30_000L))
+        assertTrue(harness.generator.seekCalls.isEmpty(), "there is no source to seek in yet")
+        harness.load(2L)
+
+        assertEquals(listOf(30_000L), harness.generator.seekCalls)
+        harness.release()
+    }
+
+    @Test
+    fun `a seek while the last track plays out loads it again`() = runTest {
+        val harness = DirectorHarness(this)
+        harness.startPlaying(1L)
+        harness.emit(GeneratorEvent.TrackChange)
+
+        harness.request(SessionRequest.Seek(20_000L))
+        harness.load(1L)
+        harness.emit(SpeakerEvent.Playing(20_000L))
+
+        assertEquals(listOf(1L, 1L), harness.generator.startTrackCalls, "the stopped generator has no source")
+        assertEquals(listOf(20_000L), harness.generator.seekCalls)
+        assertEquals(PlayerState.PLAYING, harness.state())
+        harness.release()
+    }
+
     // ---- pause and play in quick succession ----
 
     @Test
@@ -300,6 +369,52 @@ class RealDirectorOverlapTest {
         harness.emit(SpeakerEvent.Playing(0L))
 
         assertEquals(PlayerState.PLAYING, harness.state())
+        harness.release()
+    }
+
+    // ---- play before a saved offset can be sought to ----
+
+    @Test
+    fun `play while a restored session loads plays it at the saved offset once loaded`() = runTest {
+        val harness = DirectorHarness(this)
+        harness.request(SessionRequest.Restore(setlistSession(listOf(1L)), positionMs = 30_000L))
+
+        harness.request(SessionRequest.Play)
+        harness.load(1L)
+        harness.emit(SpeakerEvent.Playing(30_000L))
+
+        assertEquals(PlayerState.PLAYING, harness.state())
+        assertEquals(listOf(30_000L), harness.generator.seekCalls)
+        harness.release()
+    }
+
+    @Test
+    fun `play between a restored track's load and its first buffer keeps the saved offset`() = runTest {
+        val harness = DirectorHarness(this)
+        harness.request(SessionRequest.Restore(setlistSession(listOf(1L)), positionMs = 30_000L))
+        harness.emit(GeneratorEvent.Loading(1L))
+
+        harness.request(SessionRequest.Play)
+        assertTrue(harness.generator.seekCalls.isEmpty(), "there is no source to seek in yet")
+        harness.emit(GeneratorEvent.Emitting(producedMs = 100L, trackId = 1L))
+
+        assertEquals(listOf(30_000L), harness.generator.seekCalls)
+        harness.release()
+    }
+
+    @Test
+    fun `play right after a paused seek in a finished track starts at the seek`() = runTest {
+        val harness = DirectorHarness(this)
+        harness.startPlaying(1L)
+        harness.emit(GeneratorEvent.TrackChange)
+        harness.request(SessionRequest.Pause)
+
+        harness.request(SessionRequest.Seek(20_000L))
+        harness.request(SessionRequest.Play)
+        harness.load(1L)
+
+        assertEquals(listOf(20_000L), harness.generator.seekCalls)
+        assertEquals(PlayerState.BUFFERING, harness.state())
         harness.release()
     }
 
