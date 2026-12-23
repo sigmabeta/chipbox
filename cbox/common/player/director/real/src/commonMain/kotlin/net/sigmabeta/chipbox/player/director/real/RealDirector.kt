@@ -7,10 +7,8 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.channels.BufferOverflow
-import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
-import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.merge
@@ -489,8 +487,7 @@ class RealDirector(
             cancelStallWatchdog()
             if (!isColdStart) generator.stop()
 
-            val setlistForSession = getSetlistForSession(session)
-                .let { if (session.shuffled) it.shuffled() else it }
+            val setlistForSession = resolveSetlist(session)
             if (startedAs != cutOver) return@launch
 
             startFrom(session, setlistForSession, switchSpeaker = previousState.hasActiveAudio())
@@ -502,11 +499,14 @@ class RealDirector(
     private suspend fun startFrom(session: Session, setlist: List<Long>, switchSpeaker: Boolean) {
         val startedAs = cutOver
         val firstTrackId = when {
+            // Nothing was found to play, or the list couldn't be read.
+            setlist.isEmpty() -> null
+
             session.startingTrackId != null -> session.startingTrackId
 
-            session.currentPosition != null -> setlist[session.currentPosition!!]
+            session.currentPosition != null -> setlist.getOrNull(session.currentPosition!!)
 
-            session.startingPosition != null -> setlist[session.startingPosition!!]
+            session.startingPosition != null -> setlist.getOrNull(session.startingPosition!!)
 
             // SINGLE_TRACK is a self-contained "play this one track" session — contentId is
             // already the track id, no position hint needed from the caller. Default to
@@ -516,11 +516,14 @@ class RealDirector(
             else -> null
         }
         if (firstTrackId == null) {
-            emitError(PlaybackError(PlaybackErrorReason.NO_TRACK_TO_PLAY, "Unable to find a track id to play."))
+            failStart(session, stopSpeaker = switchSpeaker)
             return
         }
 
-        val startingPosition = session.startingPosition ?: setlist.indexOfFirst { it == firstTrackId }
+        // A caller that names both a track and a position means the track: its list may have been
+        // read before the library changed, or be ordered differently.
+        val startingPosition = session.startingPosition?.takeIf { setlist.getOrNull(it) == firstTrackId }
+            ?: setlist.indexOf(firstTrackId)
         commit(
             model.copy(
                 session = session,
@@ -538,6 +541,22 @@ class RealDirector(
             // manager isn't initialised until the generator's first setSampleRate lands.
             switchSpeaker(firstTrackId)
         }
+    }
+
+    /** End a [start] that found nothing to play in an error. The outgoing session stays loaded, so
+     *  play restarts its track. The error names no track: the outgoing one didn't cause it. */
+    private suspend fun failStart(session: Session, stopSpeaker: Boolean) {
+        val error = PlaybackError(
+            PlaybackErrorReason.NO_TRACK_TO_PLAY,
+            "No track to play for ${session.type} ${session.contentId}.",
+        )
+        hatchet.e("Error: ${error.detail}")
+        // All Tracks over an empty or unreadable library with nothing playing reports the error but
+        // leaves the player idle, rather than putting a player with no track on screen.
+        val staysIdle = session.type == SessionType.ALL_TRACKS && model.playback.state == PlayerState.IDLE
+        commit(if (staysIdle) model.copy(startStage = StartStage.NONE) else model.failed(error))
+        publishError(error, trackId = null)
+        if (stopSpeaker) speaker.stop()
     }
 
     /**
@@ -568,31 +587,29 @@ class RealDirector(
 
     private fun restore(session: Session, positionMs: Long) {
         directorScope.launch {
+            if (!canRestore()) {
+                hatchet.i("restore: a session is already playing or loading; ignoring.")
+                return@launch
+            }
+            val restoredAs = cutOver
+
             // A restored session carries its exact saved order in explicitSetlist (the persister
             // captured the live setlist). Replay it literally — no re-resolve, no re-shuffle — so
             // resume is faithful (incl. shuffled and user-modified setlists). Only a session with
             // no saved order (legacy snapshot / game/artist) falls back to resolving from contentId.
             val setlistForSession = session.explicitSetlist?.takeIf { it.isNotEmpty() }
-                ?: getSetlistForSession(session).let { if (session.shuffled) it.shuffled() else it }
+                ?: resolveSetlist(session)
+            if (restoredAs != cutOver || !canRestore()) {
+                hatchet.i("restore: overtaken by a newer request; ignoring.")
+                return@launch
+            }
 
             if (setlistForSession.isEmpty()) {
                 hatchet.w("restore: session resolved to an empty setlist; nothing to restore.")
                 return@launch
             }
 
-            // Mirror start()'s starting-track resolution, but record the saved offset so the first
-            // buffer lands paused (see reduceGeneratorEmitting) and the first play() seeks here.
-            commit(
-                model.copy(
-                    session = session,
-                    setlist = setlistForSession,
-                    setlistSlotIds = mintSlotIds(setlistForSession.size),
-                    audibleSlotId = null,
-                    consecutiveFailures = 0,
-                    pendingResumeMs = positionMs.coerceAtLeast(0L),
-                ),
-            )
-
+            // Mirror start()'s starting-track resolution.
             val firstTrackId = when {
                 session.startingTrackId != null -> session.startingTrackId
                 session.currentPosition != null -> setlistForSession.getOrNull(session.currentPosition!!)
@@ -600,33 +617,33 @@ class RealDirector(
                 session.type == SessionType.SINGLE_TRACK -> session.contentId
                 else -> null
             }
-
-            if (firstTrackId == null) {
+            val startingPosition = setlistForSession.indexOf(firstTrackId)
+            if (firstTrackId == null || startingPosition < 0) {
                 hatchet.w("restore: could not resolve a track to restore; ignoring.")
-                commit(
-                    model.copy(
-                        session = null,
-                        setlist = null,
-                        setlistSlotIds = null,
-                        audibleSlotId = null,
-                        pendingResumeMs = null,
-                    ),
-                )
                 return@launch
             }
 
-            val startingPosition = setlistForSession.indexOfFirst { it == firstTrackId }
-                .takeIf { it >= 0 } ?: 0
+            // Record the saved offset so the track loads into PAUSED (see reduceGeneratorLoading) and
+            // the first play() seeks there.
             commit(
                 model.copy(
-                    session = session.copy(currentPosition = startingPosition),
-                    audibleSlotId = model.setlistSlotIds?.getOrNull(startingPosition),
+                    session = session,
+                    setlist = setlistForSession,
+                    setlistSlotIds = mintSlotIds(setlistForSession.size),
+                    consecutiveFailures = 0,
                     startStage = StartStage.LOADING,
-                    renderFinished = false,
-                ),
+                ).cutTo(startingPosition).copy(pendingResumeMs = positionMs.coerceAtLeast(0L)),
             )
             generator.startTrack(firstTrackId)
         }
+    }
+
+    /** A restore brings the last session back when there is none. It never replaces one the user has
+     *  since started, whether that was already playing when the restore arrived or was asked for
+     *  while the restore's list was being read. */
+    private fun canRestore(): Boolean {
+        val state = model.playback.state
+        return (state == PlayerState.IDLE || state == PlayerState.STOPPED) && model.startStage == StartStage.NONE
     }
 
     private fun PlayerState.hasActiveAudio(): Boolean = when (this) {
@@ -829,6 +846,7 @@ class RealDirector(
     }
 
     private suspend fun seekTo(positionMs: Long) {
+        if (model.startStage == StartStage.RESOLVING) return
         // Seeking while paused must not resume playback. Stash the target as a pending resume
         // offset (the same machinery a restored session uses) and anchor the paused progress bar
         // to it via commit; no audio moves until the next play() consumes the offset as a seek.
@@ -854,9 +872,13 @@ class RealDirector(
         if (reloadedAs == cutOver) generator.startTrack(trackId)
     }
 
+    /** The session a skip moves within: none while another one's list is being read, since the skip
+     *  would start the outgoing session up again. */
+    private fun sessionToMoveIn(): Session? = model.session.takeIf { model.startStage != StartStage.RESOLVING }
+
     private fun skipForward() {
         directorScope.launch {
-            val session = model.session ?: return@launch
+            val session = sessionToMoveIn() ?: return@launch
             val setlist = model.setlist ?: return@launch
             val atLast = isLast(session, setlist)
             // Honour the same gate the UI is showing (skipForwardAllowed): at the end of the
@@ -871,7 +893,7 @@ class RealDirector(
 
     private fun skipBack() {
         directorScope.launch {
-            val session = model.session ?: return@launch
+            val session = sessionToMoveIn() ?: return@launch
             val setlist = model.setlist ?: return@launch
             val withinTrackPosition = model.playback.position
             val setlistPosition = session.currentPosition ?: 0
@@ -912,7 +934,7 @@ class RealDirector(
 
     private fun playPosition(position: Int) {
         directorScope.launch {
-            val session = model.session ?: return@launch
+            val session = sessionToMoveIn() ?: return@launch
             val setlist = model.setlist ?: return@launch
             if (position !in setlist.indices) return@launch
             // Tapping the already-playing track is a no-op rather than a disruptive restart.
@@ -1106,6 +1128,18 @@ class RealDirector(
         return m.setlist?.getOrNull(position)
     }
 
+    /** The tracks [session] plays, in play order. Empty when there are none, or when they can't be
+     *  read: a failed read must reach the caller as "nothing to play", not end its coroutine with the
+     *  old track already stopped. */
+    private suspend fun resolveSetlist(session: Session): List<Long> = try {
+        getSetlistForSession(session).let { if (session.shuffled) it.shuffled() else it }
+    } catch (e: CancellationException) {
+        throw e
+    } catch (@Suppress("TooGenericExceptionCaught") t: Throwable) {
+        hatchet.e("Couldn't read the tracks for ${session.type} ${session.contentId}: $t")
+        emptyList()
+    }
+
     private suspend fun getSetlistForSession(session: Session): List<Long> {
         // Only filter when the user is actually shuffling and has opted in. Non-shuffled playback
         // (and explicit/single-track setlists, which we have no lengths for here) is untouched.
@@ -1158,19 +1192,17 @@ class RealDirector(
     // With skipShort, the length filter runs in the query; an empty filtered read falls back to the
     // unfiltered ids so all-short libraries still play (the "never to nothing" rule).
     private suspend fun getTrackListForAllTracks(skipShort: Boolean): List<Long> {
-        if (!skipShort) return repository.getAllTrackIds().succeededIds()
-        val kept = repository.getAllTrackIds(MIN_SHUFFLE_TRACK_MS)
-            .filter { it is Data.Succeeded || it is Data.Empty }
-            .map { (it as? Data.Succeeded)?.data.orEmpty() }
-            .first()
-        return kept.ifEmpty { repository.getAllTrackIds().succeededIds() }
+        val kept = readAllTrackIds(minLengthMs = MIN_SHUFFLE_TRACK_MS.takeIf { skipShort })
+        return if (skipShort && kept.isEmpty()) readAllTrackIds(minLengthMs = null) else kept
     }
 
-    // Mirrors the old filter/first chain: wait through Loading and ignore Empty/Failed, taking the
-    // first successful list (so a failed or empty read never starts the session, as before).
-    private suspend fun Flow<Data<List<Long>>>.succeededIds(): List<Long> = filter { it is Data.Succeeded }
-        .map { (it as Data.Succeeded).data }
-        .first()
+    // The first settled answer: an empty or failed read is final for this session, rather than waiting
+    // for a later emission that may never come (or that starts playback long after the user asked).
+    private suspend fun readAllTrackIds(minLengthMs: Long?): List<Long> {
+        val settled = repository.getAllTrackIds(minLengthMs).first { it !is Data.Loading }
+        check(settled !is Data.Failed) { "All Tracks read failed: ${(settled as Data.Failed).message}" }
+        return (settled as? Data.Succeeded)?.data.orEmpty()
+    }
 
     // ---- generator-event reducers ----
 
@@ -1180,11 +1212,15 @@ class RealDirector(
     }
 
     /** Whether [event] is left over from a render the user has already moved on from. */
-    private fun isStale(m: Model, event: GeneratorEvent): Boolean = when (event) {
-        // The end of the outgoing track must not advance the session that replaced it.
-        GeneratorEvent.TrackChange -> m.startStage != StartStage.NONE
+    private fun isStale(m: Model, event: GeneratorEvent): Boolean = when {
+        // The generator was stopped when the new session was asked for. Whatever it had already
+        // reported must not start the outgoing session's next track, nor arm the stall guard.
+        m.startStage == StartStage.RESOLVING -> true
 
-        is GeneratorEvent.Loading -> currentTrackId(m).let { it != null && it != event.trackId }
+        // The end of the outgoing track must not advance the session that replaced it.
+        event is GeneratorEvent.TrackChange -> m.startStage != StartStage.NONE
+
+        event is GeneratorEvent.Loading -> currentTrackId(m).let { it != null && it != event.trackId }
 
         else -> false
     }
@@ -1572,14 +1608,6 @@ class RealDirector(
         startStage = StartStage.NONE,
         pausedForFocus = false,
     )
-
-    /** Imperative-path error: publish [error], log it, and move the live model to
-     *  [PlayerState.ERROR]. Used by transport methods (which aren't reducers). */
-    private suspend fun emitError(error: PlaybackError, trackId: Long? = currentTrackId(model)) {
-        hatchet.e("Error: ${error.detail}")
-        publishError(error, trackId)
-        commit(model.failed(error))
-    }
 
     /** The error for a session or setlist that went missing mid-playback. */
     private fun invalidSessionError(session: Session?): PlaybackError = PlaybackError(
