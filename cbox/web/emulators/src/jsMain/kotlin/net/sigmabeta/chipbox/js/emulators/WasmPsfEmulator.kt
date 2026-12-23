@@ -9,7 +9,6 @@ import net.sigmabeta.chipbox.js.wasm.ChipboxPsfModule
 import net.sigmabeta.chipbox.js.wasm.loadChipboxPsf
 import net.sigmabeta.chipbox.js.wasm.PsfWasmCore
 import net.sigmabeta.chipbox.js.wasm.mirrorDirToMemfs
-import net.sigmabeta.chipbox.player.common.SHORTS_PER_FRAME
 import net.sigmabeta.chipbox.player.emulators.Emulator
 import okio.FileSystem
 import okio.Path.Companion.toPath
@@ -90,15 +89,13 @@ class WasmPsfEmulator(
 
     override fun generateBufferInternal(buffer: ShortArray, framesPerBuffer: Int): Int {
         val core = core ?: return 0
-        val pcm = try {
-            core.play(framesPerBuffer)
+        return try {
+            // Renders straight into the caller's buffer (one WASM-heap copy); no temporary array.
+            core.play(framesPerBuffer, buffer)
         } catch (t: Throwable) {
             lastErrorMessage = t.message ?: t::class.simpleName
-            return 0
-        } ?: return 0
-        val toCopy = minOf(pcm.size, buffer.size)
-        pcm.copyInto(buffer, 0, 0, toCopy)
-        return toCopy / SHORTS_PER_FRAME
+            0
+        }
     }
 
     override fun teardownInternal() {
