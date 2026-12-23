@@ -8,6 +8,7 @@ import kotlinx.coroutines.async
 import net.sigmabeta.chipbox.js.wasm.ChipboxGmeModule
 import net.sigmabeta.chipbox.js.wasm.GmeWasmCore
 import net.sigmabeta.chipbox.js.wasm.loadChipboxGme
+import net.sigmabeta.chipbox.player.common.SHORTS_PER_FRAME
 import net.sigmabeta.chipbox.player.emulators.Emulator
 import okio.FileSystem
 import okio.Path.Companion.toPath
@@ -120,8 +121,6 @@ class WasmGmeEmulator(
     override fun getSampleRateInternal(): Int = loadedSampleRate
 
     companion object {
-        private const val SHORTS_PER_FRAME = 2
-
         // Cached module reference, populated by the first successful `loadChipboxGme()`. Held
         // statically so every WasmGmeEmulator instance shares the same WASM module — libgme is
         // one library; multiple Kotlin objects, one C-side singleton.

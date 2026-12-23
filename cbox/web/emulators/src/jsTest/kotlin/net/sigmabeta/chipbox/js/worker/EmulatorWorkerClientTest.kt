@@ -36,6 +36,15 @@ class EmulatorWorkerClientTest {
     }
 
     @Test
+    fun startingTheWorkerClearsTheStartTimeout() = runTest {
+        val harness = Harness()
+
+        harness.started(this)
+
+        assertEquals(0, harness.timers.scheduled, "the start timeout is cleared once the worker answers")
+    }
+
+    @Test
     fun aSecondCallerWaitingOnTheFirstStartGetsTheWorkerWhenTheFirstIsCancelled() = runTest {
         val harness = Harness()
         val first = launch { harness.client.ensureStarted() }
@@ -69,6 +78,30 @@ class EmulatorWorkerClientTest {
         val second = launch { harness.client.ensureStarted() }
         runCurrent()
         assertEquals(2, harness.workers.size)
+        harness.workers[1].answerPings()
+        second.join()
+        assertFalse(harness.workers[1].terminated)
+    }
+
+    @Test
+    fun aMalformedStartReplyFailsTheStartLosesTheWorkerAndTheNextUseStartsAFreshOne() = runTest {
+        val harness = Harness()
+        val start = launch {
+            val failure = assertFailsWith<EmulatorWorkerException> { harness.client.ensureStarted() }
+            assertTrue("malformed 'pong'" in (failure.message ?: ""), failure.message)
+        }
+        runCurrent()
+        val pingId = harness.workers[0].posted.single().id as Int
+        val raw: dynamic = js("({ type: 'pong' })")
+        raw.id = pingId
+        harness.workers[0].deliverRaw(raw)
+        runCurrent()
+
+        assertTrue(start.isCompleted, "a malformed start reply fails the start at once instead of hanging")
+        assertTrue(harness.workers[0].terminated, "the worker that sent a malformed start reply is replaced")
+        val second = launch { harness.client.ensureStarted() }
+        runCurrent()
+        assertEquals(2, harness.workers.size, "the next use starts a fresh worker")
         harness.workers[1].answerPings()
         second.join()
         assertFalse(harness.workers[1].terminated)
@@ -414,10 +447,15 @@ class EmulatorWorkerClientTest {
     /** Timers that run only when the test says so; [now] is the fake clock in ms. */
     class FakeTimers {
         var now = 0.0
-        private val due = mutableListOf<Pair<Double, () -> Unit>>()
+        private val due = mutableListOf<Timer>()
 
-        fun schedule(ms: Int, block: () -> Unit) {
-            due += (now + ms) to block
+        private class Timer(val at: Double, val block: () -> Unit)
+
+        /** Schedules [block] and returns the handle that cancels it. */
+        fun schedule(ms: Int, block: () -> Unit): () -> Unit {
+            val timer = Timer(now + ms, block)
+            due += timer
+            return { due.remove(timer) }
         }
 
         /** Timers waiting to run. */
@@ -427,10 +465,10 @@ class EmulatorWorkerClientTest {
         fun runDue(ms: Int) {
             val target = now + ms
             while (true) {
-                val next = due.filter { it.first <= target }.minByOrNull { it.first } ?: break
+                val next = due.filter { it.at <= target }.minByOrNull { it.at } ?: break
                 due.remove(next)
-                now = next.first
-                next.second()
+                now = next.at
+                next.block()
             }
             now = target
         }

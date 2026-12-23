@@ -136,8 +136,8 @@ sageJsEmscripten {
 // scripts/ci/verify-web-bundle.sh, which CI/Docker invoke directly.
 tasks.register("verifyWebBundle") {
     description = "Asserts the production web bundle contains index.html, chipbox.js, build-info.js, " +
-        "telemetry-config.js, the emulator worker bundle chipbox-worker.js, and all " +
-        "nine emulator loader/WASM pairs."
+        "telemetry-config.js, the emulator worker bundle chipbox-worker.js (without Skiko), and " +
+        "all nine emulator loader/WASM pairs."
     group = "verification"
     dependsOn("jsBrowserDistribution")
     val distDir = layout.buildDirectory.dir("dist/js/productionExecutable")
@@ -158,6 +158,10 @@ tasks.register("verifyWebBundle") {
         val dir = distDir.get().asFile
         val missing = requiredFiles.filterNot { File(dir, it).isFile }
         check(missing.isEmpty()) { "Web bundle at $dir is missing: ${missing.joinToString()}" }
+        val worker = File(dir, "chipbox-worker.js")
+        check(!worker.readText().contains("skiko", ignoreCase = true)) {
+            "chipbox-worker.js contains Skiko; the emulator worker bundle must stay free of Compose/Skiko"
+        }
         logger.lifecycle(
             "Web bundle OK: index.html + chipbox.js + build-info.js + telemetry-config.js + chipbox-worker.js + " +
                 "$emulatorCount loader/WASM pairs.",

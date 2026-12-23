@@ -430,7 +430,9 @@ saved snapshot, and reloading a tab restores that snapshot.
   `scripts/ci/verify-docker-release.sh` statically pins the platform stages,
   both-arch release wiring, no-push/no-artifact rule, build-identity args,
   digest-pinned base images, and native-lib architecture check.
-- CI: the `web` job (after `static-analysis`) calls SAGE's reusable `web.yml`.
+- CI: the `js-lint` job lints the JS-only modules (`:apps:js`, `:apps:js-worker`,
+  `:cbox:web:emulators`) with `-Psage.js=true`, which `static-analysis` never enables, and
+  uploads its reports. The `web` job (after `static-analysis`) calls SAGE's reusable `web.yml`.
   It sets up JDK 21, Node + Yarn from `docker/`, a cached pinned emsdk
   (`~/emsdk`, installed by `scripts/ci/install-emsdk.sh`), and the Gradle cache;
   one Gradle run builds WASM + the bundle + the server distribution; on pushes to
@@ -447,7 +449,8 @@ saved snapshot, and reloading a tab restores that snapshot.
   about half the ~3-3.5 GB peak with four) and turn off Kotlin/JS IR incremental linking
   (`-Pkotlin.incremental.js.ir=false`; a fresh runner never reuses
   per-executable caches). Locally `gradle.properties` stays at 4 GB with
-  incremental linking on. Then `scripts/ci/verify-web-bundle.sh`,
+  incremental linking on. Then `scripts/ci/verify-web-bundle.sh` (which also rejects a
+  `chipbox-worker.js` containing Skiko, keeping Compose/Skiko out of the worker bundle),
   an upload of the distribution, the Dockerfile's `smoke` target built from that
   distribution for amd64 **without pushing**, and `scripts/ci/web-image-smoke.sh`
   (`/api/health`, `/`, `/chipbox.js`, all nine `/wasm` loader/WASM pairs, and the

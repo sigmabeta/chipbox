@@ -114,7 +114,7 @@ scripts/ci/verify.sh --web                    # opt-in web suite (WASM bundle + 
   see `scripts/benchmark/web-scroll/README.md`).
 - `scripts/ci/verify.sh unit-test` and CI's `unit-test` job run `jvmTest`,
   `buildLogicTest`, and explicit module test paths (`:cbox:android:services:api:testDebugUnitTest`,
-  `:testing:host-bench:test`, `:apps:jvm:test`, `:apps:server:test`,
+  `:testing:host-bench:test`, `:apps:jvm:test`, `:apps:server:test`, `:apps:cli:test`,
   `:apps:android:testDebugUnitTest`). Never use a bare `testDebugUnitTest`
   selector in the gate: it re-records Paparazzi goldens on screenshot modules.
 

@@ -3,6 +3,7 @@ package net.sigmabeta.chipbox.player.emulators
 import net.sigmabeta.chipbox.player.common.NO_AUDIO_ERROR_MESSAGE
 import net.sigmabeta.chipbox.player.common.RenderCommit
 import net.sigmabeta.chipbox.player.common.RenderCommitGate
+import net.sigmabeta.chipbox.player.common.SHORTS_PER_FRAME
 
 /**
  * A render driven one buffer at a time through [RenderCommitGate], with the committed frames
@@ -117,9 +118,5 @@ class ChunkedRender(private val emulator: Emulator, chunkFrames: Int) {
         val last = if (pendingFrames > 0 || pendingZeros > 0L) takeChunk() else null
         ended = true
         return listOfNotNull(last, Output.End(error, gate.loudnessLufs, gate.truePeakDbtp, trimmed))
-    }
-
-    companion object {
-        private const val SHORTS_PER_FRAME = 2
     }
 }

@@ -156,29 +156,29 @@ class GetCoverArt(
             ),
         )
         val downloaded = strings.getStringOneInt(ChipboxStringId.CLI_COVER_ART_SUMMARY_DOWNLOADED, summary.downloaded)
-        terminal.println("  ${brightGreen(downloaded)}")
+        terminal.println(strings.getStringOneArg(ChipboxStringId.CLI_INDENTED_LINE, brightGreen(downloaded)))
         if (summary.upToDate > 0) {
             val upToDate = strings.getStringOneInt(
                 ChipboxStringId.CLI_COVER_ART_SUMMARY_UP_TO_DATE,
                 summary.upToDate,
             )
-            terminal.println("  $upToDate")
+            terminal.println(strings.getStringOneArg(ChipboxStringId.CLI_INDENTED_LINE, upToDate))
         }
         val noMatch = strings.getStringOneInt(ChipboxStringId.CLI_COVER_ART_SUMMARY_NO_MATCH, summary.noMatch)
-        terminal.println("  $noMatch")
+        terminal.println(strings.getStringOneArg(ChipboxStringId.CLI_INDENTED_LINE, noMatch))
         val noCover = strings.getStringOneInt(ChipboxStringId.CLI_COVER_ART_SUMMARY_NO_COVER, summary.noCover)
-        terminal.println("  $noCover")
+        terminal.println(strings.getStringOneArg(ChipboxStringId.CLI_INDENTED_LINE, noCover))
         if (summary.skipped > 0) {
             val skipped = strings.getStringOneInt(ChipboxStringId.CLI_COVER_ART_SUMMARY_SKIPPED, summary.skipped)
-            terminal.println("  $skipped")
+            terminal.println(strings.getStringOneArg(ChipboxStringId.CLI_INDENTED_LINE, skipped))
         }
         if (summary.failed > 0) {
             val failed = strings.getStringOneInt(ChipboxStringId.CLI_COVER_ART_SUMMARY_FAILED, summary.failed)
-            terminal.println("  ${brightRed(failed)}")
+            terminal.println(strings.getStringOneArg(ChipboxStringId.CLI_INDENTED_LINE, brightRed(failed)))
         }
         if (summary.fromCache > 0) {
             val cached = strings.getStringOneInt(ChipboxStringId.CLI_COVER_ART_SUMMARY_FROM_CACHE, summary.fromCache)
-            terminal.println(gray("  $cached"))
+            terminal.println(gray(strings.getStringOneArg(ChipboxStringId.CLI_INDENTED_LINE, cached)))
         }
     }
 

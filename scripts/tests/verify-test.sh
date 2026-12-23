@@ -10,6 +10,10 @@
 # Usage: /bin/bash scripts/tests/verify-test.sh
 set -uo pipefail
 
+# This test is also a verify.sh task: do not inherit an outer run's VERIFY_OUT, which would point
+# the stubbed inner verify.sh at the outer run's output folder. Individual cases set it themselves.
+unset VERIFY_OUT
+
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO="$(cd "$HERE/../.." && pwd)"
 # shellcheck source=/dev/null
@@ -29,7 +33,7 @@ app_test_stub scripts/benchmark/device-startup.sh STUB_DEVICE_RC
 # ---- --list keeps every task name, device axes included
 app_test_run -- --list
 assert_rc "--list rc" 0 "$RC"
-assert_eq "--list names" "daemon-args static-analysis docker-release download-page r8-keepnames-test permission-specs-test abrender-serial-test benchmark unit-test screenshot shared-build web web-image android-lint release-jvm apk device-audio device-ui device-startup" "$(echo $OUT)"
+assert_eq "--list names" "daemon-args static-analysis js-lint docker-release download-page r8-keepnames-test permission-specs-test abrender-serial-test verify-test benchmark unit-test screenshot shared-build web web-image android-lint release-jvm apk device-audio device-ui device-startup" "$(echo $OUT)"
 
 # ---- --help prints the header
 app_test_run -- --help
@@ -38,7 +42,7 @@ assert_contains "--help" "$OUT" "verify.sh — run the same verification tasks C
 # ---- default run: no opt-in tasks, gradle flags kept, summary table
 app_test_run -- unit-test screenshot
 assert_rc "default rc" 0 "$RC"
-assert_contains "gradle flags" "$CALLS" "gradlew jvmTest buildLogicTest :cbox:android:services:api:testDebugUnitTest :testing:host-bench:test :apps:jvm:test :apps:server:test :apps:android:testDebugUnitTest --continue -Pchipbox.skipNative --build-cache --configuration-cache --console=plain"
+assert_contains "gradle flags" "$CALLS" "gradlew jvmTest buildLogicTest :cbox:android:services:api:testDebugUnitTest :testing:host-bench:test :apps:jvm:test :apps:server:test :apps:cli:test :apps:android:testDebugUnitTest --continue -Pchipbox.skipNative --build-cache --configuration-cache --console=plain"
 assert_contains "table" "$OUT" "OVERALL: PASS"
 assert_file "summary" "$APP/build/verification/summary.txt"
 assert_file "log" "$APP/build/verification/logs/unit-test.log"
@@ -64,6 +68,11 @@ app_test_run STUB_VENDOR_RC=1 -- static-analysis
 assert_rc "sa fail rc" 1 "$RC"
 assert_contains "sa fail" "$OUT" "OVERALL: FAIL"
 assert_contains "sa still ran later steps" "$CALLS" "verify-no-config-git"
+
+# ---- js-lint: the JS-only modules with the sage.js gate
+app_test_run -- js-lint
+assert_rc "js-lint rc" 0 "$RC"
+assert_contains "js-lint gradle" "$CALLS" "gradlew :apps:js:ktlintCheck :apps:js:detekt :apps:js-worker:ktlintCheck :apps:js-worker:detekt :cbox:web:emulators:ktlintCheck :cbox:web:emulators:detekt -Psage.js=true -Dorg.gradle.isolated-projects=false -Dorg.gradle.configureondemand=false --no-parallel --continue -Pchipbox.skipNative --build-cache --configuration-cache --console=plain"
 
 # ---- --skip-apps leaves out the heavy tasks
 app_test_run -- --skip-apps unit-test apk
