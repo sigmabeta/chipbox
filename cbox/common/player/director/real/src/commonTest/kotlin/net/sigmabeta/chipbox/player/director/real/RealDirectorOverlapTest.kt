@@ -131,6 +131,40 @@ class RealDirectorOverlapTest {
     }
 
     @Test
+    fun `play after a paused seek returns to that track when the generator has since moved on`() = runTest {
+        val harness = DirectorHarness(this)
+        harness.startPlaying(1L, 2L)
+        harness.request(SessionRequest.Pause)
+        harness.request(SessionRequest.Seek(30_000L))
+        harness.emit(GeneratorEvent.TrackChange)
+        harness.load(2L)
+
+        harness.request(SessionRequest.Play)
+        harness.load(1L)
+        harness.emit(SpeakerEvent.Playing(30_000L))
+
+        assertEquals(listOf(30_000L), harness.generator.seekCalls)
+        harness.assertOnTrack(1L)
+        assertEquals(PlayerState.PLAYING, harness.state())
+        harness.release()
+    }
+
+    @Test
+    fun `a shuffle toggle while the next track loads ahead keeps the one being heard highlighted`() = runTest {
+        val harness = DirectorHarness(this)
+        harness.request(SessionRequest.Start(listSession(SessionType.GAME)))
+        harness.load(1L)
+        harness.emit(SpeakerEvent.Playing(0L))
+        harness.emit(GeneratorEvent.TrackChange)
+
+        harness.request(SessionRequest.SetShuffled(true))
+
+        assertEquals(listOf(1L), harness.activeTrackIds())
+        assertEquals(2L, harness.setlist()[harness.currentPosition()!!])
+        harness.release()
+    }
+
+    @Test
     fun `a seek while the skipped-to track loads is applied once it has`() = runTest {
         val harness = DirectorHarness(this)
         harness.startPlaying(1L, 2L)
@@ -423,7 +457,8 @@ class RealDirectorOverlapTest {
     @Test
     fun `skip-forward follows the current track to the end of an unshuffled list`() = runTest {
         val harness = DirectorHarness(this)
-        val shuffled = listSession(SessionType.GAME, shuffled = true).copy(startingPosition = null, startingTrackId = 5L)
+        val shuffled = listSession(SessionType.GAME, shuffled = true)
+            .copy(startingPosition = null, startingTrackId = 5L)
         harness.request(SessionRequest.Start(shuffled))
         harness.emit(GeneratorEvent.Loading(5L))
 

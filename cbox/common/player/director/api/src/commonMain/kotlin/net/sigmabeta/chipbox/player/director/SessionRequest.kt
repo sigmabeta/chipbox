@@ -36,8 +36,8 @@ sealed interface SessionRequest {
      * Restore a previously-saved [session] without auto-playing: resolves the setlist, loads the
      * track the session points at, and lands paused showing [positionMs] — the speaker never
      * starts, so launch is silent. The saved offset is applied as a seek the first time the user
-     * hits [Play]. Used on app launch to bring the last session back. No-op when a session is already
-     * playing, paused or loading, or has failed.
+     * hits [Play], which may be before the track has loaded. Used on app launch to bring the last
+     * session back. No-op when a session is already playing, paused or loading, or has failed.
      */
     data class Restore(val session: Session, val positionMs: Long) : SessionRequest
 
@@ -52,7 +52,8 @@ sealed interface SessionRequest {
     /** Tear down both speaker and generator. The session is effectively over. */
     data object Stop : SessionRequest
 
-    /** Reposition playback within the current track to [positionMs]. */
+    /** Reposition playback within the track being heard to [positionMs]. While it is paused or still
+     *  loading, the position is kept and used once it plays. */
     data class Seek(val positionMs: Long) : SessionRequest
 
     /** Advance to the next track in the current setlist. No-op at the last track / no session. */

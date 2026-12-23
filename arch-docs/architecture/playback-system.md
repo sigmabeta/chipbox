@@ -32,8 +32,10 @@ BaseSpeaker consume loop ──► onAudioReceived()                      │
 `sessionState(): SharedFlow<Session?>`, `errorEvents(): SharedFlow<PlayerErrorEvent>`.
 
 `RealDirector` runs on a single-threaded dispatcher
-(`Dispatchers.Default.limitedParallelism(1)`), so its `Model` mutates without
-locks. It **merges** `Generator.events()` and `Speaker.events()` and runs pure
+(`Dispatchers.Default.limitedParallelism(1)`). Stopping the generator or speaker
+suspends, so requests and events also take turns on a mutex: each runs whole, in the
+order it was made, and an event or list read that a newer request has overtaken is
+dropped. It **merges** `Generator.events()` and `Speaker.events()` and runs pure
 reducers `reduce(model, event) → (nextModel, effects)`; effects (StartTrack,
 StopGenerator, SwitchSpeaker, ArmWatchdog, EmitMetadata, PublishError…) are then
 executed. Transport methods (`play/pause/stop/seek/skipForward/skipBack/
@@ -206,7 +208,7 @@ and now-playing screens observe this. `ChipboxPlaybackState` carries
 
 | Stage | Dispatcher | Invariant |
 |---|---|---|
-| RealDirector | `Default.limitedParallelism(1)` | single thread → lock-free `Model` |
+| RealDirector | `Default.limitedParallelism(1)` | single thread for `Model`, plus a mutex so each request or event runs whole |
 | Generator loop | IO | one loop coroutine; no concurrent `readFrames` |
 | Cache writer (CachingPcmSource) | IO | separate from the reader; on web the render itself runs in the emulator worker |
 | BufferManager | caller's | atomic `Pool` swap; `@Volatile` |
