@@ -38,8 +38,12 @@ files here changed no import in the app.
   `vgmstream`, `gba`) to new instances, and `WasmCores.nameOf` maps an instance back to its name.
 - **Core bindings** (`wasm/`): per core, `*Wasm.kt` (the `external interface` of the module's
   exports and its `loadChipbox<Name>()`) and `*WasmCore.kt` (heap marshalling: copy the track in,
-  render PCM out). `MemfsMirror.kt` copies a staged track directory into a core's MEMFS for the
-  cores whose C side opens sibling files (the PSF family, GBA).
+  render PCM out). `WasmPcmOut.kt` is their shared PCM output path: every core renders into one
+  reusable WASM-heap staging buffer (`_malloc` once, grown on demand) and copies each produced
+  buffer straight into the caller's `ShortArray` with one typed-array `set`, re-deriving the heap
+  view after every render and respecting partial renders, clamping and caller-buffer offsets.
+  `MemfsMirror.kt` copies a staged track directory into a core's MEMFS for the cores whose C side
+  opens sibling files (the PSF family, GBA).
 - **Loader** (`wasm/WasmModuleLoader.kt`): `loadWasmModule` loads a core's `.js` loader and calls
   its factory global, in either kind of global scope:
   - in a **window**, through an injected `<script>`; the factory is called with no arguments;
@@ -92,7 +96,9 @@ files here changed no import in the app.
   `EmulatorWorkerClientTest` drives the client over a fake worker and fake timers (start,
   cancellation, seq gaps, malformed messages, liveness, request timeouts); `WorkerLivenessTest`
   covers the liveness decision; `WasmVgmstreamEmulatorTest` covers selection through an extension
-  source. `WorkerRenderParityTest` plays scripted tracks through the production
+  source; `WasmPcmOutTest` covers the shared PCM staging path (buffer reuse and growth, heap-view
+  refresh after growth, partial renders, clamping, offsets, release and core-error checks).
+  `WorkerRenderParityTest` plays scripted tracks through the production
   `RealPcmTrackSourceFactory` in process and through `WorkerRenderLauncher` over an in-memory worker
   running the real `WorkerRenders` (every message encoded, structured-cloned and decoded), and
   compares the cache files and outcomes. `WorkerRenderLauncherInMemoryTest` checks what

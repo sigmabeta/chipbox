@@ -1,8 +1,6 @@
 package net.sigmabeta.chipbox.js.wasm
 
-import org.khronos.webgl.Int16Array
 import org.khronos.webgl.Uint8Array
-import org.khronos.webgl.get
 
 /**
  * Low-level Kotlin wrapper around the [ChipboxVgmModule] WASM exports. Mirrors [GmeWasmCore]'s
@@ -10,11 +8,20 @@ import org.khronos.webgl.get
  */
 class VgmWasmCore(private val module: ChipboxVgmModule) {
 
+    private val pcm = WasmPcmOut(
+        malloc = { module._malloc(it) },
+        free = { module._free(it) },
+        heap16 = { module.HEAP16 },
+        render = { target, frames -> module._chipbox_vgm_play(target, frames) },
+        failIfError = ::failIfCoreReportedError,
+    )
+
     /**
      * Hands [bytes] to libvgm via the WASM heap. Throws on libvgm error.
      * Returns the player's output sample rate (always 44100 in our Vgm_Web wrapper).
      */
     fun loadTrack(bytes: ByteArray): Int {
+        pcm.release()
         val size = bytes.size
         val ptr = module._malloc(size)
         if (ptr == 0) error("WASM heap exhausted: failed to allocate $size bytes for track data")
@@ -29,31 +36,21 @@ class VgmWasmCore(private val module: ChipboxVgmModule) {
         return module._chipbox_vgm_sample_rate()
     }
 
-    /** See [GmeWasmCore.play] — same shape: returns null at end-of-track, otherwise a
-     *  `produced * 2`-sized ShortArray of interleaved L/R 16-bit PCM. */
-    fun play(frames: Int): ShortArray? {
-        val bytes = frames * 2 * Short.SIZE_BYTES
-        val ptr = module._malloc(bytes)
-        if (ptr == 0) error("WASM heap exhausted: failed to allocate $bytes bytes for PCM output")
-        try {
-            val produced = module._chipbox_vgm_play(ptr, frames)
-            if (produced == 0) {
-                val err = lastError()
-                if (err.isNotBlank()) error("libvgm: $err")
-                return null
-            }
-            val out = ShortArray(produced * 2)
-            val heap = Int16Array(module.HEAP16.buffer, ptr, produced * 2)
-            for (i in 0 until produced * 2) out[i] = heap[i]
-            return out
-        } finally {
-            module._free(ptr)
-        }
-    }
+    /** See [GmeWasmCore.play] — same shape: returns 0 at end-of-track, otherwise the frames
+     *  copied into [out] as interleaved L/R 16-bit PCM. */
+    fun play(frames: Int, out: ShortArray, outOffset: Int = 0): Int = pcm.play(frames, out, outOffset)
 
     fun sampleRate(): Int = module._chipbox_vgm_sample_rate()
 
-    fun teardown() = module._chipbox_vgm_teardown()
+    fun teardown() {
+        pcm.release()
+        module._chipbox_vgm_teardown()
+    }
+
+    private fun failIfCoreReportedError() {
+        val err = lastError()
+        if (err.isNotBlank()) error("libvgm: $err")
+    }
 
     private fun lastError(): String = module.UTF8ToString(module._chipbox_vgm_last_error())
 }

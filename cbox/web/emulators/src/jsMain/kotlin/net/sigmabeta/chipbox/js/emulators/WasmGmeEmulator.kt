@@ -8,7 +8,6 @@ import kotlinx.coroutines.async
 import net.sigmabeta.chipbox.js.wasm.ChipboxGmeModule
 import net.sigmabeta.chipbox.js.wasm.GmeWasmCore
 import net.sigmabeta.chipbox.js.wasm.loadChipboxGme
-import net.sigmabeta.chipbox.player.common.SHORTS_PER_FRAME
 import net.sigmabeta.chipbox.player.emulators.Emulator
 import okio.FileSystem
 import okio.Path.Companion.toPath
@@ -100,16 +99,13 @@ class WasmGmeEmulator(
 
     override fun generateBufferInternal(buffer: ShortArray, framesPerBuffer: Int): Int {
         val core = core ?: return 0
-        val pcm = try {
-            core.play(framesPerBuffer)
+        return try {
+            // Renders straight into the caller's buffer (one WASM-heap copy); no temporary array.
+            core.play(framesPerBuffer, buffer)
         } catch (t: Throwable) {
             lastErrorMessage = t.message ?: t::class.simpleName
-            return 0
-        } ?: return 0
-        // BaseGenerator hands a buffer sized 2*frames; copy the freshly-rendered samples in.
-        val toCopy = minOf(pcm.size, buffer.size)
-        pcm.copyInto(buffer, 0, 0, toCopy)
-        return toCopy / SHORTS_PER_FRAME
+            0
+        }
     }
 
     override fun teardownInternal() {
