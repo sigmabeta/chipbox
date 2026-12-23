@@ -206,7 +206,7 @@ class RealDirectorReducerTest {
         assertEquals(PlayerState.PAUSED, next.playback.state)
         assertEquals(22_988L, next.pendingResumeMs, "offset kept for the first play() to seek to")
         assertEquals(
-            listOf(RealDirector.Effect.EmitMetadata(trackOf(1L))),
+            listOf(RealDirector.Effect.ReadTrack(1L)),
             effects,
             "metadata only — the watchdog must stay off for a paused restore",
         )
@@ -224,7 +224,7 @@ class RealDirectorReducerTest {
 
         assertEquals(PlayerState.BUFFERING, next.playback.state)
         assertEquals(
-            listOf(RealDirector.Effect.ArmWatchdog, RealDirector.Effect.EmitMetadata(trackOf(1L))),
+            listOf(RealDirector.Effect.ArmWatchdog, RealDirector.Effect.ReadTrack(1L)),
             effects,
         )
         director.release()

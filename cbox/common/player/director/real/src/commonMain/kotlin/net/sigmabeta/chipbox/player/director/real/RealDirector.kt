@@ -4,16 +4,12 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.channels.BufferOverflow
-import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asSharedFlow
-import kotlinx.coroutines.flow.filter
-import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.launch
@@ -89,9 +85,11 @@ private const val MILLIS_PER_SECOND = 1_000L
  * changes the model or drives the pipeline holds [pipeline] for its whole duration ([inTurn]), and
  * requests take effect one after another, in the order they were made.
  *
- * Reading the library can take arbitrarily long, so it happens outside the lock. What was read is
- * used only if it still applies once the lock is taken: a list, only if [cutOver] hasn't moved since;
- * an event, only if [cutOver] hasn't moved since it was reported (see [isOvertaken]).
+ * Reading the library can take arbitrarily long, so it never happens under the lock, nor in the one
+ * coroutine that handles events: an unhandled event soon leaves the speaker waiting to report the
+ * next, which is silence. A list is read by the request that needs it, and used only if [cutOver]
+ * hasn't moved since. A track is read by a job of its own ([Effect.ReadTrack]), which reports back as
+ * an event ([Input.TrackRead]); only the last one asked for counts.
  *
  * Tests inject a single-threaded test dispatcher, which models the same guarantee.
  *
@@ -206,6 +204,9 @@ class RealDirector(
         data object CancelWatchdog : Effect
         data class EmitMetadata(val track: Track) : Effect
         data class PublishError(val error: PlaybackError, val trackId: Long?) : Effect
+
+        /** Read [trackId]'s details to show them; [reduceTrackRead] gets the answer. */
+        data class ReadTrack(val trackId: Long) : Effect
     }
 
     private fun Model.with(vararg effects: Effect): Pair<Model, List<Effect>> = this to effects.asList()
@@ -233,7 +234,12 @@ class RealDirector(
 
     // Counts the times playback was directed somewhere else (start, stop, restart, jump). Work that
     // began under an older value was overtaken and must not touch the pipeline any more.
-    private val cutOver = MutableStateFlow(0)
+    private var cutOver = 0
+
+    // The read of the track last asked to be shown, and its number. Replaced by the next one, and
+    // dropped when playback is directed elsewhere.
+    private var trackRead: Job? = null
+    private var trackReads = 0
 
     // Counts the shuffle settings asked for, so that only the latest one is applied.
     private var shuffleChanges = 0
@@ -288,16 +294,19 @@ class RealDirector(
         onBufferOverflow = BufferOverflow.DROP_OLDEST,
     )
 
-    // The stall watchdog feeds a synthetic generator Error in here rather than touching the model
-    // directly, so it joins the same single-consumer pipeline and can't race it.
-    private val internalEvents = MutableSharedFlow<GeneratorEvent>(extraBufferCapacity = 4)
+    // What the director's own jobs have to report: the stall watchdog's synthetic generator Error, and
+    // tracks that were read. They go through here rather than touching the model directly, so they join
+    // the same single-consumer pipeline and can't race it.
+    private val internalInputs = MutableSharedFlow<Input>(extraBufferCapacity = 4)
 
-    /** An event, with the [cutOver] it was reported under. */
+    /** An event to handle. */
     private sealed interface Input {
-        val cut: Int
+        /** From the generator or speaker, with the [cutOver] it was reported under. */
+        data class Gen(val event: GeneratorEvent, val cut: Int) : Input
+        data class Spk(val event: SpeakerEvent, val cut: Int) : Input
 
-        data class Gen(val event: GeneratorEvent, override val cut: Int) : Input
-        data class Spk(val event: SpeakerEvent, override val cut: Int) : Input
+        /** Read number [number] is done; [track] is null when it failed. */
+        data class TrackRead(val track: Track?, val number: Int) : Input
     }
 
     init {
@@ -315,8 +324,9 @@ class RealDirector(
         // reports the same Loading.
         directorScope.launch {
             merge(
-                merge(generator.events(), internalEvents).map { Input.Gen(it, cutOver.value) },
-                speaker.events().map { Input.Spk(it, cutOver.value) },
+                generator.events().map { Input.Gen(it, cutOver) },
+                speaker.events().map { Input.Spk(it, cutOver) },
+                internalInputs,
             ).collect(::process)
         }
 
@@ -337,32 +347,26 @@ class RealDirector(
         directorScope.launch { pipeline.withLock { block() } }
     }
 
-    private suspend fun process(input: Input) {
-        while (!input.isOvertaken()) {
-            val from = model
-            // Outside the lock, since a reducer that reads a track can take a while, and a pause or a
-            // new session must not wait for it.
-            val (nextModel, effects) = when (input) {
-                is Input.Gen -> reduce(from, input.event)
-                is Input.Spk -> reduce(from, input.event)
-            }
-            val isApplied = pipeline.withLock {
-                // A request changed the model meanwhile. Committing the stale result would undo it, so
-                // reduce again, unless the request left this event behind altogether.
-                if (model !== from || input.isOvertaken()) return@withLock false
-                commit(nextModel)
-                apply(effects)
-                traceTransition(input, from.playback.state, model.playback.state, effects)
-                true
-            }
-            if (isApplied) return
+    private suspend fun process(input: Input) = pipeline.withLock {
+        if (input.isOvertaken()) return@withLock
+        val before = model.playback.state
+        val (nextModel, effects) = when (input) {
+            is Input.Gen -> reduce(model, input.event)
+            is Input.Spk -> reduce(model, input.event)
+            is Input.TrackRead -> reduceTrackRead(model, input.track)
         }
+        commit(nextModel)
+        apply(effects)
+        traceTransition(input, before, model.playback.state, effects)
     }
 
     /** Whether playback was directed elsewhere since this was reported, so that it is about a track
      *  or session that is no longer the current one. A failed audio output is everyone's. */
-    private fun Input.isOvertaken(): Boolean =
-        cut != cutOver.value && !(this is Input.Spk && event is SpeakerEvent.Error)
+    private fun Input.isOvertaken(): Boolean = when (this) {
+        is Input.Gen -> cut != cutOver
+        is Input.Spk -> cut != cutOver && event !is SpeakerEvent.Error
+        is Input.TrackRead -> number != trackReads
+    }
 
     /**
      * One debug line per processed event: the event, the player-state transition, and the effects
@@ -382,6 +386,7 @@ class RealDirector(
         val event = when (input) {
             is Input.Gen -> input.event
             is Input.Spk -> input.event
+            is Input.TrackRead -> "TrackRead(${input.track?.id})"
         }
         hatchet.d("reduce($event): $before -> $after; effects=${effects.map { it.label() }}")
     }
@@ -398,6 +403,7 @@ class RealDirector(
         Effect.CancelWatchdog -> "CancelWatchdog"
         is Effect.EmitMetadata -> "EmitMetadata(${track.id})"
         is Effect.PublishError -> "PublishError"
+        is Effect.ReadTrack -> "ReadTrack($trackId)"
     }
 
     /** Publish [next] as the live model: stamp the speaker's position onto the playback slice (so
@@ -448,6 +454,7 @@ class RealDirector(
                 Effect.CancelWatchdog -> cancelStallWatchdog()
                 is Effect.EmitMetadata -> directorScope.launch { metadataStateMutable.emit(effect.track) }
                 is Effect.PublishError -> directorScope.launch { publishError(effect.error, effect.trackId) }
+                is Effect.ReadTrack -> readTrack(effect.trackId)
             }
         }
     }
@@ -456,7 +463,13 @@ class RealDirector(
      *  work still under way for it, is left behind. */
     private suspend fun cutOff() {
         generator.stop()
-        cutOver.value++
+        leaveBehind()
+    }
+
+    private fun leaveBehind() {
+        cutOver++
+        trackRead?.cancel()
+        trackReads++
     }
 
     override fun request(request: SessionRequest) {
@@ -522,13 +535,13 @@ class RealDirector(
             pipeline.withLock {
                 switchSpeaker = model.playback.state.hasActiveAudio()
                 leaveCurrentSession()
-                startedAs = cutOver.value
+                startedAs = cutOver
             }
 
             val trackIds = setlistReader.readTrackIds(session)
 
             pipeline.withLock {
-                if (startedAs == cutOver.value) {
+                if (startedAs == cutOver) {
                     startFrom(session, trackIds.arranged(session, keep = session.startingTrackId), switchSpeaker)
                 }
             }
@@ -562,7 +575,7 @@ class RealDirector(
             ),
         )
         cancelStallWatchdog()
-        if (isColdStart) cutOver.value++ else cutOff()
+        if (isColdStart) leaveBehind() else cutOff()
     }
 
     /** Second half of [start]: take over with [setlist], now that it's been read. [switchSpeaker] is
@@ -657,7 +670,7 @@ class RealDirector(
                 hatchet.i("restore: a session is already playing or loading; ignoring.")
                 return@launch
             }
-            val restoredAs = cutOver.value
+            val restoredAs = cutOver
 
             // A restored session carries its exact saved order in explicitSetlist (the persister
             // captured the live setlist). Replay it literally — no re-resolve, no re-shuffle — so
@@ -667,7 +680,7 @@ class RealDirector(
                 ?: setlistReader.readTrackIds(session).arranged(session, keep = session.startingTrackId)
 
             pipeline.withLock {
-                if (restoredAs != cutOver.value || !canRestore()) {
+                if (restoredAs != cutOver || !canRestore()) {
                     hatchet.i("restore: overtaken by a newer request; ignoring.")
                 } else {
                     restoreFrom(session, setlistForSession, positionMs)
@@ -887,8 +900,10 @@ class RealDirector(
         // Only guard while audio is meant to be flowing. After a pause the generator keeps emitting
         // for a moment as it drains its render-ahead buffer; those Emittings must not re-arm the
         // watchdog, or it fires partway through an intentional pause and "recovers" by skipping to
-        // the next track.
-        if (model.playback.state.expectsAudioFlow()) stallWatchdog.arm() else stallWatchdog.disarm()
+        // the next track. While a track is being read, a server that slow may not have given the
+        // generator its file yet either, which isn't a stall.
+        val isGuarded = model.playback.state.expectsAudioFlow() && trackRead?.isActive != true
+        if (isGuarded) stallWatchdog.arm() else stallWatchdog.disarm()
     }
 
     private suspend fun reportStall() {
@@ -896,12 +911,11 @@ class RealDirector(
             "Generator made no progress for $STALL_TIMEOUT_MS ms; " +
                 "treating the current track as stalled."
         )
-        internalEvents.emit(
-            GeneratorEvent.Error(
-                "Playback stalled: no audio for ${STALL_TIMEOUT_MS / MILLIS_PER_SECOND} seconds.",
-                PlaybackErrorReason.STALLED,
-            )
+        val stall = GeneratorEvent.Error(
+            "Playback stalled: no audio for ${STALL_TIMEOUT_MS / MILLIS_PER_SECOND} seconds.",
+            PlaybackErrorReason.STALLED,
         )
+        internalInputs.emit(Input.Gen(stall, cutOver))
     }
 
     /** Stop guarding for a stall (paused / stopped / ending / errored — anywhere audio isn't
@@ -1265,7 +1279,7 @@ class RealDirector(
 
     // ---- generator-event reducers ----
 
-    internal suspend fun reduce(m: Model, event: GeneratorEvent): Pair<Model, List<Effect>> = when {
+    internal fun reduce(m: Model, event: GeneratorEvent): Pair<Model, List<Effect>> = when {
         isStale(m, event) -> m.with()
         else -> reduceCurrent(m, event)
     }
@@ -1292,7 +1306,7 @@ class RealDirector(
     private fun Model.hasEndedInError(): Boolean =
         playback.state == PlayerState.ERROR && startStage == StartStage.NONE
 
-    private suspend fun reduceCurrent(m: Model, event: GeneratorEvent): Pair<Model, List<Effect>> = when (event) {
+    private fun reduceCurrent(m: Model, event: GeneratorEvent): Pair<Model, List<Effect>> = when (event) {
         is GeneratorEvent.Error -> reduceGeneratorError(m, event)
         is GeneratorEvent.Loading -> reduceGeneratorLoading(m, event)
         is GeneratorEvent.Emitting -> reduceGeneratorEmitting(m, event)
@@ -1319,7 +1333,7 @@ class RealDirector(
         }
     }
 
-    private suspend fun reduceGeneratorLoading(
+    private fun reduceGeneratorLoading(
         m: Model,
         event: GeneratorEvent.Loading,
     ): Pair<Model, List<Effect>> {
@@ -1353,9 +1367,8 @@ class RealDirector(
             ).with(Effect.ArmWatchdog)
         }
 
-        // Nothing playing yet (cold start / resumed from a stopped-ish state): show this track's
-        // metadata and wait for the first buffer.
-        val newTrack = readTrackUnlessOvertaken(event.trackId) ?: return metadataLoadError(m)
+        // Nothing playing yet (cold start / resumed from a stopped-ish state): get this track's
+        // metadata on screen and wait for the first buffer.
 
         // A session paused before this track loaded stays PAUSED: the load isn't the user's play.
         // A restored session loads straight to PAUSED and must NOT arm the stall watchdog: no audio
@@ -1376,12 +1389,12 @@ class RealDirector(
                     generatorProducedMs = 0L,
                     cachedMs = 0L,
                 ),
-            ).with(Effect.EmitMetadata(newTrack))
+            ).with(Effect.ReadTrack(event.trackId))
         }
 
         hatchet.i(
             "handleGeneratorLoading(track=${event.trackId}): " +
-                "${m.playback.state} -> BUFFERING (metadata emitted)."
+                "${m.playback.state} -> BUFFERING (reading metadata)."
         )
         return armed.copy(
             playback = m.playback.copy(
@@ -1389,7 +1402,7 @@ class RealDirector(
                 generatorProducedMs = 0L,
                 cachedMs = 0L,
             ),
-        ).with(Effect.ArmWatchdog, Effect.EmitMetadata(newTrack))
+        ).with(Effect.ArmWatchdog, Effect.ReadTrack(event.trackId))
     }
 
     /** Whether a track now loading is behind audio still being heard (or resumed), so that the
@@ -1578,7 +1591,7 @@ class RealDirector(
 
     // ---- speaker-event reducers ----
 
-    internal suspend fun reduce(m: Model, event: SpeakerEvent): Pair<Model, List<Effect>> = when {
+    internal fun reduce(m: Model, event: SpeakerEvent): Pair<Model, List<Effect>> = when {
         m.hasEndedInError() -> m.with()
         event is SpeakerEvent.Buffering -> reduceSpeakerBuffering(m)
         event is SpeakerEvent.Playing -> reduceSpeakerPlaying(m)
@@ -1631,14 +1644,25 @@ class RealDirector(
         else -> m.with()
     }
 
-    private suspend fun reduceSpeakerTrackChange(m: Model, newTrackId: Long): Pair<Model, List<Effect>> {
-        val newTrack = readTrackUnlessOvertaken(newTrackId) ?: return metadataLoadError(m)
-        hatchet.i("updatePlayerMetadata(track=$newTrackId, ${newTrack.title}): emitting metadata.")
-        // The speaker crossing into a track is the audible-position signal: advance the audible slot
-        // (which drives the setlist's "now playing" highlight) to match what's actually audible now.
-        // State itself follows the speaker's Playing/Buffering flow, not metadata: a TrackChange is
-        // always immediately followed by a Playing event that flips BUFFERING -> PLAYING.
-        return m.copy(audibleSlotId = m.nextAudibleSlot(newTrackId)).with(Effect.EmitMetadata(newTrack))
+    /** The speaker crossing into a track is the audible-position signal: advance the audible slot
+     *  (which drives the setlist's "now playing" highlight) to match what's actually audible now, and
+     *  read the track to show. State follows the speaker's Playing/Buffering flow, not metadata: a
+     *  TrackChange is always immediately followed by a Playing event that flips BUFFERING -> PLAYING. */
+    private fun reduceSpeakerTrackChange(m: Model, newTrackId: Long): Pair<Model, List<Effect>> =
+        m.copy(audibleSlotId = m.nextAudibleSlot(newTrackId)).with(Effect.ReadTrack(newTrackId))
+
+    /** The answer to [Effect.ReadTrack]. A session that ended in an error meanwhile still shows which
+     *  track it ended on, but doesn't fail twice. */
+    internal fun reduceTrackRead(m: Model, track: Track?): Pair<Model, List<Effect>> = when {
+        track != null -> {
+            hatchet.i("updatePlayerMetadata(track=${track.id}, ${track.title}): emitting metadata.")
+            // The stall guard was off for the read.
+            m.with(Effect.EmitMetadata(track), Effect.ArmWatchdog)
+        }
+
+        m.hasEndedInError() -> m.with()
+
+        else -> metadataLoadError(m)
     }
 
     private fun reduceSpeakerError(m: Model, event: SpeakerEvent.Error): Pair<Model, List<Effect>> {
@@ -1654,21 +1678,20 @@ class RealDirector(
         )
     }
 
-    /** The track [id] for a reducer, or null when it can't be read or the user has moved on: events
-     *  are handled one at a time, so a read that is no longer wanted must not hold up the next. */
-    private suspend fun readTrackUnlessOvertaken(id: Long): Track? {
-        val askedAs = cutOver.value
-        // No event is handled during the read, so silence isn't a stall until it's done.
+    /** Read the track [id] in its own job, replacing a read that is still under way: the speaker or the
+     *  user has moved on from that one. */
+    private fun readTrack(id: Long) {
+        trackRead?.cancel()
+        val number = ++trackReads
+        // Silence isn't held against the generator until the read is done; see armStallWatchdog.
         cancelStallWatchdog()
-        val overtaken: Flow<Track?> = cutOver.filter { it != askedAs }.map { null }
-        return merge(flow { emit(getTrack(id)) }, overtaken).first()
-            .also { if (askedAs == cutOver.value) armStallWatchdog() }
+        trackRead = directorScope.launch { internalInputs.emit(Input.TrackRead(getTrack(id), number)) }
     }
 
     /** The track [id], or null when the library doesn't have it or can't be read in time. The web
-     *  repository throws on a network failure; letting that out of a reducer would end the event
-     *  collector, and with it all playback. The time limit is here rather than in the browser's HTTP
-     *  client because it is this collector that can't wait: other reads may take as long as they need. */
+     *  repository throws on a network failure, or never answers. The time limit is here rather than in
+     *  the browser's HTTP client because it is the player that can't leave the last track's name on
+     *  screen: other reads may take as long as they need. */
     private suspend fun getTrack(id: Long): Track? = try {
         withTimeoutOrNull(TRACK_READ_TIMEOUT_MS) {
             repository.getTrack(id, withArtists = true, withGame = true)

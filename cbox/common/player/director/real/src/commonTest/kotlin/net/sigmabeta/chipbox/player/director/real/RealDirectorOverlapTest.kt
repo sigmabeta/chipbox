@@ -9,7 +9,9 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
 import net.sigmabeta.chipbox.player.common.PlaybackErrorReason
 import net.sigmabeta.chipbox.player.common.SessionType
@@ -347,7 +349,7 @@ class RealDirectorOverlapTest {
         harness.emit(GeneratorEvent.Loading(1L))
 
         harness.scheduler.advanceTimeBy(10_000L)
-        assertEquals(PlayerState.IDLE, harness.state(), "a slow server is still given time")
+        assertEquals(PlayerState.BUFFERING, harness.state(), "a slow server is still given time")
         harness.scheduler.advanceUntilIdle()
 
         assertEquals(PlayerState.ERROR, harness.state())
@@ -386,6 +388,92 @@ class RealDirectorOverlapTest {
         assertEquals(PlayerState.PLAYING, harness.state())
         assertTrue(harness.errors.isEmpty())
         assertEquals(listOf(1L, 2L), harness.generator.startTrackCalls)
+        harness.release()
+    }
+
+    @Test
+    fun `sound goes on while the next track's metadata is read`() = runTest {
+        val harness = DirectorHarness(this)
+        harness.startPlaying(1L, 2L)
+        harness.emit(GeneratorEvent.TrackChange)
+        harness.load(2L)
+        harness.library.onGetTrack = { awaitCancellation() }
+
+        // The real speaker writes a buffer only once its event is out, and its events queue is bounded.
+        val sound = launch(UnconfinedTestDispatcher(testScheduler)) {
+            harness.emit(SpeakerEvent.TrackChange(2L))
+            repeat(BUFFERS_DURING_READ) { harness.emit(SpeakerEvent.Playing(it.toLong())) }
+        }
+
+        val isStillPlaying = sound.isCompleted
+        sound.cancel()
+        assertTrue(isStillPlaying, "the speaker is stuck behind the read")
+        assertEquals(PlayerState.PLAYING, harness.state())
+        harness.release()
+    }
+
+    @Test
+    fun `pause and play during a slow metadata read is not a stall`() = runTest {
+        val harness = DirectorHarness(this)
+        harness.startPlaying(1L, 2L, 3L)
+        harness.emit(GeneratorEvent.TrackChange)
+        harness.load(2L)
+        val read = harness.library.onGetTrack
+        harness.library.onGetTrack = { id -> read(id).also { delay(8_000L) } }
+        harness.emit(SpeakerEvent.TrackChange(2L))
+
+        harness.request(SessionRequest.Pause)
+        harness.request(SessionRequest.Play)
+        harness.scheduler.advanceTimeBy(8_100L)
+
+        assertEquals(listOf(1L, 2L), harness.generator.startTrackCalls)
+        assertEquals(2L, harness.metadataTrackId())
+        assertTrue(harness.errors.isEmpty())
+        harness.release()
+    }
+
+    @Test
+    fun `a pause during a metadata read does not start it over`() = runTest {
+        val harness = DirectorHarness(this)
+        var reads = 0
+        harness.library.onGetTrack = {
+            reads++
+            awaitCancellation()
+        }
+        harness.request(SessionRequest.Start(setlistSession(listOf(1L))))
+        harness.emit(GeneratorEvent.Loading(1L))
+        harness.scheduler.advanceTimeBy(10_000L)
+
+        harness.request(SessionRequest.Pause)
+        harness.scheduler.advanceTimeBy(5_100L)
+
+        assertEquals(1, reads)
+        assertEquals(PlayerState.ERROR, harness.state(), "15 seconds in all")
+        harness.release()
+    }
+
+    @Test
+    fun `a slow read of a track since passed does not put it on screen`() = runTest {
+        val harness = DirectorHarness(this)
+        harness.startPlaying(1L, 2L, 3L)
+        val read = harness.library.onGetTrack
+        harness.library.onGetTrack = { id ->
+            if (id == 2L) delay(8_000L)
+            read(id)
+        }
+        harness.emit(GeneratorEvent.TrackChange)
+        harness.load(2L)
+        harness.emit(SpeakerEvent.TrackChange(2L))
+        harness.emit(GeneratorEvent.TrackChange)
+        harness.load(3L)
+
+        harness.emit(SpeakerEvent.TrackChange(3L))
+        harness.scheduler.advanceTimeBy(1L)
+        assertEquals(3L, harness.metadataTrackId())
+        harness.scheduler.advanceTimeBy(10_000L)
+
+        assertEquals(3L, harness.metadataTrackId())
+        assertEquals(listOf(3L), harness.activeTrackIds())
         harness.release()
     }
 
@@ -478,6 +566,10 @@ class RealDirectorOverlapTest {
 
         assertFalse(harness.playback().skipForwardAllowed)
         harness.release()
+    }
+
+    private companion object {
+        const val BUFFERS_DURING_READ = 200
     }
 
     /** The generator, the queue position and the highlighted slot all name [trackId]. */
