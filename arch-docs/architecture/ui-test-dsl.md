@@ -113,11 +113,11 @@ New test-support module `:cbox:common:uitest` (in `commonMain`, consumed by feat
 ## Phases
 
 **Phase 0 — Foundation (prove the rails). — DONE (2026-06-14): JVM host runs, Android
-device-test builds.** Stood up `:cbox:common:uitest` applying `sage.kmp` + the catalog-sourced
-`compose.compiler` / `compose.multiplatform` plugins (the latter is what exposes the
-`compose.uiTest` and `compose.desktop.currentOs` accessors), plus `chipbox.kmp.test`. A
-trivial "host a `Text`, assert displayed" `runComposeUiTest` test, in a shared `uiTest` source
-set that runs on both the JVM host and a real Android device.
+device-test builds.** Stood up `:cbox:common:uitest` applying `sage.kmp` + `sage.compose.uitest`
+(which applies the Compose compiler and JetBrains Compose plugins and wires the compose-test
+dependencies from the catalog), plus `chipbox.kmp.test`. A
+trivial "host a `Text`, assert displayed" `runComposeUiTest` test, with shared specs compiled
+into both the JVM host and a real Android device.
 
 Findings:
 
@@ -153,11 +153,13 @@ Across Trees"*). So the bridge is NOT `dependsOn` — instead:
   APIs (`compose.uiTest`, `compose.material3`, `kotlin.test`) available to both. (Caveat: a desktop-only
   test added to `src/jvmTest` would also compile on-device — keep this source set cross-target.)
 - The dir is kept **off `androidHostTest`** on purpose (no Android framework there → NPE).
-- Deps per tree: `jvmTest` inherits `compose.uiTest`/`compose.material3`/`kotlin.test` from
-  `commonTest` (unit-test tree) and adds `compose.desktop.currentOs`. `androidDeviceTest`
-  inherits nothing from `commonTest`, so it re-declares those three plus the device-only deps:
-  `ui-test-manifest` (empty host Activity), `androidx.test:runner` (AndroidJUnitRunner),
-  `androidx.test.ext:junit`.
+- Deps per tree: `sage.compose.uitest` puts `jetbrains-compose-ui-test` and
+  `jetbrains-compose-material3` in `commonTest` (which `jvmTest` inherits) and adds the catalog's
+  `jetbrains-compose-ui` and `jetbrains-compose-foundation` to `jvmTest`, bringing the Skia
+  natives the desktop backend renders with. `androidDeviceTest` inherits nothing from `commonTest`,
+  so the plugin re-declares `jetbrains-compose-ui-test`, `jetbrains-compose-material3` and
+  `kotlin("test")` there plus the device-only deps: `ui-test-manifest` (empty host Activity),
+  `androidx.test:runner` (AndroidJUnitRunner), `androidx.test.ext:junit`.
 
 CI: `jvmTest` is the fast host rail (runs everywhere, no device); `connectedAndroidDeviceTest`
 is the Android rail (needs a device/emulator). When the generic rails move into sage, this
@@ -242,15 +244,15 @@ here — no device).
 
 Generic rails moved into sage. **DONE.** `SageComposeUiTestModulePlugin` (id `sage.compose.uitest`,
 in `sage-build-logic/convention`) now owns the cross-app wiring: it applies the Compose compiler +
-JetBrains Compose plugins, declares the on-device `withDeviceTest` component, mirrors the canonical `src/jvmTest/kotlin`
-specs onto `androidDeviceTest` via `srcDir`, and carries the compose-test + instrumentation deps
-(`compose.uiTest`/`compose.material3`/`compose.desktop.currentOs` via `ComposePlugin.Dependencies`,
-plus `ui-test-manifest`/`test.runner`/`test.ext.junit`). It reads compose deps from the Compose
-Gradle plugin, so the catalog gained `compose-multiplatform-gradlePlugin`
-(`org.jetbrains.compose:compose-gradle-plugin`) on the build-logic runtime classpath. The chipbox
-`:cbox:common:uitest` build now just `alias(libs.plugins.sage.compose.uitest)` + the app-specific
-`harnessDependencies` (the DI graph's feature modules + fakes — `TestAppGraph`/`ChipboxUiTest` stay
-chipbox-specific). Verified: `jvmTest` green, `assembleAndroidDeviceTest` builds, through the plugin.
+JetBrains Compose plugins, declares the on-device `withDeviceTest` component, mirrors the canonical
+`src/jvmTest/kotlin` specs onto `androidDeviceTest` via `srcDir`, and wires the Compose and
+instrumentation deps from the catalog (`jetbrains-compose-ui-test` and `material3` into
+`commonTest`; `jetbrains-compose-ui` and `foundation` into `jvmTest` for their Skia natives; plus
+`ui-test-manifest`, `androidx-test-runner` and `androidx-test-ext-junit` for `androidDeviceTest`).
+The chipbox `:cbox:common:uitest` build now just `alias(libs.plugins.sage.compose.uitest)` + the
+app-specific `harnessDependencies` (the DI graph's feature modules + fakes —
+`TestAppGraph`/`ChipboxUiTest` stay chipbox-specific). Verified: `jvmTest` green,
+`assembleAndroidDeviceTest` builds, through the plugin.
 
 On-failure diagnostics. **DONE.** `runChipboxUiTest` wraps the spec body in a try/catch that, on any
 failure (AssertionError included), dumps two artifacts from the live scene before rethrowing

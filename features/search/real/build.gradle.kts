@@ -1,8 +1,6 @@
 plugins {
     alias(chipbox.plugins.feature.real)
     alias(chipbox.plugins.kmp.test)
-    // Only for `compose.desktop.currentOs` and Compose's ui-test artifact: jvmTest renders SearchContent.
-    alias(libs.plugins.compose.multiplatform)
 }
 
 kotlin {
@@ -45,7 +43,6 @@ kotlin {
         named("jvmTest") {
             dependencies {
                 implementation(libs.jetbrains.compose.ui.test)
-                implementation(compose.desktop.currentOs)
                 implementation(libs.kotlinx.collections.immutable)
             }
         }
