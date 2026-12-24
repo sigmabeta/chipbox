@@ -223,6 +223,13 @@ class RealScanner(
                     "read (no Kotlin reader, or no supported stream). See the per-file warnings above.",
             )
         }
+        // Record before announcing completion so a Complete observer sees the finished scan.
+        telemetry?.recordRescanFinished(
+            games = total.gamesFound,
+            tracks = total.tracksFound,
+            failures = total.tracksFailed,
+            skipped = total.filesSkipped,
+        )
         emitState(
             ScannerState.Complete(
                 duration.inWholeSeconds.toInt(),
@@ -231,12 +238,6 @@ class RealScanner(
                 total.tracksFailed,
                 total.filesSkipped,
             )
-        )
-        telemetry?.recordRescanFinished(
-            games = total.gamesFound,
-            tracks = total.tracksFound,
-            failures = total.tracksFailed,
-            skipped = total.filesSkipped,
         )
         emitEvent(ScannerEvent.Unknown)
     }
