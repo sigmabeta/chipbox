@@ -133,11 +133,17 @@ scripts/ci/verify.sh --web                    # opt-in web suite (WASM bundle + 
   push, `ANDROID_SERIAL` pinning, the duplicate-device trap, the arm64-only benchmark
   APK, per-scenario tuning) are in `device-bench/README.md`; background in
   `arch-docs/scroll-performance-plan.md`. Hand off only what has no attached
-  hardware. Don't `git commit`/`push` unless explicitly asked.
+  hardware.
 - Always run `scripts/ci/verify.sh` (the full CI-mirroring suite — lint, unit tests,
   Paparazzi, shared build, android-lint, desktop natives, release APK) before any `git
   push`, and only push if it reports `OVERALL: PASS`. Heed its `WARNING:` lines too
   (uncommitted changes, unpushed `sage` commit) — they mean CI may not see what you tested.
+- **Landing work:** once that passes, agents may push a branch, open a PR against `main`, and merge
+  it, without asking each time. Merge only when every CI check has passed on the PR's head commit
+  (`gh pr merge <n> --squash --match-head-commit <sha>`); never use `--admin` or `--auto`, and never
+  push to `main` directly. Changed goldens still need the human's approval first. Releases stay the
+  human's call: don't push a version tag, touch the `release` branch or run **Cut a release** without
+  being asked. Never force-push.
 - A/B-testing a native emulator change (USF/PSF/SSF/…): `testing/abrender` renders a corpus to WAV + RMS
   metrics and diffs two runs. Two scripts drive it, each taking `--where host|device` and `--corpus`:
   `scripts/abrender/record.sh` renders a run (host JVM or arm64 on a device), and
