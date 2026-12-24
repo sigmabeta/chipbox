@@ -114,6 +114,12 @@ audible frame count toward the 5 s. Before the shared rule the writer counted
 whole silent buffers only, so a gap now ends the track (or fails it, before any
 audio) up to two buffers' worth of partial silence sooner than it used to.
 
+A source that stops producing frames with no error, not over, before any audio
+was committed fails with `NO_AUDIO_ERROR_MESSAGE` instead of sealing an empty
+cache file; a declared end or a stop after committed audio finishes normally.
+The in-process render and the web emulator worker share that decision through
+`renderStopError`.
+
 ## Why depend on this module
 
 Only the DI/wiring that binds the cache `Factory` into the `AppScope` graph

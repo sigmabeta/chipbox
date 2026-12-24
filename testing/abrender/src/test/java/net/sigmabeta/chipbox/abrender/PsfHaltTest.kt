@@ -24,7 +24,9 @@ import org.junit.Test
  *
  * The halting PSF1 program writes the HLE virtual-quit record (`type = 1`) to the emulator's
  * emucall register after a short delay loop. The looping PSF1 program jumps to itself forever.
- * The PSF2 has an empty filesystem archive, so its deferred boot cannot find `psf2.irx`.
+ * The PSF2 has an empty filesystem archive, so its deferred boot cannot find `psf2.irx`; the PS2
+ * pump renders one frame before the boot dispatch halts it. (The render layer reports a halt
+ * before any audio as the shared no-audio failure; this test pins the core's stop contract.)
  */
 class PsfHaltTest {
     private lateinit var workDir: File
@@ -81,7 +83,7 @@ class PsfHaltTest {
     }
 
     @Test
-    fun `a PSF2 core that cannot boot ends cleanly`() {
+    fun `a PSF2 core that cannot boot halts cleanly`() {
         val track = File(workDir, "no-boot.psf2").apply { writeBytes(emptyPsf2File()) }
 
         PsfEmulator.loadTrackInternal(track.absolutePath)

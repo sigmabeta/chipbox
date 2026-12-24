@@ -9,6 +9,7 @@ import net.sigmabeta.chipbox.player.cache.PcmTrackSource
 import net.sigmabeta.chipbox.player.common.NO_AUDIO_ERROR_MESSAGE
 import net.sigmabeta.chipbox.player.common.RenderCommit
 import net.sigmabeta.chipbox.player.common.RenderCommitGate
+import net.sigmabeta.chipbox.player.common.renderStopError
 import net.sigmabeta.chipbox.player.emulators.Emulator
 import net.sigmabeta.chipbox.player.emulators.RENDER_BUFFER_FRAMES
 import net.sigmabeta.sage.logging.Hatchet
@@ -92,6 +93,10 @@ class InProcessRenderLauncher(
 /**
  * Gates an in-process live [PcmTrackSource] (an [EmulatorPcmSource] in production, a scripted fake
  * in tests) through [RenderCommitGate], one [RENDER_BUFFER_FRAMES]-frame buffer at a time.
+ *
+ * A source that stops producing frames with no error, not declared over, before any audible frame
+ * was committed fails with [NO_AUDIO_ERROR_MESSAGE] instead of finishing an empty render; a
+ * declared end or a stop after committed audio finishes normally (see [renderStopError]).
  */
 internal class InProcessCommittedRender(
     private val source: PcmTrackSource,
@@ -104,6 +109,8 @@ internal class InProcessCommittedRender(
     private val gate = RenderCommitGate(source.sampleRate)
 
     private val scratch = ShortArray(RENDER_BUFFER_FRAMES * 2)
+
+    private var hasCommittedAudio = false
 
     override suspend fun next(): RenderStep {
         var step: RenderStep? = null
@@ -123,10 +130,10 @@ internal class InProcessCommittedRender(
         return step
     }
 
-    /** The emulator produced nothing: the track is over, or it failed. */
+    /** The emulator produced nothing: the track is over, ended cleanly, or failed. */
     private fun endOfRender(): RenderStep {
-        val error = source.getLastError()
-        return if (source.isOver || error == null) finished(null) else RenderStep.Failed(error)
+        val error = renderStopError(source.getLastError(), source.isOver, hasCommittedAudio)
+        return if (error == null) finished(null) else RenderStep.Failed(error)
     }
 
     /** The step for one gated buffer, or null to read on (a held silent buffer). */
@@ -139,15 +146,21 @@ internal class InProcessCommittedRender(
         // silent track.
         RenderCommit.NoAudio -> RenderStep.Failed(NO_AUDIO_ERROR_MESSAGE)
 
-        is RenderCommit.Ended -> finished(commit)
+        is RenderCommit.Ended -> {
+            hasCommittedAudio = true
+            finished(commit)
+        }
 
-        is RenderCommit.Commit -> RenderStep.Chunk(
-            zeroFramesBefore = commit.zeroFramesBefore,
-            pcm = scratch,
-            frames = commit.frames,
-            loudnessLufs = gate.loudnessLufs,
-            truePeakDbtp = gate.truePeakDbtp,
-        )
+        is RenderCommit.Commit -> {
+            hasCommittedAudio = true
+            RenderStep.Chunk(
+                zeroFramesBefore = commit.zeroFramesBefore,
+                pcm = scratch,
+                frames = commit.frames,
+                loudnessLufs = gate.loudnessLufs,
+                truePeakDbtp = gate.truePeakDbtp,
+            )
+        }
     }
 
     private fun finished(trimmed: RenderCommit.Ended?) =
