@@ -4,7 +4,7 @@ Current-state map of the KMP layout. The Android→KMP migration is complete; th
 doc is the end-state reference. Trust the code when it disagrees.
 
 Targets: `androidTarget` + `jvm()` everywhere; some modules also add
-`js { nodejs() }` as a purity-enforcement target. JVM 25. compileSdk 37 /
+`js { nodejs() }` as a purity-enforcement target. JVM 25. compileSdk 37.1 /
 minSdk 26, targetSdk 36.
 
 ## Top-level layout
