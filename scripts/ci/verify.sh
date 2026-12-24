@@ -15,8 +15,8 @@
 # workers and the desktop native compile are capped (see VERIFY_GRADLE_FLAGS) because one worker
 # runs a test JVM each and the natives otherwise compile with one job per core, which pushes a full
 # run's memory use past what a 32 GB machine comfortably has. The script tests (download-page,
-# r8-keepnames-test, permission-specs-test, abrender-serial-test and verify-test) have no CI job and
-# are local-only.
+# r8-keepnames-test, desktop-resources-test, permission-specs-test, abrender-serial-test and verify-test)
+# have no CI job and are local-only.
 #
 # The `device-*` tasks are the ones CI does NOT mirror: each runs ONE on-device benchmark axis
 # (scripts/benchmark/device-<axis>.sh) and measures it. They are opt-in, each takes the host corpus to push
@@ -110,8 +110,8 @@ VERIFY_GRADLE_FLAGS=(--build-cache --configuration-cache --console=plain "--max-
 # which is what swaps in the git-tag versionCode and name. Without the CHIPBOX_KEY_* signing env it
 # falls back to debug signing, so it builds on any machine. release-jvm builds the desktop emulator
 # natives (chipboxHostNativeLibs) and runs :testing:abrender:test, whose SSF interrupt-level test
-# loads the host SSF core from those libs; the full jpackage packaging (createDistributable / .deb /
-# .rpm) is CI-only, since jpackage needs a full JDK a dev JBR may lack. Otherwise this matches CI.
+# loads the host SSF core from those libs; the full jpackage packaging (createReleaseDistributable /
+# .deb / .rpm) is CI-only, since jpackage needs a full JDK a dev JBR may lack. Otherwise this matches CI.
 # The included build-logic build is out of reach of the task-name selectors (ktlintCheck, detekt,
 # jvmTest), so static-analysis adds the root buildLogicLint task and unit-test adds buildLogicTest,
 # :cbox:android:services:api:testDebugUnitTest (the Android library's Robolectric test),
@@ -134,6 +134,8 @@ VERIFY_TASKS=(
   "download-page|shell|scripts/tests/gen-download-page-test.sh"
   # The R8 keepnames gate against small mapping fixtures: no build, no APK.
   "r8-keepnames-test|shell|scripts/tests/check-r8-keepnames-test.sh"
+  # The desktop image's resources check against a made-up build folder: no build.
+  "desktop-resources-test|shell|scripts/tests/check-desktop-resources-test.sh"
   # The device permission-spec runner against stub adb + gradlew: no phone, no build.
   "permission-specs-test|shell|scripts/tests/uitest-permission-specs-test.sh"
   # abrender's device renderer against stub adb + gradlew: --serial reaches Gradle, no phone, no build.

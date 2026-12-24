@@ -43,7 +43,7 @@ app_test_path_prepend "$cores_bin"
 # ---- --list keeps every task name, device axes included
 app_test_run -- --list
 assert_rc "--list rc" 0 "$RC"
-assert_eq "--list names" "daemon-args static-analysis js-lint docker-release download-page r8-keepnames-test permission-specs-test abrender-serial-test verify-test benchmark unit-test screenshot shared-build web web-image android-lint release-jvm apk device-audio device-ui device-startup" "$(echo $OUT)"
+assert_eq "--list names" "daemon-args static-analysis js-lint docker-release download-page r8-keepnames-test desktop-resources-test permission-specs-test abrender-serial-test verify-test benchmark unit-test screenshot shared-build web web-image android-lint release-jvm apk device-audio device-ui device-startup" "$(echo $OUT)"
 
 # ---- --help prints the header
 app_test_run -- --help

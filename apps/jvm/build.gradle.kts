@@ -51,8 +51,9 @@ artifacts.add(configurations.consumable("hostNativeLibsElements").name, nativeLi
 // Migrated off the Gradle `application` plugin (native-installers phase): that plugin and
 // compose.desktop.application both register a `run` task and can't coexist, so Compose now owns
 // packaging end to end. It provides `run` (still a JavaExec → `--args="gui"` works), a JRE-bundled
-// app image (`createDistributable`), and the native installers (`packageDeb` / `packageRpm`; Windows
-// .msi + macOS .dmg follow once their native builds exist).
+// app image (`createDistributable`), and the native installers (`packageDeb`, `packageRpm`,
+// `packageMsi`, `packageDmg`). Each has a release variant (`createReleaseDistributable`,
+// `packageReleaseDeb`, …) that shrinks the app with ProGuard first; those are what we publish.
 //
 // The emulator natives are staged into the per-OS appResources layout Compose expects: it flattens
 // `<root>/common` + `<root>/<os.id>` into the app's `resources` dir, which jpackage materializes at
@@ -113,7 +114,7 @@ compose.desktop {
         // so it leaves this unset and Compose uses the build JDK.
         providers.gradleProperty("chipbox.jvm.jpackageJdk").orNull?.let { javaHome = it }
         // Passed to the packaged jpackage launcher (--java-options); jpackage substitutes $APPDIR at
-        // launch. The plain `run` task below overrides these with absolute paths (no $APPDIR there).
+        // launch. `run` and `runRelease` below override these with absolute paths (no $APPDIR there).
         jvmArgs += listOf(
             "-Djava.library.path=\$APPDIR/resources",
             "-splash:\$APPDIR/resources/splash.png",
@@ -132,7 +133,9 @@ compose.desktop {
             packageName = if (sageAppVersion.nightly.get()) "chipbox-nightly" else "chipbox"
             // No packageVersion: sage.desktop.app sets it from the latest tag (a nightly's date).
             // No includeAllModules either: sage.desktop.app bundles every module the JDK can link.
-            appResourcesRootDir.set(appResourcesRoot)
+            // The staging task's own output, so Compose's prepareAppResources (which every app image and
+            // installer goes through, plain or release) runs the staging first: no task names to list.
+            appResourcesRootDir.set(layout.dir(stageAppResources.map { it.destinationDir }))
             windows {
                 // Stable UUID so future versions upgrade the install in place rather than stacking
                 // side-by-side. Start-menu shortcut + group; let the user pick the install dir.
@@ -158,15 +161,10 @@ compose.desktop {
     }
 }
 
-// Compose's prepareAppResources Sync reads appResourcesRootDir, so it must run after the staging
-// Copy; the app-image / installer tasks consume it transitively.
-tasks.matching {
-    it.name == "prepareAppResources" || it.name == "createDistributable" || it.name.startsWith("package")
-}.configureEach { dependsOn(stageAppResources) }
-
-// Compose's `run` is a JavaExec, like the old application-plugin run. Wire the in-place native dir +
-// splash with ABSOLUTE paths (the $APPDIR variants in app.jvmArgs are only valid once packaged).
-// Compose registers `run` lazily (afterEvaluate), so match it via a live configureEach rather than
+// Compose's `run`, and `runRelease` for the shrunk app, are JavaExecs, like the old application-plugin
+// run. Wire the in-place native dir + splash with ABSOLUTE paths (the $APPDIR variants in app.jvmArgs
+// are only valid once packaged).
+// Compose registers them lazily (afterEvaluate), so match them via a live configureEach rather than
 // tasks.named (which would resolve too early).
 //
 // The rewrite MUST run in doFirst (execution time), not at configuration time: Compose copies
@@ -174,20 +172,22 @@ tasks.matching {
 // AFTER this configureEach fires, so a configuration-time `jvmArgs = …` gets clobbered and the JVM
 // launches with the literal, unexpanded `$APPDIR/resources` on java.library.path — no emulator .so
 // resolves and every track fails to load. doFirst runs last, so its override wins.
-tasks.withType<JavaExec>().matching { it.name == "run" }.configureEach {
+tasks.withType<JavaExec>().matching { it.name == "run" || it.name == "runRelease" }.configureEach {
     dependsOn(stageAppResources)
     val nativeDir = nativeLibsDirFile.absolutePath
-    val splashPath = splashDebugFile.absolutePath
-    // Dev runs are debug (window title/icon + swapped colors + purple splash); packaged installers
-    // stay release (isDebug defaults false in JvmModules). -Dchipbox.debug=true opts this run in.
+    // `run` is debug (window title/icon + swapped colors + purple splash), which -Dchipbox.debug=true
+    // opts it into. `runRelease` stays release like the packaged installers (isDebug defaults false in
+    // JvmModules), so it shows what they ship.
+    val isDebugRun = name == "run"
+    val splashPath = (if (isDebugRun) splashDebugFile else splashReleaseFile).absolutePath
     doFirst {
         jvmArgs = jvmArgs.orEmpty()
             .filterNot { "java.library.path" in it || it.startsWith("-splash:") || "chipbox.debug" in it }
             .plus(
-                listOf(
+                listOfNotNull(
                     "-Djava.library.path=$nativeDir",
                     "-splash:$splashPath",
-                    "-Dchipbox.debug=true",
+                    "-Dchipbox.debug=true".takeIf { isDebugRun },
                 ),
             )
     }
