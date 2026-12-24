@@ -68,7 +68,7 @@ the default, the restore and that rule.
 The published packages are built with Compose's release tasks (`packageReleaseDeb`, `packageReleaseRpm`,
 `packageReleaseMsi`, `packageReleaseDmg`), which shrink the app with ProGuard; the plain local tasks
 (`packageDeb`, …) package it unshrunk. `proguard-rules.pro` keeps what dbus-java looks up by name for the
-Linux media controls. See
+Linux media controls. `./gradlew :apps:jvm:runRelease` runs the shrunk app without packaging it. See
 [SAGE's releasing doc](../../sage/docs/releasing.md#shrunk-desktop-packages).
 
 ## Version
