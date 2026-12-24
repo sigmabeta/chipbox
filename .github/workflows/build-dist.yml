@@ -123,7 +123,7 @@ jobs:
         env:
           SAGE_TELEMETRY_BUILD_URL: ${{ inputs.telemetry-url }}
           SAGE_TELEMETRY_BUILD_TOKEN: ${{ secrets.telemetry-token }}
-        run: ./gradlew :apps:jvm:packageDeb :apps:jvm:packageRpm --build-cache --no-daemon --max-workers=4
+        run: ./gradlew :apps:jvm:packageReleaseDeb :apps:jvm:packageReleaseRpm --build-cache --no-daemon --max-workers=4
       # jpackage writes its real error to a log file, not stdout — surface it so a failure is diagnosable.
       - name: Show jpackage logs on failure
         if: failure()
@@ -135,7 +135,7 @@ jobs:
       # non-numeric version), so the full name only lives in the filename.
       - name: Label the installers with the build's name
         run: |
-          d=apps/jvm/build/compose/binaries/main
+          d=apps/jvm/build/compose/binaries/main-release
           mv "$d"/deb/*.deb "$d/deb/${DIST_NAME}-amd64.deb"
           mv "$d"/rpm/*.rpm "$d/rpm/${DIST_NAME}-x86_64.rpm"
       - uses: actions/upload-artifact@v4
@@ -144,8 +144,8 @@ jobs:
           # Installers are already compressed — skip artifact re-compression.
           compression-level: 0
           path: |
-            apps/jvm/build/compose/binaries/main/deb/*.deb
-            apps/jvm/build/compose/binaries/main/rpm/*.rpm
+            apps/jvm/build/compose/binaries/main-release/deb/*.deb
+            apps/jvm/build/compose/binaries/main-release/rpm/*.rpm
 
   # Windows .msi is built in two stages because jpackage can't cross-compile but doesn't compile native
   # code either — it only assembles. So we cross-compile the emulator .dll on ubuntu (the proven MinGW
@@ -258,7 +258,7 @@ jobs:
           SAGE_TELEMETRY_BUILD_URL: ${{ inputs.telemetry-url }}
           SAGE_TELEMETRY_BUILD_TOKEN: ${{ secrets.telemetry-token }}
         run: |
-          ./gradlew :apps:jvm:packageMsi \
+          ./gradlew :apps:jvm:packageReleaseMsi \
             -Pchipbox.jvm.prebuiltNativeDir=prebuilt-natives \
             -Pchipbox.jvm.nativeTarget=windows-x64 \
             -Pchipbox.jvm.nativeJdk="$JAVA_HOME" \
@@ -275,13 +275,13 @@ jobs:
       - name: Label the installer with the build's name
         shell: bash
         run: |
-          d=apps/jvm/build/compose/binaries/main/msi
+          d=apps/jvm/build/compose/binaries/main-release/msi
           mv "$d"/*.msi "$d/${DIST_NAME}-x64.msi"
       - uses: actions/upload-artifact@v4
         with:
           name: ${{ inputs.mode }}-windows
           compression-level: 0 # .msi is already compressed
-          path: apps/jvm/build/compose/binaries/main/msi/*.msi
+          path: apps/jvm/build/compose/binaries/main-release/msi/*.msi
 
   # macOS .dmg. Unlike Windows, this builds natively on macos-latest: the emulator cores compile to
   # .dylib with the runner's clang, and jpackage packages the .dmg. macos-latest is Apple Silicon, so
@@ -306,7 +306,7 @@ jobs:
         env:
           SAGE_TELEMETRY_BUILD_URL: ${{ inputs.telemetry-url }}
           SAGE_TELEMETRY_BUILD_TOKEN: ${{ secrets.telemetry-token }}
-        run: ./gradlew :apps:jvm:packageDmg --build-cache --no-daemon --max-workers=4
+        run: ./gradlew :apps:jvm:packageReleaseDmg --build-cache --no-daemon --max-workers=4
       # jpackage writes its real error to a log file, not stdout — surface it so a failure is diagnosable.
       - name: Show jpackage logs on failure
         if: failure()
@@ -316,10 +316,10 @@ jobs:
       # jpackage names the .dmg by the numeric package version; relabel with the build's identity.
       - name: Label the installer with the build's name
         run: |
-          d=apps/jvm/build/compose/binaries/main/dmg
+          d=apps/jvm/build/compose/binaries/main-release/dmg
           mv "$d"/*.dmg "$d/${DIST_NAME}-arm64.dmg"
       - uses: actions/upload-artifact@v4
         with:
           name: ${{ inputs.mode }}-macos
           compression-level: 0 # .dmg is already compressed
-          path: apps/jvm/build/compose/binaries/main/dmg/*.dmg
+          path: apps/jvm/build/compose/binaries/main-release/dmg/*.dmg

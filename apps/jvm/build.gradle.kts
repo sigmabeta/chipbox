@@ -51,8 +51,9 @@ artifacts.add(configurations.consumable("hostNativeLibsElements").name, nativeLi
 // Migrated off the Gradle `application` plugin (native-installers phase): that plugin and
 // compose.desktop.application both register a `run` task and can't coexist, so Compose now owns
 // packaging end to end. It provides `run` (still a JavaExec → `--args="gui"` works), a JRE-bundled
-// app image (`createDistributable`), and the native installers (`packageDeb` / `packageRpm`; Windows
-// .msi + macOS .dmg follow once their native builds exist).
+// app image (`createDistributable`), and the native installers (`packageDeb`, `packageRpm`,
+// `packageMsi`, `packageDmg`). Each has a release variant (`createReleaseDistributable`,
+// `packageReleaseDeb`, …) that shrinks the app with ProGuard first; those are what we publish.
 //
 // The emulator natives are staged into the per-OS appResources layout Compose expects: it flattens
 // `<root>/common` + `<root>/<os.id>` into the app's `resources` dir, which jpackage materializes at
@@ -132,7 +133,9 @@ compose.desktop {
             packageName = if (sageAppVersion.nightly.get()) "chipbox-nightly" else "chipbox"
             // No packageVersion: sage.desktop.app sets it from the latest tag (a nightly's date).
             // No includeAllModules either: sage.desktop.app bundles every module the JDK can link.
-            appResourcesRootDir.set(appResourcesRoot)
+            // The staging task's own output, so Compose's prepareAppResources (which every app image and
+            // installer goes through, plain or release) runs the staging first: no task names to list.
+            appResourcesRootDir.set(layout.dir(stageAppResources.map { it.destinationDir }))
             windows {
                 // Stable UUID so future versions upgrade the install in place rather than stacking
                 // side-by-side. Start-menu shortcut + group; let the user pick the install dir.
@@ -157,12 +160,6 @@ compose.desktop {
         }
     }
 }
-
-// Compose's prepareAppResources Sync reads appResourcesRootDir, so it must run after the staging
-// Copy; the app-image / installer tasks consume it transitively.
-tasks.matching {
-    it.name == "prepareAppResources" || it.name == "createDistributable" || it.name.startsWith("package")
-}.configureEach { dependsOn(stageAppResources) }
 
 // Compose's `run` is a JavaExec, like the old application-plugin run. Wire the in-place native dir +
 // splash with ABSOLUTE paths (the $APPDIR variants in app.jvmArgs are only valid once packaged).

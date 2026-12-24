@@ -63,8 +63,10 @@ On a macOS host the cores build natively to `.dylib`, so `./gradlew :apps:jvm:ru
 works as on Linux. Package an installer image with jpackage:
 
 ```sh
-./gradlew :apps:jvm:packageDmg
+./gradlew :apps:jvm:packageReleaseDmg
 ```
+
+This is the shrunk package that releases publish; `packageDmg` builds it unshrunk.
 
 The `.dmg` is Apple Silicon (arm64) only and currently ships **unsigned** —
 Gatekeeper will warn on first launch (right-click → Open, or

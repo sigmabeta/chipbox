@@ -110,8 +110,8 @@ VERIFY_GRADLE_FLAGS=(--build-cache --configuration-cache --console=plain "--max-
 # which is what swaps in the git-tag versionCode and name. Without the CHIPBOX_KEY_* signing env it
 # falls back to debug signing, so it builds on any machine. release-jvm builds the desktop emulator
 # natives (chipboxHostNativeLibs) and runs :testing:abrender:test, whose SSF interrupt-level test
-# loads the host SSF core from those libs; the full jpackage packaging (createDistributable / .deb /
-# .rpm) is CI-only, since jpackage needs a full JDK a dev JBR may lack. Otherwise this matches CI.
+# loads the host SSF core from those libs; the full jpackage packaging (createReleaseDistributable /
+# .deb / .rpm) is CI-only, since jpackage needs a full JDK a dev JBR may lack. Otherwise this matches CI.
 # The included build-logic build is out of reach of the task-name selectors (ktlintCheck, detekt,
 # jvmTest), so static-analysis adds the root buildLogicLint task and unit-test adds buildLogicTest,
 # :cbox:android:services:api:testDebugUnitTest (the Android library's Robolectric test),

@@ -239,11 +239,12 @@ jobs:
           cache-user: ${{ secrets.GRADLE_CACHE_USER || 'ci' }}
           cache-password: ${{ secrets.GRADLE_CACHE_PASSWORD }}
           cache-encryption-key: ${{ secrets.GRADLE_ENCRYPTION_KEY }}
-      # Builds the jpackage app image (host emulator natives via the image's gcc/g++/make + jlink
-      # runtime) — the desktop packaging path after the move to compose.desktop.application. The
-      # OS-specific installers (.deb/.rpm) are release-only; this just proves the app assembles.
+      # Builds the shrunk jpackage app image (host emulator natives via the image's gcc/g++/make + jlink
+      # runtime + ProGuard), the same image the release installers wrap, so a change that breaks
+      # shrinking fails here. The OS-specific installers (.deb/.rpm) are built only for a release or a
+      # nightly; this just proves the app assembles.
       - name: Build desktop app image (Linux)
-        run: ./gradlew :apps:jvm:createDistributable --build-cache --no-daemon --max-workers=4
+        run: ./gradlew :apps:jvm:createReleaseDistributable --build-cache --no-daemon --max-workers=4
       # The SSF interrupt-level regression test loads the host SSF core from the host natives the
       # image just built (the test task's java.library.path is wired to the same libs).
       - name: Run host-native tests (abrender)
