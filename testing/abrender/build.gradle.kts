@@ -100,6 +100,8 @@ dependencies {
 
     // GoldenReportToleranceTest — the diff --check tolerance semantics (GoldenCheck.kt in the core).
     testImplementation(libs.junit4)
-    // SsfInterruptLevelTest — drives the SSF JNI wrapper directly (the core only exposes it at runtime).
+    // SsfInterruptLevelTest / PsfHaltTest — drive the SSF and PSF JNI wrappers directly (the core
+    // only exposes them at runtime).
     testImplementation(projects.cbox.common.player.emulators.ssf.real)
+    testImplementation(projects.cbox.common.player.emulators.psf.real)
 }
