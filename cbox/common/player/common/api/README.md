@@ -35,7 +35,11 @@ common language. It is a pure types/utilities module: there is **no** matching
   `SilenceTracker` decisions turned into frames to write (held silence written
   back as zeros, trimmed tails dropped) plus the running EBU R 128 measurement,
   trimming before measuring. Shared so the in-process writer and the web app's
-  emulator worker commit identical files.
+  emulator worker commit identical files. `RenderStop.kt` (`renderStopError`)
+  is the shared end-of-render rule: a core that stops producing frames with no
+  error, not over and with no audio committed yet fails with
+  `NO_AUDIO_ERROR_MESSAGE` instead of sealing an empty cache entry; a declared
+  end or a stop after committed audio finishes normally.
 - **Playback errors** — `PlaybackError.kt` (`PlaybackErrorReason`, `PlaybackError`):
   a failure's user-facing reason plus its diagnostic `detail` for logs. The player
   never carries user-facing wording; the UI resolves the reason through the

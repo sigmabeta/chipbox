@@ -32,7 +32,9 @@ files here changed no import in the app.
   `WasmVgmstreamEmulator`, `WasmGbaEmulator`. Each reads its staged track from an okio
   `FileSystem` (a `FakeFileSystem` in the browser), loads its core lazily in
   `ensureNativeLibReady()` (single-flight, a failed load is not cached) and renders through its
-  `*WasmCore`. `WasmVgmstreamEmulator` answers `supportsExtension` from an extension source (the
+  `*WasmCore`. `WasmPsfEmulator` sets `renderVersion = 2` for the halted-core frame-count fix; keep
+  it in step with the JVM `PsfEmulator`, which runs the same `Psf.cpp`. `WasmVgmstreamEmulator`
+  answers `supportsExtension` from an extension source (the
   app asks the worker), so selecting a track never loads vgmstream on the page.
   `WasmCores` maps the manifest's core names (`gme`, `vgm`, `ssf`, `usf`, `psf`, `ncsf`, `2sf`,
   `vgmstream`, `gba`) to new instances, and `WasmCores.nameOf` maps an instance back to its name.

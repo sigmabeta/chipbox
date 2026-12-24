@@ -4,6 +4,7 @@ import net.sigmabeta.chipbox.player.common.NO_AUDIO_ERROR_MESSAGE
 import net.sigmabeta.chipbox.player.common.RenderCommit
 import net.sigmabeta.chipbox.player.common.RenderCommitGate
 import net.sigmabeta.chipbox.player.common.SHORTS_PER_FRAME
+import net.sigmabeta.chipbox.player.common.renderStopError
 
 /**
  * A render driven one buffer at a time through [RenderCommitGate], with the committed frames
@@ -14,11 +15,12 @@ import net.sigmabeta.chipbox.player.common.SHORTS_PER_FRAME
  * returns what is ready to send, in order: nothing while frames accumulate or silence is held, a
  * [Output.Chunk] when a chunk is full (two when a held gap closes a partial chunk first), and an
  * [Output.End] as the render's last output. The end decisions match the in-process writer's: a
- * core that produces nothing has ended (if it says so, or reports no error) or failed with its
- * error; the gate's `NoAudio` fails with [NO_AUDIO_ERROR_MESSAGE]; its `Ended` trims trailing
- * silence. Pending frames are sent before any end, a failed one included: the in-process writer
- * has appended every committed buffer by the time the core fails, so playback reaches the same
- * point and the last loudness figure is the same.
+ * core that produces nothing ends cleanly when it declared its end or audio was already committed,
+ * fails with its own error, or (with no error, not over and no committed audio) fails with the
+ * shared [NO_AUDIO_ERROR_MESSAGE]; the gate's `NoAudio` fails with [NO_AUDIO_ERROR_MESSAGE]; its
+ * `Ended` trims trailing silence. Pending frames are sent before any end, a failed one included:
+ * the in-process writer has appended every committed buffer by the time the core fails, so
+ * playback reaches the same point and the last loudness figure is the same.
  *
  * A chunk starts with the held zero frames that precede it ([Output.Chunk.zeroFramesBefore]), so a
  * gap ends any partial chunk before it. A chunk is sent as soon as another buffer might not fit.
@@ -53,6 +55,7 @@ class ChunkedRender(private val emulator: Emulator, chunkFrames: Int) {
     private var pending = ShortArray(this.chunkFrames * SHORTS_PER_FRAME)
     private var pendingFrames = 0
     private var pendingZeros = 0L
+    private var hasCommittedAudio = false
 
     /** The emulator's diagnostics after the latest buffer. */
     var diagnostics: String? = null
@@ -67,8 +70,8 @@ class ChunkedRender(private val emulator: Emulator, chunkFrames: Int) {
         val frames = emulator.generateBuffer(scratch)
         diagnostics = emulator.getDiagnostics()
         if (frames <= 0) {
-            val error = emulator.getLastError()
-            return if (emulator.trackOver || error == null) finish(null) else finish(null, error)
+            val error = renderStopError(emulator.getLastError(), emulator.trackOver, hasCommittedAudio)
+            return finish(null, error)
         }
         return when (val commit = gate.onBuffer(scratch, frames)) {
             RenderCommit.Hold -> emptyList()
@@ -76,9 +79,15 @@ class ChunkedRender(private val emulator: Emulator, chunkFrames: Int) {
             // Nothing was committed before NoAudio, so there is nothing pending to send.
             RenderCommit.NoAudio -> finish(null, NO_AUDIO_ERROR_MESSAGE)
 
-            is RenderCommit.Ended -> finish(commit)
+            is RenderCommit.Ended -> {
+                hasCommittedAudio = true
+                finish(commit)
+            }
 
-            is RenderCommit.Commit -> commit(commit)
+            is RenderCommit.Commit -> {
+                hasCommittedAudio = true
+                commit(commit)
+            }
         }
     }
 
