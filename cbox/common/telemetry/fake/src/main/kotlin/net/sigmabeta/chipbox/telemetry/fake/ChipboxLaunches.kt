@@ -31,6 +31,7 @@ fun <G : ChipboxTelemetryLaunch> TestCollector.bodiesOfTwoLaunches(
     val texts = expected.toTypedArray()
     first.launched {
         await("app_open")
+        awaitQueueEmpty(queue)
         use()
         await(*texts, queue = queue)
         queue.awaitWithout("app_open")
