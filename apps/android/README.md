@@ -29,13 +29,15 @@ produces the installable app.
   it to that variant. That variant also reports itself fully drawn the first time a
   grid cell composes (via `LocalFirstContentReporter`), so the `:device-bench` startup
   scenario can measure time-to-first-content.
-- **R8:** `release` (and `benchmark`, which inherits it) is minified with resource
-  shrinking: `isMinifyEnabled`/`isShrinkResources`, `proguard-android-optimize.txt` +
-  [`proguard-rules.pro`](proguard-rules.pro). Debug is untouched. The rules file lists
-  only what the libraries' own consumer rules don't cover, each with its reason:
-  line numbers + `SourceFile` for crash reports, readable names for `Throwable`s,
+- **R8:** SAGE's `sage.android.app` minifies and resource-shrinks `release` (and
+  `benchmark`, which inherits it) by default, with `proguard-android-optimize.txt`,
+  [`proguard-rules.pro`](proguard-rules.pro) and SAGE's shared rules (stack-trace
+  attributes, `InnerClasses`, `Throwable` names, Voyager screen names). The module sets
+  none of this itself. Debug is untouched. The rules file lists
+  only what SAGE's shared rules and the libraries' own consumer rules don't cover, each
+  with its reason: readable names for `net.sigmabeta.**` (log tags),
   resamplers and generator/speaker event types (the playback status screen and error
-  messages show their `simpleName`), Voyager screens, and the names (only) of the
+  messages show their `simpleName`), and the names (only) of the
   `@Serializable` route keys under `net.sigmabeta.chipbox.features`, which Telemetry's
   `screen_view` sends. The JNI emulators need no
   extra rule — the optimize defaults keep native-method classes/names, and the native
