@@ -498,7 +498,7 @@ static EMU_INLINE uint32 arm_asr(uint32 value, uint32 amount) {
 
 static EMU_INLINE uint32 arm_ror(uint32 value, uint32 amount) {
   amount &= 31;
-  return amount == 0 ? value : (value >> amount) | (value << (32 - amount));
+  return (value >> amount) | (value << ((32 - amount) & 31));
 }
 
 #define DATA_AND (0x0)
