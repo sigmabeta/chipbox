@@ -377,13 +377,14 @@ abstract class BaseGenerator(
             return null
         }
 
+        // Before Loading: until the last source has closed, this track isn't what is being waited for.
+        closeSource()
+        framesPlayed = 0
+
         hatchet.i("loadNextTrack($trackId): emitting Loading.")
         val loadingEvent = GeneratorEvent.Loading(trackId)
         updateDebug { it.copy(lastEvent = loadingEvent, currentTrackId = trackId) }
         eventSink.emit(loadingEvent)
-
-        closeSource()
-        framesPlayed = 0
 
         val newTrack = repository.getTrack(trackId) ?: return "Failed to load track."
         // Factories that synthesize audio from the track alone (the dev synth) don't need the

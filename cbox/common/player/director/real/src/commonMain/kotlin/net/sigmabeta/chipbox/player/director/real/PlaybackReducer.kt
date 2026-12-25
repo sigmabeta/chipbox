@@ -45,11 +45,17 @@ internal class PlaybackReducer(private val hatchet: Hatchet) {
     }
 
     private fun reduceCurrent(m: Model, event: GeneratorEvent): Pair<Model, List<Effect>> = when (event) {
-        is GeneratorEvent.Error -> if (m.restored) reduceRestoredError(m, event) else reduceGeneratorError(m, event)
+        is GeneratorEvent.Error -> reduceError(m, event)
         is GeneratorEvent.Loading -> reduceGeneratorLoading(m, event)
         is GeneratorEvent.Emitting -> reduceGeneratorEmitting(m, event)
         is GeneratorEvent.Rendering -> reduceGeneratorRendering(m, event)
         GeneratorEvent.TrackChange -> reduceTrackChange(m)
+    }
+
+    private fun reduceError(m: Model, event: GeneratorEvent.Error): Pair<Model, List<Effect>> = when {
+        m.restored -> reduceRestoredError(m, event)
+        m.isClosingPrevious && event.reason == PlaybackErrorReason.STALLED -> reduceEndedSourceStuck(m)
+        else -> reduceGeneratorError(m, event)
     }
 
     /**
@@ -86,7 +92,11 @@ internal class PlaybackReducer(private val hatchet: Hatchet) {
 
         // A new track is loading: we now expect audio, so start guarding for a stall and reset the
         // render-progress mark this track will be measured against.
-        val armed = m.copy(lastRenderProgressMs = NOT_OPENED, startStage = StartStage.NONE)
+        val armed = m.copy(
+            lastRenderProgressMs = NOT_OPENED,
+            isClosingPrevious = false,
+            startStage = StartStage.NONE,
+        )
 
         // Already mid-playback (audio flowing) or mid-buffer (starved), or paused with the previous
         // track still to be heard: a track change is in flight. Don't force a state — the speaker
@@ -226,7 +236,7 @@ internal class PlaybackReducer(private val hatchet: Hatchet) {
             val trackId = currentTrackId(m)
             if (trackId != null) {
                 hatchet.d("Track ended; repeat-one is on — restarting the current track.")
-                return m.copy(sourceLoaded = false).with(Effect.StartTrack(trackId))
+                return m.renderingNext(session.currentPosition).with(Effect.StartTrack(trackId))
             }
             // No resolvable current track to repeat — fall through to normal advance/end handling.
         }
@@ -234,16 +244,14 @@ internal class PlaybackReducer(private val hatchet: Hatchet) {
         return if (isLast(session, setlist)) {
             if (wrapsAtEnd(session, setlist)) {
                 hatchet.d("End of setlist; repeat-all is on — wrapping back to the first track.")
-                m.copy(session = session.copy(currentPosition = 0), sourceLoaded = false)
-                    .with(Effect.StartTrack(setlist[0]))
+                m.renderingNext(position = 0).with(Effect.StartTrack(setlist[0]))
             } else {
                 hatchet.d("Generator requested next track, but no more exist.")
                 m.renderFinished()
             }
         } else {
             val nextPosition = (session.currentPosition ?: -1) + 1
-            m.copy(session = session.copy(currentPosition = nextPosition), sourceLoaded = false)
-                .with(Effect.StartTrack(setlist[nextPosition]))
+            m.renderingNext(nextPosition).with(Effect.StartTrack(setlist[nextPosition]))
         }
     }
 
@@ -543,6 +551,14 @@ internal class PlaybackReducer(private val hatchet: Hatchet) {
             Effect.PublishError(error, trackId = null).takeUnless { isReported },
             Effect.StopSpeaker,
         )
+    }
+
+    /** Like [reduceSourceStuck], for a track that ended by itself. All of it was heard long ago, so the
+     *  session ends on the next one, for play to try. The generator has yet to be told to stop. */
+    private fun reduceEndedSourceStuck(m: Model): Pair<Model, List<Effect>> {
+        val position = m.session?.currentPosition
+        val (next, effects) = reduceSourceStuck(if (position == null) m else m.cutTo(position))
+        return next to effects + Effect.StopGenerator
     }
 
     /** The error for a session or setlist that went missing mid-playback. */

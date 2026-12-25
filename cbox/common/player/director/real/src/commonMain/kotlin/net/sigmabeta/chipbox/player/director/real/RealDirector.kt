@@ -150,6 +150,9 @@ class RealDirector(
          *  advancing (healthy uncached seek) can be told apart from a wedged one. [NOT_OPENED] until
          *  the generator reports anything of the track: it may still be reading its file. */
         val lastRenderProgressMs: Long,
+        /** The generator was given the current track at the end of the one before, and hasn't reported it
+         *  as loading: it is still closing that one's source. */
+        val isClosingPrevious: Boolean = false,
         /** An offset (ms) to start the current track at, once there is a source to seek in and playback
          *  is wanted: the saved one of a restored session, a seek made while paused or loading, or where
          *  the track was when the browser blocked audio.
@@ -535,6 +538,8 @@ class RealDirector(
             handOver(switchSpeaker = effects.any { it is Effect.SwitchSpeaker })
         } else {
             generator.startTrack(trackId)
+            // It closes the source of the track before first, which may take as long as opening one.
+            armStallWatchdog()
         }
     }
 

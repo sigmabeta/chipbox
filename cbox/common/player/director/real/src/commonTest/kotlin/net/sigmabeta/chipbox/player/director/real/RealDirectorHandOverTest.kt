@@ -278,6 +278,26 @@ class RealDirectorHandOverTest {
         harness.release()
     }
 
+    @Test
+    fun `a source that never closes after its track ended isn't the next track's failure`() = runTest {
+        val harness = DirectorHarness(this)
+        harness.startPlaying(1L, 2L, 3L)
+        // The generator reports the next track as loading only once it has closed this one.
+        harness.emit(GeneratorEvent.TrackChange)
+        harness.scheduler.advanceTimeBy(14_900L)
+        assertTrue(harness.errors.isEmpty(), "a slow drive is still given time")
+
+        harness.scheduler.advanceTimeBy(200L)
+
+        assertEquals(PlayerState.ERROR, harness.state())
+        assertEquals(listOf(PlaybackErrorReason.STALLED), harness.errors.map { it.error.reason })
+        assertEquals(listOf(null), harness.errors.map { it.track?.id }, "track 2 was never tried")
+        assertEquals(1, harness.generator.stopCalls, "play has to wait for the source")
+        harness.request(SessionRequest.Play)
+        harness.assertOnTrack(2L)
+        harness.release()
+    }
+
     // ---- what the old render still reports, on a dispatcher that queues as the real one does ----
 
     @Test

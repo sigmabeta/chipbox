@@ -51,7 +51,8 @@ a track, for 5 s once it has reported anything of it. While the speaker's output
 silence isn't held against the track: the speaker reports a failed start itself, within 12 s
 (`OUTPUT_START_TIMEOUT_MS`), and if it doesn't, the watchdog reports the output, not the track, after
 17 s. The 5 s start over once the output is ready. A source that takes more than 15 s to close
-ends the session in `ERROR` (`STALLED`, with no track named: the next one was never tried); `Play`
+ends the session in `ERROR` (`STALLED`, with no track named: the next one was never tried), whether the
+user left the track or it ended by itself (`Model.isClosingPrevious`); `Play`
 waits for it again, and nothing is opened before it closes. A file that hangs can't be closed
 either, and is reported once.
 
@@ -110,7 +111,7 @@ dispatcher. The loop pulls a track id from a 1-slot `Channel<Long>`, opens a
 reads frames into borrowed `ShortArray`s and sends `AudioBuffer`s downstream.
 Each iteration emits a `GeneratorEvent`:
 
-- `Loading(trackId)` — before render starts.
+- `Loading(trackId)` — before render starts, once the source of the track before has closed.
 - `Emitting(producedMs, trackId, cachedMs)` — a buffer was produced;
   `producedMs` is the generator's watermark, `cachedMs` is how much is on disk.
 - `Rendering(cachedMs)` — reader is ahead of the cache writer; waiting.
