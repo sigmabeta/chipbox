@@ -84,6 +84,31 @@ class DirectorPlayerTest {
         }
     }
 
+    @Test
+    fun `a seek the director answers with the same position as before is taken back`() = runTest(mainDispatcher) {
+        val director = FakeDirector()
+        val player = DirectorPlayer(
+            director = director,
+            context = RuntimeEnvironment.getApplication(),
+            hatchet = BluntHatchet(),
+            stringProvider = FakeStringProvider.ids(),
+        )
+
+        try {
+            director.emitMetadata(track())
+            director.emitPlayback(PlayerState.STOPPED)
+            player.seekTo(30_000L)
+            assertEquals(30_000L, player.currentPosition)
+
+            // As the real one does: nothing is open to seek in, and play starts at the beginning.
+            director.emitPlayback(PlayerState.STOPPED)
+
+            assertEquals(0L, player.currentPosition)
+        } finally {
+            player.release()
+        }
+    }
+
     private fun track() = Track(
         id = 1L,
         path = "/library/track.psf",

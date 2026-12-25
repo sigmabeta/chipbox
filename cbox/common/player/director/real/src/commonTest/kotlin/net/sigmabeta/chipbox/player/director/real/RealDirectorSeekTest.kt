@@ -4,6 +4,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -87,6 +88,63 @@ class RealDirectorSeekTest {
         assertEquals(30_000L, harness.playback().position)
         harness.release()
         speaker.release()
+    }
+
+    @Test
+    fun `previous after the queue played out goes to the start and then to the track before`() = runTest {
+        val harness = DirectorHarness(this)
+        harness.startPlaying(1L, 2L, position = 1)
+        harness.speaker.currentPositionMsValue = 60_000L
+        harness.emit(SpeakerEvent.Playing(60_000L))
+        harness.emit(GeneratorEvent.TrackChange)
+        harness.emit(SpeakerEvent.Buffering(60_000L))
+        assertEquals(PlayerState.STOPPED, harness.state())
+
+        harness.assertPreviousTwiceGoesBackTo(1L)
+        harness.release()
+    }
+
+    @Test
+    fun `previous after the output failed goes to the start and then to the track before`() = runTest {
+        val harness = DirectorHarness(this)
+        harness.startPlaying(1L, 2L, position = 1)
+        harness.speaker.currentPositionMsValue = 10_000L
+        harness.emit(SpeakerEvent.Error("the output stalled"))
+        assertEquals(PlayerState.ERROR, harness.state())
+
+        harness.assertPreviousTwiceGoesBackTo(1L)
+        harness.release()
+    }
+
+    private suspend fun DirectorHarness.assertPreviousTwiceGoesBackTo(trackId: Long) {
+        val endedIn = state()
+        request(SessionRequest.SkipBack)
+        assertEquals(0L, playback().position)
+        assertEquals(endedIn, state())
+        assertEquals(1, generator.startTrackCalls.size, "nothing starts yet")
+        assertEquals(0, generator.seekCalls.size + speaker.seekCalls, "nothing is open to seek in")
+
+        request(SessionRequest.SkipBack)
+        assertOnTrack(trackId)
+    }
+
+    @Test
+    fun `a seek after the end is answered with the start each time`() = runTest {
+        val harness = DirectorHarness(this)
+        harness.startPlaying(1L)
+        harness.request(SessionRequest.Stop)
+        val positions = mutableListOf<Long>()
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+            harness.director.playbackState().collect { positions += it.position }
+        }
+        positions.clear()
+
+        // Whoever asked may show the target already, and has to be told that it isn't so.
+        harness.request(SessionRequest.Seek(30_000L))
+        harness.request(SessionRequest.Seek(40_000L))
+
+        assertEquals(listOf(0L, 0L), positions)
+        harness.release()
     }
 
     /** The first of [ids] was just sought past its end, which the generator has yet to report. */

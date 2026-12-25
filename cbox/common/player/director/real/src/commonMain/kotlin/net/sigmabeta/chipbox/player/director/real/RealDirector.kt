@@ -1128,8 +1128,9 @@ class RealDirector(
                     ),
                 )
 
-            // Nothing is open to seek in, and play starts the track over.
-            !isLoading -> Unit
+            // Nothing is open to seek in, and play starts the track over. Say so even if that is no change:
+            // whoever asked may be showing the target already.
+            !isLoading -> commit(model.copy(unheardFromMs = 0L))
 
             else -> {
                 commit(model.soughtTo(offset))
