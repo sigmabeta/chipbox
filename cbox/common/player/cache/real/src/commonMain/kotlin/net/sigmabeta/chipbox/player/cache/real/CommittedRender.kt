@@ -1,6 +1,7 @@
 package net.sigmabeta.chipbox.player.cache.real
 
 import net.sigmabeta.chipbox.models.Track
+import net.sigmabeta.chipbox.player.common.LoopDetection
 import net.sigmabeta.chipbox.player.common.RenderCommit
 import net.sigmabeta.chipbox.player.common.RenderCommitGate
 import net.sigmabeta.chipbox.player.emulators.Emulator
@@ -61,6 +62,14 @@ sealed interface RenderStep {
         val trimmed: RenderCommit.Ended? = null,
     ) : RenderStep
 
+    /**
+     * The render's loop search is over, with [detection] as its answer (never
+     * [LoopDetection.Searching]). Only a render started with `searchForLoop` sends it, once: right
+     * after the chunk that decided it, or before [Finished] with [LoopDetection.NoLoop] when the track
+     * ended first. A render that fails first never sends it.
+     */
+    class LoopSearched(val detection: LoopDetection) : RenderStep
+
     /** The render failed with [message] (an emulator error, or the shared no-audio message). */
     class Failed(val message: String) : RenderStep
 
@@ -106,6 +115,24 @@ interface LiveRenderLauncher {
         stagedFile: Path,
         stagingTrackDir: Path,
     ): CommittedRender
+
+    /**
+     * As the other [start]; with [searchForLoop] the render also searches its committed audio for a
+     * loop and sends a [RenderStep.LoopSearched]. Only a launcher that [searchesForLoops] is asked to.
+     */
+    suspend fun start(
+        emulator: Emulator,
+        track: Track,
+        stagedFile: Path,
+        stagingTrackDir: Path,
+        searchForLoop: Boolean,
+    ): CommittedRender = start(emulator, track, stagedFile, stagingTrackDir)
+
+    /**
+     * True when [start] honours `searchForLoop`. The factory never searches with a launcher that
+     * doesn't: its render would run for the search's 5 minutes and never answer.
+     */
+    val searchesForLoops: Boolean get() = false
 
     /**
      * True when this launcher takes a track's files as bytes ([startInMemory]) instead of staged

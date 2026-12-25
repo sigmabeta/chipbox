@@ -6,6 +6,8 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.yield
 import net.sigmabeta.chipbox.models.Track
 import net.sigmabeta.chipbox.player.cache.PcmTrackSource
+import net.sigmabeta.chipbox.player.common.LoopDetection
+import net.sigmabeta.chipbox.player.common.LoopDetector
 import net.sigmabeta.chipbox.player.common.NO_AUDIO_ERROR_MESSAGE
 import net.sigmabeta.chipbox.player.common.RenderCommit
 import net.sigmabeta.chipbox.player.common.RenderCommitGate
@@ -34,11 +36,21 @@ class InProcessRenderLauncher(
     // renders do not use this launcher: WorkerRenderLauncher loads the WASM module in the worker.)
     override suspend fun prepare(emulator: Emulator) = emulator.ensureNativeLibReady()
 
+    override val searchesForLoops: Boolean get() = true
+
     override suspend fun start(
         emulator: Emulator,
         track: Track,
         stagedFile: Path,
         stagingTrackDir: Path,
+    ): CommittedRender = start(emulator, track, stagedFile, stagingTrackDir, searchForLoop = false)
+
+    override suspend fun start(
+        emulator: Emulator,
+        track: Track,
+        stagedFile: Path,
+        stagingTrackDir: Path,
+        searchForLoop: Boolean,
     ): CommittedRender {
         // Construct on the emulator thread: the constructor calls into the native core
         // (loadTrack), which must not run concurrently with another track's generate/teardown of
@@ -61,7 +73,7 @@ class InProcessRenderLauncher(
                     measureLoudness = false,
                 )
             }
-            return InProcessCommittedRender(checkNotNull(built))
+            return InProcessCommittedRender(checkNotNull(built), searchForLoop)
         } catch (@Suppress("TooGenericExceptionCaught") failure: Throwable) {
             // withContext throws if the caller was cancelled while the source was being built,
             // even when it was built: tear it down (which also deletes the directory). A source
@@ -97,9 +109,13 @@ class InProcessRenderLauncher(
  * A source that stops producing frames with no error, not declared over, before any audible frame
  * was committed fails with [NO_AUDIO_ERROR_MESSAGE] instead of finishing an empty render; a
  * declared end or a stop after committed audio finishes normally (see [renderStopError]).
+ *
+ * With [searchForLoop] the committed audio, and nothing else, also feeds a [LoopDetector], whose
+ * answer goes out as a [RenderStep.LoopSearched]. A source that reports no sample rate isn't searched.
  */
 internal class InProcessCommittedRender(
     private val source: PcmTrackSource,
+    searchForLoop: Boolean = false,
 ) : CommittedRender {
 
     override val sampleRate: Int = source.sampleRate
@@ -112,7 +128,39 @@ internal class InProcessCommittedRender(
 
     private var hasCommittedAudio = false
 
+    // Holds over 3 MB, so it is dropped as soon as it has answered.
+    private var detector = if (searchForLoop && source.sampleRate > 0) LoopDetector(source.sampleRate) else null
+
+    /** The step after the one last returned, when both came from the same buffer. */
+    private var queued: RenderStep? = null
+
     override suspend fun next(): RenderStep {
+        val ready = queued
+        queued = null
+        return ready ?: searched(render())
+    }
+
+    /** Feeds the loop search with [step], and returns the step to send for it. */
+    private fun searched(step: RenderStep): RenderStep {
+        val searching = detector
+        if (searching != null && step is RenderStep.Chunk) search(searching, step)
+        if (searching == null || step !is RenderStep.Finished) return step
+        detector = null
+        queued = step
+        return RenderStep.LoopSearched(LoopDetection.NoLoop)
+    }
+
+    private fun search(searching: LoopDetector, chunk: RenderStep.Chunk) {
+        // A held gap is shorter than the silence timeout, so its frame count fits an Int.
+        searching.onSilentFrames(chunk.zeroFramesBefore.toInt())
+        val detection = searching.onBuffer(chunk.pcm, chunk.frames)
+        if (detection != LoopDetection.Searching) {
+            detector = null
+            queued = RenderStep.LoopSearched(detection)
+        }
+    }
+
+    private suspend fun render(): RenderStep {
         var step: RenderStep? = null
         while (step == null) {
             // source.readFrames is effectively synchronous, so without an explicit cooperation

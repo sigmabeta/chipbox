@@ -39,6 +39,12 @@ import okio.Path
  * once the track is staged. A launcher that [LiveRenderLauncher.takesTrackInMemory] (the web
  * worker's) gets the staged files as bytes instead, and nothing is written to [stagingDir].
  *
+ * [loopSearchStore] turns loop searching on; null, the default, leaves everything as described above.
+ * With one, a track that [needsLoopSearch] always misses: its render runs on for up to the detector's
+ * 5 minutes, and [CachingPcmSource] seals the file at the length found. Every other track hits only an
+ * entry rendered for its own length. It needs a [renderLauncher] that
+ * [LiveRenderLauncher.searchesForLoops] and is ignored otherwise.
+ *
  * [diskDispatcher] runs the render-ahead writer that fills the cache file (the graph passes
  * `SageDispatchers.disk`).
  */
@@ -55,7 +61,10 @@ class RealPcmTrackSourceFactory(
         net.sigmabeta.chipbox.utils.emulatorDispatcher,
     private val renderLauncher: LiveRenderLauncher =
         InProcessRenderLauncher(fileSystem, hatchet, emulatorDispatcher),
+    loopSearchStore: LoopSearchStore? = null,
 ) : PcmTrackSource.Factory {
+
+    private val loopSearchStore = loopSearchStore?.takeIf { renderLauncher.searchesForLoops }
 
     private val hasher = PcmCacheHasher(contentSourceRegistry)
 
@@ -89,7 +98,8 @@ class RealPcmTrackSourceFactory(
             trackNumber = track.trackNumber,
             renderVersion = emulator.renderVersion,
         )
-        PcmCacheFile.openForRead(fileSystem, pcmCacheDir, key)?.let { reader ->
+        val searchForLoop = loopSearchStore != null && track.needsLoopSearch
+        openCached(key, track, searchForLoop)?.let { reader ->
             hatchet.i("Cache hit for ${track.title} (${key.filename()}); using CachedFilePcmSource.")
             return CachedFilePcmSource(reader, track.title, hatchet)
         }
@@ -125,13 +135,14 @@ class RealPcmTrackSourceFactory(
 
             renderLauncher.start(
                 emulator = emulator,
-                track = track.asStagedPlaybackTrack(),
+                track = track.asStagedPlaybackTrack().let { if (searchForLoop) it.withLoopSearchBudget() else it },
                 stagedFile = stagedFile,
                 stagingTrackDir = stagingTrackDir,
+                searchForLoop = searchForLoop,
             )
         }
         // Re-check: a concurrent writer may have sealed the entry while we were staging.
-        val reader = closingOnFailure(render) { PcmCacheFile.openForRead(fileSystem, pcmCacheDir, key) }
+        val reader = closingOnFailure(render) { openCached(key, track, searchForLoop) }
         if (reader != null) {
             hatchet.i("Cache hit for ${track.title} (${key.filename()}); using CachedFilePcmSource.")
             try {
@@ -162,6 +173,7 @@ class RealPcmTrackSourceFactory(
             key = key,
             hatchet = hatchet,
             dispatcher = diskDispatcher,
+            loopSearchStore = loopSearchStore.takeIf { searchForLoop },
             onWriteComplete = {
                 janitor.markIdle(writer.finalPath)
                 janitor.enforceCap()
@@ -170,6 +182,13 @@ class RealPcmTrackSourceFactory(
                 janitor.markIdle(writer.finalPath)
             },
         )
+    }
+
+    /** The entry [track] may play from, or null: any complete one unless loop searching is on. */
+    private fun openCached(key: PcmCacheKey, track: Track, searchForLoop: Boolean): PcmCacheFile.Reader? = when {
+        loopSearchStore == null -> PcmCacheFile.openForRead(fileSystem, pcmCacheDir, key)
+        searchForLoop -> null
+        else -> PcmCacheFile.openForRead(fileSystem, pcmCacheDir, key, track.trackLengthMs)
     }
 
     /**

@@ -30,6 +30,14 @@ interface PcmTrackSource {
     val totalFrames: Long?
 
     /**
+     * The length this play now has in milliseconds, without the fade, when a loop search changed it
+     * while the source was open. Null means the track's own. It is set at most once, and only when the
+     * read cursor was early enough for the new length to be used; the source is then over after this
+     * length and the track's fade.
+     */
+    val playLengthMs: Long? get() = null
+
+    /**
      * Frames already rendered to local storage and immediately readable without re-running the
      * emulator — the "cached portion" of the track. Snapshotted by the generator each buffer
      * cycle and surfaced through [net.sigmabeta.chipbox.player.director.ChipboxPlaybackState]
