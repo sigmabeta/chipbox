@@ -87,6 +87,17 @@ class BaseSpeakerTrackChangeTest {
     }
 
     @Test
+    fun `a seek past the end before anything was heard goes on with the next track`() = runTest {
+        val speaker = newSpeaker()
+
+        speaker.seek()
+        speaker.buffers.queue(trackId = 2L, frameIndex = 0L)
+
+        assertEquals(listOf(2L), speaker.trackChanges)
+        speaker.release()
+    }
+
+    @Test
     fun `a buffer is reported as playing only once the sink has taken it`() = runTest {
         val speaker = newSpeaker()
         speaker.isBroken = true

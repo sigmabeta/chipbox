@@ -96,9 +96,9 @@ abstract class BaseSpeaker(
     private var playingTrackId: Long? = null
 
     /**
-     * Whether a [seek] came before the track of a [switchTo] was reached, so that the first track
-     * played is still to be announced. That needn't be the one switched to: a seek past its end goes on
-     * with the next.
+     * Whether a [seek] came before the track of a [switchTo] was reached, or before anything was played,
+     * so that the first track played is still to be announced. That needn't be the one the seek was in: a
+     * seek past its end goes on with the next.
      */
     private var isAnnouncementOwed = false
 
@@ -270,7 +270,8 @@ abstract class BaseSpeaker(
         hatchet.i("$label: drained, flushing sink.")
         flushSink()
         // A switch announces its own track; a seek leaves what a switch before it didn't get to.
-        isAnnouncementOwed = targetTrackId == null && (isAnnouncementOwed || pendingTargetTrackId != null)
+        isAnnouncementOwed = targetTrackId == null &&
+            (isAnnouncementOwed || pendingTargetTrackId != null || playingTrackId == null)
         pendingTargetTrackId = targetTrackId
         hatchet.i("$label: sink flushed, restarting consume loop (playingTrackId=$playingTrackId).")
         startPlayback()
@@ -403,7 +404,7 @@ abstract class BaseSpeaker(
      * being played, or the same one over: every track has one buffer that starts at frame 0. A seek back
      * to the start looks the same, and is reported too, since the next copy of a track that a seek went
      * past the end of can't be told from it here. The first buffer after a stop only seeds
-     * [playingTrackId].
+     * [playingTrackId], unless a seek came before it.
      */
     private suspend fun emitTrackChangeIfNeeded(audioBuffer: AudioBuffer) {
         if (audioBuffer.trackId == playingTrackId && audioBuffer.frameIndex != 0L) return

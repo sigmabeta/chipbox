@@ -381,4 +381,20 @@ class RealDirectorRenderAheadTest {
         assertEquals(PlayerState.ENDING, harness.state())
         return harness
     }
+
+    @Test
+    fun `a resumed session reported as a track change stays where it was`() = runTest {
+        val harness = DirectorHarness(this)
+        harness.request(SessionRequest.Restore(setlistSession(listOf(1L, 1L)), positionMs = 30_000L))
+        harness.load(1L)
+        harness.library.onGetTrack = { throw IllegalStateException("Failed to fetch") }
+
+        harness.request(SessionRequest.Play)
+        harness.emit(SpeakerEvent.TrackChange(1L))
+
+        assertEquals(PlayerState.PLAYING, harness.state())
+        assertEquals(30_000L, harness.playback().position)
+        assertEquals(listOf(true, false), harness.director.setlistState().first().map { it.active })
+        harness.release()
+    }
 }
