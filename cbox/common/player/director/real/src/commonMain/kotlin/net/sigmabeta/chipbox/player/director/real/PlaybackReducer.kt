@@ -399,9 +399,13 @@ internal class PlaybackReducer(private val hatchet: Hatchet) {
     /** The speaker crossing into a track is the audible-position signal: advance the audible slot
      *  (which drives the setlist's "now playing" highlight) to match what's actually audible now, and
      *  read the track to show. State follows the speaker's Playing/Buffering flow, not metadata: a
-     *  TrackChange is always immediately followed by a Playing event that flips BUFFERING -> PLAYING. */
-    private fun reduceSpeakerTrackChange(m: Model, newTrackId: Long): Pair<Model, List<Effect>> =
-        m.copy(audibleSlotId = m.nextAudibleSlot(newTrackId)).with(Effect.ReadTrack(newTrackId))
+     *  TrackChange is always immediately followed by a Playing event that flips BUFFERING -> PLAYING.
+     *  The same track again (a repeat, or its next copy in the queue) is on screen already. */
+    private fun reduceSpeakerTrackChange(m: Model, newTrackId: Long): Pair<Model, List<Effect>> {
+        val crossed = m.copy(audibleSlotId = m.nextAudibleSlot(newTrackId))
+        val isSameTrackAgain = m.unheardFromMs == null && newTrackId == audibleTrackId(m)
+        return if (isSameTrackAgain) crossed.with() else crossed.with(Effect.ReadTrack(newTrackId))
+    }
 
     /** The answer to [Effect.ReadTrack]. A session that ended in an error meanwhile still shows which
      *  track it ended on, but doesn't fail twice. */

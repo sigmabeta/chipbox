@@ -10,8 +10,9 @@ sealed class SpeakerEvent {
         val message: String
     ) : SpeakerEvent()
 
-    /** A buffer arrived whose `trackId` differs from the previous one — the speaker has
-     *  crossed a track boundary. The director uses this to update displayed metadata. */
+    /** The speaker has crossed a track boundary: a buffer arrived whose `trackId` differs from the
+     *  previous one, or that starts the same track over (a repeat, or the same track twice in a row).
+     *  The director uses this to update displayed metadata and the queue's highlighted slot. */
     data class TrackChange(
         val trackId: Long
     ) : SpeakerEvent()

@@ -96,6 +96,13 @@ abstract class BaseSpeaker(
     private var playingTrackId: Long? = null
 
     /**
+     * Whether a buffer has been consumed since playback was last repositioned or stopped. Every track
+     * has one buffer that starts at frame 0, so another one after that is a track starting, even when
+     * it's the same track again; right after a seek it is just the seek's target. Survives a pause.
+     */
+    private var isMidRun = false
+
+    /**
      * Set by [switchTo] for the duration of a forced track change (skip / error-skip / a
      * resumed session jumping tracks). While non-null the consume loop discards — and recycles —
      * every dequeued buffer whose `trackId` doesn't match, until the target track's first buffer
@@ -191,6 +198,7 @@ abstract class BaseSpeaker(
         ongoingPlaybackJob?.cancelAndJoin()
         ongoingPlaybackJob = null
         playingTrackId = null
+        isMidRun = false
         pendingTargetTrackId = null
         appliedNormalizationLufs = Double.NaN
         appliedNormalizationTruePeakDbtp = Double.NaN
@@ -239,9 +247,10 @@ abstract class BaseSpeaker(
      * Cancel the consume loop, drain queued buffers, flush the sink, and restart consumption.
      * Used by the director during an in-track seek so the next buffer the consumer sees is from
      * the post-seek position. Pre-seek audio that was already in flight is discarded. The track
-     * isn't changing, so no buffer is filtered out.
+     * isn't changing, so no buffer is filtered out, unless a [switchTo] is still waiting for its
+     * track: that one is still to be announced.
      */
-    override suspend fun seek() = drainAndRestart(targetTrackId = null, label = "seek")
+    override suspend fun seek() = drainAndRestart(targetTrackId = pendingTargetTrackId, label = "seek")
 
     /**
      * Like [seek], but for a forced *track* change (skip, error-skip, resumed session jumping
@@ -262,6 +271,7 @@ abstract class BaseSpeaker(
         hatchet.i("$label: drained, flushing sink.")
         flushSink()
         pendingTargetTrackId = targetTrackId
+        isMidRun = false
         hatchet.i("$label: sink flushed, restarting consume loop (playingTrackId=$playingTrackId).")
         startPlayback()
         hatchet.i("$label: startPlayback returned.")
@@ -317,6 +327,7 @@ abstract class BaseSpeaker(
                 } else {
                     emitTrackChangeIfNeeded(audioBuffer)
                 }
+                isMidRun = true
 
                 val playingEvent = SpeakerEvent.Playing(refreshPositionMs())
                 updateDebug {
@@ -384,10 +395,12 @@ abstract class BaseSpeaker(
 
     /**
      * Emit [SpeakerEvent.TrackChange] when [audioBuffer] starts a different track than the one
-     * being played — except for the first buffer of a run, which only seeds [playingTrackId].
+     * being played, or the same one over — except for the first buffer of a run, which only seeds
+     * [playingTrackId].
      */
     private suspend fun emitTrackChangeIfNeeded(audioBuffer: AudioBuffer) {
-        if (audioBuffer.trackId == playingTrackId) return
+        val isStartingOver = isMidRun && audioBuffer.frameIndex == 0L
+        if (audioBuffer.trackId == playingTrackId && !isStartingOver) return
 
         // New track starting: drop any in-progress gain ramp so this track's gain fades in
         // from unity rather than from the previous track's faded/ducked state.

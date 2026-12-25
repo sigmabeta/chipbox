@@ -4,7 +4,9 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
+import net.sigmabeta.chipbox.player.common.RepeatMode
 import net.sigmabeta.chipbox.player.director.PlayerState
 import net.sigmabeta.chipbox.player.director.SessionRequest
 import net.sigmabeta.chipbox.player.generator.GeneratorEvent
@@ -105,6 +107,40 @@ class RealDirectorRenderAheadTest {
         harness.request(SessionRequest.Play)
 
         harness.assertOnTrack(2L)
+        harness.release()
+    }
+
+    // ---- the same track twice in a row ----
+
+    @Test
+    fun `a seek in the second of two identical tracks stays in it`() = runTest {
+        val harness = DirectorHarness(this)
+        harness.startPlaying(1L, 1L)
+        harness.emit(GeneratorEvent.TrackChange)
+        harness.load(1L)
+        harness.emit(SpeakerEvent.TrackChange(1L))
+        harness.emit(SpeakerEvent.Playing(0L))
+        assertEquals(listOf(false, true), harness.director.setlistState().first().map { it.active })
+
+        harness.request(SessionRequest.Seek(30_000L))
+
+        assertEquals(listOf(1L, 1L), harness.generator.startTrackCalls, "the track is open; nothing is reloaded")
+        assertEquals(listOf(30_000L), harness.generator.seekCalls)
+        assertEquals(1, harness.currentPosition())
+        harness.release()
+    }
+
+    @Test
+    fun `repeat-one starting over stays on its copy of the track`() = runTest {
+        val harness = DirectorHarness(this)
+        harness.startPlaying(1L, 1L, 2L)
+        harness.request(SessionRequest.SetRepeatMode(RepeatMode.ONE))
+        harness.emit(GeneratorEvent.TrackChange)
+        harness.load(1L)
+
+        harness.emit(SpeakerEvent.TrackChange(1L))
+
+        assertEquals(listOf(true, false, false), harness.director.setlistState().first().map { it.active })
         harness.release()
     }
 }

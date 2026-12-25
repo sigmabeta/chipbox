@@ -1,0 +1,107 @@
+package net.sigmabeta.chipbox.player.speaker
+
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.runTest
+import net.sigmabeta.chipbox.player.buffer.AudioBuffer
+import net.sigmabeta.chipbox.player.buffer.ConsumerBufferManager
+import net.sigmabeta.sage.logging.BluntHatchet
+
+/** When [BaseSpeaker] says it has crossed into a track. */
+@OptIn(ExperimentalCoroutinesApi::class)
+class BaseSpeakerTrackChangeTest {
+
+    @Test
+    fun `the same track starting over is a track change`() = runTest {
+        val speaker = newSpeaker()
+        speaker.play()
+
+        speaker.buffers.queue(trackId = 1L, frameIndex = 0L)
+        speaker.buffers.queue(trackId = 1L, frameIndex = 2_048L)
+        assertEquals(emptyList(), speaker.trackChanges)
+        speaker.buffers.queue(trackId = 1L, frameIndex = 0L)
+        speaker.buffers.queue(trackId = 1L, frameIndex = 2_048L)
+
+        assertEquals(listOf(1L), speaker.trackChanges)
+        speaker.release()
+    }
+
+    @Test
+    fun `a seek back to the start is not a track change`() = runTest {
+        val speaker = newSpeaker()
+        speaker.play()
+        speaker.buffers.queue(trackId = 1L, frameIndex = 0L)
+        speaker.buffers.queue(trackId = 1L, frameIndex = 2_048L)
+
+        speaker.seek()
+        speaker.buffers.queue(trackId = 1L, frameIndex = 0L)
+
+        assertEquals(emptyList(), speaker.trackChanges)
+        speaker.release()
+    }
+
+    @Test
+    fun `a seek before the track switched to is heard still announces it`() = runTest {
+        val speaker = newSpeaker()
+        speaker.switchTo(2L)
+
+        speaker.seek()
+        speaker.buffers.queue(trackId = 2L, frameIndex = 2_048L)
+
+        assertEquals(listOf(2L), speaker.trackChanges)
+        speaker.release()
+    }
+
+    private fun TestScope.newSpeaker(): RecordingSpeaker {
+        val dispatcher = UnconfinedTestDispatcher(testScheduler)
+        val speaker = RecordingSpeaker(QueuedBuffers(), dispatcher)
+        backgroundScope.launch(dispatcher) {
+            speaker.events().collect { if (it is SpeakerEvent.TrackChange) speaker.trackChanges += it.trackId }
+        }
+        return speaker
+    }
+
+    private class RecordingSpeaker(
+        val buffers: QueuedBuffers,
+        dispatcher: CoroutineDispatcher,
+    ) : BaseSpeaker(buffers, BluntHatchet(), dispatcher) {
+        val trackChanges = mutableListOf<Long>()
+
+        override fun onAudioReceived(audio: AudioBuffer) = Unit
+
+        override fun teardown() = Unit
+    }
+
+    private class QueuedBuffers : ConsumerBufferManager {
+        private val full = Channel<AudioBuffer>(Channel.UNLIMITED)
+
+        suspend fun queue(trackId: Long, frameIndex: Long) = full.send(
+            AudioBuffer(
+                trackId = trackId,
+                sampleRate = 44_100,
+                frameIndex = frameIndex,
+                data = ShortArray(4),
+                fadeStartMs = 60_000L,
+                fadeLengthMs = 0L,
+            ),
+        )
+
+        override fun checkForNextAudioBuffer(): AudioBuffer? = full.tryReceive().getOrNull()
+
+        override suspend fun waitForNextAudioBuffer(): AudioBuffer = full.receive()
+
+        override suspend fun recycleShortArray(data: ShortArray) = Unit
+
+        override suspend fun drain() {
+            while (full.tryReceive().isSuccess) {
+                // draining
+            }
+        }
+    }
+}

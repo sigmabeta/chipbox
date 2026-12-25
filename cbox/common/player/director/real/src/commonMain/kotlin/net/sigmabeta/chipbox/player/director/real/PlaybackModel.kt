@@ -92,14 +92,16 @@ internal fun Model.setlistEntries(): List<SetlistEntry> =
     }
 
 // The audible slot after the speaker crosses into [reportedTrackId]. If the slot we already
-// consider audible plays that track (e.g. start/skip just set it, and the speaker is confirming),
-// keep it; otherwise advance to the next slot in play order whose track matches — searching
-// forward with wrap so repeat-all wraps (and duplicate track ids) resolve to the right copy.
+// consider audible plays that track and it is still the one the generator is on (start/skip just set
+// it and the speaker is confirming, or repeat-one started it over), keep it; otherwise advance to the
+// next slot in play order whose track matches — searching forward with wrap so repeat-all wraps (and
+// duplicate track ids) resolve to the right copy.
 internal fun Model.nextAudibleSlot(reportedTrackId: Long): Long? {
     val ids = setlist.orEmpty()
     val slots = setlistSlotIds.orEmpty()
     val currentIndex = slots.indexOf(audibleSlotId)
-    val firstStep = if (currentIndex >= 0) 0 else 1
+    val isGeneratorAhead = unheardFromMs == null && audibleSlotId != currentSlotId(this)
+    val firstStep = if (currentIndex >= 0 && !isGeneratorAhead) 0 else 1
     val index = (firstStep..ids.size)
         .map { (currentIndex + it).mod(ids.size) }
         .firstOrNull { ids[it] == reportedTrackId }
