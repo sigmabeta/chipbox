@@ -274,12 +274,7 @@ internal class PlaybackReducer(private val hatchet: Hatchet) {
 
         if (session == null || setlist == null) {
             hatchet.e("Error: ${event.message}")
-            return m.failed(trackError).with(
-                Effect.CancelWatchdog,
-                Effect.PublishError(trackError, failedTrackId),
-                Effect.StopSpeaker,
-                Effect.StopGenerator,
-            )
+            return m.endedOnCurrent(trackError)
         }
 
         val failures = m.consecutiveFailures + 1
@@ -292,12 +287,7 @@ internal class PlaybackReducer(private val hatchet: Hatchet) {
                         "consecutive track failures. Last error: ${event.message}",
                 )
                 hatchet.e("Error: ${error.detail}")
-                withFailure.failed(error).with(
-                    Effect.CancelWatchdog,
-                    Effect.PublishError(error, failedTrackId),
-                    Effect.StopSpeaker,
-                    Effect.StopGenerator,
-                )
+                withFailure.endedOnCurrent(error)
             }
 
             isLast(session, setlist) -> {
@@ -306,12 +296,7 @@ internal class PlaybackReducer(private val hatchet: Hatchet) {
                 // missing/broken emulator behind a silent stop. ERROR carries the message to the
                 // mini-player warning icon and the app-level error surface.
                 hatchet.e("Generator error on last track: ${event.message}. Ending session in ERROR.")
-                withFailure.failed(trackError).with(
-                    Effect.CancelWatchdog,
-                    Effect.PublishError(trackError, failedTrackId),
-                    Effect.StopSpeaker,
-                    Effect.StopGenerator,
-                )
+                withFailure.endedOnCurrent(trackError)
             }
 
             else -> {
@@ -329,6 +314,26 @@ internal class PlaybackReducer(private val hatchet: Hatchet) {
                     Effect.SwitchSpeaker(nextTrackId),
                 )
             }
+        }
+    }
+
+    /** This session ended by the failure of the current track. It ends on that track, also when the one
+     *  before was still being heard, so that the queue, the title and the error all name the same one, for
+     *  play to try again. Only a track paused at an offset is kept, for play to continue. */
+    private fun Model.endedOnCurrent(error: PlaybackError): Pair<Model, List<Effect>> {
+        val position = session?.currentPosition
+        val trackId = currentTrackId(this)
+        val effects = arrayOf(
+            Effect.CancelWatchdog,
+            Effect.PublishError(error, trackId),
+            Effect.StopSpeaker,
+            Effect.StopGenerator,
+        )
+        val isAhead = audibleSlotId != currentSlotId(this)
+        return when {
+            position == null || trackId == null || !isAhead -> failed(error).with(*effects)
+            pendingResumeMs != null -> backToAudible().failed(error).with(*effects)
+            else -> cutTo(position).failed(error).showing(trackId, *effects)
         }
     }
 
@@ -397,7 +402,8 @@ internal class PlaybackReducer(private val hatchet: Hatchet) {
         val nextTrackId = nextPosition?.let { m.setlist?.getOrNull(it) }
         if (nextPosition == null || nextTrackId == null) {
             hatchet.i("Setlist complete.")
-            return m.inState(PlayerState.STOPPED)
+            // The highlight is on it already, unless the last track had nothing in it to play.
+            return m.copy(audibleSlotId = currentSlotId(m)).inState(PlayerState.STOPPED)
                 .with(Effect.CancelWatchdog, Effect.StopSpeaker, Effect.StopGenerator)
         }
         hatchet.i("Rendered audio played out; loading the next track.")

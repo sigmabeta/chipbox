@@ -7,6 +7,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import net.sigmabeta.chipbox.player.common.RepeatMode
+import net.sigmabeta.chipbox.player.common.SessionType
 import net.sigmabeta.chipbox.player.director.PlayerState
 import net.sigmabeta.chipbox.player.director.SessionRequest
 import net.sigmabeta.chipbox.player.generator.GeneratorEvent
@@ -217,5 +218,89 @@ class RealDirectorRenderAheadTest {
         load(next)
         emit(SpeakerEvent.TrackChange(next))
         emit(SpeakerEvent.Playing(0L))
+    }
+
+    // ---- ending while the generator is ahead ----
+
+    @Test
+    fun `play after a stop restarts the track that was heard`() = runTest {
+        val harness = DirectorHarness(this)
+        harness.startPlaying(1L, 2L, 3L)
+        harness.emit(GeneratorEvent.TrackChange)
+        harness.load(2L)
+
+        harness.request(SessionRequest.Stop)
+        harness.request(SessionRequest.Play)
+
+        harness.assertOnTrack(1L)
+        harness.release()
+    }
+
+    @Test
+    fun `play after a session that couldn't start restarts the track that was heard`() = runTest {
+        val harness = DirectorHarness(this)
+        harness.startPlaying(1L, 2L, 3L)
+        harness.emit(GeneratorEvent.TrackChange)
+        harness.load(2L)
+        harness.library.onGetTracks = { emptyList() }
+
+        harness.request(SessionRequest.Start(listSession(SessionType.GAME)))
+        assertEquals(PlayerState.ERROR, harness.state())
+        harness.request(SessionRequest.Play)
+
+        harness.assertOnTrack(1L)
+        harness.release()
+    }
+
+    @Test
+    fun `the last track failing ahead ends on that track and tapping it tries it again`() = runTest {
+        val harness = DirectorHarness(this)
+        harness.startPlaying(1L, 2L)
+        harness.speaker.currentPositionMsValue = 59_000L
+        harness.emit(GeneratorEvent.TrackChange)
+        harness.emit(GeneratorEvent.Loading(2L))
+
+        harness.emit(GeneratorEvent.Error("drive is asleep"))
+        assertEquals(PlayerState.ERROR, harness.state())
+        assertEquals(listOf(2L), harness.errors.map { it.track?.id })
+        harness.assertOnTrack(2L)
+        assertEquals(2L, harness.metadataTrackId())
+        assertEquals(0L, harness.playback().position)
+
+        harness.request(SessionRequest.PlayPosition(1))
+        harness.load(2L)
+        harness.emit(SpeakerEvent.Playing(0L))
+        assertEquals(listOf(1L, 2L, 2L), harness.generator.startTrackCalls)
+        assertEquals(PlayerState.PLAYING, harness.state())
+        harness.release()
+    }
+
+    @Test
+    fun `tapping the next track while it is rendered ahead goes to it`() = runTest {
+        val harness = DirectorHarness(this)
+        harness.startPlaying(1L, 2L, 3L)
+        harness.emit(GeneratorEvent.TrackChange)
+        harness.load(2L)
+
+        harness.request(SessionRequest.PlayPosition(0))
+        assertEquals(listOf(1L, 2L), harness.generator.startTrackCalls, "track 1 is playing already")
+        harness.request(SessionRequest.PlayPosition(1))
+
+        assertEquals(listOf(2L), harness.speaker.switchToCalls)
+        harness.assertOnTrack(2L)
+        harness.release()
+    }
+
+    @Test
+    fun `the track being heard can't be removed while the next one is rendered`() = runTest {
+        val harness = DirectorHarness(this)
+        harness.startPlaying(1L, 2L, 3L)
+        harness.emit(GeneratorEvent.TrackChange)
+
+        harness.request(SessionRequest.RemoveTrack(0))
+
+        assertEquals(listOf(1L, 2L, 3L), harness.setlist())
+        assertEquals(listOf(1L), harness.activeTrackIds())
+        harness.release()
     }
 }

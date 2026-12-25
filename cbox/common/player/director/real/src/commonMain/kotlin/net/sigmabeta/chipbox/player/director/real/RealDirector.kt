@@ -711,7 +711,7 @@ class RealDirector(
             "No track to play for ${session.type} ${session.contentId}.",
         )
         hatchet.e("Error: ${error.detail}")
-        commit(model.failed(error))
+        commit(model.backToAudible().failed(error))
         publishError(error, trackId = null)
         if (stopSpeaker) stopSpeaker()
     }
@@ -903,9 +903,8 @@ class RealDirector(
     }
 
     /**
-     * Reload and restart the track at the current setlist position, from the beginning unless it failed
-     * before it could be played from an offset. That offset is in the track that was being heard, so the
-     * restart goes back to it when a later one, rendered ahead, is what failed. Unlike a
+     * Reload and restart the track the session ended on, from the beginning unless it failed
+     * before it could be played from an offset. Unlike a
      * paused resume there's nothing to un-pause — after a setlist completes or a fatal error the
      * generator and speaker have been torn down — so the track has to be queued afresh, which
      * re-spins both the generation and consume loops (and walks the state back through
@@ -914,7 +913,7 @@ class RealDirector(
      */
     private fun restartCurrentTrack() {
         val offset = model.pendingResumeMs
-        val position = if (offset != null) model.audiblePosition() else model.session?.currentPosition
+        val position = model.audiblePosition()
         if (position == null || currentTrackId(model) == null) {
             hatchet.w("play() after STOPPED/ERROR but no current track to restart.")
             return
@@ -997,7 +996,7 @@ class RealDirector(
         leaveBehind()
         stopSpeaker()
         commit(
-            model.copy(
+            model.backToAudible().copy(
                 startStage = StartStage.NONE,
                 pausedForFocus = false,
                 renderFinished = false,
@@ -1124,11 +1123,16 @@ class RealDirector(
 
     private fun playPosition(position: Int) {
         inTurn {
-            val session = sessionToMoveIn() ?: return@inTurn
+            if (sessionToMoveIn() == null) return@inTurn
             val setlist = model.setlist ?: return@inTurn
             if (position !in setlist.indices) return@inTurn
-            // Tapping the already-playing track is a no-op rather than a disruptive restart.
-            if (position == session.currentPosition) return@inTurn
+            if (position == model.audiblePosition()) {
+                // Tapping the already-playing track is a no-op rather than a disruptive restart. When
+                // nothing plays, it plays that track.
+                val isEnded = !model.playback.state.hasActiveAudio() && model.startStage == StartStage.NONE
+                if (isEnded) restartCurrentTrack()
+                return@inTurn
+            }
             hatchet.i("playPosition: jumping to position $position (state=${model.playback.state}).")
             switchToTrack(position, play = true)
         }
@@ -1173,7 +1177,7 @@ class RealDirector(
             if (index !in setlist.indices) return@inTurn
             // The playing track isn't removable (the UI hides the affordance); guard defensively so
             // a stale request can't tear the active track out from under playback.
-            if (index == session.currentPosition) return@inTurn
+            if (index == session.currentPosition || index == model.audiblePosition()) return@inTurn
 
             // Keep the playing slot active by locating it again (by slot id) after the removal.
             val playingSlotId = session.currentPosition?.let(slotIds::getOrNull)

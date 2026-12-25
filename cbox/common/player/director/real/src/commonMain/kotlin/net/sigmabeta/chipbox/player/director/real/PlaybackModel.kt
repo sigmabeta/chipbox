@@ -82,7 +82,7 @@ internal fun Model.audiblePosition(): Int? =
     setlistSlotIds?.indexOf(audibleSlotId)?.takeIf { it >= 0 } ?: session?.currentPosition
 
 /** This model with the queue back on the track being heard, given up on whatever was rendered ahead of
- *  it: for a failure that is about what is heard. */
+ *  it: for a stop, or a failure that isn't about the track ahead. */
 internal fun Model.backToAudible(): Model = copy(session = session?.copy(currentPosition = audiblePosition()))
 
 /** This model ended by a fatal [error]. Nothing is on its way or paused any more. A restored session
