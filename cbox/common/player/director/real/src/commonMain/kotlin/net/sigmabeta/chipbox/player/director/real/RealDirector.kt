@@ -21,6 +21,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.yield
 import net.sigmabeta.chipbox.models.Track
+import net.sigmabeta.chipbox.player.common.OUTPUT_START_TIMEOUT_MS
 import net.sigmabeta.chipbox.player.common.PlaybackError
 import net.sigmabeta.chipbox.player.common.PlaybackErrorReason
 import net.sigmabeta.chipbox.player.common.RepeatMode
@@ -184,6 +185,9 @@ class RealDirector(
         /** The speaker has run dry, and nothing was produced or played since. It says so only once, so a
          *  render that ends while this is true has no tail to wait for. */
         val isSpeakerDry: Boolean = false,
+        /** The speaker waits for its output to start, and takes no buffers meanwhile. The generator falls
+         *  silent once they are all full, which says nothing about the track. */
+        val isSpeakerStarting: Boolean = false,
     )
 
     /** See [Model.startStage]. */
@@ -974,10 +978,20 @@ class RealDirector(
     private fun guardTail() = stallWatchdog.arm(TRACK_LOAD_TIMEOUT_MS)
 
     /** How long the generator may go without progress. Reading and opening a track's file can take a
-     *  slow drive or server a while, and nothing is reported meanwhile. */
-    private fun stallTimeoutMs(): Long = if (model.isOpened()) STALL_TIMEOUT_MS else TRACK_LOAD_TIMEOUT_MS
+     *  slow drive or server a while, and nothing is reported meanwhile. While the speaker's output starts
+     *  it is the speaker that is waited for: it reports a failure itself, well before this is over. */
+    private fun stallTimeoutMs(): Long = when {
+        model.isSpeakerStarting -> OUTPUT_START_TIMEOUT_MS + STALL_TIMEOUT_MS
+        model.isOpened() -> STALL_TIMEOUT_MS
+        else -> TRACK_LOAD_TIMEOUT_MS
+    }
 
     private suspend fun reportStall() {
+        if (model.isSpeakerStarting) {
+            val error = SpeakerEvent.Error("Audio output couldn't start: the speaker reported nothing more.")
+            internalInputs.emit(Input.Spk(error, cutOver, outputs, seeks))
+            return
+        }
         if (model.playback.state == PlayerState.ENDING) {
             hatchet.w("The speaker reported nothing more of the last track; taking it as played out.")
             val dry = SpeakerEvent.Buffering(speaker.currentPositionMs())
@@ -1019,8 +1033,12 @@ class RealDirector(
         val unshownTrackId = audibleTrackId(model)
             .takeIf { model.startStage == StartStage.NONE && model.shownTrackId == null }
         commit(
-            model.copy(pausedForFocus = pausedForFocus, shownTrackId = unshownTrackId ?: model.shownTrackId)
-                .inState(PlayerState.PAUSED),
+            model.copy(
+                pausedForFocus = pausedForFocus,
+                shownTrackId = unshownTrackId ?: model.shownTrackId,
+                // The speaker stops waiting too, and says so again if it has to when it goes on.
+                isSpeakerStarting = false,
+            ).inState(PlayerState.PAUSED),
         )
         cancelStallWatchdog()
         unshownTrackId?.let(::readTrack)

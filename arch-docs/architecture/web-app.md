@@ -201,7 +201,9 @@ saved snapshot, and reloading a tab restores that snapshot.
   (`Idle → Preparing → Ready`/`Failed`, 4 s per attempt, at most one retry).
   `BaseSpeaker.awaitSinkReady()` gates the consume loop before it dequeues a
   buffer: frames produced while the module loads are held by producer
-  backpressure (not dropped), and a terminal init failure exits the loop after
+  backpressure (not dropped). The loop reports the wait as `SpeakerEvent.Starting`,
+  so that the director doesn't take the held-up generator for a stalled track and
+  skip it. A terminal init failure exits the loop after
   emitting `SpeakerEvent.Error`. `teardown()` flushes the FIFO but keeps the
   node and context alive, so a play after end-of-setlist/stop is not mute; a
   failed init is reset on stop so the next gesture can rebuild it.

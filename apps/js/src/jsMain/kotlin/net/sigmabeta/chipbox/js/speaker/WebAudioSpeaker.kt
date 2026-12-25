@@ -19,6 +19,7 @@ import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withTimeoutOrNull
 import net.sigmabeta.chipbox.player.buffer.AudioBuffer
 import net.sigmabeta.chipbox.player.buffer.ConsumerBufferManager
+import net.sigmabeta.chipbox.player.common.OUTPUT_START_TIMEOUT_MS
 import net.sigmabeta.chipbox.player.common.SHORTS_PER_FRAME
 import net.sigmabeta.chipbox.player.common.STALL_TIMEOUT_MS
 import net.sigmabeta.chipbox.player.common.setTimeoutOnEventLoop
@@ -127,6 +128,8 @@ class WebAudioSpeaker(
         beginInit(ctx)
     }
 
+    override fun isSinkReady(): Boolean = initState.value.isReady && audioContext?.state != "suspended"
+
     override suspend fun awaitSinkReady(): Boolean {
         val current = initState.value
         if (current.isReady) return awaitContextRunning()
@@ -143,7 +146,7 @@ class WebAudioSpeaker(
 
             initState.value.isTerminalFailure -> initState.value
 
-            else -> withTimeoutOrNull(READY_WAIT_TIMEOUT_MS) {
+            else -> withTimeoutOrNull(OUTPUT_START_TIMEOUT_MS) {
                 initState.first { it.isReady || it.isTerminalFailure }
             }
         }
@@ -520,15 +523,14 @@ class WebAudioSpeaker(
         const val SUSPENDED_REASON =
             "the AudioContext is suspended (the browser blocked playback; press play again)"
 
-        /** One worklet init attempt (module fetch + node + resume). The retry gets its own budget. */
+        /** One worklet init attempt (module fetch + node + resume). The retry gets its own budget; both
+         *  fit in [OUTPUT_START_TIMEOUT_MS], the limit on the consume loop's wait. */
         const val INIT_TIMEOUT_MS = 4_000L
 
-        /** Backstop around the full (initial + retry) preparation while the consume loop waits. */
-        const val READY_WAIT_TIMEOUT_MS = 12_000L
-
         /** How long a suspended context may take to resume, and a full worklet queue may stay full, before
-         *  the sink is considered stalled. Well below the director's stall guard, which would blame the
-         *  track and skip it: the generator falls silent as soon as the speaker stops taking buffers. */
+         *  the sink is considered stalled. A full queue must be given up on well below the director's stall
+         *  guard, which would blame the track and skip it: the generator falls silent as soon as the
+         *  speaker stops taking buffers, and only a wait for the context is reported to the director. */
         const val OUTPUT_WAIT_TIMEOUT_MS = STALL_TIMEOUT_MS - 2_000L
 
         // Target queue depth in OUTPUT (context-rate) frames — ~1 second at 48 kHz. Large enough

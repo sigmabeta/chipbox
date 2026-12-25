@@ -4,6 +4,9 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import net.sigmabeta.chipbox.player.buffer.AudioBuffer
 import net.sigmabeta.chipbox.player.buffer.ConsumerBufferManager
@@ -32,6 +35,39 @@ internal class PlayingSpeaker(
     override fun readSinkPositionMs(): Long = positionMs
 
     override fun teardown() = Unit
+}
+
+/** The real consume loop over an output that takes a while to start, as the browser's does. */
+internal class SlowSpeaker(
+    val buffers: QueuedBuffers,
+    dispatcher: CoroutineDispatcher,
+) : BaseSpeaker(buffers, BluntHatchet(), dispatcher) {
+    private val isReady = MutableStateFlow<Boolean?>(null)
+    var played = 0
+        private set
+
+    fun finishStarting() {
+        isReady.value = true
+    }
+
+    fun failToStart() {
+        isReady.value = false
+        emitError("Audio output couldn't start")
+    }
+
+    override fun isSinkReady(): Boolean = isReady.value == true
+
+    override suspend fun awaitSinkReady(): Boolean = isReady.filterNotNull().first()
+
+    override fun hasAudioToPlay(): Boolean = played > 0
+
+    override fun onAudioReceived(audio: AudioBuffer) {
+        played++
+    }
+
+    override fun teardown() {
+        if (isReady.value == false) isReady.value = null
+    }
 }
 
 internal class QueuedBuffers : ConsumerBufferManager {

@@ -367,12 +367,27 @@ internal class PlaybackReducer(private val hatchet: Hatchet) {
 
     fun reduce(m: Model, event: SpeakerEvent): Pair<Model, List<Effect>> = when {
         m.hasEndedInError() -> m.with()
+        event is SpeakerEvent.Starting -> reduceSpeakerStarting(m)
+        m.isSpeakerStarting -> reduceSpeakerStarted(m, event)
         event is SpeakerEvent.Buffering -> reduceSpeakerBuffering(m.copy(isSpeakerDry = true))
         event is SpeakerEvent.Playing -> reduceSpeakerPlaying(m.copy(isSpeakerDry = false))
         event is SpeakerEvent.TrackChange && isStale(m, event) -> m.with()
         event is SpeakerEvent.TrackChange -> reduceSpeakerTrackChange(m, event.trackId)
         event is SpeakerEvent.Error -> reduceSpeakerError(m, event)
         else -> m.with()
+    }
+
+    /** The speaker waits for its output, which gives the generator's silence another reason. One that is
+     *  paused doesn't wait any more: this was reported before the pause. */
+    private fun reduceSpeakerStarting(m: Model): Pair<Model, List<Effect>> = when (m.playback.state) {
+        PlayerState.PAUSED -> m.with()
+        else -> m.copy(isSpeakerStarting = true).with(Effect.ArmWatchdog)
+    }
+
+    /** The wait for the output ended in [event]. The generator can go on, and has the usual time to. */
+    private fun reduceSpeakerStarted(m: Model, event: SpeakerEvent): Pair<Model, List<Effect>> {
+        val (next, effects) = reduce(m.copy(isSpeakerStarting = false), event)
+        return next to effects + Effect.ArmWatchdog
     }
 
     /** Whether the speaker crossed into a track of the queue being left: it plays on while the next

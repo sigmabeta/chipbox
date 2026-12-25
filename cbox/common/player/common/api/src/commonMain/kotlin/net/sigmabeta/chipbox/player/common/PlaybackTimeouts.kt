@@ -18,3 +18,10 @@ package net.sigmabeta.chipbox.player.common
  * Practically it's the same patience, so they share one number and can't drift apart.
  */
 const val STALL_TIMEOUT_MS = 5_000L
+
+/**
+ * How long an audio output may take to start (the browser loads its worklet over the network) before the
+ * speaker reports that it failed. The director doesn't hold the silence against the track meanwhile, and
+ * waits [STALL_TIMEOUT_MS] longer than this before it reports the failure itself.
+ */
+const val OUTPUT_START_TIMEOUT_MS = 12_000L

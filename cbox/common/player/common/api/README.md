@@ -56,7 +56,8 @@ common language. It is a pure types/utilities module: there is **no** matching
   passed in as a `FrameEnvelope`) and `VolumeDebugInfo.kt` (its observational
   snapshot).
 - **Timeouts** — `PlaybackTimeouts.kt` (`STALL_TIMEOUT_MS` — the one patience
-  knob shared by the director's stall guard and the `SilenceTracker` rule).
+  knob shared by the director's stall guard and the `SilenceTracker` rule; and
+  `OUTPUT_START_TIMEOUT_MS`, how long an audio output may take to start).
 
 ## Why depend on this module
 

@@ -46,7 +46,11 @@ ArmWatchdog, EmitMetadata, PublishError…) are then executed. Transport methods
 imperative entry points that launch onto the director scope. It owns track
 sequencing/shuffle, the IDLE→BUFFERING→PLAYING→ENDING→STOPPED/ERROR transitions, and a
 stall watchdog that synthesizes an error if the generator goes silent: for 15 s while it opens
-a track, for 5 s once it has reported anything of it. A source that takes more than 15 s to close
+a track, for 5 s once it has reported anything of it. While the speaker's output is still starting
+(`SpeakerEvent.Starting`, `Model.isSpeakerStarting`) nobody takes the generator's buffers, so its
+silence isn't held against the track: the speaker reports a failed start itself, within 12 s
+(`OUTPUT_START_TIMEOUT_MS`), and if it doesn't, the watchdog reports the output, not the track, after
+17 s. The 5 s start over once the output is ready. A source that takes more than 15 s to close
 ends the session in `ERROR` (`STALLED`, with no track named: the next one was never tried); `Play`
 waits for it again, and nothing is opened before it closes. A file that hangs can't be closed
 either, and is reported once.
@@ -198,8 +202,8 @@ interleaved L/R `ShortArray`, fade params, and loudness/peak.
 
 ## Speaker — `cbox/common/player/speaker`
 
-`Speaker`/`BaseSpeaker` run a single consume loop: wait for a ready sink
-(`awaitSinkReady`, default true), poll (non-blocking) → on empty keep polling while the
+`Speaker`/`BaseSpeaker` run a single consume loop: when the sink isn't ready (`isSinkReady`,
+default true) emit `SpeakerEvent.Starting` and wait for it (`awaitSinkReady`), poll (non-blocking) → on empty keep polling while the
 sink still has audio to play (`hasAudioToPlay`), then emit `SpeakerEvent.Buffering` and block; detect track boundaries (emit
 `TrackChange`, discard buffers for stale tracks); apply fade + normalization;
 write to the sink; recycle the array; emit `SpeakerEvent.Playing(positionMs)`.
@@ -236,11 +240,11 @@ buffer's track frame. A disconnect reopens the output; other output failures emi
 - `SourceDataLineSpeaker` (jvmMain) — SAGE `DesktopAudioOutput` (`SourceDataLine`).
 - `WebAudioSpeaker` (apps/js) — chipbox's own `AudioWorklet` sink. A suspended
   `AudioContext` takes buffers without playing them, so before each one it waits
-  up to 3 s for the browser to resume the context, then reports an `Error`. That is
-  below the director's 5 s stall guard, which would skip the track instead.
+  up to 3 s for the browser to resume the context, then reports an `Error`. That wait
+  and the one for the worklet to load are reported as `Starting`.
 - `FileSpeaker`/`TextSpeaker` fakes — WAV file / stdout level meter (headless).
 
-`SpeakerEvent`: `Buffering(positionMs)`, `Playing(positionMs)`,
+`SpeakerEvent`: `Starting`, `Buffering(positionMs)`, `Playing(positionMs)`,
 `TrackChange(trackId)`, `Error(message)`.
 
 ## UI observation — `cbox/common/player-status`
