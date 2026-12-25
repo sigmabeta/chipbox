@@ -20,6 +20,7 @@ import net.sigmabeta.chipbox.repository.fake.FakeRepository
 import net.sigmabeta.sage.logging.BluntHatchet
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 /**
@@ -106,6 +107,62 @@ class BaseGeneratorTeardownTest {
     }
 
     @Test
+    fun `stop waits for the source of a track that failed to close`() = runTest {
+        // The loop closes the source itself after an error, and stop() cancels the loop: that must not
+        // count as closed.
+        val closing = CompletableDeferred<Unit>()
+        val source = RecordingSource(closing, error = "emulator crashed")
+        val generator = TestGenerator(
+            repository = FakeRepository(mapOf(TRACK_ID to trackOf(TRACK_ID))),
+            contentSourceRegistry = ContentSourceRegistry(setOf(EmptyContentSource())),
+            bufferManager = NoopBufferManager(),
+            pcmSourceFactory = RecordingFactory(source),
+            dispatcher = StandardTestDispatcher(testScheduler),
+        )
+        generator.startTrack(TRACK_ID)
+        advanceUntilIdle()
+        assertTrue(source.closeStarted && !source.closeCompleted)
+
+        val stop = launch { generator.stop() }
+        advanceUntilIdle()
+        assertFalse(stop.isCompleted, "the emulator is still being torn down")
+        closing.complete(Unit)
+        advanceUntilIdle()
+
+        assertTrue(stop.isCompleted && source.closeCompleted)
+        generator.release()
+    }
+
+    @Test
+    fun `a stop that is given up on leaves the next one waiting for the same close`() = runTest {
+        val closing = CompletableDeferred<Unit>()
+        val source = RecordingSource(closing)
+        val generator = TestGenerator(
+            repository = FakeRepository(mapOf(TRACK_ID to trackOf(TRACK_ID))),
+            contentSourceRegistry = ContentSourceRegistry(setOf(EmptyContentSource())),
+            bufferManager = NoopBufferManager(),
+            pcmSourceFactory = RecordingFactory(source),
+            dispatcher = StandardTestDispatcher(testScheduler),
+        )
+        generator.startTrack(TRACK_ID)
+        advanceUntilIdle()
+        val first = launch { generator.stop() }
+        advanceUntilIdle()
+
+        first.cancel()
+        advanceUntilIdle()
+        assertTrue(first.isCompleted, "waiting for a close can be cancelled")
+        val second = launch { generator.stop() }
+        advanceUntilIdle()
+        assertFalse(second.isCompleted)
+        closing.complete(Unit)
+        advanceUntilIdle()
+
+        assertTrue(second.isCompleted && source.closeCompleted)
+        generator.release()
+    }
+
+    @Test
     fun `a cold start resets the buffer pool before producing`() = runTest {
         // The buffer manager is a process singleton; a relaunch that finds the process still alive
         // can inherit a drained pool at the same rate, which setSampleRate would no-op on. A fresh
@@ -140,6 +197,7 @@ class BaseGeneratorTeardownTest {
      *  suspending [close] ran to completion. */
     private class RecordingSource(
         private val closing: CompletableDeferred<Unit>? = null,
+        private val error: String? = null,
     ) : PcmTrackSource {
         override val sampleRate = SAMPLE_RATE
         override val totalFrames: Long? = null
@@ -152,7 +210,7 @@ class BaseGeneratorTeardownTest {
 
         override suspend fun seek(framePosition: Long) = Unit
 
-        override fun getLastError(): String? = null
+        override fun getLastError(): String? = error
 
         override suspend fun close() {
             closeStarted = true
