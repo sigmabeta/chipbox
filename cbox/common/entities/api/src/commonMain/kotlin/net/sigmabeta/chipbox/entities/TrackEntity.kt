@@ -50,6 +50,14 @@ data class TrackEntity(
     // pre-migration rows are re-read.
     @ColumnInfo(name = "scanner_version", defaultValue = "0") val scannerVersion: Int = 0,
     @ColumnInfo(name = "reader_version", defaultValue = "0") val readerVersion: Int = 0,
+    // Where trackLengthMs came from, stored as TrackLengthSource.name (like [platform]), and the loop
+    // detector version that last searched the track (0 = never). The defaults match the v13->v14
+    // migration.
+    @ColumnInfo(name = "length_source", defaultValue = "UNKNOWN") val lengthSource: String = "UNKNOWN",
+    @ColumnInfo(name = "loop_detector_version", defaultValue = "0") val loopDetectorVersion: Int = 0,
+    // Size and modified time of the track's own file and its chain files. A rescan keeps a loop
+    // search's result only while this is unchanged; empty means "not recorded".
+    @ColumnInfo(name = "file_stamp", defaultValue = "") val fileStamp: String = "",
     // Wall-clock millis (epoch). date_added is set once when the row is first inserted and never
     // changed; date_last_updated is bumped whenever a rescan rewrites the row's content.
     @ColumnInfo(name = "date_added") val dateAdded: Long = 0,

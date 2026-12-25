@@ -8,6 +8,7 @@ import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.encodeToString
 import net.sigmabeta.chipbox.models.ChainFile
 import net.sigmabeta.chipbox.models.Platform
+import net.sigmabeta.chipbox.models.TrackLengthSource
 
 /**
  * Behaviour of the [LibrarySnapshot] contract: it round-trips through [LibrarySnapshotJson], and
@@ -26,6 +27,35 @@ class LibrarySnapshotTest {
         assertTrue(json.contains("\"scanner_version\""), "scan metadata key missing")
         assertTrue(json.contains("\"reader_versions\""), "reader versions key missing")
         assertTrue(json.contains("\"folderSignature\""), "raw scan metadata not serialized")
+    }
+
+    @Test
+    fun `round-trips a track's length source, detector version and file stamp`() {
+        val track = rawTrack().copy(
+            lengthSource = TrackLengthSource.DETECTED,
+            loopDetectorVersion = 2,
+            fileStamp = "10-20",
+        )
+        val snapshot = snapshot(games = listOf(rawGame().copy(tracks = listOf(track))))
+
+        val back = LibrarySnapshotJson.decodeFromString<LibrarySnapshot>(LibrarySnapshotJson.encodeToString(snapshot))
+
+        assertEquals(track, back.games.single().tracks.single())
+    }
+
+    @Test
+    fun `reads a snapshot written before length sources were recorded`() {
+        val json = """
+            {"scanner_version":2,"root":"/corpus","games":[{"title":"Game","photoUrl":null,"folderKey":"Game",
+            "folderSignature":"sig","tracks":[{"path":"Game/a.psf","source":"file","title":"A","artist":"Unknown",
+            "game":"Game","length":150000,"trackNumber":0,"fadeLengthMs":6000}]}]}
+        """
+
+        val track = LibrarySnapshotJson.decodeFromString<LibrarySnapshot>(json).games.single().tracks.single()
+
+        assertEquals(TrackLengthSource.UNKNOWN, track.lengthSource)
+        assertEquals(0, track.loopDetectorVersion)
+        assertEquals("", track.fileStamp)
     }
 
     @Test

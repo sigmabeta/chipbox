@@ -3,6 +3,7 @@ package net.sigmabeta.chipbox.repository
 import kotlinx.serialization.Serializable
 import net.sigmabeta.chipbox.models.ChainFile
 import net.sigmabeta.chipbox.models.Platform
+import net.sigmabeta.chipbox.models.TrackLengthSource
 
 @Serializable
 data class RawTrack(
@@ -35,4 +36,12 @@ data class RawTrack(
     // itself defaults to 0 (unknown/not-yet-stamped) — readers don't know the scanner version.
     val scannerVersion: Int = 0,
     val readerVersion: Int = 0,
+    // Where [length] came from, and the loop detector version that searched the track (0 = never; a
+    // scan doesn't search, so it always leaves this 0).
+    val lengthSource: TrackLengthSource = TrackLengthSource.UNKNOWN,
+    val loopDetectorVersion: Int = 0,
+    // Size and modified time of this track's own file and its [chainFiles], stamped by the scanner.
+    // Unlike the folder signature it doesn't change when another file in the folder does. Empty
+    // means "not recorded", which never counts as unchanged.
+    val fileStamp: String = "",
 )

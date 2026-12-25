@@ -45,10 +45,13 @@ import net.sigmabeta.chipbox.entities.joins.TrackArtistJoin
     // v13: index the artistId side of the two join tables, which Room's foreign-key check asks for.
     //      Migrated with MIGRATION_12_13 (it only creates the two indices; no rows change) rather
     //      than a destructive rebuild.
+    // v14: tracks gain length_source/loop_detector_version/file_stamp, so a detected length is told
+    //      apart from a real one and survives a rescan. Migrated with MIGRATION_13_14 (existing rows
+    //      get UNKNOWN / 0 / empty) rather than a destructive rebuild.
     // Other upgrades are handled by fallbackToDestructiveMigration (the library is a derived cache
     // and is rebuilt on the next scan), which also clears any duplicate rows left by older
     // insert-only rescans.
-    version = 13,
+    version = 14,
     // No schema JSON is checked in (older upgrades are destructive, and the hand-written migrations
     // are covered by ChipboxMigrationTest), so Room need not ask for an export directory.
     exportSchema = false,

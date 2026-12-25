@@ -44,6 +44,26 @@ val MIGRATION_12_13 = object : Migration(SCHEMA_V12, SCHEMA_V13) {
     }
 }
 
+/**
+ * v13 -> v14: record where each track's length came from, which loop detector version searched it,
+ * and a stamp of its own files. Existing rows keep their lengths and get "not recorded" values. As in
+ * [MIGRATION_11_12], the `DEFAULT` clauses must match `TrackEntity`'s `@ColumnInfo` defaults.
+ */
+val MIGRATION_13_14 = object : Migration(SCHEMA_V13, SCHEMA_V14) {
+    override fun migrate(connection: SQLiteConnection) {
+        connection.execSQL(
+            "ALTER TABLE track ADD COLUMN length_source TEXT NOT NULL DEFAULT 'UNKNOWN'"
+        )
+        connection.execSQL(
+            "ALTER TABLE track ADD COLUMN loop_detector_version INTEGER NOT NULL DEFAULT 0"
+        )
+        connection.execSQL(
+            "ALTER TABLE track ADD COLUMN file_stamp TEXT NOT NULL DEFAULT ''"
+        )
+    }
+}
+
 private const val SCHEMA_V11 = 11
 private const val SCHEMA_V12 = 12
 private const val SCHEMA_V13 = 13
+private const val SCHEMA_V14 = 14

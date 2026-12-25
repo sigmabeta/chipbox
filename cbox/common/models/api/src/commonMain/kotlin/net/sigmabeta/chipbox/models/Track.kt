@@ -28,6 +28,10 @@ data class Track(
     val dumpDate: String? = null,
     val titleJp: String? = null,
     val artistJp: String? = null,
+    val lengthSource: TrackLengthSource = TrackLengthSource.UNKNOWN,
+    // The loop detector version that last searched this track, 0 if none has. With a DEFAULT
+    // [lengthSource], a non-zero value means that version searched it and found no loop.
+    val loopDetectorVersion: Int = 0,
 )
 
 /**
