@@ -5,6 +5,8 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.measureTime
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
@@ -210,6 +212,68 @@ internal class AudioOutputSpeakerPlayOutTest {
     }
 
     @Test
+    fun `an output that a write gave up on is not waited for again before a track at another rate`() = runTest {
+        val rig = Rig(this, ringFrames = 1_000, writeStallMs = STALL_MS)
+        rig.queue(buffers = 1, trackId = 1L, rate = 44_100)
+        rig.speaker.play()
+        delay(5)
+        rig.outputs.single().isStuck = true
+        // Two fit in the ring; the rest are written to an output that takes nothing.
+        rig.queue(buffers = 6, trackId = 1L, rate = 44_100)
+        val second = rig.queue(buffers = 2, trackId = 2L, rate = 32_000)
+
+        // The writes wait in real time, the rest in virtual time.
+        val writing = measureTime { delay(20) }
+        assertEquals(2, rig.outputs.size, "the next track must not wait for the stuck output")
+        assertTrue(writing < (3 * STALL_MS).milliseconds, "only one write waits in full, took $writing")
+        delay(SETTLE_MS)
+        assertEquals(second, rig.outputs[1].music)
+        rig.speaker.release()
+    }
+
+    @Test
+    fun `an output that plays again after a write gave up on it is waited for again`() = runTest {
+        val rig = Rig(this, ringFrames = 1_000, writeStallMs = STALL_MS)
+        rig.queue(buffers = 1)
+        rig.speaker.play()
+        delay(5)
+        rig.outputs.single().isStuck = true
+        rig.queue(buffers = 4)
+        delay(20)
+        assertEquals(1, rig.dryCount, "nothing to wait for")
+
+        rig.outputs.single().isStuck = false
+        delay(SETTLE_MS)
+        val sent = rig.queue(buffers = 2)
+        delay(50)
+        assertEquals(1, rig.dryCount)
+        delay(SETTLE_MS)
+        assertEquals(sent, rig.outputs.single().music.takeLast(sent.size))
+        assertEquals(2, rig.dryCount)
+        rig.speaker.release()
+    }
+
+    @Test
+    fun `seeks in quick succession after opening do not keep lengthening the wait`() = runTest {
+        val rig = Rig(this)
+        rig.speaker.play()
+        repeat(20) {
+            rig.queue(buffers = 1)
+            delay(20)
+            rig.speaker.seek()
+        }
+        val dryBefore = rig.dryCount
+        val sent = rig.queue(buffers = 3)
+        while (rig.dryCount == dryBefore) delay(1)
+
+        val heard = rig.outputs.single().heard
+        assertEquals(sent, heard.filter { it != 0 }.takeLast(sent.size))
+        val silence = heard.takeLastWhile { it == 0 }.size
+        assertTrue(silence <= 5 * RING_FRAMES, "waited $silence frames too long")
+        rig.speaker.release()
+    }
+
+    @Test
     fun `a buffer that comes late but in time is no underrun`() = runTest {
         val rig = Rig(this)
         val first = rig.queue(buffers = 3)
@@ -333,6 +397,9 @@ internal class AudioOutputSpeakerPlayOutTest {
         stopWhenDry: Boolean = false,
         resampler: Resampler? = null,
         countsFlushed: Boolean = false,
+        // Room for everything a test queues, so that no write waits in real time.
+        ringFrames: Int = 16_384,
+        writeStallMs: Long = 2_000L,
     ) {
         val outputs = mutableListOf<PipeOutput>()
         val events = mutableListOf<SpeakerEvent>()
@@ -351,8 +418,8 @@ internal class AudioOutputSpeakerPlayOutTest {
             outputOptions = AudioStreamOptions(channelCount = AudioStreamOptions.STEREO),
             outputFactory = { rate, _, renderer -> PipeOutput(rate, renderer, countsFlushed).also { outputs += it } },
             dispatcher = StandardTestDispatcher(scope.testScheduler),
-            // Room for everything a test queues, so that no write waits in real time.
-            ringCapacityFrames = 16_384,
+            ringCapacityFrames = ringFrames,
+            writeStallTimeoutNanos = writeStallMs * 1_000_000,
             timeSource = scope.testScheduler.timeSource,
         )
 
@@ -547,5 +614,8 @@ internal class AudioOutputSpeakerPlayOutTest {
         /** Longer than the speaker waits for an output. */
         const val LONG_PAUSE_MS = 10_000L
         const val GIVE_UP_MS = 3_100L
+
+        /** How long a write waits, in real time, for an output that takes nothing. */
+        const val STALL_MS = 300L
     }
 }

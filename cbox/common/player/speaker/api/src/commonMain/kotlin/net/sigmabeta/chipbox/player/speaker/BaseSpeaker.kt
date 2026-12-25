@@ -240,7 +240,8 @@ abstract class BaseSpeaker(
      * Whether the sink still has some of the audio it was given to play. The consume loop asks when no
      * buffer is queued, and reports [SpeakerEvent.Buffering] only once this is false: the director stops
      * the sink on it at the end of the setlist, which discards the rest. It is asked every few
-     * milliseconds on the consume coroutine, and believed for [PLAY_OUT_TIMEOUT] at most.
+     * milliseconds on the consume coroutine, and believed for [PLAY_OUT_TIMEOUT] at most. It must be false
+     * while a write has given up on the sink, which has been waited for long enough then.
      *
      * Default `false` for sinks that hold nothing (test/file sinks).
      */
@@ -524,7 +525,10 @@ abstract class BaseSpeaker(
          * How long a sink is given to play what it holds. The most that is: 4,096 frames in the speaker's
          * ring, 8,192 in SAGE's and two bursts of 4,096 in the device take 0.4 s at 48 kHz and 2.6 s at
          * 8 kHz, and the web queue holds about 1 s. A sink that takes longer has stopped, or counts wrong.
-         * It is less than the 5 s after which the director blames the track for silence.
+         *
+         * The director blames the track when the generator makes no progress for 5 s, and this is not all
+         * that counts towards that: a write that waits for a stuck sink comes on top, and so does closing the
+         * sink. So a sink that gave up on a write must not ask for this wait too ([hasAudioToPlay]).
          */
         val PLAY_OUT_TIMEOUT = 3.seconds
     }

@@ -206,7 +206,9 @@ write to the sink; recycle the array; emit `SpeakerEvent.Playing(positionMs)`.
 `Buffering` therefore means that nothing is left to be heard: in `ENDING` the director stops the
 speaker on it, which discards whatever the sink holds. A buffer at another sample rate waits in the same
 way when the sink must be reopened for it (`mustPlayOutBefore`); a pause keeps that buffer. A sink that
-isn't done after 3 s is given up on, before the director's 5 s stall guard.
+isn't done after 3 s is given up on. That wait and the 2 s a write waits for a stuck output would
+together reach the director's 5 s stall guard, so an output that a write gave up on isn't waited for
+again until it takes audio: later writes to it wait only as long as their buffer lasts.
 `Playing` comes after the write because the first buffer opens the output: an output that
 fails reports its `Error` first, so a restored session keeps its offset.
 `Speaker.prepareForPlayback()` is the synchronous gesture seam: the Director

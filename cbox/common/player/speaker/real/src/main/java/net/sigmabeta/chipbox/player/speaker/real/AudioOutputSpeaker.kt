@@ -33,7 +33,9 @@ fun interface AudioOutputFactory {
  * left and right stay where they were. The output starts after the first frames are queued, so it
  * primes with music rather than silence. If the ring stops draining for [writeStallTimeoutNanos]
  * (a device that went away and could not be reopened) the rest of the buffer is dropped rather than
- * wedging the consume loop.
+ * wedging the consume loop. Until the output takes audio again, it is then not waited for: each buffer
+ * gets only the time it lasts, so that the loop neither stalls nor races through the track, and
+ * [hasAudioToPlay] is false.
  *
  * ### Sample rates
  * The [resampler] is fixed for the speaker's lifetime, resolved from the user's setting when the
@@ -135,6 +137,9 @@ open class AudioOutputSpeaker(
     // Whether anything was queued since the output was last known to have nothing left to play.
     private var mayHoldAudio = false
 
+    // The frames the output had rendered when a write gave up on it; null while it isn't given up on.
+    private var gaveUpAt: Long? = null
+
     // What the output had played when the ring was first seen empty; null while it isn't.
     private var ringEmptyAt: Long? = null
 
@@ -223,6 +228,11 @@ open class AudioOutputSpeaker(
     private fun write(activeOutput: AudioOutput, samples: ShortArray, frames: Int) {
         var written = 0
         var lastProgressNanos = System.nanoTime()
+        val timeoutNanos = if (isGivenUpOn()) {
+            minOf(frames * NANOS_PER_SECOND / currentOutputRate, writeStallTimeoutNanos)
+        } else {
+            writeStallTimeoutNanos
+        }
         var keepWriting = true
         while (keepWriting) {
             val copied = ring.offer(samples, written, frames - written)
@@ -230,7 +240,7 @@ open class AudioOutputSpeaker(
             if (copied > 0) lastProgressNanos = System.nanoTime()
             keepWriting = startIfNeeded(activeOutput) &&
                 written < frames &&
-                canKeepWaiting(activeOutput, frames - written, lastProgressNanos)
+                canKeepWaiting(activeOutput, frames - written, lastProgressNanos + timeoutNanos)
             if (keepWriting) ring.awaitSpace(WAIT_SLICE_NANOS)
         }
     }
@@ -239,15 +249,23 @@ open class AudioOutputSpeaker(
      * Whether a write still waiting for room should keep waiting; false, after logging how many
      * frames it drops, when the output went away, stopped draining, or the thread was interrupted.
      */
-    private fun canKeepWaiting(activeOutput: AudioOutput, remainingFrames: Int, lastProgressNanos: Long): Boolean {
+    private fun canKeepWaiting(activeOutput: AudioOutput, remainingFrames: Int, deadlineNanos: Long): Boolean {
+        val hasStalled = System.nanoTime() - deadlineNanos > 0
         val reason = when {
             activeOutput !== output || outputFailed -> "the output went away"
-            System.nanoTime() - lastProgressNanos > writeStallTimeoutNanos -> "the output stopped draining"
+            hasStalled -> "the output stopped draining"
             Thread.currentThread().isInterrupted -> "the thread was interrupted"
             else -> null
         }
         reason?.let { hatchet.w("Dropping $remainingFrames frames mid-write: $it.") }
+        if (hasStalled) gaveUpAt = lead.renderedFrames
         return reason == null
+    }
+
+    /** Whether a write gave up on the output, and it has taken no audio since. */
+    private fun isGivenUpOn(): Boolean {
+        if (gaveUpAt != lead.renderedFrames) gaveUpAt = null
+        return gaveUpAt != null
     }
 
     /** Start [activeOutput] if it hasn't been; false when it can't, after reporting why. */
@@ -301,7 +319,7 @@ open class AudioOutputSpeaker(
 
     override fun hasAudioToPlay(): Boolean {
         val activeOutput = output?.takeIf { outputStarted && !outputFailed }
-        if (activeOutput == null || !mayHoldAudio) return false
+        if (activeOutput == null || !mayHoldAudio || isGivenUpOn()) return false
         // Before the clock is read, so that what the output holds is counted from no earlier than this.
         val isRingEmpty = ring.bufferedFrames == 0
         val played = lead.measure(activeOutput)
@@ -328,8 +346,7 @@ open class AudioOutputSpeaker(
         hatchet.d("flushSink: clearing the queue and flushing the output.")
         ring.clear()
         mayHoldAudio = false
-        lead.onFlush(activeOutput)
-        activeOutput.flush()
+        lead.flush(activeOutput)
         // Drop the resampler's phase + history so post-seek frames don't interpolate across the gap.
         resampler?.reset()
     }
@@ -342,6 +359,7 @@ open class AudioOutputSpeaker(
         } ?: return
         outputStarted = false
         mayHoldAudio = false
+        gaveUpAt = null
         referenceFramesPlayed = 0L
         referenceTrackFrame = 0L
         referenceFrames = 0
@@ -362,5 +380,6 @@ open class AudioOutputSpeaker(
 
         private const val WAIT_SLICE_NANOS = 5_000_000L
         private const val MILLIS_PER_SECOND = 1_000L
+        private const val NANOS_PER_SECOND = 1_000_000_000L
     }
 }
