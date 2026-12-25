@@ -383,8 +383,9 @@ internal class PlaybackReducer(private val hatchet: Hatchet) {
 
         // Audio is flowing again. Only BUFFERING needs flipping; ENDING rides out its tail, and
         // paused/stopped/idle/error have no consume loop so a Playing event there would be a
-        // stray we deliberately ignore rather than resurrecting playback.
-        m.playback.state == PlayerState.BUFFERING -> {
+        // stray we deliberately ignore rather than resurrecting playback. While a track is being
+        // started, what is heard is still the one before it.
+        m.playback.state == PlayerState.BUFFERING && m.startStage == StartStage.NONE -> {
             hatchet.i("Buffering resolved -> PLAYING.")
             // The speaker had run dry, so what it plays now is what the generator just produced.
             m.copy(sourceLoaded = m.sourceLoaded || m.audibleSlotId == currentSlotId(m))

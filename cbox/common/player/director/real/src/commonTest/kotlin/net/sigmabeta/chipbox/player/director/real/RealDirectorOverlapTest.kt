@@ -198,6 +198,24 @@ class RealDirectorOverlapTest {
     }
 
     @Test
+    fun `the old track still playing after a jump does not use up a seek in the new one`() = runTest {
+        val (harness, stopping) = slowGenerator()
+        harness.startPlaying(1L, 2L, position = 1)
+        harness.emit(GeneratorEvent.TrackChange)
+        harness.request(SessionRequest.SkipBack)
+
+        harness.emit(SpeakerEvent.Playing(59_000L))
+        assertEquals(PlayerState.BUFFERING, harness.state(), "track 1 isn't playing yet")
+        harness.request(SessionRequest.Seek(30_000L))
+        assertTrue(harness.generator.seekCalls.isEmpty(), "there is no source to seek in yet")
+        stopping.complete(Unit)
+        harness.load(1L)
+
+        assertEquals(listOf(30_000L), harness.generator.seekCalls)
+        harness.release()
+    }
+
+    @Test
     fun `a seek while the last track plays out loads it again`() = runTest {
         val harness = DirectorHarness(this)
         harness.startPlaying(1L)
