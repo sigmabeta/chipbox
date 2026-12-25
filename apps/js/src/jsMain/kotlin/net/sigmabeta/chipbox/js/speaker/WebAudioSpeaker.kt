@@ -27,6 +27,7 @@ import net.sigmabeta.chipbox.player.speaker.AudioInitEvent
 import net.sigmabeta.chipbox.player.speaker.AudioInitPhase
 import net.sigmabeta.chipbox.player.speaker.AudioInitState
 import net.sigmabeta.chipbox.player.speaker.BaseSpeaker
+import net.sigmabeta.chipbox.player.speaker.ClockPosition
 import net.sigmabeta.chipbox.player.speaker.reduce
 import net.sigmabeta.sage.coroutines.SageDispatchers
 import net.sigmabeta.sage.logging.Hatchet
@@ -93,16 +94,10 @@ class WebAudioSpeaker(
     private var currentInputRate: Int = 0
     private var resampleBuffer: ShortArray = ShortArray(0)
 
-    // Set once on the first post-flush buffer (and again whenever the trackId in the buffer
-    // stream changes — natural end → next track skips the flushSink path); AudioContext.currentTime
-    // then drives the position at realtime. Updating per-buffer would race ahead of playback
-    // because the consume loop drains BufferManager faster than realtime when the cache is far
-    // render-ahead.
-    private var referenceContextTime: Double = 0.0
-    private var referenceTrackFrame: Long = 0L
-    private var referenceSampleRate: Int = 0
-    private var needsReferenceUpdate: Boolean = true
-    private var referenceTrackId: Long? = null
+    // Driven by AudioContext.currentTime, at realtime. Going by the buffers would race ahead of
+    // playback, because the consume loop drains BufferManager faster than realtime when the cache is
+    // far render-ahead.
+    private val clockPosition = ClockPosition()
 
     // Backpressure accounting in OUTPUT (context-rate) frames — both reset on flush.
     // `postedOutputFrames` is the cumulative total handed to the worklet since the last flush;
@@ -183,14 +178,7 @@ class WebAudioSpeaker(
         val ctx = audioContext ?: return
         val outputRate = ctx.sampleRate.toInt()
 
-        val trackChanged = referenceTrackId != null && referenceTrackId != audio.trackId
-        if (needsReferenceUpdate || trackChanged) {
-            referenceContextTime = ctx.currentTime
-            referenceTrackFrame = audio.frameIndex
-            referenceSampleRate = audio.sampleRate
-            needsReferenceUpdate = false
-        }
-        referenceTrackId = audio.trackId
+        clockPosition.onBuffer(audio.trackId, audio.frameIndex, audio.sampleRate, ctx.currentTime)
 
         if (audio.sampleRate != currentInputRate) {
             currentInputRate = audio.sampleRate
@@ -267,8 +255,7 @@ class WebAudioSpeaker(
     }
 
     override fun flushSink() {
-        needsReferenceUpdate = true
-        referenceTrackId = null
+        clockPosition.onFlush()
         postedOutputFrames = 0L
         consumedOutputFrames.value = 0L
         resampler?.reset()
@@ -296,9 +283,7 @@ class WebAudioSpeaker(
         // rebuilding them would re-trigger the user-gesture gate on the next play (and the old
         // `initStarted = true` latch left every play after an end-of-setlist silent).
         flushSink()
-        referenceSampleRate = 0
-        referenceTrackId = null
-        needsReferenceUpdate = true
+        clockPosition.reset()
         // Reset the rate gate so the next play re-resets the (injected, fixed) resampler.
         currentInputRate = 0
         updateResamplerDebug(null)
@@ -332,11 +317,7 @@ class WebAudioSpeaker(
     // under suspend()), so position survives pause/seek without per-buffer tracking.
     override fun readSinkPositionMs(): Long {
         val ctx = audioContext ?: return 0L
-        val rate = referenceSampleRate
-        if (rate <= 0) return 0L
-        val elapsedSeconds = (ctx.currentTime - referenceContextTime).coerceAtLeast(0.0)
-        val frame = referenceTrackFrame + (elapsedSeconds * rate).toLong()
-        return frame * MILLIS_PER_SECOND / rate
+        return clockPosition.positionMs(ctx.currentTime)
     }
 
     // ---- initialization ----
