@@ -15,7 +15,7 @@ the generated code lands in `androidMain` and `jvmMain` respectively.
 | File | What it is |
 | --- | --- |
 | `ChipboxDatabase.kt` | The `@Database` (version 14) over the six entities + two join tables, exposing all six DAOs (`artistDao()`, `gameDao()`, `trackDao()`, `gameArtistDao()`, `trackArtistDao()`, `searchHistoryDao()`). Declares the `expect object ChipboxDatabaseConstructor` that Room generates a per-target `actual` for via `@ConstructedBy`. |
-| `ChipboxMigrations.kt` | `MIGRATION_11_12`: adds `track.scanner_version`/`reader_version` (default 0) with `ALTER TABLE`, so tracks parsed by old scanner/reader logic are re-read on the next scan without wiping the library. `MIGRATION_12_13`: indexes the join tables' `artistId`. `MIGRATION_13_14`: adds `track.length_source` (default `UNKNOWN`), `loop_detector_version` (0) and `file_stamp` (empty). All are wired into all four builders (Android/JVM/server/CLI). |
+| `ChipboxMigrations.kt` | `MIGRATION_11_12`: adds `track.scanner_version`/`reader_version` (default 0) with `ALTER TABLE`, so tracks parsed by old scanner/reader logic are re-read on the next scan without wiping the library. `MIGRATION_12_13`: indexes the join tables' `artistId`. `MIGRATION_13_14`: adds `track.length_source` (default `UNKNOWN`), `loop_detector_version` (0) and `file_stamp` (empty). `CHIPBOX_MIGRATIONS` lists them all; the four builders (Android/JVM/server/CLI) and the migration test pass that list to `addMigrations`, so a new migration is added there once. |
 
 Schema notes from the source: v8 adds a unique `folder_key` plus unique
 constraints on tracks/artists; v9 adds `folder_signature` for
@@ -44,6 +44,7 @@ Android, behind the repository `:di`:
 
 ```kotlin
 val db = Room.databaseBuilder<ChipboxDatabase>(context, name = "chipbox.db")
+    .addMigrations(*CHIPBOX_MIGRATIONS)
     .fallbackToDestructiveMigration(dropAllTables = true)
     .build()
 
