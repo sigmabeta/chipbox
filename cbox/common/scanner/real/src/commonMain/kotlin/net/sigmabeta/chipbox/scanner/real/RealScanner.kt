@@ -14,7 +14,9 @@ import kotlinx.coroutines.sync.withPermit
 import net.sigmabeta.chipbox.contentsource.LibraryFileInfo
 import net.sigmabeta.chipbox.contentsource.LibrarySource
 import net.sigmabeta.chipbox.models.ChainFile
+import net.sigmabeta.chipbox.models.DEFAULT_LENGTH_MS
 import net.sigmabeta.chipbox.models.FADE_LENGTH_MS
+import net.sigmabeta.chipbox.models.TrackLengthSource
 import net.sigmabeta.chipbox.perf.trace
 import net.sigmabeta.chipbox.perf.traceAsync
 import net.sigmabeta.chipbox.readers.EXTENSION_M3U
@@ -78,8 +80,11 @@ class RealScanner(
      * scanner version forces one re-read of every existing library, including folders whose streamed
      * files still have no reader — otherwise those folders would keep `0 == 0`, be skipped, and never
      * report the newly surfaced skipped-file count.
+     *
+     * Version 3: every track records where its length came from ([RawTrack.lengthSource]) and a stamp
+     * of its own files ([RawTrack.fileStamp]). The re-read fills both in for existing libraries.
      */
-    override val version: Int = 2
+    override val version: Int = 3
 
     // Scan work spans coroutine suspension points, so a trace section's begin and end can land on
     // different IO threads — that rules out the thread-bound synchronous `trace` for those spans.
@@ -463,13 +468,23 @@ class RealScanner(
         // Rewriting tracks to extracted paths before either would break those matches.
         failed += extractRsnMembers(tracksByFilename, rsnArchiveBytes, folderKey)
 
-        val rawTracks = tracksByFilename.values.flatten().map {
-            // Stamp the versions that produced this track so the next scan can skip the folder when
-            // both match, or re-read it when either the scanner or the format's reader has changed.
-            it.copy(
-                scannerVersion = version,
-                readerVersion = readers.readerVersionFor(it.extension),
-            )
+        val filesByName = files.associateBy { it.name }
+        val filesByIdentifier = files.associateBy { it.identifier }
+        val rawTracks = tracksByFilename.flatMap { (filename, tracks) ->
+            tracks.map {
+                // Stamp the versions that produced this track so the next scan can skip the folder
+                // when both match, or re-read it when either the scanner or the format's reader has
+                // changed. The file stamp goes by scanned filename, not by the track's path, so an
+                // extracted RSN member gets its archive's.
+                it.copy(
+                    scannerVersion = version,
+                    readerVersion = readers.readerVersionFor(it.extension),
+                    fileStamp = fileStamp(
+                        listOfNotNull(filesByName[filename]) +
+                            it.chainFiles.mapNotNull { chainFile -> filesByIdentifier[chainFile.uri] }
+                    ),
+                )
+            }
         }
 
         if (rawTracks.isEmpty()) {
@@ -503,9 +518,10 @@ class RealScanner(
                 gamed.copy(
                     length = DEFAULT_LENGTH_MS,
                     fadeLengthMs = if (gamed.fadeLengthMs > 0L) gamed.fadeLengthMs else FADE_LENGTH_MS,
+                    lengthSource = TrackLengthSource.DEFAULT,
                 )
             } else {
-                gamed
+                gamed.copy(lengthSource = TrackLengthSource.FILE)
             }
             // A zero fade usually means the length came from a floor(seconds) tag, which clips up
             // to a second of real audio off the end. Pad by two seconds to cover that; trailing-
@@ -568,6 +584,10 @@ class RealScanner(
             .joinToString("\n") { "${it.identifier}|${it.sizeBytes}|${it.lastModifiedMs}" }
         return joined.encodeToByteArray().toByteString().sha256().hex()
     }
+
+    // Size and mtime of just the files one track plays from. Order matters: a chain is ordered.
+    private fun fileStamp(files: List<LibraryFileInfo>): String =
+        files.joinToString(";") { "${it.sizeBytes}-${it.lastModifiedMs}" }
 
     /**
      * Rewrites every RSN archive's tracks into standalone extracted `.spc` tracks. [trackNumber]
@@ -755,7 +775,6 @@ class RealScanner(
         // state as a basename — so this message deliberately names the problem and carries no path.
         private const val OVERLAP_FAILURE = "Overlapping library locations"
         private const val MAX_LIB_DEPTH = 8
-        private const val DEFAULT_LENGTH_MS = 2L * 60 * 1000 + 30 * 1000
         private const val ZERO_FADE_PADDING_MS = 2L * 1000
 
         // Bounds for [scanParallelism]; see the comment there. MAX is the traced ceiling (going
