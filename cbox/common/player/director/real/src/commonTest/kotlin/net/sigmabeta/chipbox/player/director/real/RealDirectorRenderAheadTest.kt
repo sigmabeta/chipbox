@@ -5,6 +5,7 @@ import kotlin.test.assertEquals
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
 import net.sigmabeta.chipbox.player.common.RepeatMode
 import net.sigmabeta.chipbox.player.common.SessionType
@@ -334,5 +335,50 @@ class RealDirectorRenderAheadTest {
 
         assertEquals(PlayerState.STOPPED, harness.state())
         harness.release()
+    }
+
+    @Test
+    fun `a last buffer reported only after it was played doesn't leave the end waiting`() = runTest {
+        val harness = harnessAtTheEnd()
+
+        harness.scheduler.advanceTimeBy(20_000L)
+
+        assertEquals(PlayerState.STOPPED, harness.state())
+        assertEquals(1, harness.speaker.stopCalls)
+        harness.release()
+    }
+
+    @Test
+    fun `a tail that is still being played isn't cut short`() = runTest {
+        val harness = harnessAtTheEnd()
+
+        repeat(5) {
+            harness.scheduler.advanceTimeBy(10_000L)
+            harness.emit(SpeakerEvent.Playing(59_000L))
+        }
+        assertEquals(PlayerState.ENDING, harness.state())
+        harness.request(SessionRequest.Pause)
+        harness.scheduler.advanceTimeBy(60_000L)
+        assertEquals(PlayerState.PAUSED, harness.state())
+
+        harness.request(SessionRequest.Play)
+        harness.scheduler.advanceTimeBy(10_000L)
+        assertEquals(PlayerState.ENDING, harness.state())
+        harness.scheduler.advanceTimeBy(10_000L)
+        assertEquals(PlayerState.STOPPED, harness.state())
+        harness.release()
+    }
+
+    /** The speaker played the last buffer and ran dry before the generator got to report it. */
+    private suspend fun TestScope.harnessAtTheEnd(): DirectorHarness {
+        val harness = DirectorHarness(this)
+        harness.startPlaying(1L)
+        harness.emit(SpeakerEvent.Buffering(59_000L))
+        harness.emit(SpeakerEvent.Playing(59_000L))
+        harness.emit(SpeakerEvent.Buffering(60_000L))
+        harness.emit(GeneratorEvent.Emitting(producedMs = 60_000L, trackId = 1L))
+        harness.emit(GeneratorEvent.TrackChange)
+        assertEquals(PlayerState.ENDING, harness.state())
+        return harness
     }
 }

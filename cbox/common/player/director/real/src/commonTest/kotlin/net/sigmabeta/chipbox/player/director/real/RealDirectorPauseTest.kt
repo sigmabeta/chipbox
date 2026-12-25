@@ -424,10 +424,10 @@ class RealDirectorPauseTest {
         assertEquals(PlayerState.PLAYING, state())
     }
 
-    /** The tail plays, no stall is reported however long it takes, and draining it ends the session. */
+    /** The tail plays, the silent generator isn't reported as a stall, and draining it ends the session. */
     private suspend fun DirectorHarness.assertPlaysOutTheTail() {
         assertEquals(PlayerState.ENDING, state())
-        scheduler.advanceUntilIdle()
+        scheduler.advanceTimeBy(10_000L)
         assertEquals(PlayerState.ENDING, state(), "a finished render is not a stall")
         assertTrue(errors.isEmpty())
         emit(SpeakerEvent.Buffering(0L))

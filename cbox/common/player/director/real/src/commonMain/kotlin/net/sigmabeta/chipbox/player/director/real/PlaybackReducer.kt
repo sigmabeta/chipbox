@@ -411,7 +411,12 @@ internal class PlaybackReducer(private val hatchet: Hatchet) {
         }
         hatchet.i("Rendered audio played out; loading the next track.")
         return m.cutTo(nextPosition).inState(PlayerState.BUFFERING)
-            .with(Effect.StopGenerator, Effect.StartTrack(nextTrackId), Effect.SwitchSpeaker(nextTrackId))
+            .with(
+                Effect.CancelWatchdog,
+                Effect.StopGenerator,
+                Effect.StartTrack(nextTrackId),
+                Effect.SwitchSpeaker(nextTrackId),
+            )
     }
 
     private fun reduceSpeakerPlaying(m: Model): Pair<Model, List<Effect>> = when {

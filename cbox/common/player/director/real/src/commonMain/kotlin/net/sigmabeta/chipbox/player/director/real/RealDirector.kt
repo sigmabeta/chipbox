@@ -233,7 +233,8 @@ class RealDirector(
 
     /** The stall timer ([stallTimeoutMs]). Re-armed on every progress signal (audio produced, or the
      *  render watermark advancing); fires only if the generator goes silent for the whole window
-     *  while audio is meant to be flowing. Disarmed while paused, stopped, ending or idle. A re-arm
+     *  while audio is meant to be flowing. Disarmed while paused, stopped or idle; while ending
+     *  it watches the speaker instead ([guardTail]). A re-arm
      *  only moves its deadline, so the per-buffer progress signals launch and cancel nothing. */
     private val stallWatchdog = StallWatchdog(
         scope = directorScope,
@@ -378,6 +379,7 @@ class RealDirector(
             }
         }
         update(nextModel to effects)
+        if (model.playback.state == PlayerState.ENDING) guardTail()
         traceTransition(input, before, model.playback.state, effects)
     }
 
@@ -887,11 +889,12 @@ class RealDirector(
                 armStallWatchdog()
             }
 
-            // Only the tail is left. The generator is stopped, so no progress is expected from it
-            // and the stall guard stays off, exactly as when ENDING was first reached.
+            // Only the tail is left. The generator is stopped, so no progress is expected from it,
+            // exactly as when ENDING was first reached.
             model.renderFinished -> {
                 speaker.play()
                 commit(resumed.inState(PlayerState.ENDING))
+                guardTail()
             }
 
             else -> {
@@ -965,11 +968,22 @@ class RealDirector(
         if (isGuarded) stallWatchdog.arm(stallTimeoutMs()) else stallWatchdog.disarm()
     }
 
+    /** Watch the tail of the last track, from each thing the speaker reports: it says only once that it has
+     *  run dry, and may have said so before the generator reported the buffer it had just played. As long as
+     *  a track may take to open, which is longer than any sink waits before it reports a failure. */
+    private fun guardTail() = stallWatchdog.arm(TRACK_LOAD_TIMEOUT_MS)
+
     /** How long the generator may go without progress. Reading and opening a track's file can take a
      *  slow drive or server a while, and nothing is reported meanwhile. */
     private fun stallTimeoutMs(): Long = if (model.isOpened()) STALL_TIMEOUT_MS else TRACK_LOAD_TIMEOUT_MS
 
     private suspend fun reportStall() {
+        if (model.playback.state == PlayerState.ENDING) {
+            hatchet.w("The speaker reported nothing more of the last track; taking it as played out.")
+            val dry = SpeakerEvent.Buffering(speaker.currentPositionMs())
+            internalInputs.emit(Input.Spk(dry, cutOver, outputs, seeks))
+            return
+        }
         val timeoutMs = stallTimeoutMs()
         hatchet.w(
             "Generator made no progress for $timeoutMs ms; " +
