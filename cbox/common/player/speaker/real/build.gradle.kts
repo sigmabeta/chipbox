@@ -30,6 +30,7 @@ kotlin {
                 implementation(kotlin("test"))
                 implementation(libs.sage.common.audio.output.fake)
                 implementation(libs.kotlinx.coroutines.core)
+                implementation(libs.kotlinx.coroutines.test)
             }
         }
     }

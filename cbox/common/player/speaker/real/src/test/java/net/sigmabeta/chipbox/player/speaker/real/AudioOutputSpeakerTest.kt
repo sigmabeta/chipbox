@@ -117,16 +117,18 @@ internal class AudioOutputSpeakerTest {
 
     @Test
     fun `position is the buffer's track position plus what the output played since`() {
-        val harness = Harness()
-        harness.speaker.onAudioReceived(buffer(rate = 44_100, frames = 4, frameIndex = 44_100))
+        val harness = Harness(ringFrames = 8_820)
+        harness.speaker.onAudioReceived(buffer(rate = 44_100, frames = 8_820, frameIndex = 44_100))
         harness.opened.single().output.renderFrames(4_410)
         assertEquals(1_100L, harness.speaker.positionMs())
+        harness.opened.single().output.renderFrames(44_100)
+        assertEquals(1_200L, harness.speaker.positionMs(), "silence after the buffer is not part of the track")
     }
 
     @Test
     fun `position converts output frames at the output rate when resampling`() {
-        val harness = Harness(resampler = DoublingResampler(), deviceRate = 48_000)
-        harness.speaker.onAudioReceived(buffer(rate = 24_000, frames = 4, frameIndex = 24_000))
+        val harness = Harness(resampler = DoublingResampler(), deviceRate = 48_000, ringFrames = 9_600)
+        harness.speaker.onAudioReceived(buffer(rate = 24_000, frames = 4_800, frameIndex = 24_000))
         harness.opened.single().output.renderFrames(4_800)
         assertEquals(1_100L, harness.speaker.positionMs())
     }
