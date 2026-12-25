@@ -399,6 +399,20 @@ class RealDirectorPauseTest {
     }
 
     @Test
+    fun `a pause before a track skipped to is heard shows that track`() = runTest {
+        val harness = DirectorHarness(this)
+        harness.startPlaying(1L, 2L)
+        harness.request(SessionRequest.SkipForward)
+        harness.load(2L)
+
+        harness.request(SessionRequest.Pause)
+
+        assertEquals(PlayerState.PAUSED, harness.state())
+        assertEquals(2L, harness.metadataTrackId())
+        harness.release()
+    }
+
+    @Test
     fun `picking a queued track while a restored session loads plays it`() = runTest {
         val harness = DirectorHarness(this)
         harness.request(SessionRequest.Restore(setlistSession(listOf(1L, 2L, 3L), 1), positionMs = 30_000L))

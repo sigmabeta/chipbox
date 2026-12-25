@@ -1015,8 +1015,15 @@ class RealDirector(
         // Paused audio is meant to be silent, so it isn't a stall; armStallWatchdog() won't re-arm
         // while paused. (The generator keeps running until its buffers back up, so it isn't stopped
         // here.)
-        commit(model.copy(pausedForFocus = pausedForFocus).inState(PlayerState.PAUSED))
+        // A track skipped to is shown once it is heard, which may now be a while.
+        val unshownTrackId = audibleTrackId(model)
+            .takeIf { model.startStage == StartStage.NONE && model.shownTrackId == null }
+        commit(
+            model.copy(pausedForFocus = pausedForFocus, shownTrackId = unshownTrackId ?: model.shownTrackId)
+                .inState(PlayerState.PAUSED),
+        )
         cancelStallWatchdog()
+        unshownTrackId?.let(::readTrack)
         speaker.pause()
     }
 
