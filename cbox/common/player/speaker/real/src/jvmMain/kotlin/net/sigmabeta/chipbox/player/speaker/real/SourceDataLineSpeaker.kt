@@ -12,11 +12,11 @@ import net.sigmabeta.sage.logging.Hatchet
  * SAGE's [DesktopAudioOutput], which writes interleaved 16-bit PCM to a
  * `javax.sound.sampled.SourceDataLine`.
  *
- * Stereo, with SAGE's default 512-frame burst and four-burst line. The line (2048 frames) plus the
- * speaker's 8192-frame queue hold 10240 frames, more than the replaced speaker's single 16 KB line
- * (4096 frames). In OS mode (a null [resampler]) the line opens at the track's native rate and
- * `javax.sound`/the OS mixer resamples; otherwise it opens at [outputSampleRateHz] and the speaker
- * resamples in-app.
+ * Stereo, with SAGE's default 512-frame burst and four-burst line. The line plus the speaker's
+ * queue hold about as much as the replaced speaker's single 16 KB line (4096 frames), so pause,
+ * seek and track-change timing stay where they were. In OS mode (a null [resampler]) the line opens
+ * at the track's native rate and `javax.sound`/the OS mixer resamples; otherwise it opens at
+ * [outputSampleRateHz] and the speaker resamples in-app.
  *
  * The 16-bit → float → 16-bit trip through the output is exact for every sample but `-32768`,
  * which comes back as `-32767` (see [PcmRing.PCM_FULL_SCALE]).

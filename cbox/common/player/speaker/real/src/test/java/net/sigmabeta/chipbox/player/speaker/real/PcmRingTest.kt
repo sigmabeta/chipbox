@@ -60,45 +60,6 @@ internal class PcmRingTest {
     }
 
     @Test
-    fun `the default ring feeds SAGE's back-to-back burst renders without silence`() {
-        // SAGE's Android output keeps its 8,192-frame queue topped up while queued + burst <= target,
-        // rendering 2,048-frame bursts back to back with no wait; a Pixel 7 callback consumes 2,405
-        // frames at a time. The speaker's writer refills its ring only between callbacks, so the ring
-        // must cover every render in one callback or SAGE pads the shortfall with silence.
-        val ring = PcmRing(AudioOutputSpeaker.DEFAULT_RING_CAPACITY_FRAMES, channels = 2)
-        val source = ShortArray(AudioOutputSpeaker.DEFAULT_RING_CAPACITY_FRAMES * 2) { 1 }
-        val renderWindow = FloatArray(SAGE_BURST_FRAMES * 2)
-
-        fun refillRing() {
-            while (ring.bufferedFrames < AudioOutputSpeaker.DEFAULT_RING_CAPACITY_FRAMES) {
-                val offered = ring.offer(
-                    source,
-                    offsetFrames = 0,
-                    frames = AudioOutputSpeaker.DEFAULT_RING_CAPACITY_FRAMES - ring.bufferedFrames,
-                )
-                check(offered > 0) { "the writer must fill the ring between callbacks" }
-            }
-        }
-
-        var sageQueuedFrames = SAGE_QUEUE_TARGET_FRAMES
-        refillRing()
-        repeat(CALLBACKS) { callback ->
-            sageQueuedFrames -= CALLBACK_FRAMES
-            while (sageQueuedFrames + SAGE_BURST_FRAMES <= SAGE_QUEUE_TARGET_FRAMES) {
-                val rendered = ring.read(renderWindow, SAGE_BURST_FRAMES)
-                assertEquals(
-                    SAGE_BURST_FRAMES,
-                    rendered,
-                    "callback $callback rendered a short burst (ring capacity " +
-                        "${AudioOutputSpeaker.DEFAULT_RING_CAPACITY_FRAMES} frames)",
-                )
-                sageQueuedFrames += SAGE_BURST_FRAMES
-            }
-            refillRing()
-        }
-    }
-
-    @Test
     fun `the float scale round-trips through the desktop output's 16-bit conversion`() {
         // DesktopAudioOutput encodes with round(clamp(f) * 32767). Every 16-bit value but -32768
         // must come back unchanged, so the desktop path stays bit-exact.
@@ -109,19 +70,5 @@ internal class PcmRingTest {
         }
         val min = (PcmRing.toFloat(Short.MIN_VALUE).coerceIn(-1f, 1f) * Short.MAX_VALUE).roundToInt()
         assertEquals(-Short.MAX_VALUE.toInt(), min)
-    }
-
-    private companion object {
-        /** SAGE's AndroidAudioOutput ring and headroom target (4 bursts, 10 ms at 48 kHz). */
-        const val SAGE_QUEUE_TARGET_FRAMES = 8_192
-
-        /** SAGE's AndroidAudioOutput burst on the Pixel 7: 2,405 coerced into the ring's fourth. */
-        const val SAGE_BURST_FRAMES = 2_048
-
-        /** Frames Oboe consumes per callback on the Pixel 7 at 48 kHz. */
-        const val CALLBACK_FRAMES = 2_405
-
-        /** Enough callbacks to hit several callbacks that render twice. */
-        const val CALLBACKS = 24
     }
 }

@@ -30,6 +30,11 @@ import net.sigmabeta.sage.logging.Hatchet
  * [Process.THREAD_PRIORITY_URGENT_AUDIO], not on `Dispatchers.Default`, so the volume processing and
  * the queue writes that keep the output fed never land on a pooled worker. The output renders on its
  * own urgent-priority thread.
+ *
+ * The speaker's ring holds [RING_CAPACITY_FRAMES] frames: SAGE's output renders at most 2,048 frames
+ * at a time, and a stream whose burst is larger (up to 4,096 here) sometimes needs two renders back
+ * to back; a smaller ring is empty for the second, which plays as silence and slows the music.
+ * Larger isn't free: track changes and the position are reported when a buffer enters this ring.
  */
 class RealSpeaker(
     bufferManager: ConsumerBufferManager,
@@ -46,6 +51,7 @@ class RealSpeaker(
     outputOptions = OUTPUT_OPTIONS,
     outputFactory = outputFactory,
     dispatcher = dispatcher,
+    ringCapacityFrames = RING_CAPACITY_FRAMES,
 ) {
     override fun release() {
         super.release()
@@ -56,6 +62,12 @@ class RealSpeaker(
     }
 
     companion object {
+        /**
+         * Room for two 2,048-frame renders back to back from SAGE's Android output; see the class
+         * doc.
+         */
+        internal const val RING_CAPACITY_FRAMES = 4_096
+
         /** The stream options matching the replaced `AudioTrack`; see the class doc. */
         val OUTPUT_OPTIONS = AudioStreamOptions(
             channelCount = AudioStreamOptions.STEREO,
