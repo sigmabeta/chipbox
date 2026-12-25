@@ -26,11 +26,13 @@ constructs its own sink directly.
 
 - **Stereo.** The output is opened with `AudioStreamOptions.STEREO` and the ring
   keeps the pipeline's interleaved L/R frames, so the stereo image is unchanged.
-- **Buffering.** The ring holds 2048 frames. On the desktop the line (4 × 512
-  frames) plus the ring equal the replaced speaker's 4096-frame line. On Android,
-  SAGE keeps its own ring of at least 10 ms or four bursts ahead of the device, so
-  somewhat more audio is queued than with an `AudioTrack` at `getMinBufferSize`;
-  a seek flushes all of it.
+- **Buffering.** The ring holds 2048 frames on the desktop and 4096 on Android,
+  where SAGE's Android output can need two back-to-back renders before the writer
+  refills (a burst above 2048, or two smaller bursts at once). On
+  the desktop the line (4 × 512 frames) plus the ring equal the replaced speaker's
+  4096-frame line. On Android, SAGE keeps its own ring of at least 10 ms or four
+  bursts ahead of the device, so somewhat more audio is queued than with an
+  `AudioTrack` at `getMinBufferSize`; a seek flushes all of it.
 - **Precision.** 16-bit samples go to the output as `sample / 32767`; the desktop
   output converts back exactly, except `-32768`, which plays as `-32767`.
 - **Native code.** Android pulls in SAGE's `:common:audio:output-native`
