@@ -68,7 +68,7 @@ sealed interface ChipboxTarget {
  */
 object RouteUrl {
 
-    private val codec: RouteUrlCodec<ChipboxTarget> = RouteUrlCodec(
+    internal val codec: RouteUrlCodec<ChipboxTarget> = RouteUrlCodec(
         rules = listOf(
             tabRoot(ChipboxTab.HOME, Home),
             tabRoot(ChipboxTab.LIBRARY, Library),
@@ -205,11 +205,11 @@ object RouteUrl {
      */
     fun needsCanonicalization(path: String, capabilities: AppCapabilities = AppCapabilities.Default): Boolean =
         codec.needsCanonicalization(path) { target -> capabilities.allowsTarget(target) }
+}
 
-    private fun AppCapabilities.allowsTarget(target: ChipboxTarget): Boolean = when (target) {
-        is ChipboxTarget.Tab -> true
-        is ChipboxTarget.Deep -> allowsNavigation(target.destination)
-    }
+internal fun AppCapabilities.allowsTarget(target: ChipboxTarget): Boolean = when (target) {
+    is ChipboxTarget.Tab -> true
+    is ChipboxTarget.Deep -> allowsNavigation(target.destination)
 }
 
 private fun tabRoot(tab: ChipboxTab, destination: Any): RouteRule<ChipboxTarget> = RouteRule(
