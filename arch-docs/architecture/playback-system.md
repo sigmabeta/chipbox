@@ -80,7 +80,8 @@ fails, until some of it has been heard. It ends in `ERROR` on the track the user
 the stored snapshot stays as it was, and `Play` tries that track again from the saved offset,
 as often as it takes. When the track is fine and only the next one, rendered ahead, failed,
 nothing is reported: the session is left as at the end of a queue (`Model.renderFinished`), and
-the next track is loaded again when the audio before it has played out.
+the next track is loaded again when the audio before it has played out. The same goes for any session that
+is paused with a seek waiting for `Play`: the next track failing ahead doesn't take that away.
 
 **Two positions**: `Session.currentPosition` is the track the generator is on,
 `Model.audibleSlotId` the one being heard. `Model.cutTo` moves both, and is the only way to
