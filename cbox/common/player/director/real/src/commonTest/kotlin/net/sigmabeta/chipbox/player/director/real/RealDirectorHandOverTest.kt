@@ -165,8 +165,8 @@ class RealDirectorHandOverTest {
 
         harness.scheduler.advanceTimeBy(200L)
         assertEquals(PlayerState.ERROR, harness.state())
-        assertEquals(PlaybackErrorReason.TRACK_FAILED, harness.playback().error?.reason)
-        assertEquals(listOf(2L), harness.errors.map { it.track?.id })
+        assertEquals(PlaybackErrorReason.STALLED, harness.playback().error?.reason)
+        assertEquals(listOf(null), harness.errors.map { it.track?.id }, "track 2 was never tried")
         assertEquals(1, harness.speaker.stopCalls)
 
         closing.complete(Unit)
@@ -176,6 +176,22 @@ class RealDirectorHandOverTest {
         harness.emit(SpeakerEvent.Playing(0L))
         assertEquals(listOf(1L, 2L), harness.generator.startTrackCalls)
         assertEquals(PlayerState.PLAYING, harness.state())
+        harness.release()
+    }
+
+    @Test
+    fun `a file that hangs is one error and only about its own track`() = runTest {
+        val (harness, _) = slowGenerator()
+        harness.startPlaying(1L, 2L, 3L)
+        harness.emit(GeneratorEvent.TrackChange)
+        harness.emit(GeneratorEvent.Loading(2L))
+
+        // The generator is stuck opening track 2, so it can't be stopped either.
+        harness.scheduler.advanceTimeBy(40_000L)
+
+        assertEquals(listOf(2L), harness.errors.map { it.track?.id })
+        assertEquals(PlayerState.ERROR, harness.state())
+        assertEquals(listOf(1L, 2L), harness.generator.startTrackCalls)
         harness.release()
     }
 

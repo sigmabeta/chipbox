@@ -485,13 +485,16 @@ internal class PlaybackReducer(private val hatchet: Hatchet) {
     }
 
     /** The source of the track before never closed, so the current one can't be opened. The generator is
-     *  still stopping, and isn't told to again. */
+     *  still stopping, and isn't told to again. The error names no track, since the current one was never
+     *  tried. When it was a failure that led here, that one has been reported: a file that hangs can't be
+     *  closed either, and is one failure. */
     fun reduceSourceStuck(m: Model): Pair<Model, List<Effect>> {
-        val error = PlaybackError(PlaybackErrorReason.TRACK_FAILED, "The previous track's source didn't close.")
+        val error = PlaybackError(PlaybackErrorReason.STALLED, "The previous track's source didn't close.")
         hatchet.e("Error: ${error.detail}")
-        return m.failed(error).with(
+        val isReported = m.consecutiveFailures > 0
+        return m.failed(error) to listOfNotNull(
             Effect.CancelWatchdog,
-            Effect.PublishError(error, currentTrackId(m)),
+            Effect.PublishError(error, trackId = null).takeUnless { isReported },
             Effect.StopSpeaker,
         )
     }
