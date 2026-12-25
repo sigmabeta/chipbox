@@ -184,7 +184,8 @@ class RealDirector(
          *  before. Null when there was no audio to cut over from. */
         val unheardFromMs: Long? = null,
         /** The track whose details were last asked for, so that they aren't read again when it starts
-         *  over. Null once playback is directed at a track, until that one loads. */
+         *  over. Null once playback is directed at a track, until that one loads, and when the read was
+         *  given up on. */
         val shownTrackId: Long? = null,
         /** The speaker has run dry, and nothing was produced or played since. It says so only once, so a
          *  render that ends while this is true has no tail to wait for. */
@@ -282,8 +283,8 @@ class RealDirector(
     // rest the speaker reported before it (a track change, a failure) still holds.
     private var seeks = 0
 
-    // The read of the track last asked to be shown, and its number. Replaced by the next one, and
-    // dropped when playback is directed elsewhere.
+    // The read of the track last asked to be shown, until its answer is handled, and its number. Replaced by
+    // the next one, and dropped when playback is directed elsewhere.
     private var trackRead: Job? = null
     private var trackReads = 0
 
@@ -395,6 +396,16 @@ class RealDirector(
         val (next, effects) = reduced
         commit(next)
         apply(effects)
+        showEndedTrack()
+    }
+
+    /** Once the session has ended, nothing is heard any more that would bring up the title of its track:
+     *  read it now, unless it is on screen or on its way there. */
+    private fun showEndedTrack() {
+        val trackId = audibleTrackId(model)
+        if (!model.hasEnded() || trackId == null || trackId == model.shownTrackId) return
+        model = model.copy(shownTrackId = trackId)
+        readTrack(trackId)
     }
 
     /** Whether playback was directed elsewhere since this was reported, so that it is about a track
@@ -531,7 +542,10 @@ class RealDirector(
     private fun leaveBehind() {
         cutOver++
         starting?.cancel()
+        // What was being read won't be shown.
+        if (trackRead != null) model = model.copy(shownTrackId = null)
         trackRead?.cancel()
+        trackRead = null
         trackReads++
     }
 
@@ -734,6 +748,7 @@ class RealDirector(
         commit(model.backToAudible().failed(error))
         publishError(error, trackId = null)
         if (stopSpeaker) stopSpeaker()
+        showEndedTrack()
     }
 
     private suspend fun stopSpeaker() {
@@ -1078,6 +1093,7 @@ class RealDirector(
             ).inState(PlayerState.STOPPED),
         )
         stopGenerator()
+        showEndedTrack()
     }
 
     private fun seek(positionMs: Long) {

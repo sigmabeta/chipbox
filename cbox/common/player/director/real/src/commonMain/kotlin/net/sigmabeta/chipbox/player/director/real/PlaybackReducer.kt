@@ -476,8 +476,8 @@ internal class PlaybackReducer(private val hatchet: Hatchet) {
     private fun Model.showing(trackId: Long, vararg effects: Effect): Pair<Model, List<Effect>> =
         copy(shownTrackId = trackId).with(*effects, Effect.ReadTrack(trackId))
 
-    /** The answer to [Effect.ReadTrack]. A session that ended in an error meanwhile still shows which
-     *  track it ended on, but doesn't fail twice. */
+    /** The answer to [Effect.ReadTrack]. A session that has ended still shows which track it ended on, but
+     *  a failure to read that is no error any more. */
     fun reduceTrackRead(m: Model, track: Track?): Pair<Model, List<Effect>> = when {
         track != null -> {
             hatchet.i("updatePlayerMetadata(track=${track.id}, ${track.title}): emitting metadata.")
@@ -485,7 +485,7 @@ internal class PlaybackReducer(private val hatchet: Hatchet) {
             m.with(Effect.EmitMetadata(track), Effect.ArmWatchdog)
         }
 
-        m.hasEndedInError() -> m.with()
+        m.hasEnded() -> m.with()
 
         else -> metadataLoadError(m)
     }
