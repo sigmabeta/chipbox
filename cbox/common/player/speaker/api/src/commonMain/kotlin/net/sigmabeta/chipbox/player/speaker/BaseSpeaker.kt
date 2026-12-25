@@ -300,6 +300,9 @@ abstract class BaseSpeaker(
         hatchet.i("$label: cancelling consume loop.")
         ongoingPlaybackJob?.cancelAndJoin()
         ongoingPlaybackJob = null
+        // Let the caller get what the old loop reported up to its end, before the new one reports anything:
+        // the director tells the two apart by whether this has returned.
+        yield()
         hatchet.i("$label: consume loop cancelled, draining buffers.")
         discardHeldBuffer()
         bufferManager.drain()

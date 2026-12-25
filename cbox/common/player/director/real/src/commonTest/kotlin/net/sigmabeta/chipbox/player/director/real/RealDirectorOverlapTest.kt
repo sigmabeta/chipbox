@@ -802,6 +802,38 @@ class RealDirectorOverlapTest {
     }
 
     @Test
+    fun `what the speaker plays while it is told to seek isn't the target`() = runTest {
+        val buffers = QueuedBuffers()
+        val writing = CompletableDeferred<Unit>()
+        // The speaker has a thread of its own: here, it runs in the middle of the director's call.
+        val speaker = PlayingSpeaker(buffers, UnconfinedTestDispatcher(testScheduler), positionMs = 5_000L)
+        val harness = DirectorHarness(
+            scope = this,
+            queueingDispatcher = StandardTestDispatcher(testScheduler),
+            wrapSpeaker = {
+                object : Speaker by speaker {
+                    override suspend fun seek() {
+                        writing.complete(Unit)
+                        speaker.seek()
+                    }
+                }
+            },
+        )
+        runCurrent()
+        harness.startPlayingQueued(1L)
+        buffers.writing = writing
+        buffers.queue(trackId = 1L, frameIndex = 2_048L)
+        runCurrent()
+
+        harness.request(SessionRequest.Seek(30_000L))
+        runCurrent()
+
+        assertEquals(30_000L, harness.playback().position)
+        harness.release()
+        speaker.release()
+    }
+
+    @Test
     fun `a track change reported just before a seek still shows the track`() = runTest {
         val harness = DirectorHarness(this, queueingDispatcher = StandardTestDispatcher(testScheduler))
         runCurrent()

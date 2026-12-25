@@ -956,8 +956,8 @@ class RealDirector(
 
     /** Drain what was produced before the generator's seek, and start the consume loop. */
     private suspend fun seekSpeaker() {
-        // Let what it has reported so far arrive first, and be tagged as from before the seek. So is the
-        // buffer it is still writing, which it reports before its loop ends.
+        // Let what it has reported so far arrive first, and be tagged as from before the seek. The speaker
+        // does the same for the buffer it is still writing, which it reports before its loop ends.
         yield()
         speaker.seek()
         seeks++
