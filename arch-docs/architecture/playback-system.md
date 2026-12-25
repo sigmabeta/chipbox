@@ -32,24 +32,58 @@ BaseSpeaker consume loop ──► onAudioReceived()                      │
 `sessionState(): SharedFlow<Session?>`, `errorEvents(): SharedFlow<PlayerErrorEvent>`.
 
 `RealDirector` runs on a single-threaded dispatcher
-(`Dispatchers.Default.limitedParallelism(1)`), so its `Model` mutates without
-locks. It **merges** `Generator.events()` and `Speaker.events()` and runs pure
-reducers `reduce(model, event) → (nextModel, effects)`; effects (StartTrack,
-StopGenerator, SwitchSpeaker, ArmWatchdog, EmitMetadata, PublishError…) are then
-executed. Transport methods (`play/pause/stop/seek/skipForward/skipBack/
-setShuffled/duck/setVolume`) are imperative entry points that launch onto the
-director scope. It owns track sequencing/shuffle, the IDLE→BUFFERING→PLAYING→
-ENDING→STOPPED/ERROR transitions, and a stall watchdog (≈5 s) that synthesizes
-an error if the generator goes silent.
+(`Dispatchers.Default.limitedParallelism(1)`). Seeking or stopping the speaker
+suspends, so requests and events also take turns on a mutex: each runs whole, in the
+order it was made, and an event or list read that a newer request has overtaken is
+dropped. Two things that can take long stay outside that mutex: reading the library,
+and closing the source of the track being left (a sleeping network drive, a busy
+browser worker). The model moves to the new track at once, so pause and stop always
+take effect, and the generator starts it when the old source is closed. It **merges**
+`Generator.events()` and `Speaker.events()` and runs pure reducers `reduce(model,
+event) → (nextModel, effects)`; effects (StartTrack, StopGenerator, SwitchSpeaker,
+ArmWatchdog, EmitMetadata, PublishError…) are then executed. Transport methods
+(`play/pause/stop/seek/skipForward/skipBack/setShuffled/duck/setVolume`) are
+imperative entry points that launch onto the director scope. It owns track
+sequencing/shuffle, the IDLE→BUFFERING→PLAYING→ENDING→STOPPED/ERROR transitions, and a
+stall watchdog that synthesizes an error if the generator goes silent: for 15 s while it opens
+a track, for 5 s once it has reported anything of it. A source that takes more than 15 s to close
+ends the session in `ERROR` (`STALLED`, with no track named: the next one was never tried); `Play`
+waits for it again, and nothing is opened before it closes. A file that hangs can't be closed
+either, and is reported once.
 
-**Play recovery**: `play()` branches on the current state. `PAUSED` resumes;
-`STOPPED` and `ERROR` both re-issue the current track from the top (clearing
-`errorMessage`) because both states have torn the generator loop and speaker
-sink down — a bare `generator.play()` would spin on an empty channel while the
-UI looked alive. The re-issued track walks the state back through
-BUFFERING→PLAYING via the normal Loading/Emitting reducers, which re-spins both
-loops. With no current track (no session/setlist), `play()` logs a warning and
-stays put.
+**Play recovery**: `play()` branches on the current state. `PAUSED` resumes; `STOPPED`
+and `ERROR` both re-issue the current track (clearing `errorMessage`), from the top
+unless it failed before a saved or sought offset could be used, because both states
+have torn the generator loop and speaker sink down — a bare `generator.play()` would
+spin on an empty channel while the UI looked alive. The re-issued track walks the
+state back through BUFFERING→PLAYING via the normal Loading/Emitting reducers, which
+re-spins both loops. With no current track (no session/setlist), `play()` logs a
+warning and stays put.
+
+**Pause**: only the user's `Play`, or `ResumeFocus` after a focus-loss pause, leaves
+`PAUSED`. `Model.startStage` tracks a track the user asked for until its first
+`Loading`, so a pause during that window (or while a session's list is being read)
+holds. A skip while paused lands on the new track, still paused. Pausing the tail of
+the last track (`ENDING`) resumes the tail; with nothing playing or loading, a pause
+does nothing, so `STOPPED` and `ERROR` keep their restart-on-play behaviour.
+
+**Restored sessions**: a session brought back at launch doesn't advance when its track
+fails, until some of it has been heard. It ends in `ERROR` on the track the user left off at,
+the stored snapshot stays as it was, and `Play` tries that track again from the saved offset,
+as often as it takes. When the track is fine and only the next one, rendered ahead, failed,
+nothing is reported: the session is left as at the end of a queue (`Model.renderFinished`), and
+the next track is loaded again when the audio before it has played out.
+
+**Two positions**: `Session.currentPosition` is the track the generator is on,
+`Model.audibleSlotId` the one being heard. `Model.cutTo` moves both, and is the only way to
+direct playback at a track; `Model.backToAudible` returns the first to the second on a stop and
+when what is being heard fails. They differ only while the generator is ahead: whenever nothing
+plays they agree, and `Play` restarts that track. When the last track fails while the one before
+it is still heard, both end on the failed one. The speaker reports a `TrackChange` also when the
+same track starts over, so two copies in a row are told apart. A seek past the end of a track goes
+on in the next one, and past the end of the last ends in `STOPPED`: the speaker says only once that
+it has run dry (`Model.isSpeakerDry`), which can be before the generator says it is done. As a last resort, `ENDING` also ends 15 s
+after the speaker last reported anything.
 
 **Start-ordering constraint**: the speaker consume loop must start *before* the
 generator emits its first `Emitting`. Start the speaker first, then the generator,
@@ -93,6 +127,10 @@ there, since the writer only keeps a leading run under 5 s); after audio starts
 it passes PCM through untouched.
 `UncachedPcmTrackSourceFactory` is host-bench-only; `host-bench cache --uncached`
 drains it exactly as the writer would, so both modes report the same errors.
+
+**Closing**: `stop` returns, and the next track loads, only once the previous source has closed,
+since the emulators are process-wide. The close is a job of its own: cancelling a wait for it
+doesn't cut it short, and whoever comes next still waits for it.
 
 ## Emulators — `cbox/common/player/emulators` + `cbox/native/*`
 
@@ -161,6 +199,8 @@ interleaved L/R `ShortArray`, fade params, and loudness/peak.
 `SpeakerEvent.Buffering` then block; detect track boundaries (emit
 `TrackChange`, discard buffers for stale tracks); apply fade + normalization;
 write to the sink; recycle the array; emit `SpeakerEvent.Playing(positionMs)`.
+`Playing` comes after the write because the first buffer opens the output: an output that
+fails reports its `Error` first, so a restored session keeps its offset.
 `Speaker.prepareForPlayback()` is the synchronous gesture seam: the Director
 calls it from `request` for play-starting requests before launching coroutine
 work; browser sinks create/resume their `AudioContext` there, device sinks
@@ -180,7 +220,10 @@ buffer's track frame. A disconnect reopens the output; other output failures emi
 - `RealSpeaker` (androidMain) — SAGE `AndroidAudioOutput` (Oboe, shared,
   non-low-latency, stereo).
 - `SourceDataLineSpeaker` (jvmMain) — SAGE `DesktopAudioOutput` (`SourceDataLine`).
-- `WebAudioSpeaker` (apps/js) — chipbox's own `AudioWorklet` sink.
+- `WebAudioSpeaker` (apps/js) — chipbox's own `AudioWorklet` sink. A suspended
+  `AudioContext` takes buffers without playing them, so before each one it waits
+  up to 3 s for the browser to resume the context, then reports an `Error`. That is
+  below the director's 5 s stall guard, which would skip the track instead.
 - `FileSpeaker`/`TextSpeaker` fakes — WAV file / stdout level meter (headless).
 
 `SpeakerEvent`: `Buffering(positionMs)`, `Playing(positionMs)`,
@@ -199,7 +242,7 @@ and now-playing screens observe this. `ChipboxPlaybackState` carries
 
 | Stage | Dispatcher | Invariant |
 |---|---|---|
-| RealDirector | `Default.limitedParallelism(1)` | single thread → lock-free `Model` |
+| RealDirector | `Default.limitedParallelism(1)` | single thread for `Model`, plus a mutex so each request or event runs whole |
 | Generator loop | IO | one loop coroutine; no concurrent `readFrames` |
 | Cache writer (CachingPcmSource) | IO | separate from the reader; on web the render itself runs in the emulator worker |
 | BufferManager | caller's | atomic `Pool` swap; `@Volatile` |

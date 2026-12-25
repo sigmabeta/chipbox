@@ -96,6 +96,13 @@ abstract class BaseSpeaker(
     private var playingTrackId: Long? = null
 
     /**
+     * Whether a [seek] came before the track of a [switchTo] was reached, or before anything was played,
+     * so that the first track played is still to be announced. That needn't be the one the seek was in: a
+     * seek past its end goes on with the next.
+     */
+    private var isAnnouncementOwed = false
+
+    /**
      * Set by [switchTo] for the duration of a forced track change (skip / error-skip / a
      * resumed session jumping tracks). While non-null the consume loop discards — and recycles —
      * every dequeued buffer whose `trackId` doesn't match, until the target track's first buffer
@@ -191,6 +198,7 @@ abstract class BaseSpeaker(
         ongoingPlaybackJob?.cancelAndJoin()
         ongoingPlaybackJob = null
         playingTrackId = null
+        isAnnouncementOwed = false
         pendingTargetTrackId = null
         appliedNormalizationLufs = Double.NaN
         appliedNormalizationTruePeakDbtp = Double.NaN
@@ -238,8 +246,8 @@ abstract class BaseSpeaker(
     /**
      * Cancel the consume loop, drain queued buffers, flush the sink, and restart consumption.
      * Used by the director during an in-track seek so the next buffer the consumer sees is from
-     * the post-seek position. Pre-seek audio that was already in flight is discarded. The track
-     * isn't changing, so no buffer is filtered out.
+     * the post-seek position. Pre-seek audio that was already in flight is discarded. No
+     * buffer is filtered out: the generator is past the outgoing track of any [switchTo] by now.
      */
     override suspend fun seek() = drainAndRestart(targetTrackId = null, label = "seek")
 
@@ -261,6 +269,9 @@ abstract class BaseSpeaker(
         bufferManager.drain()
         hatchet.i("$label: drained, flushing sink.")
         flushSink()
+        // A switch announces its own track; a seek leaves what a switch before it didn't get to.
+        isAnnouncementOwed = targetTrackId == null &&
+            (isAnnouncementOwed || pendingTargetTrackId != null || playingTrackId == null)
         pendingTargetTrackId = targetTrackId
         hatchet.i("$label: sink flushed, restarting consume loop (playingTrackId=$playingTrackId).")
         startPlayback()
@@ -314,15 +325,12 @@ abstract class BaseSpeaker(
                     // id coincides with the outgoing one (e.g. the same track twice in a setlist).
                     pendingTargetTrackId = null
                     announceTrackChange(audioBuffer.trackId)
+                } else if (isAnnouncementOwed) {
+                    isAnnouncementOwed = false
+                    announceTrackChange(audioBuffer.trackId)
                 } else {
                     emitTrackChangeIfNeeded(audioBuffer)
                 }
-
-                val playingEvent = SpeakerEvent.Playing(refreshPositionMs())
-                updateDebug {
-                    it.copy(lastEvent = playingEvent, positionMs = playingEvent.positionMs)
-                }
-                eventSink.emit(playingEvent)
 
                 if (!sameDouble(audioBuffer.loudnessLufs, appliedNormalizationLufs) ||
                     !sameDouble(audioBuffer.truePeakDbtp, appliedNormalizationTruePeakDbtp)
@@ -346,6 +354,15 @@ abstract class BaseSpeaker(
 
                 onAudioReceived(audioBuffer)
                 bufferManager.recycleShortArray(audioBuffer.data)
+
+                // Only now, since the first buffer is what opens the output: if that failed, the sink has
+                // reported its error by now, and nothing was heard.
+                val playingEvent = SpeakerEvent.Playing(refreshPositionMs())
+                updateDebug {
+                    it.copy(lastEvent = playingEvent, positionMs = playingEvent.positionMs)
+                }
+                eventSink.emit(playingEvent)
+
                 // Throttle the loop to actual playback rate. Sinks whose `onAudioReceived` already
                 // blocks (e.g. AudioOutputSpeaker's queue write) leave this as a no-op; sinks with an
                 // unbounded downstream queue (WebAudioSpeaker → AudioWorklet via postMessage)
@@ -384,10 +401,13 @@ abstract class BaseSpeaker(
 
     /**
      * Emit [SpeakerEvent.TrackChange] when [audioBuffer] starts a different track than the one
-     * being played — except for the first buffer of a run, which only seeds [playingTrackId].
+     * being played, or the same one over: every track has one buffer that starts at frame 0. A seek back
+     * to the start looks the same, and is reported too, since the next copy of a track that a seek went
+     * past the end of can't be told from it here. The first buffer after a stop only seeds
+     * [playingTrackId], unless a seek came before it.
      */
     private suspend fun emitTrackChangeIfNeeded(audioBuffer: AudioBuffer) {
-        if (audioBuffer.trackId == playingTrackId) return
+        if (audioBuffer.trackId == playingTrackId && audioBuffer.frameIndex != 0L) return
 
         // New track starting: drop any in-progress gain ramp so this track's gain fades in
         // from unity rather than from the previous track's faded/ducked state.

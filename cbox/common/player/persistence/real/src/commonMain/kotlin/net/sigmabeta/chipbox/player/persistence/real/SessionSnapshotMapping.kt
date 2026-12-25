@@ -1,6 +1,5 @@
 package net.sigmabeta.chipbox.player.persistence.real
 
-import net.sigmabeta.chipbox.models.Track
 import net.sigmabeta.chipbox.player.common.Session
 import net.sigmabeta.chipbox.player.persistence.SessionSnapshot
 
@@ -27,13 +26,13 @@ internal fun SessionSnapshot.toSession(): Session = Session(
  * [SessionSnapshot]. [setlist] is the director's resolved order at save time; an empty list is
  * stored as null (nothing to replay).
  */
-internal fun snapshotOf(session: Session, track: Track?, positionMs: Long, setlist: List<Long>): SessionSnapshot =
+internal fun snapshotOf(session: Session, trackId: Long?, positionMs: Long, setlist: List<Long>): SessionSnapshot =
     SessionSnapshot(
         type = session.type,
         contentId = session.contentId,
         explicitSetlist = session.explicitSetlist,
         sourceName = session.sourceName,
-        currentTrackId = track?.id,
+        currentTrackId = trackId,
         shuffled = session.shuffled,
         repeatMode = session.repeatMode,
         positionMs = positionMs,

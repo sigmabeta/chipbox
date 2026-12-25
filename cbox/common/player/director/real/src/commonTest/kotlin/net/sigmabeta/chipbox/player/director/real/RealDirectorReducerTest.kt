@@ -25,7 +25,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 
 /**
- * Unit tests for [RealDirector]'s pure reducers. Where [RealDirectorTest] drives the whole machine
+ * Unit tests for [PlaybackReducer]. Where [RealDirectorTest] drives the whole machine
  * through its event flows and observes side effects via the fakes, these call `reduce(model, event)`
  * directly and assert the returned `(model, effects)` — no consume loop, no waiting on flows. This
  * is the payoff of making the reducers pure: the track-advance decision (and the error/stall policy
@@ -41,7 +41,7 @@ class RealDirectorReducerTest {
         val director = newDirector(tracks = 3)
         val model = playingModel(setlist = listOf(1L, 2L, 3L), position = 0)
 
-        val (next, effects) = director.reduce(model, GeneratorEvent.TrackChange)
+        val (next, effects) = director.reducer.reduce(model, GeneratorEvent.TrackChange)
 
         assertEquals(1, next.session?.currentPosition, "position should advance")
         assertEquals(listOf(RealDirector.Effect.StartTrack(2L)), effects, "start next, no forced switch")
@@ -53,7 +53,7 @@ class RealDirectorReducerTest {
         val director = newDirector(tracks = 1)
         val model = playingModel(setlist = listOf(1L), position = 0)
 
-        val (next, effects) = director.reduce(model, GeneratorEvent.TrackChange)
+        val (next, effects) = director.reducer.reduce(model, GeneratorEvent.TrackChange)
 
         assertEquals(PlayerState.ENDING, next.playback.state)
         assertEquals(
@@ -68,7 +68,7 @@ class RealDirectorReducerTest {
         val director = newDirector(tracks = 3)
         val model = playingModel(setlist = listOf(1L, 2L, 3L), position = 1, repeatMode = RepeatMode.ONE)
 
-        val (next, effects) = director.reduce(model, GeneratorEvent.TrackChange)
+        val (next, effects) = director.reducer.reduce(model, GeneratorEvent.TrackChange)
 
         assertEquals(1, next.session?.currentPosition, "repeat-one leaves the position put")
         assertEquals(listOf(RealDirector.Effect.StartTrack(2L)), effects, "restart the same track")
@@ -80,7 +80,7 @@ class RealDirectorReducerTest {
         val director = newDirector(tracks = 3)
         val model = playingModel(setlist = listOf(1L, 2L, 3L), position = 2, repeatMode = RepeatMode.ALL)
 
-        val (next, effects) = director.reduce(model, GeneratorEvent.TrackChange)
+        val (next, effects) = director.reducer.reduce(model, GeneratorEvent.TrackChange)
 
         assertEquals(0, next.session?.currentPosition, "wrap back to the top")
         assertEquals(listOf(RealDirector.Effect.StartTrack(1L)), effects, "start the first track again")
@@ -94,7 +94,7 @@ class RealDirectorReducerTest {
         val director = newDirector(tracks = 3)
         val model = playingModel(setlist = listOf(1L, 2L, 3L), position = 0, repeatMode = RepeatMode.ALL)
 
-        val (next, effects) = director.reduce(model, GeneratorEvent.TrackChange)
+        val (next, effects) = director.reducer.reduce(model, GeneratorEvent.TrackChange)
 
         assertEquals(1, next.session?.currentPosition)
         assertEquals(listOf(RealDirector.Effect.StartTrack(2L)), effects)
@@ -108,7 +108,7 @@ class RealDirectorReducerTest {
         val director = newDirector(tracks = 3)
         val model = playingModel(setlist = listOf(1L, 2L, 3L), position = 0)
 
-        val (next, effects) = director.reduce(model, GeneratorEvent.Error("boom"))
+        val (next, effects) = director.reducer.reduce(model, GeneratorEvent.Error("boom"))
 
         assertEquals(1, next.session?.currentPosition)
         assertEquals(1, next.consecutiveFailures)
@@ -131,7 +131,7 @@ class RealDirectorReducerTest {
         val director = newDirector(tracks = 1)
         val model = playingModel(setlist = listOf(1L), position = 0)
 
-        val (next, effects) = director.reduce(model, GeneratorEvent.Error("boom"))
+        val (next, effects) = director.reducer.reduce(model, GeneratorEvent.Error("boom"))
 
         assertEquals(PlayerState.ERROR, next.playback.state)
         assertEquals(PlaybackError(PlaybackErrorReason.TRACK_FAILED, "boom"), next.playback.error)
@@ -154,7 +154,7 @@ class RealDirectorReducerTest {
         val director = newDirector(tracks = 2)
         val model = playingModel(setlist = listOf(1L, 2L), position = 1) // current track is 2
 
-        val (next, effects) = director.reduce(model, GeneratorEvent.Emitting(producedMs = 99L, trackId = 1L))
+        val (next, effects) = director.reducer.reduce(model, GeneratorEvent.Emitting(producedMs = 99L, trackId = 1L))
 
         assertEquals(model, next, "stale buffer must not change the model")
         assertEquals(emptyList(), effects)
@@ -169,7 +169,7 @@ class RealDirectorReducerTest {
         val director = newDirector(tracks = 1)
         val model = bufferingModel(setlist = listOf(1L), position = 0, pendingResumeMs = 30_000L)
 
-        val (next, effects) = director.reduce(model, GeneratorEvent.Emitting(producedMs = 100L, trackId = 1L))
+        val (next, effects) = director.reducer.reduce(model, GeneratorEvent.Emitting(producedMs = 100L, trackId = 1L))
 
         assertEquals(PlayerState.PAUSED, next.playback.state)
         assertEquals(30_000L, next.pendingResumeMs, "offset kept for the first play() to seek to")
@@ -184,7 +184,7 @@ class RealDirectorReducerTest {
         val director = newDirector(tracks = 1)
         val model = bufferingModel(setlist = listOf(1L), position = 0, pendingResumeMs = null)
 
-        val (_, effects) = director.reduce(model, GeneratorEvent.Emitting(producedMs = 100L, trackId = 1L))
+        val (_, effects) = director.reducer.reduce(model, GeneratorEvent.Emitting(producedMs = 100L, trackId = 1L))
 
         assertEquals(
             listOf(RealDirector.Effect.SpeakerPlay, RealDirector.Effect.ArmWatchdog),
@@ -201,12 +201,12 @@ class RealDirectorReducerTest {
         val director = newDirector(tracks = 1)
         val model = stoppedModel(setlist = listOf(1L), position = 0, pendingResumeMs = 22_988L)
 
-        val (next, effects) = director.reduce(model, GeneratorEvent.Loading(1L))
+        val (next, effects) = director.reducer.reduce(model, GeneratorEvent.Loading(1L))
 
         assertEquals(PlayerState.PAUSED, next.playback.state)
         assertEquals(22_988L, next.pendingResumeMs, "offset kept for the first play() to seek to")
         assertEquals(
-            listOf(RealDirector.Effect.EmitMetadata(trackOf(1L))),
+            listOf(RealDirector.Effect.ReadTrack(1L)),
             effects,
             "metadata only — the watchdog must stay off for a paused restore",
         )
@@ -220,11 +220,11 @@ class RealDirectorReducerTest {
         val director = newDirector(tracks = 1)
         val model = stoppedModel(setlist = listOf(1L), position = 0, pendingResumeMs = null)
 
-        val (next, effects) = director.reduce(model, GeneratorEvent.Loading(1L))
+        val (next, effects) = director.reducer.reduce(model, GeneratorEvent.Loading(1L))
 
         assertEquals(PlayerState.BUFFERING, next.playback.state)
         assertEquals(
-            listOf(RealDirector.Effect.ArmWatchdog, RealDirector.Effect.EmitMetadata(trackOf(1L))),
+            listOf(RealDirector.Effect.ArmWatchdog, RealDirector.Effect.ReadTrack(1L)),
             effects,
         )
         director.release()
@@ -235,11 +235,11 @@ class RealDirectorReducerTest {
         val director = newDirector(tracks = 1)
         val model = playingModel(setlist = listOf(1L), position = 0).copy(lastRenderProgressMs = 1_000L)
 
-        val (advanced, advancedEffects) = director.reduce(model, GeneratorEvent.Rendering(cachedMs = 1_500L))
+        val (advanced, advancedEffects) = director.reducer.reduce(model, GeneratorEvent.Rendering(cachedMs = 1_500L))
         assertEquals(listOf(RealDirector.Effect.ArmWatchdog), advancedEffects, "progress re-arms")
         assertEquals(1_500L, advanced.lastRenderProgressMs)
 
-        val (wedged, wedgedEffects) = director.reduce(model, GeneratorEvent.Rendering(cachedMs = 1_000L))
+        val (wedged, wedgedEffects) = director.reducer.reduce(model, GeneratorEvent.Rendering(cachedMs = 1_000L))
         assertEquals(emptyList(), wedgedEffects, "no progress -> let the timer run")
         assertEquals(1_000L, wedged.lastRenderProgressMs)
         director.release()

@@ -17,6 +17,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.yield
 import kotlin.concurrent.Volatile
 import net.sigmabeta.chipbox.contentsource.ContentSourceRegistry
@@ -66,6 +68,9 @@ abstract class BaseGenerator(
 ) : Generator {
     private val generatorScope = CoroutineScope(SupervisorJob() + dispatcher)
 
+    // Never cancelled: a close that has started must finish, whoever was waiting for it.
+    private val closeScope = CoroutineScope(SupervisorJob() + dispatcher)
+
     override fun release() {
         generatorScope.cancel()
     }
@@ -84,6 +89,10 @@ abstract class BaseGenerator(
     private var currentTrack: Track? = null
 
     private var currentSource: PcmTrackSource? = null
+
+    /** The close of the last source that was let go of; see [closeSource]. */
+    @Volatile
+    private var closing: Job? = null
 
     private var sampleRate: Int? = null
 
@@ -151,7 +160,12 @@ abstract class BaseGenerator(
         ongoingGenerationJob = null
     }
 
-    override suspend fun stop() {
+    // One stop at a time. A second caller must not return while the first is still closing the source:
+    // it would go on to load the next track into the emulator that is being torn down, and the first
+    // stop would then clear the new loop's job.
+    private val stopping = Mutex()
+
+    override suspend fun stop() = stopping.withLock {
         ongoingGenerationJob?.cancelAndJoin()
         ongoingGenerationJob = null
 
@@ -354,18 +368,8 @@ abstract class BaseGenerator(
         updateDebug { it.copy(lastEvent = loadingEvent, currentTrackId = trackId) }
         eventSink.emit(loadingEvent)
 
-        if (currentSource != null) {
-            try {
-                // Awaited: the emulator is a process-wide singleton, so the outgoing source's
-                // teardown must finish before the next source loads it. close() already joins the
-                // render-ahead writer and then tears the emulator down (see CachingPcmSource.close).
-                currentSource?.close()
-            } catch (t: Throwable) {
-                hatchet.w("Error closing previous source: ${t.message}")
-            }
-            currentSource = null
-            framesPlayed = 0
-        }
+        closeSource()
+        framesPlayed = 0
 
         val newTrack = repository.getTrack(trackId) ?: return "Failed to load track."
         // Factories that synthesize audio from the track alone (the dev synth) don't need the
@@ -411,21 +415,7 @@ abstract class BaseGenerator(
 
     private suspend fun teardownHelper() {
         hatchet.d("Tearing down track ${currentTrack?.title}...")
-        val source = currentSource
-        currentSource = null
-        if (source != null) {
-            try {
-                // Await close() rather than fire-and-forget on generatorScope. The emulator is a
-                // process-wide singleton; close() tears it down (after joining the render-ahead
-                // writer). stop() calls this before the director starts the next track, so if we
-                // didn't wait, the outgoing track's native teardown (free) would race the incoming
-                // track's load on another disk-dispatcher worker — a use-after-free that crashed the
-                // PSF core (SIGSEGV in r3000_setreg) on skip. Bounded by one in-flight buffer decode.
-                source.close()
-            } catch (t: Throwable) {
-                hatchet.w("Error closing PCM source: ${t.message}")
-            }
-        }
+        closeSource()
         currentTrack = null
         ongoingGenerationJob = null
         framesPlayed = 0
@@ -440,6 +430,30 @@ abstract class BaseGenerator(
                 lastError = it.lastError,
             )
         }
+    }
+
+    /**
+     * Close the source that is open, if any, and return once no source is still closing.
+     *
+     * The emulator is a process-wide singleton, which close() tears down after joining the render-ahead
+     * writer. A next track that loads before that is done races the native teardown: a use-after-free
+     * that crashed the PSF core (SIGSEGV in r3000_setreg) on skip. So the close is a job of its own. A
+     * caller that is cancelled stops waiting at once, but doesn't cut the close short, and whoever comes
+     * next still waits for it. Usually bounded by one in-flight buffer decode.
+     */
+    private suspend fun closeSource() {
+        val source = currentSource
+        if (source != null) {
+            currentSource = null
+            closing = closeScope.launch {
+                try {
+                    source.close()
+                } catch (t: Throwable) {
+                    hatchet.w("Error closing PCM source: ${t.message}")
+                }
+            }
+        }
+        closing?.join()
     }
 
     private fun logSilenceTransition(buffer: ShortArray, framesGenerated: Int) {

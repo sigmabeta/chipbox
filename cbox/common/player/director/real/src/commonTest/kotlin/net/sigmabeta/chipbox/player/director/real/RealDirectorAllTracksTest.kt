@@ -100,7 +100,7 @@ class RealDirectorAllTracksTest {
     }
 
     @Test
-    fun `empty library leaves an All Tracks session unstarted`() = runTest {
+    fun `empty library ends an All Tracks session in an error`() = runTest {
         val repo = ScriptedRepository { minLengthMs ->
             if (minLengthMs == null) {
                 flow {
@@ -120,12 +120,12 @@ class RealDirectorAllTracksTest {
         assertEquals(null, director.sessionState().first())
         assertTrue(gen.startTrackCalls.isEmpty())
         assertTrue(speaker.playCalls == 0)
-        assertEquals(PlayerState.IDLE, director.playbackState().first().state)
+        assertEquals(PlayerState.ERROR, director.playbackState().first().state)
         director.release()
     }
 
     @Test
-    fun `failed read leaves an All Tracks session unstarted`() = runTest {
+    fun `failed read ends an All Tracks session in an error`() = runTest {
         val repo = ScriptedRepository {
             flow {
                 emit(Data.Loading)
@@ -141,7 +141,7 @@ class RealDirectorAllTracksTest {
         assertEquals(null, director.sessionState().first())
         assertTrue(gen.startTrackCalls.isEmpty())
         assertTrue(speaker.playCalls == 0)
-        assertEquals(PlayerState.IDLE, director.playbackState().first().state)
+        assertEquals(PlayerState.ERROR, director.playbackState().first().state)
         director.release()
     }
 

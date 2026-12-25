@@ -1054,8 +1054,6 @@ class RealDirectorTest {
         gen.emit(GeneratorEvent.Loading(1L))
         assertEquals(PlayerState.BUFFERING, director.playbackState().first().state)
         gen.emit(GeneratorEvent.Emitting(producedMs = 100L, trackId = 1L))
-        // A distinct position: the speaker event flow is distinctUntilChanged, so repeating the
-        // earlier Playing(0) would be dropped before the director sees it.
         speaker.emit(SpeakerEvent.Playing(500L))
 
         val playing = director.playbackState().first { it.state == PlayerState.PLAYING }
@@ -1145,7 +1143,9 @@ class RealDirectorTest {
 
     @Test
     fun `resumeFocus undoes duck and starts the speaker again`() = runTest {
-        val (director, _, speaker, _) = newDirector(emptyList())
+        val (director, gen, speaker, _) = newDirector(listOf(track1))
+        director.request(SessionRequest.Start(setlistSession(listOf(1L))))
+        gen.emit(GeneratorEvent.Loading(1L))
         director.request(SessionRequest.Duck)
         director.request(SessionRequest.ResumeFocus)
         assertEquals(listOf(true, false), speaker.setDuckedCalls)

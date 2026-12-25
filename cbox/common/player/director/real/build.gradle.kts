@@ -34,6 +34,9 @@ kotlin {
                 implementation(projects.cbox.common.playlists.fake)
                 implementation(projects.cbox.common.favorites.fake)
                 implementation(projects.cbox.common.settings.fake)
+                // The persister runs over the real director in RealDirectorRestoreFailureTest.
+                implementation(projects.cbox.common.player.persistence.real)
+                implementation(projects.cbox.common.player.persistence.fake)
             }
         }
     }
