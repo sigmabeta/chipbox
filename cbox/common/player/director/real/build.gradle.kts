@@ -39,5 +39,13 @@ kotlin {
                 implementation(projects.cbox.common.player.persistence.fake)
             }
         }
+
+        named("jvmTest") {
+            dependencies {
+                // RealDirectorHungOutputTest runs the director over the real speaker.
+                implementation(projects.cbox.common.player.speaker.real)
+                implementation(libs.sage.common.audio.output.fake)
+            }
+        }
     }
 }

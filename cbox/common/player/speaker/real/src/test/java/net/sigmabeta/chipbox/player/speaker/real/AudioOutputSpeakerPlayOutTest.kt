@@ -254,6 +254,102 @@ internal class AudioOutputSpeakerPlayOutTest {
     }
 
     @Test
+    fun `an output that stays stuck ends in an error instead of swallowing the queue`() = runTest {
+        val rig = Rig(this, resampler = CopyingResampler(), ringFrames = 1_000, writeStallMs = SHORT_STALL_MS)
+        rig.stopOnError = true
+        rig.queue(buffers = 1)
+        rig.speaker.play()
+        delay(5)
+        val stuck = rig.outputs.single()
+        stuck.isStuck = true
+        rig.queue(buffers = 20, trackId = 1L, rate = 44_100)
+        rig.queue(buffers = 40, trackId = 2L, rate = 32_000)
+        delay(SETTLE_MS)
+
+        assertEquals(1, rig.events.count { it is SpeakerEvent.Error })
+        assertTrue(rig.queuedCount > 0, "the rest of the queue must not be swallowed")
+        assertFalse(stuck.isStarted)
+
+        // As play after an error does: the queue is made anew.
+        rig.speaker.seek()
+        val sent = rig.queue(buffers = 2, trackId = 3L)
+        delay(SETTLE_MS)
+        assertEquals(sent, rig.outputs.last().music)
+        assertEquals(1, rig.events.count { it is SpeakerEvent.Error })
+        rig.speaker.release()
+    }
+
+    @Test
+    fun `an output that recovers in time carries on without an error`() = runTest {
+        val rig = Rig(this, ringFrames = 1_000, writeStallMs = SHORT_STALL_MS)
+        rig.queue(buffers = 1)
+        rig.speaker.play()
+        delay(5)
+        rig.outputs.single().isStuck = true
+        rig.queue(buffers = 4)
+        delay(20)
+
+        rig.outputs.single().isStuck = false
+        delay(SETTLE_MS)
+        Thread.sleep(2 * SHORT_STALL_MS)
+        val sent = rig.queue(buffers = 2)
+        delay(SETTLE_MS)
+        assertTrue(rig.events.none { it is SpeakerEvent.Error })
+        assertEquals(sent, rig.outputs.single().music.takeLast(sent.size))
+        rig.speaker.release()
+    }
+
+    @Test
+    fun `the time an output is paused does not count as stuck`() = runTest {
+        val rig = Rig(this, ringFrames = 1_000, writeStallMs = SHORT_STALL_MS)
+        rig.queue(buffers = 1)
+        rig.speaker.play()
+        delay(5)
+        rig.outputs.single().isStuck = true
+        rig.queue(buffers = 4)
+        delay(20)
+
+        rig.speaker.pause()
+        rig.outputs.single().isStuck = false
+        Thread.sleep(3 * SHORT_STALL_MS)
+        delay(LONG_PAUSE_MS)
+        // Written before the resumed output has asked for anything.
+        rig.queue(buffers = 1)
+        rig.speaker.play()
+        delay(SETTLE_MS)
+        assertTrue(rig.events.none { it is SpeakerEvent.Error })
+        rig.speaker.release()
+    }
+
+    @Test
+    fun `an output that stands still is given up on well before the director blames the track`() = runTest {
+        val rig = Rig(this)
+        rig.queue(buffers = 3, trackId = 1L, rate = 44_100)
+        val second = rig.queue(buffers = 3, trackId = 2L, rate = 32_000)
+        rig.speaker.play()
+        delay(MID_TAIL_MS)
+        rig.outputs.single().isStuck = true
+
+        delay(1_300)
+        assertEquals(2, rig.outputs.size)
+        delay(SETTLE_MS)
+        assertEquals(second, rig.outputs[1].music)
+        rig.speaker.release()
+    }
+
+    @Test
+    fun `an output that takes the largest bursts two at a time at 8 kHz is not cut short`() = runTest {
+        val rig = Rig(this, stopWhenDry = true, tickMs = 1_024, framesPerTick = 8_192)
+        val sent = rig.queue(buffers = 20, rate = 8_000)
+        rig.speaker.play()
+        delay(5_000)
+
+        assertEquals(sent, rig.outputs.single().music)
+        assertEquals(1, rig.dryCount)
+        rig.speaker.release()
+    }
+
+    @Test
     fun `seeks in quick succession after opening do not keep lengthening the wait`() = runTest {
         val rig = Rig(this)
         rig.speaker.play()
@@ -400,10 +496,16 @@ internal class AudioOutputSpeakerPlayOutTest {
         // Room for everything a test queues, so that no write waits in real time.
         ringFrames: Int = 16_384,
         writeStallMs: Long = 2_000L,
+        tickMs: Long = TICK_MS,
+        framesPerTick: Int = FRAMES_PER_TICK,
     ) {
         val outputs = mutableListOf<PipeOutput>()
         val events = mutableListOf<SpeakerEvent>()
         val dryCount get() = events.count { it is SpeakerEvent.Buffering }
+
+        /** Stop the speaker on an error, as the director does. */
+        var stopOnError = false
+        val queuedCount get() = buffers.count
 
         private val buffers = QueuedBuffers()
         private var nextSample = 1
@@ -428,8 +530,8 @@ internal class AudioOutputSpeakerPlayOutTest {
             speaker.setFadeInEnabled(false)
             scope.backgroundScope.launch {
                 while (true) {
-                    delay(TICK_MS)
-                    outputs.forEach { it.play(FRAMES_PER_TICK) }
+                    delay(tickMs)
+                    outputs.forEach { it.play(framesPerTick) }
                 }
             }
             val unconfined = UnconfinedTestDispatcher(scope.testScheduler)
@@ -437,7 +539,8 @@ internal class AudioOutputSpeakerPlayOutTest {
                 speaker.events().collect { event ->
                     events += event
                     // As the director does when the last track has been played out.
-                    if (stopWhenDry && event is SpeakerEvent.Buffering) scope.launch { speaker.stop() }
+                    val isDone = stopWhenDry && event is SpeakerEvent.Buffering
+                    if (isDone || (stopOnError && event is SpeakerEvent.Error)) scope.launch { speaker.stop() }
                 }
             }
         }
@@ -581,18 +684,22 @@ internal class AudioOutputSpeakerPlayOutTest {
     private class QueuedBuffers : ConsumerBufferManager {
         private val full = Channel<AudioBuffer>(Channel.UNLIMITED)
 
-        fun queue(buffer: AudioBuffer) = check(full.trySend(buffer).isSuccess)
+        var count = 0
+            private set
 
-        override fun checkForNextAudioBuffer(): AudioBuffer? = full.tryReceive().getOrNull()
+        fun queue(buffer: AudioBuffer) {
+            check(full.trySend(buffer).isSuccess)
+            count++
+        }
 
-        override suspend fun waitForNextAudioBuffer(): AudioBuffer = full.receive()
+        override fun checkForNextAudioBuffer(): AudioBuffer? = full.tryReceive().getOrNull()?.also { count-- }
+
+        override suspend fun waitForNextAudioBuffer(): AudioBuffer = full.receive().also { count-- }
 
         override suspend fun recycleShortArray(data: ShortArray) = Unit
 
         override suspend fun drain() {
-            while (full.tryReceive().isSuccess) {
-                // draining
-            }
+            while (full.tryReceive().isSuccess) count--
         }
     }
 
@@ -617,5 +724,6 @@ internal class AudioOutputSpeakerPlayOutTest {
 
         /** How long a write waits, in real time, for an output that takes nothing. */
         const val STALL_MS = 300L
+        const val SHORT_STALL_MS = 50L
     }
 }

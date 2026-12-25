@@ -41,8 +41,8 @@ internal class QueuedBuffers : ConsumerBufferManager {
      *  cancelling the loop doesn't end it. */
     var writing: CompletableDeferred<Unit>? = null
 
-    suspend fun queue(trackId: Long, frameIndex: Long) = full.send(
-        AudioBuffer(trackId, sampleRate = 44_100, frameIndex, ShortArray(4), fadeStartMs = 60_000L, fadeLengthMs = 0L),
+    suspend fun queue(trackId: Long, frameIndex: Long, sampleRate: Int = 44_100, frames: Int = 2) = full.send(
+        AudioBuffer(trackId, sampleRate, frameIndex, ShortArray(frames * 2), fadeStartMs = 60_000L, fadeLengthMs = 0L),
     )
 
     override fun checkForNextAudioBuffer(): AudioBuffer? = full.tryReceive().getOrNull()

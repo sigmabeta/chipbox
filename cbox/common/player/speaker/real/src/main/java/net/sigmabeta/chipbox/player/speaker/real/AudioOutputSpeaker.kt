@@ -1,6 +1,8 @@
 package net.sigmabeta.chipbox.player.speaker.real
 
 import kotlin.concurrent.Volatile
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.TimeMark
 import kotlin.time.TimeSource
 import kotlinx.coroutines.CoroutineDispatcher
 import net.sigmabeta.chipbox.player.buffer.AudioBuffer
@@ -35,7 +37,9 @@ fun interface AudioOutputFactory {
  * (a device that went away and could not be reopened) the rest of the buffer is dropped rather than
  * wedging the consume loop. Until the output takes audio again, it is then not waited for: each buffer
  * gets only the time it lasts, so that the loop neither stalls nor races through the track, and
- * [hasAudioToPlay] is false.
+ * [hasAudioToPlay] is false. If it recovers, the audio due meanwhile has been skipped. If it still takes
+ * nothing after another [writeStallTimeoutNanos], it has failed (see Errors), rather than swallow the
+ * whole queue in silence. Time spent paused doesn't count.
  *
  * ### Sample rates
  * The [resampler] is fixed for the speaker's lifetime, resolved from the user's setting when the
@@ -65,8 +69,8 @@ fun interface AudioOutputFactory {
  * A device disconnect reopens the output on the current device (an `AudioTrack` re-routed by
  * itself; Oboe needs a restart). Any other failure, or a reopen that fails, emits a
  * [net.sigmabeta.chipbox.player.speaker.SpeakerEvent.Error] and the next buffer builds a fresh
- * output. An output that cannot start emits "Audio output unavailable" and is retried on the next
- * buffer.
+ * output. So does an output that hangs without saying so (see Push to pull). An output that cannot
+ * start emits "Audio output unavailable" and is retried on the next buffer.
  *
  * Threading: everything but the error listener runs on the consume coroutine (or, for [teardown]
  * and [flushSink], after it was cancel-joined). The listener runs on the output's render thread and
@@ -82,7 +86,7 @@ open class AudioOutputSpeaker(
     dispatcher: CoroutineDispatcher,
     ringCapacityFrames: Int = DEFAULT_RING_CAPACITY_FRAMES,
     private val writeStallTimeoutNanos: Long = DEFAULT_WRITE_STALL_TIMEOUT_NANOS,
-    timeSource: TimeSource = TimeSource.Monotonic,
+    private val timeSource: TimeSource = TimeSource.Monotonic,
 ) : BaseSpeaker(bufferManager, hatchet, dispatcher, timeSource) {
 
     init {
@@ -139,6 +143,12 @@ open class AudioOutputSpeaker(
 
     // The frames the output had rendered when a write gave up on it; null while it isn't given up on.
     private var gaveUpAt: Long? = null
+    private var gaveUpNanos = 0L
+
+    // What the output had played and rendered when a wait for it last saw either move, and when that was;
+    // null while there is no such wait.
+    private var lastProgress = 0L
+    private var lastProgressMark: TimeMark? = null
 
     // What the output had played when the ring was first seen empty; null while it isn't.
     private var ringEmptyAt: Long? = null
@@ -150,6 +160,12 @@ open class AudioOutputSpeaker(
             useInputRate(audio.sampleRate)
         }
         val activeOutput = output ?: return
+        if (hasHung()) {
+            outputFailed = true
+            hatchet.e("Audio output hung; giving up on it.")
+            emitError("Audio output failed: it stopped playing")
+            return
+        }
 
         if (audio.trackId != lastLoggedTrackId) {
             hatchet.i(
@@ -164,6 +180,7 @@ open class AudioOutputSpeaker(
         referenceFrames = audio.data.size / SHORTS_PER_FRAME
         mayHoldAudio = true
         ringEmptyAt = null
+        lastProgressMark = null
 
         val converter = resampler
         if (converter == null || !isResampling()) {
@@ -258,15 +275,25 @@ open class AudioOutputSpeaker(
             else -> null
         }
         reason?.let { hatchet.w("Dropping $remainingFrames frames mid-write: $it.") }
-        if (hasStalled) gaveUpAt = lead.renderedFrames
+        if (hasStalled) giveUp()
         return reason == null
     }
 
-    /** Whether a write gave up on the output, and it has taken no audio since. */
+    /** Stop waiting for the output until it takes audio again. */
+    private fun giveUp() {
+        if (isGivenUpOn()) return
+        gaveUpAt = lead.renderedFrames
+        gaveUpNanos = System.nanoTime()
+    }
+
+    /** Whether the output was given up on, and has taken no audio since. */
     private fun isGivenUpOn(): Boolean {
         if (gaveUpAt != lead.renderedFrames) gaveUpAt = null
         return gaveUpAt != null
     }
+
+    /** Whether it has been given up on for so long that it won't recover. */
+    private fun hasHung(): Boolean = isGivenUpOn() && System.nanoTime() - gaveUpNanos >= writeStallTimeoutNanos
 
     /** Start [activeOutput] if it hasn't been; false when it can't, after reporting why. */
     private fun startIfNeeded(activeOutput: AudioOutput): Boolean {
@@ -323,11 +350,27 @@ open class AudioOutputSpeaker(
         // Before the clock is read, so that what the output holds is counted from no earlier than this.
         val isRingEmpty = ring.bufferedFrames == 0
         val played = lead.measure(activeOutput)
-        if (isRingEmpty) {
+        if (isStandingStill(played)) {
+            hatchet.w("The audio output stands still; not waiting for it to play out.")
+            giveUp()
+        } else if (isRingEmpty) {
             val emptyAt = ringEmptyAt ?: played.also { ringEmptyAt = it }
             mayHoldAudio = played - emptyAt < lead.frames
         }
-        return mayHoldAudio
+        return mayHoldAudio && !isGivenUpOn()
+    }
+
+    /** Whether the output, which has [played] frames, has neither played nor rendered any for a while. */
+    private fun isStandingStill(played: Long): Boolean {
+        // Neither ever goes down, so their sum changes when either does.
+        val progress = played + lead.renderedFrames
+        val mark = lastProgressMark
+        if (mark == null || progress != lastProgress) {
+            lastProgress = progress
+            lastProgressMark = timeSource.markNow()
+            return false
+        }
+        return mark.elapsedNow() >= STANDSTILL_TIMEOUT
     }
 
     override fun mustPlayOutBefore(sampleRate: Int): Boolean =
@@ -335,6 +378,9 @@ open class AudioOutputSpeaker(
 
     override fun onPaused() {
         output?.pause()
+        // It is meant to stand still now, and gets its full time again once resumed.
+        gaveUpAt = null
+        lastProgressMark = null
     }
 
     override fun onResumed() {
@@ -375,8 +421,17 @@ open class AudioOutputSpeaker(
         /** About 46 ms at 44.1 kHz: room to cover the consume loop's turnaround between buffers. */
         const val DEFAULT_RING_CAPACITY_FRAMES = 2_048
 
-        /** How long a write waits for the output to drain before dropping the rest of a buffer. */
+        /** How long a write waits for the output to drain before dropping the rest of a buffer, and how
+         *  much longer the output then has to recover before it counts as failed. A device that is only
+         *  being switched is back within the 4 s that makes, and little of the music is lost. */
         const val DEFAULT_WRITE_STALL_TIMEOUT_NANOS = 2_000_000_000L
+
+        /**
+         * How long an output that is playing out may stand still. The largest bursts, 4,096 frames, taken two
+         * at a time are 1.02 s apart at 8 kHz. With the up to 2 s that stopping the output can take, a change of
+         * rate stays well under the 5 s after which the director blames the track.
+         */
+        private val STANDSTILL_TIMEOUT = 1_200.milliseconds
 
         private const val WAIT_SLICE_NANOS = 5_000_000L
         private const val MILLIS_PER_SECOND = 1_000L

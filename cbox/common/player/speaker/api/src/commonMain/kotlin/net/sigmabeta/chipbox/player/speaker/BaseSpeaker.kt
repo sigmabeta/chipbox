@@ -528,7 +528,8 @@ abstract class BaseSpeaker(
          *
          * The director blames the track when the generator makes no progress for 5 s, and this is not all
          * that counts towards that: a write that waits for a stuck sink comes on top, and so does closing the
-         * sink. So a sink that gave up on a write must not ask for this wait too ([hasAudioToPlay]).
+         * sink. So a sink that gave up on a write must not ask for this wait too ([hasAudioToPlay]), and one
+         * that can tell that it stands still should end it early.
          */
         val PLAY_OUT_TIMEOUT = 3.seconds
     }
