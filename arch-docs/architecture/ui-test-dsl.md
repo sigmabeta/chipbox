@@ -194,18 +194,19 @@ is composed *only* in `ChipboxTabsScreen`, and the app VM routes `NavigateTo` to
 Navigator (which unmounts the tabs scaffold), so a screen pushed that way has no title bar. Added a
 small public seam to `appui.api`: `ChipboxAppUi(activeTabDestinations: Flow<Any>? = null)` —
 route-key destinations pushed onto the **active tab's** Navigator (via `screenFor`), the same place
-an in-tab `NavigateTo` lands, so the screen renders with chrome. (This is test-support first; a
-future deep-link / session-restore could reuse it. The apps pass nothing → no behaviour change.)
+an in-tab `NavigateTo` lands, so the screen renders with chrome.
 `FullShellHarnessTest` now emits `GameDetail(id)` into that flow and asserts both the top-bar title
-("Metal Slug") and the content ("JIM"/"Stage 1").
+("Metal Slug") and the content ("JIM"/"Stage 1"). **Superseded** by the launch-link seam below;
+`activeTabDestinations` was removed once the specs migrated.
 
 Step 4 (DONE, JVM, 2026-06-14) — the DSL surface. `runChipboxUiTest { }` exposes a
 `ChipboxUiTest` receiver scope over the harness, hosting the real shell over a `TestAppGraph`
 that defaults to a populated `RandomMemoryRepository` (so screens have content out of the box).
 Verbs implemented and tested on JVM:
 
-- `startAtScreen(route)` — opens a route inside the active tab via the `activeTabDestinations`
-  seam (so the chrome is present).
+- `startAtScreen(route)` — opens a route with the shell's chrome; since the launch-link seam it
+  builds the route's `chipbox://` link and offers it, see below. A pushed screen opens on Home, as
+  native hosts do.
 - `assertTitle(text)` — the chrome's top-bar title.
 - `clickWideItem(name)` / `clickNameCaptionValueItem(name)` — select by item type + name. Backed
   by the **semantics seam**: `ListModel.Content()` tags each item with its model `simpleName`
@@ -289,6 +290,23 @@ screens' headers (GameDetail → "Songs"/"Artists"; ArtistDetail → "Songs"/"Ga
 **innermost** vertical scroller (the detail screen nests a content scroller inside an outer page
 scroller) and matches the tagged `SectionHeaderListModel` row by a *descendant* carrying the text
 (`SectionHeader` sets `heading()` but doesn't merge its title `Text` up). Verified on desktop + device.
+
+Launch links. **DONE.** `ChipboxAppUi` takes SAGE's `deepLinks: ShellDeepLinkSource?` and
+applies it with SAGE's `ShellDeepLinkEffect`; the old test-only `activeTabDestinations` seam was
+removed. `startAtScreen(route)` builds the route's real link text including the scheme (from
+`RouteUrl.encode`, e.g. `chipbox://game/53`), decodes it with `ChipboxDeepLink` as the hosts do,
+converts it with `ChipboxTarget.toShellTarget` (the same conversion the browser history bridge uses
+— with the default Home tab, since native hosts always open a pushed screen on Home, not the active
+tab) and offers it to the `MutableShellDeepLinkSource` passed to `ChipboxAppUi`, as a running
+Android app does for a new intent. When `RouteUrl.encode` returns null — admin/debug screens and
+picker-mode `Playlists` have no link on purpose — or `ChipboxDeepLink` refuses the link (the Error
+Log's web URL is browser-only), it offers `ChipboxTarget.Deep(destination).toShellTarget()` straight
+to the same source: the production entry point, only skipping the text form, after the same
+`allowsNavigation` capability check (failing clearly if refused). No existing spec changed.
+`runChipboxUiTest(deepLink = "chipbox://...")` offers a link before launch; `DeepLinkTest` covers a
+tab link (including the selected tab), a detail link with Back to Home, and an unlinkable link
+leaving Home shown; `SecondGameDetailDataTest` covers a second GameDetail reached through in-app
+clicks and the first's data after Back.
 
 Remaining (lower priority):
 - Optional: add the item `dataId` to the semantics seam for disambiguating same-name rows.

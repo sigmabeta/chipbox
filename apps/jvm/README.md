@@ -47,10 +47,14 @@ Notes on host portability (the Android NDK build is unaffected):
 
 ```bash
 ./gradlew :apps:jvm:run
+./gradlew :apps:jvm:run --args="chipbox://game/42"
 ```
 
-Opens the Compose Desktop window. Scan a library via Settings → Add
-folder; play via Library → Browse by … → tap a track. WAV-rendering
+Opens the Compose Desktop window. The first launch argument that decodes as a
+Chipbox link (`chipbox://game/42`, or a bare `/game/42` desktop path; parsed by
+`:cbox:common:webroutes`' `ChipboxDeepLink`) opens that screen; other arguments
+are ignored. A link only navigates; it never starts playback. Scan a library via
+Settings → Add folder; play via Library → Browse by … → tap a track. WAV-rendering
 CLI modes that used to live here (`scan` / `play` / single-file) were
 removed when this became a gui-only app.
 

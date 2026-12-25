@@ -20,6 +20,8 @@ import net.sigmabeta.chipbox.ui.theme.api.AppTheme
 import net.sigmabeta.sage.ui.composables.subs.LocalForceFakeImages
 import net.sigmabeta.sage.ui.tabshell.LocalShellBrowserNavigation
 import net.sigmabeta.sage.ui.tabshell.LocalShellPlatformBack
+import net.sigmabeta.sage.ui.tabshell.ShellDeepLinkEffect
+import net.sigmabeta.sage.ui.tabshell.ShellDeepLinkSource
 import net.sigmabeta.sage.ui.tabshell.ShellTarget
 import net.sigmabeta.sage.ui.voyager.LocalScreenLifecycleOwner
 
@@ -45,13 +47,13 @@ fun ChipboxAppUi(
     // Platform window/activity-level back keys (Escape/Backspace), so they fire whenever the window
     // is focused. Each runs the shell's Back policy. Null for hosts (and previews) that don't wire keys.
     backKeyEvents: Flow<Unit>? = null,
-    // Route-key destinations to open from outside a screen's composition — a UI test starting at a
-    // deep screen, or a future deep-link. A tab root selects its tab; anything else is pushed onto
-    // the active tab. Null for hosts that don't wire programmatic navigation (the apps today).
-    activeTabDestinations: Flow<Any>? = null,
+    // Native launch-link source (Android intent, desktop launch argument): a one-shot ShellTarget
+    // SAGE's ShellDeepLinkEffect applies through the shell navigator and consumes. Null for hosts
+    // without native links (web, previews).
+    deepLinks: ShellDeepLinkSource? = null,
     // Observer called with each destination the shell opens from a route key (a screen's
-    // `NavigateTo` and [activeTabDestinations]). Lets a UI test assert that an interaction triggered
-    // the expected navigation. Null for hosts that aren't observing (the apps today).
+    // `NavigateTo`). Lets a UI test assert that an interaction triggered the expected navigation.
+    // Null for hosts that aren't observing (the apps today).
     onNavigate: ((Any) -> Unit)? = null,
     // Non-fatal, app-level messages (e.g. a failed localStorage write on web) shown in the shared
     // snackbar host. Null for desktop/Android, which have no such producer yet; web passes the
@@ -141,13 +143,10 @@ fun ChipboxAppUi(
             }
         }
 
-        // Programmatic navigation into the shell (UI tests / future deep-links). Collected from the
-        // first frame; the navigator is recorded by the first screen to compose.
-        LaunchedEffect(activeTabDestinations, navigatorRef, capabilities) {
-            activeTabDestinations?.collect { destination ->
-                navigatorRef.current?.open(destination, capabilities, navigationObserver)
-            }
-        }
+        // A native launch link (Android intent, desktop launch argument) is a one-shot target:
+        // navigate to it once the shell's navigator is recorded, then consume it so a recreated
+        // host cannot replay it.
+        ShellDeepLinkEffect(deepLinks, navigatorRef.current)
 
         val onRouteChanged: (ShellTarget) -> Unit = remember(appUiViewModel, browserNavigation) {
             { route ->

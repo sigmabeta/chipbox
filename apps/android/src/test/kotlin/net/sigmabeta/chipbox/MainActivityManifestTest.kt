@@ -5,6 +5,7 @@ import javax.xml.parsers.DocumentBuilderFactory
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
+import kotlin.test.assertTrue
 
 /**
  * Guards the manifest opt-in that lets the single Activity handle configuration changes in place
@@ -32,5 +33,48 @@ class MainActivityManifestTest {
 
         assertNotNull(activity, "Manifest should declare .MainActivity")
         assertEquals("allKnown", activity.getAttributeNS(ANDROID_NS, "configChanges"))
+    }
+
+    @Test
+    fun `MainActivity is singleTop`() {
+        assertEquals("singleTop", mainActivity().getAttributeNS(ANDROID_NS, "launchMode"))
+    }
+
+    @Test
+    fun `MainActivity declares a BROWSABLE chipbox VIEW filter`() {
+        val filters = mainActivity().childElements("intent-filter")
+        val viewFilter = filters.single { filter ->
+            filter.childElements("action")
+                .any { it.getAttributeNS(ANDROID_NS, "name") == "android.intent.action.VIEW" }
+        }
+        val categories = viewFilter.childElements("category")
+            .map { it.getAttributeNS(ANDROID_NS, "name") }
+            .toSet()
+        assertTrue("android.intent.category.DEFAULT" in categories)
+        assertTrue("android.intent.category.BROWSABLE" in categories)
+        assertEquals(
+            listOf("chipbox"),
+            viewFilter.childElements("data").map { it.getAttributeNS(ANDROID_NS, "scheme") },
+        )
+    }
+
+    private fun mainActivity(): org.w3c.dom.Element {
+        val manifest = generateSequence(File("").absoluteFile) { it.parentFile }
+            .first { File(it, "settings.gradle.kts").isFile }
+            .resolve("apps/android/src/main/AndroidManifest.xml")
+
+        val factory = DocumentBuilderFactory.newInstance().apply { isNamespaceAware = true }
+        val document = factory.newDocumentBuilder().parse(manifest)
+
+        val activities = document.getElementsByTagName("activity")
+        return (0 until activities.length)
+            .map { activities.item(it) as org.w3c.dom.Element }
+            .firstOrNull { it.getAttributeNS(ANDROID_NS, "name") == ".MainActivity" }
+            ?: error("Manifest should declare .MainActivity")
+    }
+
+    private fun org.w3c.dom.Element.childElements(tag: String): List<org.w3c.dom.Element> {
+        val nodes = getElementsByTagName(tag)
+        return (0 until nodes.length).map { nodes.item(it) as org.w3c.dom.Element }
     }
 }

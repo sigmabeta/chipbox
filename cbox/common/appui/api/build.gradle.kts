@@ -114,8 +114,9 @@ kotlin {
 
                 // SAGE's tab shell: the tabs, one Voyager back stack per tab, the rail/bottom bar,
                 // top bar, mini-player overlay, insets and the Back policy. Chipbox supplies its
-                // tabs, screens and top-bar options.
-                implementation(libs.sage.common.ui.tabShell)
+                // tabs, screens and top-bar options. Exposed as `api` because ChipboxAppUi's
+                // deep-link source and toShellTarget use ShellDeepLinkSource / ShellTarget.
+                api(libs.sage.common.ui.tabShell)
                 implementation(libs.sage.common.ui.navScaffold)
                 // Screens are Voyager `Screen`s pushed onto the shell's per-tab navigators.
                 implementation(libs.voyager.navigator)
