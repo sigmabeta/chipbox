@@ -1,6 +1,9 @@
 package net.sigmabeta.chipbox.player.speaker
 
 import kotlin.concurrent.Volatile
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.seconds
+import kotlin.time.TimeSource
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -8,6 +11,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.channels.BufferOverflow
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -48,7 +52,8 @@ import net.sigmabeta.sage.logging.Hatchet
 abstract class BaseSpeaker(
         private val bufferManager: ConsumerBufferManager,
         protected val hatchet: Hatchet,
-        dispatcher: CoroutineDispatcher
+        dispatcher: CoroutineDispatcher,
+        private val timeSource: TimeSource = TimeSource.Monotonic,
 ) : Speaker {
     private val speakerScope = CoroutineScope(SupervisorJob() + dispatcher)
 
@@ -114,6 +119,13 @@ abstract class BaseSpeaker(
      * plain var is safe.
      */
     private var pendingTargetTrackId: Long? = null
+
+    /**
+     * A buffer already taken from the queue that waits for the sink to play out what comes before it
+     * ([playOutBefore]). Kept here so that a pause meanwhile doesn't lose it: the loop goes on with it.
+     * Touched like [pendingTargetTrackId].
+     */
+    private var heldBuffer: AudioBuffer? = null
 
     /**
      * (LUFS, dBTP) pair the [volumeProcessor]'s normalization is currently configured for. The
@@ -203,6 +215,7 @@ abstract class BaseSpeaker(
         appliedNormalizationLufs = Double.NaN
         appliedNormalizationTruePeakDbtp = Double.NaN
         lastKnownPositionMs = 0L
+        discardHeldBuffer()
 
         teardown()
     }
@@ -222,6 +235,20 @@ abstract class BaseSpeaker(
      * already provides natural backpressure (e.g. `AudioOutputSpeaker` waits for room in its queue).
      */
     protected open suspend fun awaitSinkCapacity() = Unit
+
+    /**
+     * Whether the sink still has some of the audio it was given to play. The consume loop asks when no
+     * buffer is queued, and reports [SpeakerEvent.Buffering] only once this is false: the director stops
+     * the sink on it at the end of the setlist, which discards the rest. It is asked every few
+     * milliseconds on the consume coroutine, and believed for [PLAY_OUT_TIMEOUT] at most.
+     *
+     * Default `false` for sinks that hold nothing (test/file sinks).
+     */
+    protected open fun hasAudioToPlay(): Boolean = false
+
+    /** Whether the sink has to play what it holds before it can be given audio at [sampleRate], because it
+     *  must be reopened for it. Asked like [hasAudioToPlay]. Default `false`. */
+    protected open fun mustPlayOutBefore(sampleRate: Int): Boolean = false
 
     /** Release any sink-specific resources (audio track, file handle, etc). Called from
      *  [stop] after the consume loop is cancelled. */
@@ -266,6 +293,7 @@ abstract class BaseSpeaker(
         ongoingPlaybackJob?.cancelAndJoin()
         ongoingPlaybackJob = null
         hatchet.i("$label: consume loop cancelled, draining buffers.")
+        discardHeldBuffer()
         bufferManager.drain()
         hatchet.i("$label: drained, flushing sink.")
         flushSink()
@@ -311,15 +339,14 @@ abstract class BaseSpeaker(
                 val audioBuffer = nextBufferOrAwait()
 
                 val target = pendingTargetTrackId
+                if (target != null && audioBuffer.trackId != target) {
+                    hatchet.d("Discarding pre-switch buffer (track=${audioBuffer.trackId}, awaiting target $target).")
+                    bufferManager.recycleShortArray(audioBuffer.data)
+                    continue
+                }
+                playOutBefore(audioBuffer)
+
                 if (target != null) {
-                    if (audioBuffer.trackId != target) {
-                        hatchet.d(
-                            "Discarding pre-switch buffer (track=${audioBuffer.trackId}, " +
-                                "awaiting target $target)."
-                        )
-                        bufferManager.recycleShortArray(audioBuffer.data)
-                        continue
-                    }
                     // Reached the track we were told to switch to. Stop filtering and announce
                     // the change unconditionally so the now-playing metadata refreshes even if the
                     // id coincides with the outgoing one (e.g. the same track twice in a setlist).
@@ -378,13 +405,14 @@ abstract class BaseSpeaker(
     }
 
     /**
-     * Return an immediately-available buffer, or emit [SpeakerEvent.Buffering] (an underrun)
-     * and suspend until the next one arrives.
+     * Return the next buffer, waiting for one while the sink still has audio to play. Once it has run dry,
+     * emit [SpeakerEvent.Buffering] (an underrun, or the end) and suspend until the next one arrives.
      */
     private suspend fun nextBufferOrAwait(): AudioBuffer {
-        bufferManager.checkForNextAudioBuffer()?.let { return it }
+        val ready = takeHeldBuffer() ?: bufferManager.checkForNextAudioBuffer() ?: nextBufferBeforeDry()
+        if (ready != null) return ready
 
-        hatchet.d("Consume: no buffer ready, emitting Buffering and awaiting.")
+        hatchet.d("Consume: no buffer ready and the sink is dry, emitting Buffering and awaiting.")
         val bufferingEvent = SpeakerEvent.Buffering(refreshPositionMs())
         updateDebug {
             it.copy(
@@ -397,6 +425,45 @@ abstract class BaseSpeaker(
         val awaited = bufferManager.waitForNextAudioBuffer()
         hatchet.d("Consume: awaited buffer arrived (trackId=${awaited.trackId}).")
         return awaited
+    }
+
+    /** The next buffer, if it comes while the sink is still playing what it holds; null once that is over.
+     *  Polls, since a wait for a buffer that is cut short can lose the one just handed over. */
+    private suspend fun nextBufferBeforeDry(): AudioBuffer? {
+        var buffer: AudioBuffer? = null
+        pollWhile({ buffer == null && hasAudioToPlay() }) { buffer = bufferManager.checkForNextAudioBuffer() }
+        return buffer
+    }
+
+    /** Wait until the sink has played what must be heard before it can take [next]. A pause meanwhile keeps
+     *  [next] for when the loop goes on; a stop, a skip or a seek discards it. */
+    private suspend fun playOutBefore(next: AudioBuffer) {
+        if (!mustPlayOutBefore(next.sampleRate)) return
+        hatchet.d("Consume: playing out the sink before audio at ${next.sampleRate} Hz.")
+        heldBuffer = next
+        pollWhile({ mustPlayOutBefore(next.sampleRate) })
+        heldBuffer = null
+    }
+
+    /** Call [onPoll] every [PLAY_OUT_POLL] for as long as [condition] holds, up to [PLAY_OUT_TIMEOUT],
+     *  keeping the position up to date. Suspends only before [onPoll]. */
+    private suspend fun pollWhile(condition: () -> Boolean, onPoll: () -> Unit = {}) {
+        val start = timeSource.markNow()
+        while (condition()) {
+            if (start.elapsedNow() >= PLAY_OUT_TIMEOUT) {
+                hatchet.w("The sink didn't play out within $PLAY_OUT_TIMEOUT; going on without it.")
+                return
+            }
+            delay(PLAY_OUT_POLL)
+            val _ = refreshPositionMs()
+            onPoll()
+        }
+    }
+
+    private fun takeHeldBuffer(): AudioBuffer? = heldBuffer.also { heldBuffer = null }
+
+    private suspend fun discardHeldBuffer() {
+        takeHeldBuffer()?.let { bufferManager.recycleShortArray(it.data) }
     }
 
     /**
@@ -446,5 +513,19 @@ abstract class BaseSpeaker(
         updateDebug { it.copy(lastEvent = trackChangeEvent, playingTrackId = trackId) }
         eventSink.emit(trackChangeEvent)
         playingTrackId = trackId
+    }
+
+    private companion object {
+        /** How often a sink that is playing out is asked whether it is done, and the queue whether it has
+         *  more. A buffer that comes in time is in the sink well before it runs dry. */
+        val PLAY_OUT_POLL = 5.milliseconds
+
+        /**
+         * How long a sink is given to play what it holds. The most that is: 4,096 frames in the speaker's
+         * ring, 8,192 in SAGE's and two bursts of 4,096 in the device take 0.4 s at 48 kHz and 2.6 s at
+         * 8 kHz, and the web queue holds about 1 s. A sink that takes longer has stopped, or counts wrong.
+         * It is less than the 5 s after which the director blames the track for silence.
+         */
+        val PLAY_OUT_TIMEOUT = 3.seconds
     }
 }

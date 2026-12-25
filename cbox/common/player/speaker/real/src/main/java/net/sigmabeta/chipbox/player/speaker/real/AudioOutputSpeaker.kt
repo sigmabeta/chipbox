@@ -1,6 +1,7 @@
 package net.sigmabeta.chipbox.player.speaker.real
 
 import kotlin.concurrent.Volatile
+import kotlin.time.TimeSource
 import kotlinx.coroutines.CoroutineDispatcher
 import net.sigmabeta.chipbox.player.buffer.AudioBuffer
 import net.sigmabeta.chipbox.player.buffer.ConsumerBufferManager
@@ -39,18 +40,24 @@ fun interface AudioOutputFactory {
  * graph builds it. A non-null [resampler] is in-app resampling: the output opens at the device rate
  * ([outputSampleRateHz]) and each buffer is converted to it. A null [resampler] is OS mode: the
  * output opens at the track's native rate and the platform resamples. An output's rate is fixed
- * when it is built, so the speaker builds a new one whenever the input rate changes.
+ * when it is built, so in OS mode the speaker builds a new one whenever the input rate changes, once
+ * the old one has played what it holds ([mustPlayOutBefore]). In-app resampling keeps the output.
  *
  * ### Transport
  * Pause and resume map to [AudioOutput.pause] / [AudioOutput.resume], which keep the queued audio.
  * A seek ([flushSink]) empties the ring, flushes the output and resets the resampler. [teardown]
  * stops the output and drops what is queued, as the old sinks did.
  *
+ * ### Playing out
+ * An output has no way to say that it has played everything, so [hasAudioToPlay] works it out: the ring
+ * is empty, and the output has since played as many frames as it renders ahead ([OutputLead]).
+ *
  * ### Position
  * [readSinkPositionMs] snapshots `(framesPlayed, audio.frameIndex)` on every received buffer and
  * adds the frames the output has played since, so the position follows seeks and track changes.
  * `framesPlayed` is in output frames and the reference in input frames, so both are converted to
- * time; the result is right whether or not the speaker resamples.
+ * time; the result is right whether or not the speaker resamples. It stops at the end of that buffer,
+ * since `framesPlayed` also counts the silence an output plays when there is nothing more.
  *
  * ### Errors
  * A device disconnect reopens the output on the current device (an `AudioTrack` re-routed by
@@ -73,7 +80,8 @@ open class AudioOutputSpeaker(
     dispatcher: CoroutineDispatcher,
     ringCapacityFrames: Int = DEFAULT_RING_CAPACITY_FRAMES,
     private val writeStallTimeoutNanos: Long = DEFAULT_WRITE_STALL_TIMEOUT_NANOS,
-) : BaseSpeaker(bufferManager, hatchet, dispatcher) {
+    timeSource: TimeSource = TimeSource.Monotonic,
+) : BaseSpeaker(bufferManager, hatchet, dispatcher, timeSource) {
 
     init {
         require(outputOptions.channelCount == AudioStreamOptions.STEREO) {
@@ -83,7 +91,13 @@ open class AudioOutputSpeaker(
 
     private val ring = PcmRing(ringCapacityFrames, AudioStreamOptions.STEREO)
 
-    private val renderer = AudioRenderer { buffer, frames -> ring.read(buffer, frames) }
+    private val lead = OutputLead()
+
+    private val renderer = AudioRenderer { buffer, frames ->
+        // Counted before the read, which wakes the writer, so that it measures these frames too.
+        lead.onRender(frames)
+        ring.read(buffer, frames)
+    }
 
     /**
      * Guards swapping [output] against the error listener's reopen. Teardown never holds it across
@@ -116,10 +130,19 @@ open class AudioOutputSpeaker(
 
     private var referenceFramesPlayed: Long = 0L
     private var referenceTrackFrame: Long = 0L
+    private var referenceFrames: Int = 0
+
+    // Whether anything was queued since the output was last known to have nothing left to play.
+    private var mayHoldAudio = false
+
+    // What the output had played when the ring was first seen empty; null while it isn't.
+    private var ringEmptyAt: Long? = null
 
     override fun onAudioReceived(audio: AudioBuffer) {
-        if (output == null || outputFailed || audio.sampleRate != currentInputRate) {
+        if (output == null || outputFailed || outputRateFor(audio.sampleRate) != currentOutputRate) {
             openOutput(audio.sampleRate)
+        } else if (audio.sampleRate != currentInputRate) {
+            useInputRate(audio.sampleRate)
         }
         val activeOutput = output ?: return
 
@@ -131,8 +154,11 @@ open class AudioOutputSpeaker(
             lastLoggedTrackId = audio.trackId
         }
 
-        referenceFramesPlayed = activeOutput.framesPlayed
+        referenceFramesPlayed = lead.measure(activeOutput)
         referenceTrackFrame = audio.frameIndex
+        referenceFrames = audio.data.size / SHORTS_PER_FRAME
+        mayHoldAudio = true
+        ringEmptyAt = null
 
         val converter = resampler
         if (converter == null || !isResampling()) {
@@ -154,29 +180,38 @@ open class AudioOutputSpeaker(
     /** Build (not yet start) an output for [inputRate], replacing the current one. */
     private fun openOutput(inputRate: Int) {
         teardown()
-        currentInputRate = inputRate
-        // OS mode (null resampler) keeps the native rate and lets the platform resample; otherwise
-        // open at the device rate and resample in-app to it.
-        val outputRate = if (resampler == null) inputRate else outputSampleRateHz
+        val outputRate = outputRateFor(inputRate)
         currentOutputRate = outputRate
+        lead.restart(framesPlayed = 0L)
 
         val created = outputFactory.create(outputRate, outputOptions, renderer)
         created.setErrorListener { error -> onOutputError(created, error) }
         outputFailed = false
         outputStarted = false
         synchronized(outputLock) { output = created }
+        useInputRate(inputRate)
+    }
+
+    /** OS mode (null resampler) keeps the native rate and lets the platform resample; otherwise the
+     *  output is open at the device rate and the speaker resamples in-app to it. */
+    private fun outputRateFor(inputRate: Int): Int = if (resampler == null) inputRate else outputSampleRateHz
+
+    /** Take audio at [inputRate] from here on, in the output that is open. */
+    private fun useInputRate(inputRate: Int) {
+        currentInputRate = inputRate
         // A new rate is a discontinuity: never carry resampler phase across it.
         resampler?.reset()
 
         hatchet.i(
-            "Audio output setup: input $inputRate Hz -> output $outputRate Hz (resampling=${isResampling()}).",
+            "Audio output setup: input $inputRate Hz -> output $currentOutputRate Hz " +
+                "(resampling=${isResampling()}).",
         )
         updateResamplerDebug(
             ResamplerDebugInfo(
                 mode = resampler?.let { it::class.simpleName } ?: "OS",
                 active = isResampling(),
                 inputRateHz = inputRate,
-                outputRateHz = outputRate,
+                outputRateHz = currentOutputRate,
             ),
         )
     }
@@ -239,6 +274,7 @@ open class AudioOutputSpeaker(
             error.kind == AudioOutputError.Kind.Disconnected &&
                 runCatching {
                     failed.stop()
+                    lead.restart(failed.framesPlayed)
                     failed.start()
                 }.isSuccess
         }
@@ -259,8 +295,25 @@ open class AudioOutputSpeaker(
         // referenceTrackFrame is in input (track-native) frames; framesPlayed advances in output
         // frames. Convert both to time so the position is right whether or not we're resampling.
         val elapsedOutFrames = (activeOutput.framesPlayed - referenceFramesPlayed).coerceAtLeast(0L)
-        return referenceTrackFrame * MILLIS_PER_SECOND / inRate + elapsedOutFrames * MILLIS_PER_SECOND / outRate
+        val position = referenceTrackFrame * MILLIS_PER_SECOND / inRate + elapsedOutFrames * MILLIS_PER_SECOND / outRate
+        return minOf(position, (referenceTrackFrame + referenceFrames) * MILLIS_PER_SECOND / inRate)
     }
+
+    override fun hasAudioToPlay(): Boolean {
+        val activeOutput = output?.takeIf { outputStarted && !outputFailed }
+        if (activeOutput == null || !mayHoldAudio) return false
+        // Before the clock is read, so that what the output holds is counted from no earlier than this.
+        val isRingEmpty = ring.bufferedFrames == 0
+        val played = lead.measure(activeOutput)
+        if (isRingEmpty) {
+            val emptyAt = ringEmptyAt ?: played.also { ringEmptyAt = it }
+            mayHoldAudio = played - emptyAt < lead.frames
+        }
+        return mayHoldAudio
+    }
+
+    override fun mustPlayOutBefore(sampleRate: Int): Boolean =
+        outputRateFor(sampleRate) != currentOutputRate && hasAudioToPlay()
 
     override fun onPaused() {
         output?.pause()
@@ -274,6 +327,8 @@ open class AudioOutputSpeaker(
         val activeOutput = output ?: return
         hatchet.d("flushSink: clearing the queue and flushing the output.")
         ring.clear()
+        mayHoldAudio = false
+        lead.onFlush(activeOutput)
         activeOutput.flush()
         // Drop the resampler's phase + history so post-seek frames don't interpolate across the gap.
         resampler?.reset()
@@ -286,8 +341,10 @@ open class AudioOutputSpeaker(
             previous
         } ?: return
         outputStarted = false
+        mayHoldAudio = false
         referenceFramesPlayed = 0L
         referenceTrackFrame = 0L
+        referenceFrames = 0
         updateResamplerDebug(null)
 
         hatchet.i("Tearing down the audio output.")

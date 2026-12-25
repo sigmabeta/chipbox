@@ -199,10 +199,14 @@ interleaved L/R `ShortArray`, fade params, and loudness/peak.
 ## Speaker — `cbox/common/player/speaker`
 
 `Speaker`/`BaseSpeaker` run a single consume loop: wait for a ready sink
-(`awaitSinkReady`, default true), poll (non-blocking) → on empty emit
-`SpeakerEvent.Buffering` then block; detect track boundaries (emit
+(`awaitSinkReady`, default true), poll (non-blocking) → on empty keep polling while the
+sink still has audio to play (`hasAudioToPlay`), then emit `SpeakerEvent.Buffering` and block; detect track boundaries (emit
 `TrackChange`, discard buffers for stale tracks); apply fade + normalization;
 write to the sink; recycle the array; emit `SpeakerEvent.Playing(positionMs)`.
+`Buffering` therefore means that nothing is left to be heard: in `ENDING` the director stops the
+speaker on it, which discards whatever the sink holds. A buffer at another sample rate waits in the same
+way when the sink must be reopened for it (`mustPlayOutBefore`); a pause keeps that buffer. A sink that
+isn't done after 3 s is given up on, before the director's 5 s stall guard.
 `Playing` comes after the write because the first buffer opens the output: an output that
 fails reports its `Error` first, so a restored session keeps its offset.
 `Speaker.prepareForPlayback()` is the synchronous gesture seam: the Director
@@ -216,8 +220,8 @@ through SAGE's `:common:audio:gain` `GainProcessor` (see `sage-integration.md`).
 Sinks (platform seam). The device sinks play through SAGE's `:common:audio:output-*`
 (`sage-integration.md`): `AudioOutputSpeaker` (`speaker/real`, shared JVM/Android)
 queues each processed buffer into a stereo PCM ring that the output's renderer
-drains, blocking the consume loop while the ring is full; it rebuilds the output
-on a sample-rate change, maps pause/resume to the output, flushes ring + output
+drains, blocking the consume loop while the ring is full; on a sample-rate change it keeps the
+output when it resamples in-app, and otherwise plays it out and rebuilds it; it maps pause/resume to the output, flushes ring + output
 (+ resampler) on seek, and derives position from `framesPlayed` since the last
 buffer's track frame. A disconnect reopens the output; other output failures emit
 `SpeakerEvent.Error` and the next buffer builds a fresh one.

@@ -8,8 +8,8 @@ package net.sigmabeta.chipbox.player.buffer
  */
 interface ConsumerBufferManager {
     /** Non-blocking poll. Returns null if the queue is empty — the speaker uses this to
-     *  detect underruns and emit [net.sigmabeta.chipbox.player.speaker.SpeakerEvent.Buffering]
-     *  before falling back to [waitForNextAudioBuffer]. */
+     *  detect underruns, and emits [net.sigmabeta.chipbox.player.speaker.SpeakerEvent.Buffering]
+     *  once its sink has run dry too, before falling back to [waitForNextAudioBuffer]. */
     fun checkForNextAudioBuffer(): AudioBuffer?
 
     /** Suspend until a buffer is available. */

@@ -17,9 +17,9 @@ sealed class SpeakerEvent {
         val trackId: Long
     ) : SpeakerEvent()
 
-    /** The queue was empty when the speaker tried to pull. Indicates an underrun (or the
-     *  initial pre-roll before playback starts). [positionMs] is the speaker's play head at
-     *  the moment of the underrun. */
+    /** The speaker has nothing to play: no buffer is queued, and the sink has played what it held.
+     *  Indicates an underrun, the end of what was rendered, or the initial pre-roll before playback
+     *  starts. [positionMs] is the speaker's play head at that moment. */
     data class Buffering(val positionMs: Long) : SpeakerEvent()
 
     /** A buffer was written to the sink. When that is what failed, [Error] comes first.
