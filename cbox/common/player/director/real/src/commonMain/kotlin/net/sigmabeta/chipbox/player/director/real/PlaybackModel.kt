@@ -120,17 +120,32 @@ internal fun Model.nextAudibleSlot(reportedTrackId: Long): Long? {
     return index?.let(slots::getOrNull) ?: audibleSlotId
 }
 
-/** Whether "skip forward" has somewhere to go: another track ahead, or a wrap to the top when
- *  repeat-all is on. The UI's enabled state; the skip itself applies the same gate. */
-internal fun Model.skipForwardAllowed(): Boolean = nextPosition() != null
+/** Whether "skip forward" has somewhere to go from the track being heard: another track ahead,
+ *  or a wrap to the top when repeat-all is on. The UI's enabled state; the skip itself applies
+ *  the same gate. */
+internal fun Model.skipForwardAllowed(): Boolean = nextAudiblePosition() != null
 
-/** Where the setlist goes after the current track, or null when that is the end of it. */
-internal fun Model.nextPosition(): Int? = when {
-    session == null || setlist == null -> null
-    !isLast(session, setlist) -> (session.currentPosition ?: -1) + 1
-    wrapsAtEnd(session, setlist) -> 0
-    else -> null
+/** Where the setlist goes after [position]: the next slot, or 0 when it is the last and repeat-all
+ *  wraps; null when there is no next track or no live setlist. */
+internal fun Model.positionAfter(position: Int?): Int? {
+    val tracks = setlist ?: return null
+    val current = session
+    val next = (position ?: -1) + 1
+    return when {
+        current == null -> null
+        next < tracks.size -> next
+        wrapsAtEnd(current, tracks) -> 0
+        else -> null
+    }
 }
+
+/** Where the setlist goes after the generator's track ([Session.currentPosition]): the generator
+ *  may be rendering ahead of what is heard. Null when that is the end of it. */
+internal fun Model.nextGeneratorPosition(): Int? = positionAfter(session?.currentPosition)
+
+/** Where "next" goes from the track being heard ([audiblePosition]), which is the slot after it, or
+ *  the top when repeat-all wraps; null when that is the end of it. */
+internal fun Model.nextAudiblePosition(): Int? = positionAfter(audiblePosition())
 
 internal fun isLast(session: Session, setlist: List<Long>): Boolean {
     val nextTrackPosition = (session.currentPosition ?: -1) + 1

@@ -26,7 +26,7 @@ import org.junit.Assume.assumeFalse
  *    tap on that toggle is the one step it does not exercise.
  *  - API < 30: the button launches the legacy `READ_EXTERNAL_STORAGE` runtime dialog, answered by
  *    UiAutomator's allow/deny button match (resource id, with a text fallback across API levels).
- *    No phone below API 30 has run it yet, so this path is compiled but not yet run.
+ *    Both specs have passed on API 28 and API 29 emulators.
  *
  * Each spec needs storage access revoked when it starts and cannot revoke it itself: the test APK is
  * the app under test, and Android kills it (and the instrumentation with it) when that access is

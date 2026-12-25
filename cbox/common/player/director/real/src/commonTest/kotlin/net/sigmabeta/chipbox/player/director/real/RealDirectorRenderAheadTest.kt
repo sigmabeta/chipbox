@@ -2,6 +2,8 @@ package net.sigmabeta.chipbox.player.director.real
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
@@ -395,6 +397,123 @@ class RealDirectorRenderAheadTest {
         assertEquals(PlayerState.PLAYING, harness.state())
         assertEquals(30_000L, harness.playback().position)
         assertEquals(listOf(true, false), harness.director.setlistState().first().map { it.active })
+        harness.release()
+    }
+
+    // ---- skips count from the track being heard ----
+
+    @Test
+    fun `next moves to the track rendered ahead from its start`() = runTest {
+        val harness = DirectorHarness(this)
+        harness.startPlaying(1L, 2L, 3L)
+        harness.emit(GeneratorEvent.TrackChange)
+        harness.load(2L)
+
+        harness.request(SessionRequest.SkipForward)
+
+        harness.assertOnTrack(2L)
+        assertEquals(listOf(1L, 2L, 2L), harness.generator.startTrackCalls, "B starts again from its beginning")
+        assertEquals(listOf(2L), harness.speaker.switchToCalls, "one switch to B, not on to C")
+        assertEquals(0L, harness.playback().position)
+        harness.release()
+    }
+
+    @Test
+    fun `next is allowed while the next track is only rendered ahead`() = runTest {
+        val harness = DirectorHarness(this)
+        harness.startPlaying(1L, 2L)
+        harness.emit(GeneratorEvent.TrackChange)
+        harness.load(2L)
+
+        assertTrue(harness.playback().skipForwardAllowed, "track 2 is still ahead of what is heard")
+        harness.request(SessionRequest.SkipForward)
+        harness.assertOnTrack(2L)
+        assertEquals(listOf(2L), harness.speaker.switchToCalls)
+
+        harness.load(2L)
+        harness.emit(SpeakerEvent.TrackChange(2L))
+        harness.emit(SpeakerEvent.Playing(0L))
+        assertFalse(harness.playback().skipForwardAllowed, "track 2 is the last one and is heard now")
+        harness.release()
+    }
+
+    @Test
+    fun `next from the last track wraps with repeat-all even when the first is rendered ahead`() = runTest {
+        val harness = DirectorHarness(this)
+        harness.startPlaying(1L, 2L, position = 1)
+        harness.request(SessionRequest.SetRepeatMode(RepeatMode.ALL))
+        harness.emit(GeneratorEvent.TrackChange)
+        harness.load(1L)
+
+        harness.request(SessionRequest.SkipForward)
+
+        harness.assertOnTrack(1L)
+        assertEquals(listOf(1L), harness.speaker.switchToCalls)
+        harness.release()
+    }
+
+    @Test
+    fun `next goes to the second copy of a repeated track rendered ahead`() = runTest {
+        val harness = DirectorHarness(this)
+        harness.startPlaying(1L, 1L, 2L)
+        harness.emit(GeneratorEvent.TrackChange)
+        harness.load(1L)
+
+        harness.request(SessionRequest.SkipForward)
+
+        assertEquals(listOf(false, true, false), harness.director.setlistState().first().map { it.active })
+        assertEquals(1, harness.currentPosition())
+        assertEquals(1L, harness.generator.startTrackCalls.last())
+        harness.release()
+    }
+
+    @Test
+    fun `next while paused stays paused on the track rendered ahead`() = runTest {
+        val harness = DirectorHarness(this)
+        harness.startPlaying(1L, 2L, 3L)
+        harness.request(SessionRequest.Pause)
+        harness.emit(GeneratorEvent.TrackChange)
+        harness.load(2L)
+
+        harness.request(SessionRequest.SkipForward)
+
+        assertEquals(PlayerState.PAUSED, harness.state())
+        harness.assertOnTrack(2L)
+        harness.release()
+    }
+
+    @Test
+    fun `previous goes to the track before the one heard when the next is rendered ahead`() = runTest {
+        val harness = DirectorHarness(this)
+        harness.startPlaying(1L, 2L, 3L, position = 1)
+        harness.speaker.currentPositionMsValue = 500L
+        harness.emit(SpeakerEvent.Playing(500L))
+        harness.emit(GeneratorEvent.TrackChange)
+        harness.load(3L)
+
+        harness.request(SessionRequest.SkipBack)
+
+        harness.assertOnTrack(1L)
+        assertEquals(listOf(1L), harness.speaker.switchToCalls)
+        harness.release()
+    }
+
+    @Test
+    fun `previous restarts the first track when it is heard and the second is rendered ahead`() = runTest {
+        val harness = DirectorHarness(this)
+        harness.startPlaying(1L, 2L)
+        harness.speaker.currentPositionMsValue = 500L
+        harness.emit(SpeakerEvent.Playing(500L))
+        harness.emit(GeneratorEvent.TrackChange)
+        harness.load(2L)
+
+        harness.request(SessionRequest.SkipBack)
+        harness.load(1L)
+
+        harness.assertOnTrack(1L)
+        assertEquals(listOf(1L, 2L, 1L), harness.generator.startTrackCalls)
+        assertEquals(listOf(0L), harness.generator.seekCalls, "the first track restarts from its beginning")
+        assertTrue(harness.speaker.switchToCalls.isEmpty(), "restarting an audible track doesn't switch the speaker")
         harness.release()
     }
 

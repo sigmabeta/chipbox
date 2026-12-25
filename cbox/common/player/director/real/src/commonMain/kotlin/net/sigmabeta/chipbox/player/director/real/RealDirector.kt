@@ -1098,9 +1098,10 @@ class RealDirector(
     private fun skipForward() {
         inTurn {
             if (sessionToMoveIn() == null) return@inTurn
-            // The same gate the UI is showing (skipForwardAllowed): at the end of the setlist there's
-            // nowhere to go unless repeat-all is on, in which case we wrap to the top.
-            val nextPosition = model.nextPosition() ?: return@inTurn
+            // The same gate the UI is showing (skipForwardAllowed): count from the track being heard,
+            // not the one the generator rendered ahead. At the end of the setlist there's nowhere to go
+            // unless repeat-all is on, in which case we wrap to the top.
+            val nextPosition = model.nextAudiblePosition() ?: return@inTurn
             hatchet.i("skipForward: advancing to position $nextPosition (state=${model.playback.state}).")
             switchToTrack(nextPosition)
         }
@@ -1108,10 +1109,9 @@ class RealDirector(
 
     private fun skipBack() {
         inTurn {
-            val session = sessionToMoveIn() ?: return@inTurn
-            val setlist = model.setlist ?: return@inTurn
+            if (sessionToMoveIn() == null || model.setlist == null) return@inTurn
             val withinTrackPosition = model.playback.position
-            val setlistPosition = session.currentPosition ?: 0
+            val setlistPosition = model.audiblePosition() ?: 0
 
             if (withinTrackPosition > SKIP_BACK_THRESHOLD_MS || setlistPosition <= 0) {
                 // Restart of the current track — no track change, so a plain in-track seek.
