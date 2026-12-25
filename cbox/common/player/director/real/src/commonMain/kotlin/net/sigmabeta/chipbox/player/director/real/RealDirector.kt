@@ -1126,6 +1126,9 @@ class RealDirector(
                     ),
                 )
 
+            // Nothing is open to seek in, and play starts the track over.
+            !isLoading -> Unit
+
             else -> {
                 commit(model.soughtTo(offset))
                 seekOrReload(offset)
