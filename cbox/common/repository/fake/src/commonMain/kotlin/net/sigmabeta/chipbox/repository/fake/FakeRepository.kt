@@ -60,6 +60,7 @@ class FakeRepository(private val tracksById: Map<Long, Track>) : Repository {
     override suspend fun upsertGame(rawGame: RawGame): GameWriteOutcome =
         GameWriteOutcome(0L, GameWriteResult.UNCHANGED)
     override suspend fun pruneGames(keptFolderKeys: Set<String>): List<String> = emptyList()
+    override suspend fun saveLoopSearch(trackId: Long, detectorVersion: Int, detectedLengthMs: Long?): Boolean = false
     override suspend fun clearLibrary() = Unit
     override suspend fun getRandomTrack(): Track? = tracksById.values.randomOrNull()
     override suspend fun getRandomGame(): Game? = null

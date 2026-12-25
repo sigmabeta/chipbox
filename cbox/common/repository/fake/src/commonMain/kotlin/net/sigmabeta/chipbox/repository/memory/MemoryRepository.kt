@@ -13,10 +13,12 @@ import kotlin.time.Clock
 import kotlin.time.ExperimentalTime
 import kotlinx.coroutines.launch
 import net.sigmabeta.chipbox.models.Artist
+import net.sigmabeta.chipbox.models.DEFAULT_LENGTH_MS
 import net.sigmabeta.chipbox.models.Game
 import net.sigmabeta.chipbox.models.Platform
 import net.sigmabeta.chipbox.models.SearchHistory
 import net.sigmabeta.chipbox.models.Track
+import net.sigmabeta.chipbox.models.TrackLengthSource
 import net.sigmabeta.chipbox.repository.ARTIST_NAME_DELIMITERS
 import net.sigmabeta.chipbox.repository.Data
 import net.sigmabeta.chipbox.repository.FolderSnapshot
@@ -339,6 +341,24 @@ open class MemoryRepository(
 
     override suspend fun pruneGames(keptFolderKeys: Set<String>): List<String> = emptyList()
 
+    override suspend fun saveLoopSearch(trackId: Long, detectorVersion: Int, detectedLengthMs: Long?): Boolean {
+        require(detectorVersion > 0) { "Detector version must be positive, was $detectorVersion." }
+        require(detectedLengthMs == null || detectedLengthMs > 0L) {
+            "Detected length must be positive, was $detectedLengthMs."
+        }
+        val searchable = setOf(TrackLengthSource.DEFAULT, TrackLengthSource.DETECTED)
+        val track = tracksById[trackId]?.takeIf { it.lengthSource in searchable } ?: return false
+        if (detectedLengthMs != null) {
+            track.trackLengthMs = detectedLengthMs
+            track.lengthSource = TrackLengthSource.DETECTED
+        } else {
+            if (track.lengthSource == TrackLengthSource.DETECTED) track.trackLengthMs = DEFAULT_LENGTH_MS
+            track.lengthSource = TrackLengthSource.DEFAULT
+        }
+        track.loopDetectorVersion = detectorVersion
+        return true
+    }
+
     override suspend fun upsertGame(rawGame: RawGame): GameWriteOutcome {
         val outcome = addGame(rawGame)
 
@@ -466,6 +486,8 @@ open class MemoryRepository(
             fadeLengthMs,
             null,
             trackArtists,
+            lengthSource,
+            loopDetectorVersion,
         )
     }
 
@@ -484,6 +506,8 @@ open class MemoryRepository(
         if (withArtists) artists.map { it.toArtist() } else null,
         platform = Platform.OTHER,
         gameId = game?.id ?: 0L,
+        lengthSource = lengthSource,
+        loopDetectorVersion = loopDetectorVersion,
     )
 
     private fun MemoryGame.toGame(withTracks: Boolean = false, withArtists: Boolean = false): Game = Game(

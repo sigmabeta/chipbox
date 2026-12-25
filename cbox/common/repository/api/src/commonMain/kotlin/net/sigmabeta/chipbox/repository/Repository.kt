@@ -179,6 +179,19 @@ interface Repository {
      */
     suspend fun pruneGames(keptFolderKeys: Set<String>): List<String>
 
+    /**
+     * Save what loop detector version [detectorVersion] found for one track: [detectedLengthMs], or
+     * null when it found no loop. Both must be positive.
+     *
+     * The stored result is always that version's own. No loop on a track an earlier version did
+     * measure withdraws that length: the track goes back to the default one, as if it had never been
+     * detected. The fade is left alone either way.
+     *
+     * Only a track whose length source is `DEFAULT` or `DETECTED` changes, so a real length, or one of
+     * unrecorded origin, is never overwritten. Returns whether the track was changed.
+     */
+    suspend fun saveLoopSearch(trackId: Long, detectorVersion: Int, detectedLengthMs: Long?): Boolean
+
     suspend fun getTrack(
         id: Long,
         withGame: Boolean = false,

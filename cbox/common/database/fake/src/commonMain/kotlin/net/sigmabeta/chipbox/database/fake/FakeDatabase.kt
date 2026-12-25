@@ -254,6 +254,26 @@ class FakeDatabase(private val random: Random = Random(0)) {
             tracks.forEach { this@FakeDatabase.tracks[it.id] = it }
             bump()
         }
+        override suspend fun saveDetectedLength(trackId: Long, lengthMs: Long, detectorVersion: Int): Int =
+            updateSearchable(trackId) {
+                it.copy(trackLengthMs = lengthMs, lengthSource = "DETECTED", loopDetectorVersion = detectorVersion)
+            }
+        override suspend fun saveNoLoopFound(trackId: Long, defaultLengthMs: Long, detectorVersion: Int): Int =
+            updateSearchable(trackId) {
+                it.copy(
+                    trackLengthMs = if (it.lengthSource == "DETECTED") defaultLengthMs else it.trackLengthMs,
+                    lengthSource = "DEFAULT",
+                    loopDetectorVersion = detectorVersion,
+                )
+            }
+
+        // Mirrors `WHERE id = :trackId AND length_source IN ('DEFAULT', 'DETECTED')`.
+        private fun updateSearchable(trackId: Long, change: (TrackEntity) -> TrackEntity): Int {
+            val track = tracks[trackId]?.takeIf { it.lengthSource in setOf("DEFAULT", "DETECTED") } ?: return 0
+            tracks[trackId] = change(track)
+            bump()
+            return 1
+        }
         override suspend fun deleteByIds(ids: List<Long>) {
             val idSet = ids.toSet()
             trackArtistJoins.removeAll { it.trackId in idSet }

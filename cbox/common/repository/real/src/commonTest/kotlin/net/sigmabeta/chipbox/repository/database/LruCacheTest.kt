@@ -112,6 +112,19 @@ class LruCacheTest {
     }
 
     @Test
+    fun `a value loaded across a clear is returned but not cached`() = runTest {
+        val cache = cache(maxSize = 2)
+
+        val stale = cache.getOrLoad(1L) {
+            cache.clear() // the row changed while this load was reading it
+            "old"
+        }
+
+        assertEquals("old", stale)
+        assertEquals("new", cache.getOrLoad(1L) { "new" })
+    }
+
+    @Test
     fun `only misses log, carrying the running hit-rate`() = runTest {
         val logger = RecordingHatchet()
         val cache = cache(maxSize = 2, hatchet = logger)

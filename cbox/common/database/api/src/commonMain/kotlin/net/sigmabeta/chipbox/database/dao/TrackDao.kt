@@ -69,6 +69,24 @@ interface TrackDao {
     @Update
     suspend fun updateAll(tracks: List<TrackEntity>)
 
+    // The two loop-search writes. The length_source guard is in the SQL so that no caller can replace
+    // a real length; the names are TrackLengthSource's. Each returns the number of rows changed.
+    @Query(
+        "UPDATE track SET trackLengthMs = :lengthMs, length_source = 'DETECTED', " +
+            "loop_detector_version = :detectorVersion " +
+            "WHERE id = :trackId AND length_source IN ('DEFAULT', 'DETECTED')"
+    )
+    suspend fun saveDetectedLength(trackId: Long, lengthMs: Long, detectorVersion: Int): Int
+
+    // A length an earlier detector version found is withdrawn: it goes back to :defaultLengthMs.
+    @Query(
+        "UPDATE track SET " +
+            "trackLengthMs = CASE length_source WHEN 'DETECTED' THEN :defaultLengthMs ELSE trackLengthMs END, " +
+            "length_source = 'DEFAULT', loop_detector_version = :detectorVersion " +
+            "WHERE id = :trackId AND length_source IN ('DEFAULT', 'DETECTED')"
+    )
+    suspend fun saveNoLoopFound(trackId: Long, defaultLengthMs: Long, detectorVersion: Int): Int
+
     @Query("DELETE FROM track WHERE id IN (:ids)")
     suspend fun deleteByIds(ids: List<Long>)
 

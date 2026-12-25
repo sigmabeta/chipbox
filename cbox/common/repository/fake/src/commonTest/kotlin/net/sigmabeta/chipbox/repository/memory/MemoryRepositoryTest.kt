@@ -4,12 +4,15 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
+import net.sigmabeta.chipbox.models.DEFAULT_LENGTH_MS
+import net.sigmabeta.chipbox.models.TrackLengthSource
 import net.sigmabeta.chipbox.repository.Data
 import net.sigmabeta.chipbox.repository.GameWriteResult
 import net.sigmabeta.chipbox.repository.RawGame
 import net.sigmabeta.chipbox.repository.RawTrack
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -203,6 +206,29 @@ class MemoryRepositoryTest {
     fun `getAllTrackIds reports Empty when no upsert has happened`() = runTest {
         val repo = MemoryRepository(UnconfinedTestDispatcher(testScheduler))
         assertEquals(Data.Empty, repo.getAllTrackIds().first { it !is Data.Loading })
+    }
+
+    @Test
+    fun `saveLoopSearch changes only a default or detected length`() = runTest {
+        val repo = MemoryRepository(UnconfinedTestDispatcher(testScheduler))
+        val madeUp = rawTrack("Made up", length = DEFAULT_LENGTH_MS).copy(lengthSource = TrackLengthSource.DEFAULT)
+        val real = rawTrack("Real").copy(lengthSource = TrackLengthSource.FILE)
+        repo.upsertGame(rawGame("Game", listOf(madeUp, real)))
+        val ids = (repo.getAllTracks().first { it !is Data.Loading } as Data.Succeeded).data
+            .associate { it.title to it.id }
+        val madeUpId = ids.getValue("Made up")
+
+        assertFalse(repo.saveLoopSearch(ids.getValue("Real"), 1, 97_000L))
+        assertTrue(repo.saveLoopSearch(madeUpId, 1, 97_000L))
+        val found = assertNotNull(repo.getTrack(madeUpId))
+        assertEquals(97_000L, found.trackLengthMs)
+        assertEquals(TrackLengthSource.DETECTED, found.lengthSource)
+
+        assertTrue(repo.saveLoopSearch(madeUpId, 2, null))
+        val withdrawn = assertNotNull(repo.getTrack(madeUpId))
+        assertEquals(DEFAULT_LENGTH_MS, withdrawn.trackLengthMs)
+        assertEquals(TrackLengthSource.DEFAULT, withdrawn.lengthSource)
+        assertEquals(2, withdrawn.loopDetectorVersion)
     }
 
     private fun rawGame(title: String, tracks: List<RawTrack>): RawGame = RawGame(
