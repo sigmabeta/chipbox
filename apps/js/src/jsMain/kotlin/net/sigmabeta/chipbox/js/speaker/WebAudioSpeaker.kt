@@ -20,6 +20,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 import net.sigmabeta.chipbox.player.buffer.AudioBuffer
 import net.sigmabeta.chipbox.player.buffer.ConsumerBufferManager
 import net.sigmabeta.chipbox.player.common.SHORTS_PER_FRAME
+import net.sigmabeta.chipbox.player.common.STALL_TIMEOUT_MS
 import net.sigmabeta.chipbox.player.common.setTimeoutOnEventLoop
 import net.sigmabeta.chipbox.player.resampler.Resampler
 import net.sigmabeta.chipbox.player.resampler.ResamplerDebugInfo
@@ -154,12 +155,12 @@ class WebAudioSpeaker(
     }
 
     /** A context that is suspended takes buffers without playing them, which would be reported as playing.
-     *  Wait for the browser to resume it, as long as [awaitSinkCapacity] would. */
+     *  Wait for the browser to resume it. */
     private suspend fun awaitContextRunning(): Boolean {
         val ctx = audioContext
         if (ctx == null || ctx.state != "suspended") return true
         val resumed = try {
-            withTimeoutOrNull(CAPACITY_WAIT_TIMEOUT_MS) {
+            withTimeoutOrNull(RESUME_WAIT_TIMEOUT_MS) {
                 ctx.resume().await("AudioContext.resume")
                 true
             }
@@ -508,6 +509,10 @@ class WebAudioSpeaker(
 
         /** Backstop around the full (initial + retry) preparation while the consume loop waits. */
         const val READY_WAIT_TIMEOUT_MS = 12_000L
+
+        /** How long a suspended context may take to resume. Well below the director's stall guard, which
+         *  would blame the track and skip it: the generator falls silent soon after the speaker does. */
+        const val RESUME_WAIT_TIMEOUT_MS = STALL_TIMEOUT_MS - 2_000L
 
         /** How long a full worklet queue may stay full before the sink is considered stalled. */
         const val CAPACITY_WAIT_TIMEOUT_MS = 10_000L

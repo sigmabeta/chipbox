@@ -222,7 +222,8 @@ buffer's track frame. A disconnect reopens the output; other output failures emi
 - `SourceDataLineSpeaker` (jvmMain) — SAGE `DesktopAudioOutput` (`SourceDataLine`).
 - `WebAudioSpeaker` (apps/js) — chipbox's own `AudioWorklet` sink. A suspended
   `AudioContext` takes buffers without playing them, so before each one it waits
-  up to 10 s for the browser to resume the context, then reports an `Error`.
+  up to 3 s for the browser to resume the context, then reports an `Error`. That is
+  below the director's 5 s stall guard, which would skip the track instead.
 - `FileSpeaker`/`TextSpeaker` fakes — WAV file / stdout level meter (headless).
 
 `SpeakerEvent`: `Buffering(positionMs)`, `Playing(positionMs)`,
