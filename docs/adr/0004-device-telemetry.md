@@ -44,6 +44,6 @@ same pipeline.
 
 The reporter, consent, queue, crash files and build-time endpoint that started here are now SAGE's
 `:common:telemetry` and `:common:crash`, which every SAGE app shares. How they work and why is in
-[SAGE's own record](../../sage/docs/adr/0001-telemetry-is-shared-and-silent-by-default.md). The
+[SAGE's own record](https://github.com/sigmabeta/sage/blob/main/docs/adr/0001-telemetry-is-shared-and-silent-by-default.md). The
 decision above still holds for chipbox; chipbox keeps only its own Events and pseudonyms
 (`:cbox:common:telemetry`).

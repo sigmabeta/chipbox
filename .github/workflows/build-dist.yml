@@ -95,7 +95,7 @@ jobs:
           SAGE_TELEMETRY_BUILD_URL: ${{ inputs.telemetry-url }}
           SAGE_TELEMETRY_BUILD_TOKEN: ${{ secrets.telemetry-token }}
         run: ./gradlew :apps:android:collectReleaseApks -PdisablePreDex --build-cache --no-daemon --max-workers=4
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: ${{ inputs.mode }}-android
           # APKs (zip-based) are already compressed.
@@ -138,7 +138,7 @@ jobs:
           d=apps/jvm/build/compose/binaries/main-release
           mv "$d"/deb/*.deb "$d/deb/${DIST_NAME}-amd64.deb"
           mv "$d"/rpm/*.rpm "$d/rpm/${DIST_NAME}-x86_64.rpm"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: ${{ inputs.mode }}-linux
           # Installers are already compressed — skip artifact re-compression.
@@ -191,7 +191,7 @@ jobs:
             -Pchipbox.jvm.nativeTarget=windows-x64 \
             -Pchipbox.jvm.nativeJdk="$WIN_JDK_HOME" \
             -Pchipbox.native.maxParallel=2
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: windows-natives
           path: apps/jvm/build/jvm-native/libs/*.dll
@@ -277,7 +277,7 @@ jobs:
         run: |
           d=apps/jvm/build/compose/binaries/main-release/msi
           mv "$d"/*.msi "$d/${DIST_NAME}-x64.msi"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: ${{ inputs.mode }}-windows
           compression-level: 0 # .msi is already compressed
@@ -318,7 +318,7 @@ jobs:
         run: |
           d=apps/jvm/build/compose/binaries/main-release/dmg
           mv "$d"/*.dmg "$d/${DIST_NAME}-arm64.dmg"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: ${{ inputs.mode }}-macos
           compression-level: 0 # .dmg is already compressed
