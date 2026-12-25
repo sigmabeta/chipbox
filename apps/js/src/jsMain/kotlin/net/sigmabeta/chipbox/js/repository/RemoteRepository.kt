@@ -43,7 +43,7 @@ import net.sigmabeta.sage.connectivity.HttpException
  * until the scan finishes, and an initial `unknown` health state also retries. Search reads do not
  * wait (an empty result is a legitimate answer, not a sign the scan has not finished).
  *
- * Write paths (`upsertGame`, `pruneGames`, `clearLibrary`, `folderSnapshots`) are scanner-side
+ * Write paths (`upsertGame`, `pruneGames`, `saveLoopSearch`, `clearLibrary`, `folderSnapshots`) are scanner-side
  * concerns the UI doesn't drive; they error if called.
  */
 class RemoteRepository(
@@ -271,6 +271,14 @@ class RemoteRepository(
 
     override suspend fun pruneGames(keptFolderKeys: Set<String>): List<String> =
         error("Server-side only — scans run on the server, not in the browser.")
+
+    override suspend fun saveLoopSearch(
+        trackId: Long,
+        expectedFileStamp: String,
+        detectorVersion: Int,
+        detectedLengthMs: Long?,
+    ): Boolean =
+        error("Server-side only — track lengths are stored on the server, not in the browser.")
 
     override suspend fun clearLibrary() =
         error("Server-side only — clearing the library is a server admin action.")

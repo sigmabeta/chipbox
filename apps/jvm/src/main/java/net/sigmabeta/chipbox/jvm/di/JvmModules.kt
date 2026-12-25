@@ -17,9 +17,8 @@ import net.sigmabeta.chipbox.contentsource.ContentSource
 import net.sigmabeta.chipbox.contentsource.ContentSourceRegistry
 import net.sigmabeta.chipbox.contentsource.LibrarySource
 import net.sigmabeta.chipbox.contentsource.LocalFileContentSource
+import net.sigmabeta.chipbox.database.CHIPBOX_MIGRATIONS
 import net.sigmabeta.chipbox.database.ChipboxDatabase
-import net.sigmabeta.chipbox.database.MIGRATION_11_12
-import net.sigmabeta.chipbox.database.MIGRATION_12_13
 import net.sigmabeta.chipbox.debug.DebugSettingsManager
 import net.sigmabeta.chipbox.debug.GeneratorSource
 import net.sigmabeta.chipbox.debug.RepositorySource
@@ -149,7 +148,7 @@ object JvmDatabaseModule {
         .databaseBuilder<ChipboxDatabase>(name = path)
         .setDriver(BundledSQLiteDriver())
         .setQueryCoroutineContext(dispatchers.disk)
-        .addMigrations(MIGRATION_11_12, MIGRATION_12_13)
+        .addMigrations(*CHIPBOX_MIGRATIONS)
         // The library is a derived cache; on an unhandled schema bump just rebuild it on the next
         // scan rather than ship migrations. Versioned column changes get a real migration (above).
         .fallbackToDestructiveMigration(dropAllTables = true)

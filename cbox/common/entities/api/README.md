@@ -21,7 +21,10 @@ and references library rows by plain id rather than cross-database FK).
   optional descriptive metadata), `TrackEntity` (`track`, unique on `(path,
   trackNumber)`, `CASCADE` FK to `game`, `platform` stored as `Platform.name`,
   `chainFiles` as an encoded string, plus `scannerVersion`/`readerVersion` so a
-  rescan can tell whether the row was produced by the current logic). Both
+  rescan can tell whether the row was produced by the current logic, and
+  `lengthSource` (stored as `TrackLengthSource.name`)/`loopDetectorVersion`/
+  `fileStamp` so a rescan can keep a detected length while the track's own files
+  are unchanged). Both
   `GameEntity` and `TrackEntity` carry
   `dateAdded`/`dateLastUpdated` (epoch millis) stamped by the scanner.
   `@PrimaryKey(autoGenerate = true)` ids.

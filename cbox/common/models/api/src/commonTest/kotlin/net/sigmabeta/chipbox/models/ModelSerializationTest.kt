@@ -46,10 +46,24 @@ class ModelSerializationTest {
             chainFiles = listOf(ChainFile(filename = "soundbank.bin", uri = "/library/soundbank.bin")),
             extension = "nsf",
             platform = Platform.NES,
+            lengthSource = TrackLengthSource.DETECTED,
+            loopDetectorVersion = 2,
+            fileStamp = "10-20",
         )
         val encoded = json.encodeToString(track)
         assertTrue(encoded.contains("\"platform\":\"NES\""), "Platform should serialize as enum name")
         assertEquals(track, json.decodeFromString<Track>(encoded))
+    }
+
+    @Test
+    fun track_from_an_older_server_has_an_unknown_length_source() {
+        val track = json.decodeFromString<Track>(
+            """{"id":1,"path":"/a.nsf","source":"local","title":"A","trackLengthMs":150000,"trackNumber":0,""" +
+                """"fadeLengthMs":6000,"game":null,"artists":null,"platform":"NES"}"""
+        )
+        assertEquals(TrackLengthSource.UNKNOWN, track.lengthSource)
+        assertEquals(0, track.loopDetectorVersion)
+        assertEquals("", track.fileStamp)
     }
 
     @Test

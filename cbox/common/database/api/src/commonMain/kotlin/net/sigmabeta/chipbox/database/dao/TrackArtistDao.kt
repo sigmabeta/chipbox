@@ -4,6 +4,7 @@ import androidx.room.Dao
 import androidx.room.Insert
 import androidx.room.Query
 import androidx.room.RewriteQueriesToDropUnusedColumns
+import androidx.room.Transaction
 import kotlinx.coroutines.flow.Flow
 import net.sigmabeta.chipbox.entities.ArtistEntity
 import net.sigmabeta.chipbox.entities.TrackEntity
@@ -17,6 +18,14 @@ interface TrackArtistDao {
     // Reconciliation: clear a track's artist links before rebuilding them on rescan.
     @Query("DELETE FROM track_artist_join WHERE trackId IN (:trackIds)")
     suspend fun deleteForTracks(trackIds: List<Long>)
+
+    // One transaction, so a reader sees the tracks' old links or the new ones, never none: nothing
+    // would reload an artist hydrated in between.
+    @Transaction
+    suspend fun replaceForTracks(trackIds: List<Long>, trackArtistJoins: List<TrackArtistJoin>) {
+        deleteForTracks(trackIds)
+        insertAll(trackArtistJoins)
+    }
 
     // Artist ids for a track, in display order (by name). Hydration resolves each id through the
     // artist-by-id cache, so a track's artist rows aren't re-marshalled per track the way the

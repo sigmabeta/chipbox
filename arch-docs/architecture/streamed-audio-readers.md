@@ -60,7 +60,8 @@ sealed class Reader {
 
 `RawTrack`/`RawGame` are in `:cbox:common:repository:api`. Readers fill metadata
 only; the scanner overwrites `source` and `extension`, stamps
-`scannerVersion`/`readerVersion`, and applies its length/title fallbacks.
+`scannerVersion`/`readerVersion`/`lengthSource`/`fileStamp`, and applies its
+length/title fallbacks.
 
 ## Registration
 
@@ -108,7 +109,7 @@ Rules for contributors:
   newly registered format therefore moves `0 → 1` and automatically re-reads
   folders that previously held those files — no database migration.
 
-The cutover also set `RealScanner.version = 2`. Streamed formats moved from the
+The cutover also raised `RealScanner.version` to 2. Streamed formats moved from the
 old no-reader sentinel to real reader versions, but folders containing only
 *still-unreadable* streamed files would have stayed at `0 == 0` and remained
 skippable, so their new skipped-file report would never appear. The scanner bump
@@ -371,8 +372,8 @@ we cannot read yet" from "a `.txt`/`.gif` in the folder":
 - The skip count rides in `Progress.filesSkipped`, `ScannerState.Scanning` and
   `ScannerState.Complete` (trailing defaulted field), and is printed by the CLI
   and at scan end. A folder that yields only skipped files still reports them.
-- `RealScanner.version = 2` guarantees every existing library is re-read once,
-  so the report is produced for files that predate the cutover.
+- The bump of `RealScanner.version` to 2 guaranteed every existing library was
+  re-read once, so the report was produced for files that predate the cutover.
 
 ## Dev-only parity harness
 

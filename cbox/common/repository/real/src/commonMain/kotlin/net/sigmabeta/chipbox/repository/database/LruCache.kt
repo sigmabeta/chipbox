@@ -29,6 +29,9 @@ internal class LruCache<K, V>(
     private var hits = 0
     private var misses = 0
 
+    // Bumped by [clear], so a load that began before it can't put its stale value back afterwards.
+    private var generation = 0
+
     /**
      * Returns the cached value for [key], or runs [loader] and caches the result.
      *
@@ -37,22 +40,25 @@ internal class LruCache<K, V>(
      * benign (they read the same row) and the later put simply wins.
      */
     suspend fun getOrLoad(key: K, loader: suspend () -> V): V {
-        mutex.withLock {
+        val loadGeneration = mutex.withLock {
             val cached = map.remove(key)
             if (cached != null) {
                 map[key] = cached
                 hits++
                 return cached
             }
+            generation
         }
 
         val value = loader()
 
         mutex.withLock {
-            map.remove(key)
-            map[key] = value
-            if (map.size > maxSize) {
-                map.remove(map.keys.iterator().next())
+            if (generation == loadGeneration) {
+                map.remove(key)
+                map[key] = value
+                if (map.size > maxSize) {
+                    map.remove(map.keys.iterator().next())
+                }
             }
             misses++
             logMiss(key)
@@ -62,6 +68,7 @@ internal class LruCache<K, V>(
 
     suspend fun clear() = mutex.withLock {
         map.clear()
+        generation++
         hits = 0
         misses = 0
     }

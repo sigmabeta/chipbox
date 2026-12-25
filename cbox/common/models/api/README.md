@@ -14,7 +14,8 @@ DB rows the DAOs operate on; models are the domain types; the repository
 
 | File | What it is |
 | --- | --- |
-| `Track.kt` | `@Serializable` track model (nullable `game`/`artists` back-links, `gameId`, `chainFiles: List<ChainFile>`, `platform`, descriptive-tag fields). Also defines `const val FADE_LENGTH_MS = 6_000L`. |
+| `Track.kt` | `@Serializable` track model (nullable `game`/`artists` back-links, `gameId`, `chainFiles: List<ChainFile>`, `platform`, descriptive-tag fields, `lengthSource`, the `loopDetectorVersion` that last searched it, and the `fileStamp` of its files). Also defines `const val FADE_LENGTH_MS = 6_000L`. |
+| `TrackLengthSource.kt` | `@Serializable` enum saying where a track's length came from (`UNKNOWN`, `FILE`, `DEFAULT`, `DETECTED`), and `const val DEFAULT_LENGTH_MS`, the length a track gets when nothing gives one. |
 | `Game.kt` | `@Serializable` game model with nullable `artists`/`tracks` back-links and optional release-level metadata. |
 | `Artist.kt` | `@Serializable` artist model with nullable `tracks`/`games` back-links. |
 | `Playlist.kt` | `@Serializable` playlist metadata; `trackCount` is denormalized for the list screen (members hydrated on demand). |

@@ -4,6 +4,7 @@ import androidx.room.Dao
 import androidx.room.Insert
 import androidx.room.Query
 import androidx.room.RewriteQueriesToDropUnusedColumns
+import androidx.room.Transaction
 import kotlinx.coroutines.flow.Flow
 import net.sigmabeta.chipbox.entities.ArtistEntity
 import net.sigmabeta.chipbox.entities.GameEntity
@@ -17,6 +18,14 @@ interface GameArtistDao {
     // Reconciliation: clear a game's artist links before rebuilding them on rescan.
     @Query("DELETE FROM game_artist_join WHERE gameId = :gameId")
     suspend fun deleteForGame(gameId: Long)
+
+    // One transaction, so a reader sees the game's old links or the new ones, never none: nothing
+    // would reload an artist hydrated in between.
+    @Transaction
+    suspend fun replaceForGame(gameId: Long, gameArtistJoins: List<GameArtistJoin>) {
+        deleteForGame(gameId)
+        insertAll(gameArtistJoins)
+    }
 
     // Artist ids for a game (by name) and game ids for an artist (by title), in display order.
     // Hydration resolves each id through the artist-by-id / game-by-id caches, so a shared

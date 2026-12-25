@@ -18,21 +18,28 @@ the `@Dao` interfaces directly (not the Room `@Database`), so it builds for the
   via a `suspendMap` helper. The scan write path — `upsertGame` (insert-new vs
   update-existing, reconciling tracks by `(path, trackNumber)`, adopting a
   content-addressed row that outlived its game when a folder was renamed so its
-  id survives, persisting each track's scanner/reader version, and rebuilding
-  artist links), `pruneGames`,
+  id survives, persisting each track's scanner/reader version, keeping a loop
+  search's result while the track still has no length of its own and its
+  `fileStamp` is unchanged, and replacing artist links in one transaction), `pruneGames`,
   `folderSnapshots` (signature + track count + per-extension reader versions),
   `clearLibrary` — is traced with `traceAsync` (from `:cbox:common:perf:api`) and
-  serializes artist get-or-create through a `Mutex`.
+  serializes artist get-or-create through a `Mutex`. `saveLoopSearch` stores a
+  search's result, but only while the track still has the `fileStamp` read before
+  the search; when a version finds no loop on a track an earlier one did
+  measure, the track goes back to the default length. Open flows that hydrate
+  track lists re-emit after a save. A second `Mutex` keeps a save and a scan's
+  rewrite of existing track rows apart, so neither overwrites the other.
 - **Cache** — `LruCache.kt`: a tiny coroutine-safe (`Mutex`) LRU keyed by entity
   id; `commonMain` has no access-order `LinkedHashMap`, so recency is maintained
   by hand. `DatabaseRepository` runs one instance per hydration resolver
   (`gameById`, `artistById`, `tracksForGame`, `tracksForArtist`), each cleared on
-  any mutation. Misses log a running hit-rate at verbose level.
+  any mutation; a load that was running during the clear isn't cached. Misses log a running hit-rate at verbose level.
 - **Local data holders** — `database/models/models/{DatabaseArtist,DatabaseGame,DatabaseTrack}.kt`:
   in-package `data class`es mirroring the model shape. (The live converters in
   `DatabaseRepository` map entities straight to `:models:api` domain types.)
 - **Tests** (`commonTest`, drive the impl over `:cbox:common:database:fake`):
   `DatabaseRepositoryTest` (general reads/writes/reconciliation),
+  `DatabaseRepositoryLoopSearchTest` (saving a loop search, and rescans keeping it),
   `DatabaseRepositoryArtistCacheTest` (artist hydration caching),
   `DatabaseRepositoryTracksByIdsTest` (`getTracksByIds`),
   `DatabaseRepositoryTrackIdsTest` (`getAllTrackIds` order and length filter),

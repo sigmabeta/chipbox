@@ -11,7 +11,7 @@ provides it as a `@SingleIn(AppScope)` singleton. Holds no impl of its own — o
 
 | File | What it is |
 | --- | --- |
-| `DatabaseModule.kt` | `@BindingContainer @ContributesTo(AppScope)` object. `@Provides @SingleIn(AppScope)` builds `ChipboxDatabase` via `Room.databaseBuilder(context, ..., "chipbox-room-database")` with `fallbackToDestructiveMigration()`. |
+| `DatabaseModule.kt` | `@BindingContainer @ContributesTo(AppScope)` object. `@Provides @SingleIn(AppScope)` builds `ChipboxDatabase` via `Room.databaseBuilder(context, ..., "chipbox-room-database")` with `CHIPBOX_MIGRATIONS` and `fallbackToDestructiveMigration()`. |
 
 ## Why depend on this module
 
