@@ -564,8 +564,8 @@ class RealDirector(
     }
 
     /**
-     * Send the generator to the model's current track once the source it has open is closed, and then,
-     * with [switchSpeaker], the speaker. The model must already be on that track. Until then the user can
+     * Send the generator to the model's current track once the source it has open is closed, after cutting
+     * the speaker over to it if [switchSpeaker]. The model must already be on that track. Until then the user can
      * still pause it, stop it, edit the queue around it or pick another; only the last one picked loads.
      * A source that doesn't close in time fails the track: opening it anyway could load it into the
      * emulator that is still being torn down. Play waits for the source again.
@@ -582,9 +582,11 @@ class RealDirector(
             yield()
             pipeline.withLock {
                 val trackId = currentTrackId(model) ?: return@withLock
+                // The speaker first: it throws away all that is queued, which is only the old track's as
+                // long as nothing renders.
+                if (switchSpeaker) switchSpeaker(trackId)
                 liveRender = ++renders
                 generator.startTrack(trackId)
-                if (switchSpeaker) switchSpeaker(trackId)
             }
         }
     }

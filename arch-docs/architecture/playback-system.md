@@ -38,7 +38,8 @@ order it was made, and an event or list read that a newer request has overtaken 
 dropped. Two things that can take long stay outside that mutex: reading the library,
 and closing the source of the track being left (a sleeping network drive, a busy
 browser worker). The model moves to the new track at once, so pause and stop always
-take effect, and the generator starts it when the old source is closed. It **merges**
+take effect, and the generator starts it when the old source is closed. The speaker is cut over in between, so that
+what it discards is all of the old track and none of the new one. It **merges**
 `Generator.events()` and `Speaker.events()` and runs pure reducers `reduce(model,
 event) → (nextModel, effects)`; effects (StartTrack, StopGenerator, SwitchSpeaker,
 ArmWatchdog, EmitMetadata, PublishError…) are then executed. Transport methods
