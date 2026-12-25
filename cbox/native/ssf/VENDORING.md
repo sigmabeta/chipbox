@@ -36,13 +36,18 @@ regression, so it is deliberately skipped.
   `LPOFF=1` while still surfacing them, so the gate is the format, not `lpoff`.
   SCSP never applies the filter, so its per-sample advance was dead work. Output is
   bit-identical; an upstream sync would reintroduce the advance on the SSF path.
-- **SSF sorts channels only when modulation links exist in `yam.c`** — the existing
-  `version == 1` priority scan sets `sort_needed` when any channel's `mdxsl` or
-  `mdysl` is nonzero. With no link, `qsort` and `render_priority_compare` are
-  skipped and the render loop uses identity order. Equal-key `qsort` was
-  identity-preserving on the measured platforms, but channel order is observable
-  through the shared `randseed` (noise sampler / LFO modes), so a resync that
-  restores the unconditional sort can change audio on noise-heavy tracks.
+- **SSF sorts channels only when modulation links exist, with a total-order comparator in
+  `yam.c`** — the existing `version == 1` priority scan sets `sort_needed` when any
+  channel's `mdxsl` or `mdysl` is nonzero. With no link, `qsort` and
+  `render_priority_compare` are skipped and the render loop uses identity order.
+  `render_priority_compare` orders by `priority_level` descending and breaks ties by
+  ascending `channel_number`, so the result does not depend on the platform `qsort`'s
+  stability: channel order is observable through the shared `randseed` (noise sampler /
+  LFO modes), and an unstable `qsort` reorders equal-priority channels. A resync must
+  keep the tie-break, or renders change on platforms whose `qsort` is unstable.
+  `yam_render_priority_compare_for_test` exposes the comparator to
+  `SsfChannelOrderTest` in `:testing:abrender`; both are chipbox test-seam additions,
+  not upstream code.
 - **Portable DSP microprogram predecode in `yam.c`** — `struct DSP_OP dsp_ops[128]`
   plus `dsp_build_ops()` cache each microprogram step (resolved operand indices,
   constants, addresses, flags, and merged empty-instruction runs) as plain data;
