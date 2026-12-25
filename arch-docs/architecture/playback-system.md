@@ -79,7 +79,10 @@ the next track is loaded again when the audio before it has played out.
 direct playback at a track; `Model.backToAudible` returns the first to the second on a stop and
 when what is being heard fails. They differ only while the generator is ahead: whenever nothing
 plays they agree, and `Play` restarts that track. When the last track fails while the one before
-it is still heard, both end on the failed one. The speaker reports a `TrackChange` also when the
+it is still heard, both end on the failed one. Skip forward and previous count from the track being
+heard, not the one rendered ahead: Next goes to the slot after the heard one (or wraps with
+repeat-all), and previous restarts the heard track within 3 s or on the first track, then goes to
+the slot before it. The speaker reports a `TrackChange` also when the
 same track starts over, so two copies in a row are told apart. A seek past the end of a track goes
 on in the next one, and past the end of the last ends in `STOPPED`: the speaker says only once that
 it has run dry (`Model.isSpeakerDry`), which can be before the generator says it is done. As a last resort, `ENDING` also ends 15 s

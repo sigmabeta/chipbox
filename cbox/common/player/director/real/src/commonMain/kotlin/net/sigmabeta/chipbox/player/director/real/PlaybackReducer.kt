@@ -401,7 +401,7 @@ internal class PlaybackReducer(private val hatchet: Hatchet) {
      *  next track when it failed while it was rendered ahead ([reduceRestoredError]), or when the queue
      *  or the repeat mode was changed during the tail. */
     private fun reduceTailPlayed(m: Model): Pair<Model, List<Effect>> {
-        val nextPosition = m.nextPosition()
+        val nextPosition = m.nextGeneratorPosition()
         val nextTrackId = nextPosition?.let { m.setlist?.getOrNull(it) }
         if (nextPosition == null || nextTrackId == null) {
             hatchet.i("Setlist complete.")

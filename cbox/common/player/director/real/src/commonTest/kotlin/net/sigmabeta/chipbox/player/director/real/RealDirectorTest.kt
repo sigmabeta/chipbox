@@ -289,8 +289,9 @@ class RealDirectorTest {
 
     @Test
     fun `loading the final track during a track change disallows skip-forward`() = runTest {
-        // skipForwardAllowed gates the UI's skip button. It must track the live setlist position
-        // across an in-flight track change, not just the cold-start load — otherwise the button
+        // skipForwardAllowed gates the UI's skip button on the track being heard. While the final
+        // track is only rendered ahead, the earlier track is still heard and skip-forward can go to
+        // it; once the speaker reaches the final track, skip-forward is off — otherwise the button
         // stays enabled on the last track and skipForward walks off the end.
         val (director, gen, speaker, _) = newDirector(listOf(track1, track2))
         director.request(SessionRequest.Start(setlistSession(listOf(1L, 2L), startingPosition = 0)))
@@ -302,9 +303,14 @@ class RealDirectorTest {
         speaker.emit(SpeakerEvent.Playing(0L))
         gen.emit(GeneratorEvent.TrackChange) // advance to the final track
         gen.emit(GeneratorEvent.Loading(2L)) // track change in flight, from PLAYING
+        assertTrue(
+            director.playbackState().first().skipForwardAllowed,
+            "skip-forward stays allowed while the final track is only rendered ahead",
+        )
+        speaker.emit(SpeakerEvent.TrackChange(2L)) // the speaker reaches the final track too
 
         val onLast = director.playbackState().first { !it.skipForwardAllowed }
-        assertTrue(!onLast.skipForwardAllowed, "skip-forward disallowed once the final track loads")
+        assertTrue(!onLast.skipForwardAllowed, "skip-forward disallowed once the final track is heard")
         director.release()
     }
 
@@ -624,6 +630,7 @@ class RealDirectorTest {
         gen.emit(GeneratorEvent.Loading(1L))
         speaker.emit(SpeakerEvent.Playing(0L))
         gen.emit(GeneratorEvent.TrackChange) // auto-advance to the final track (position 1)
+        speaker.emit(SpeakerEvent.TrackChange(2L)) // the speaker reaches the final track too
 
         director.request(SessionRequest.SkipForward)
 
