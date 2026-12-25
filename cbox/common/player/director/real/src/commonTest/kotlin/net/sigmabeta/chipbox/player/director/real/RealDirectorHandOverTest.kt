@@ -5,6 +5,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
@@ -192,6 +193,31 @@ class RealDirectorHandOverTest {
         assertEquals(listOf(2L), harness.errors.map { it.track?.id })
         assertEquals(PlayerState.ERROR, harness.state())
         assertEquals(listOf(1L, 2L), harness.generator.startTrackCalls)
+        harness.release()
+    }
+
+    @Test
+    fun `a file that hangs after the user moved on from a failure is reported`() = runTest {
+        var hangs = false
+        val harness = DirectorHarness(
+            scope = this,
+            wrapGenerator = { fake ->
+                object : Generator by fake {
+                    override suspend fun stop() = if (hangs) awaitCancellation() else fake.stop()
+                }
+            },
+        )
+        harness.startPlaying(1L, 2L, 3L)
+        harness.emit(GeneratorEvent.Error("bad file"))
+        assertEquals(listOf(1L), harness.errors.map { it.track?.id })
+        harness.emit(GeneratorEvent.Loading(2L))
+
+        hangs = true
+        harness.request(SessionRequest.SkipForward)
+        harness.scheduler.advanceTimeBy(20_000L)
+
+        assertEquals(PlayerState.ERROR, harness.state())
+        assertEquals(listOf(1L, null), harness.errors.map { it.track?.id })
         harness.release()
     }
 

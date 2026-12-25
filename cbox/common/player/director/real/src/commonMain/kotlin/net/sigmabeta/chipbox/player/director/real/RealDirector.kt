@@ -1141,6 +1141,8 @@ class RealDirector(
         commit(
             model.cutTo(position)
                 .copy(
+                    // The user moved on: what fails from here on is a new failure, to be reported.
+                    consecutiveFailures = 0,
                     pausedForFocus = model.pausedForFocus && nextState == PlayerState.PAUSED,
                     restored = model.restored && nextState == PlayerState.PAUSED,
                 )
