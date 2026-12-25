@@ -7,8 +7,8 @@ import kotlin.test.assertEquals
  * [RealSpeaker]'s Android ring against SAGE's `AndroidAudioOutput` feeder: SAGE keeps an 8,192-frame
  * queue at its target, renders `burst` = `framesPerBurst` clamped to 2,048 frames back to back with
  * no wait while `queued + burst <= target`, and Oboe consumes `framesPerBurst` frames per callback.
- * The writer refills the speaker's ring only between callbacks, so one callback's back-to-back
- * renders must all fit in the ring or SAGE pads the shortfall with silence.
+ * The writer refills the speaker's ring only between refill intervals, so every render in an
+ * interval must fit in the ring or SAGE pads the shortfall with silence.
  */
 internal class RealSpeakerRingTest {
 
@@ -27,7 +27,12 @@ internal class RealSpeakerRingTest {
         assertNoShortRenders(framesPerBurst = 4_096)
     }
 
-    private fun assertNoShortRenders(framesPerBurst: Int) {
+    @Test
+    fun `the Android ring feeds two 1,922-frame callbacks before a refill without silence`() {
+        assertNoShortRenders(framesPerBurst = 1_922, callbacksPerRefill = 2)
+    }
+
+    private fun assertNoShortRenders(framesPerBurst: Int, callbacksPerRefill: Int = 1) {
         val capacityFrames = RealSpeaker.RING_CAPACITY_FRAMES
         val ring = PcmRing(capacityFrames, channels = 2)
         val burst = framesPerBurst.coerceIn(1, SAGE_RING_CAPACITY_FRAMES / SAGE_MIN_BURSTS_IN_RING)
@@ -61,7 +66,7 @@ internal class RealSpeakerRingTest {
                 )
                 sageQueuedFrames += burst
             }
-            refillRing()
+            if ((callback + 1) % callbacksPerRefill == 0) refillRing()
         }
     }
 

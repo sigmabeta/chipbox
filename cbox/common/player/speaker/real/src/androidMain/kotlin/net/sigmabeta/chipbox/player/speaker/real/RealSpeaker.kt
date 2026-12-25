@@ -31,10 +31,12 @@ import net.sigmabeta.sage.logging.Hatchet
  * the queue writes that keep the output fed never land on a pooled worker. The output renders on its
  * own urgent-priority thread.
  *
- * The speaker's ring holds [RING_CAPACITY_FRAMES] frames: SAGE's output renders at most 2,048 frames
- * at a time, and a stream whose burst is larger (up to 4,096 here) sometimes needs two renders back
- * to back; a smaller ring is empty for the second, which plays as silence and slows the music.
- * Larger isn't free: track changes and the position are reported when a buffer enters this ring.
+ * The speaker's ring holds [RING_CAPACITY_FRAMES] frames so it covers every frame SAGE renders
+ * between two refills. SAGE renders at most 2,048 frames at a time, so a burst above 2,048 (up to
+ * 4,096 here) can need two renders back to back, and a phone that takes two smaller bursts at once
+ * (1,922 × 2) needs two renders per refill too; a smaller ring is empty for the second, which plays
+ * as silence and slows the music. Larger isn't free: track changes and the position are reported
+ * when a buffer enters this ring.
  */
 class RealSpeaker(
     bufferManager: ConsumerBufferManager,
@@ -63,7 +65,8 @@ class RealSpeaker(
 
     companion object {
         /**
-         * Room for two 2,048-frame renders back to back from SAGE's Android output; see the class
+         * Covers every frame SAGE's Android output renders between two refills: two 2,048-frame
+         * renders for a burst above 2,048, or two smaller bursts at once (1,922 × 2); see the class
          * doc.
          */
         internal const val RING_CAPACITY_FRAMES = 4_096
