@@ -46,15 +46,22 @@ ArmWatchdog, EmitMetadata, PublishError…) are then executed. Transport methods
 imperative entry points that launch onto the director scope. It owns track
 sequencing/shuffle, the IDLE→BUFFERING→PLAYING→ENDING→STOPPED/ERROR transitions, and a
 stall watchdog that synthesizes an error if the generator goes silent: for 15 s while it opens
-a track, for 5 s once it has reported anything of it. A source that takes more than 15 s to close
+a track, for 5 s once it has reported anything of it. While the speaker's output is still starting
+(`SpeakerEvent.Starting`, `Model.isSpeakerStarting`) nobody takes the generator's buffers, so its
+silence isn't held against the track: the speaker reports a failed start itself, within 12 s
+(`OUTPUT_START_TIMEOUT_MS`), and if it doesn't, the watchdog reports the output, not the track, after
+17 s. The 5 s start over once the output is ready. A source that takes more than 15 s to close
 ends the session in `ERROR` (`STALLED`, with no track named: the next one was never tried); `Play`
 waits for it again, and nothing is opened before it closes. A file that hangs can't be closed
 either, and is reported once.
 
 **Play recovery**: `play()` branches on the current state. `PAUSED` resumes; `STOPPED`
 and `ERROR` both re-issue the current track (clearing `errorMessage`), from the top
-unless it failed before a saved or sought offset could be used, because both states
-have torn the generator loop and speaker sink down — a bare `generator.play()` would
+unless it failed before a saved or sought offset could be used, or the browser blocked
+audio (`SpeakerErrorCause.Blocked`): then it goes on from what was heard of the track,
+which the error carries because the teardown resets the clock. Any other error starts the
+track over, and so does picking a blocked one again in the queue. It is always loaded afresh: both
+states have torn the generator loop and speaker sink down — a bare `generator.play()` would
 spin on an empty channel while the UI looked alive. The re-issued track walks the
 state back through BUFFERING→PLAYING via the normal Loading/Emitting reducers, which
 re-spins both loops. With no current track (no session/setlist), `play()` logs a
@@ -198,8 +205,8 @@ interleaved L/R `ShortArray`, fade params, and loudness/peak.
 
 ## Speaker — `cbox/common/player/speaker`
 
-`Speaker`/`BaseSpeaker` run a single consume loop: wait for a ready sink
-(`awaitSinkReady`, default true), poll (non-blocking) → on empty keep polling while the
+`Speaker`/`BaseSpeaker` run a single consume loop: when the sink isn't ready (`isSinkReady`,
+default true) emit `SpeakerEvent.Starting` and wait for it (`awaitSinkReady`), poll (non-blocking) → on empty keep polling while the
 sink still has audio to play (`hasAudioToPlay`), then emit `SpeakerEvent.Buffering` and block; detect track boundaries (emit
 `TrackChange`, discard buffers for stale tracks); apply fade + normalization;
 write to the sink; recycle the array; emit `SpeakerEvent.Playing(positionMs)`.
@@ -236,12 +243,15 @@ buffer's track frame. A disconnect reopens the output; other output failures emi
 - `SourceDataLineSpeaker` (jvmMain) — SAGE `DesktopAudioOutput` (`SourceDataLine`).
 - `WebAudioSpeaker` (apps/js) — chipbox's own `AudioWorklet` sink. A suspended
   `AudioContext` takes buffers without playing them, so before each one it waits
-  up to 3 s for the browser to resume the context, then reports an `Error`. That is
-  below the director's 5 s stall guard, which would skip the track instead.
+  up to 3 s for the browser to resume the context, then reports an `Error`. That wait
+  and the one for the worklet to load are reported as `Starting`. Its position runs with
+  the context's clock, from when what was queued before a track has played out, and
+  leaves out the time the queue was dry (`ClockPosition`). A context that is still
+  suspended when the worklet has loaded and the start times out is `Blocked` too.
 - `FileSpeaker`/`TextSpeaker` fakes — WAV file / stdout level meter (headless).
 
-`SpeakerEvent`: `Buffering(positionMs)`, `Playing(positionMs)`,
-`TrackChange(trackId)`, `Error(message)`.
+`SpeakerEvent`: `Starting`, `Buffering(positionMs)`, `Playing(positionMs)`,
+`TrackChange(trackId)`, `Error(message, cause)`, with the cause `Failed` or `Blocked(positionMs)`.
 
 ## UI observation — `cbox/common/player-status`
 

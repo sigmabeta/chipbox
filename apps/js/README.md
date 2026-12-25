@@ -144,7 +144,8 @@ removes the `index.html` splash, and mounts `ChipboxAppUi` in a
     worklet lifecycle is the shared pure `AudioInitState` reducer
     (`Idle → Preparing → Ready`/`Failed`, one retry, 4 s per attempt); the
     consume loop waits for it via `BaseSpeaker.awaitSinkReady()` before
-    dequeuing, so opening frames are held rather than dropped. `teardown()`
+    dequeuing, so opening frames are held rather than dropped, and reports the
+    wait as `SpeakerEvent.Starting`, so the director doesn't skip the track. `teardown()`
     flushes the FIFO but keeps the node/context, so play after an
     end-of-setlist is not mute. A terminal init failure emits
     `SpeakerEvent.Error`, which the director surfaces as `ERROR` and the app

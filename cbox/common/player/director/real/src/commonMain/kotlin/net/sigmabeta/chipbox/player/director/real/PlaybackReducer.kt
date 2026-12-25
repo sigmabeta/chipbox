@@ -10,6 +10,7 @@ import net.sigmabeta.chipbox.player.director.real.RealDirector.Effect
 import net.sigmabeta.chipbox.player.director.real.RealDirector.Model
 import net.sigmabeta.chipbox.player.director.real.RealDirector.StartStage
 import net.sigmabeta.chipbox.player.generator.GeneratorEvent
+import net.sigmabeta.chipbox.player.speaker.SpeakerErrorCause
 import net.sigmabeta.chipbox.player.speaker.SpeakerEvent
 import net.sigmabeta.sage.logging.Hatchet
 
@@ -367,12 +368,27 @@ internal class PlaybackReducer(private val hatchet: Hatchet) {
 
     fun reduce(m: Model, event: SpeakerEvent): Pair<Model, List<Effect>> = when {
         m.hasEndedInError() -> m.with()
+        event is SpeakerEvent.Starting -> reduceSpeakerStarting(m)
+        m.isSpeakerStarting -> reduceSpeakerStarted(m, event)
         event is SpeakerEvent.Buffering -> reduceSpeakerBuffering(m.copy(isSpeakerDry = true))
         event is SpeakerEvent.Playing -> reduceSpeakerPlaying(m.copy(isSpeakerDry = false))
         event is SpeakerEvent.TrackChange && isStale(m, event) -> m.with()
         event is SpeakerEvent.TrackChange -> reduceSpeakerTrackChange(m, event.trackId)
         event is SpeakerEvent.Error -> reduceSpeakerError(m, event)
         else -> m.with()
+    }
+
+    /** The speaker waits for its output, which gives the generator's silence another reason. One that is
+     *  paused doesn't wait any more: this was reported before the pause. */
+    private fun reduceSpeakerStarting(m: Model): Pair<Model, List<Effect>> = when (m.playback.state) {
+        PlayerState.PAUSED -> m.with()
+        else -> m.copy(isSpeakerStarting = true).with(Effect.ArmWatchdog)
+    }
+
+    /** The wait for the output ended in [event]. The generator can go on, and has the usual time to. */
+    private fun reduceSpeakerStarted(m: Model, event: SpeakerEvent): Pair<Model, List<Effect>> {
+        val (next, effects) = reduce(m.copy(isSpeakerStarting = false), event)
+        return next to effects + Effect.ArmWatchdog
     }
 
     /** Whether the speaker crossed into a track of the queue being left: it plays on while the next
@@ -479,11 +495,24 @@ internal class PlaybackReducer(private val hatchet: Hatchet) {
         val error = PlaybackError(PlaybackErrorReason.AUDIO_OUTPUT_FAILED, event.message)
         // A session whose list is still being read starts anyway, and tries the output again.
         val stage = m.startStage.takeIf { it == StartStage.RESOLVING } ?: StartStage.NONE
-        return m.backToAudible().failed(error).copy(startStage = stage).with(
+        return m.backToAudible().blockedBy(event.cause).failed(error).copy(startStage = stage).with(
             Effect.CancelWatchdog,
             Effect.PublishError(error, audibleTrackId(m)),
             Effect.StopSpeaker,
             Effect.StopGenerator,
+        )
+    }
+
+    /** This model with an offset for play to go on from, when all that kept the track from being heard is
+     *  [cause]: where it was cut over or sought to and not heard yet, or else what was heard of it. An offset
+     *  that is still pending stays. After any real failure the track starts over. */
+    private fun Model.blockedBy(cause: SpeakerErrorCause): Model = when {
+        cause !is SpeakerErrorCause.Blocked || pendingResumeMs != null -> this
+
+        else -> copy(
+            pendingResumeMs = (unheardFromMs ?: cause.positionMs).takeIf { it > 0L },
+            // The place a restored session was left at is the user's, until it is heard.
+            isOffsetFromBlock = !restored,
         )
     }
 

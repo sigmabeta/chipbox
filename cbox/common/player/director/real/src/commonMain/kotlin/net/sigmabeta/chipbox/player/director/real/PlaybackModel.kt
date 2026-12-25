@@ -35,7 +35,8 @@ internal fun PlayerState.expectsAudioFlow(): Boolean =
 internal fun Model.isHeld(): Boolean =
     playback.state == PlayerState.PAUSED || (pendingResumeMs != null && !resumeWhenLoaded)
 
-/** Whether the track failed before it could be played from its offset; play tries again from there. */
+/** Whether the session ended with an offset to go on from: the track failed before it could be played from
+ *  there, or the browser blocked audio at that point. */
 internal fun Model.failedBeforeOffset(): Boolean = hasEndedInError() && pendingResumeMs != null
 
 /** The first fatal error ends the session, and nothing is on its way since. The generator and the
@@ -54,7 +55,13 @@ internal fun Model.inState(state: PlayerState): Model = copy(playback = playback
 
 /** This model with its pending offset, if any, used up by a seek to [positionMs]. */
 internal fun Model.soughtTo(positionMs: Long): Model =
-    copy(pendingResumeMs = null, resumeWhenLoaded = false, unheardFromMs = positionMs, isSpeakerDry = false)
+    copy(
+        pendingResumeMs = null,
+        resumeWhenLoaded = false,
+        unheardFromMs = positionMs,
+        isSpeakerDry = false,
+        isSpeakerStarting = false,
+    )
 
 /**
  * This model with playback directed at [position] in its setlist: that track is both what the
@@ -67,6 +74,7 @@ internal fun Model.cutTo(position: Int): Model = copy(
     audibleSlotId = setlistSlotIds?.getOrNull(position),
     startStage = StartStage.LOADING,
     pendingResumeMs = null,
+    isOffsetFromBlock = false,
     resumeWhenLoaded = false,
     restored = false,
     sourceLoaded = false,
@@ -74,6 +82,7 @@ internal fun Model.cutTo(position: Int): Model = copy(
     renderFinished = false,
     shownTrackId = null,
     isSpeakerDry = false,
+    isSpeakerStarting = false,
     unheardFromMs = 0L.takeIf { playback.state.hasActiveAudio() },
 )
 

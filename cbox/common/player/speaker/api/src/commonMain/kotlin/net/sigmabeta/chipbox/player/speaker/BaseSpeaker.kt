@@ -22,6 +22,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.yield
 import net.sigmabeta.chipbox.player.buffer.AudioBuffer
 import net.sigmabeta.chipbox.player.buffer.ConsumerBufferManager
+import net.sigmabeta.chipbox.player.common.OUTPUT_START_TIMEOUT_MS
 import net.sigmabeta.chipbox.player.common.VolumeProcessor
 import net.sigmabeta.chipbox.player.resampler.ResamplerDebugInfo
 import net.sigmabeta.chipbox.player.common.framesToMillis
@@ -256,13 +257,19 @@ abstract class BaseSpeaker(
     abstract fun teardown()
 
     /**
-     * Suspend until the sink can accept audio. Called at the top of every consume-loop iteration,
-     * before a buffer is dequeued, so a sink that is still initializing (the browser's
+     * Whether the sink can accept audio right now. Asked at the top of every consume-loop iteration; when
+     * it is false the loop reports [SpeakerEvent.Starting] and calls [awaitSinkReady].
+     *
+     * Default `true` for device sinks, which are ready as soon as they open.
+     */
+    protected open fun isSinkReady(): Boolean = true
+
+    /**
+     * Suspend until the sink can accept audio, for [OUTPUT_START_TIMEOUT_MS] at most. Called while
+     * [isSinkReady] is false, before a buffer is dequeued, so a sink that is still initializing (the browser's
      * `AudioWorklet`) neither drops the first real music frames nor drains the whole track at CPU
      * speed. Return `false` when the sink can never become ready (terminal initialization failure);
      * the loop then exits and the director handles the error event the sink already emitted.
-     *
-     * Default `true` for device sinks, which are ready as soon as they open.
      */
     protected open suspend fun awaitSinkReady(): Boolean = true
 
@@ -307,11 +314,18 @@ abstract class BaseSpeaker(
         hatchet.i("$label: startPlayback returned.")
     }
 
-    protected fun emitError(error: String) {
-        val errorEvent = SpeakerEvent.Error(error)
+    protected fun emitError(error: String) = emitError(error, SpeakerErrorCause.Failed)
+
+    private fun emitError(error: String, cause: SpeakerErrorCause) {
+        val errorEvent = SpeakerEvent.Error(error, cause)
         updateDebug { it.copy(lastEvent = errorEvent, lastError = error) }
         eventSink.tryEmit(errorEvent)
     }
+
+    /** Report that the platform keeps the sink from playing until the user asks again
+     *  ([SpeakerErrorCause.Blocked]). Only where [readSinkPositionMs] may be called: on the
+     *  consume coroutine, or on the only thread there is. */
+    protected fun emitBlocked(error: String) = emitError(error, SpeakerErrorCause.Blocked(refreshPositionMs()))
 
     /** Double equality that treats NaN-as-NaN as the same value (so an unmeasured buffer
      *  doesn't bounce the gain between calls), matching the contract of [Double.compareTo]. */
@@ -336,7 +350,7 @@ abstract class BaseSpeaker(
                 // Wait for an asynchronously-initialized sink before dequeuing anything: the
                 // producer's backpressure then holds the opening frames instead of dropping them,
                 // and a failed sink stops the loop rather than racing through the track.
-                if (!awaitSinkReady()) return
+                if (!isSinkReady() && !awaitSinkStart()) return
                 val audioBuffer = nextBufferOrAwait()
 
                 val target = pendingTargetTrackId
@@ -403,6 +417,14 @@ abstract class BaseSpeaker(
             hatchet.i("Consume loop exiting (playingTrackId=$playingTrackId).")
             updateDebug { it.copy(consumeLoopRunning = false) }
         }
+    }
+
+    /** Report that the sink has to be waited for, and do so. False when it can't become ready. */
+    private suspend fun awaitSinkStart(): Boolean {
+        hatchet.d("Consume: the sink isn't ready, emitting Starting and awaiting.")
+        updateDebug { it.copy(lastEvent = SpeakerEvent.Starting) }
+        eventSink.emit(SpeakerEvent.Starting)
+        return awaitSinkReady()
     }
 
     /**

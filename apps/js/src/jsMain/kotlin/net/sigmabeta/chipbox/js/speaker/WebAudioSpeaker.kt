@@ -19,6 +19,7 @@ import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withTimeoutOrNull
 import net.sigmabeta.chipbox.player.buffer.AudioBuffer
 import net.sigmabeta.chipbox.player.buffer.ConsumerBufferManager
+import net.sigmabeta.chipbox.player.common.OUTPUT_START_TIMEOUT_MS
 import net.sigmabeta.chipbox.player.common.SHORTS_PER_FRAME
 import net.sigmabeta.chipbox.player.common.STALL_TIMEOUT_MS
 import net.sigmabeta.chipbox.player.common.setTimeoutOnEventLoop
@@ -127,6 +128,8 @@ class WebAudioSpeaker(
         beginInit(ctx)
     }
 
+    override fun isSinkReady(): Boolean = initState.value.isReady && audioContext?.state != "suspended"
+
     override suspend fun awaitSinkReady(): Boolean {
         val current = initState.value
         if (current.isReady) return awaitContextRunning()
@@ -143,7 +146,7 @@ class WebAudioSpeaker(
 
             initState.value.isTerminalFailure -> initState.value
 
-            else -> withTimeoutOrNull(READY_WAIT_TIMEOUT_MS) {
+            else -> withTimeoutOrNull(OUTPUT_START_TIMEOUT_MS) {
                 initState.first { it.isReady || it.isTerminalFailure }
             }
         }
@@ -171,7 +174,7 @@ class WebAudioSpeaker(
             hatchet.w("WebAudioSpeaker: ${t.message}")
             null
         }
-        if (resumed == null) emitError("Audio output stalled: $SUSPENDED_REASON.")
+        if (resumed == null) emitSuspended()
         return resumed != null
     }
 
@@ -243,20 +246,25 @@ class WebAudioSpeaker(
 
         // Deliberately terminal, with no in-place retry: the queue has been full and the worklet
         // has reported no progress for the whole window, and a browser-suspended context can only
-        // be resumed from a user gesture anyway. The director's ERROR + Play recovery restarts the
-        // track with a fresh budget and a real gesture behind it (see Director.restartCurrentTrack).
+        // be resumed from a user gesture anyway. The director's ERROR + Play recovery loads the track
+        // again with a fresh budget and a real gesture behind it: from what was heard of it when the
+        // browser blocked audio, else from the top (see RealDirector.restartCurrentTrack).
         if (!hasCapacity) {
-            val reason = when (audioContext?.state) {
-                "suspended" -> SUSPENDED_REASON
-                "closed" -> "the AudioContext was closed"
-                else -> "the audio worklet stopped reporting progress"
+            when (audioContext?.state) {
+                "suspended" -> emitSuspended()
+                "closed" -> emitError("Audio output stalled: the AudioContext was closed.")
+                else -> emitError("Audio output stalled: the audio worklet stopped reporting progress.")
             }
-            emitError("Audio output stalled: $reason.")
             // The director responds to SpeakerEvent.Error with StopSpeaker, which cancels this
             // loop; waiting for that cancellation cannot spin or drain the buffer manager.
             awaitCancellation()
         }
     }
+
+    /** The browser keeps the context suspended until the user presses play again, which goes on from here. */
+    private fun emitSuspended() = emitBlocked(
+        "Audio output stalled: the AudioContext is suspended (the browser blocked playback; press play again).",
+    )
 
     private suspend fun hasCapacityWithin(timeoutMs: Long): Boolean {
         // A pause cancels this wait before it suspends the context, so a suspended context here means
@@ -273,13 +281,17 @@ class WebAudioSpeaker(
 
     override fun flushSink() {
         clockPosition.onFlush()
-        postedOutputFrames = 0L
-        consumedOutputFrames.value = 0L
-        resampler?.reset()
+        forgetQueue()
         val port = workletPort ?: return
         val flush = js("{}")
         flush.type = "flush"
         port.postMessage(flush)
+    }
+
+    private fun forgetQueue() {
+        postedOutputFrames = 0L
+        consumedOutputFrames.value = 0L
+        resampler?.reset()
     }
 
     override fun onPaused() {
@@ -395,7 +407,9 @@ class WebAudioSpeaker(
             if (next.phase == AudioInitPhase.PREPARING) launchInitAttempt(ctx)
         } else if (next.isTerminalFailure) {
             hatchet.e("WebAudioSpeaker: init failed permanently: $message")
-            emitError("Audio output couldn't start: $message.")
+            // With the worklet loaded, all that was left to wait for is the browser resuming the context.
+            val isBlocked = workletPort != null && ctx.state == "suspended"
+            if (isBlocked) emitSuspended() else emitError("Audio output couldn't start: $message.")
         }
     }
 
@@ -428,6 +442,10 @@ class WebAudioSpeaker(
         if (existing != null && existing.state != "closed") return existing
         if (existing != null) {
             // The page was in the back/forward cache and the context was closed by `pagehide`.
+            // Its worklet took the queue with it, and mustn't report on the next one's.
+            clockPosition.onClockReplaced(existing.currentTime)
+            forgetQueue()
+            workletPort?.onmessage = null
             audioContext = null
             workletNode = null
             workletPort = null
@@ -517,18 +535,14 @@ class WebAudioSpeaker(
         const val ACTIVATION_LISTENER_CAPTURE = true
         const val MILLIS_PER_SECOND = 1_000L
 
-        const val SUSPENDED_REASON =
-            "the AudioContext is suspended (the browser blocked playback; press play again)"
-
-        /** One worklet init attempt (module fetch + node + resume). The retry gets its own budget. */
+        /** One worklet init attempt (module fetch + node + resume). The retry gets its own budget; both
+         *  fit in [OUTPUT_START_TIMEOUT_MS], the limit on the consume loop's wait. */
         const val INIT_TIMEOUT_MS = 4_000L
 
-        /** Backstop around the full (initial + retry) preparation while the consume loop waits. */
-        const val READY_WAIT_TIMEOUT_MS = 12_000L
-
         /** How long a suspended context may take to resume, and a full worklet queue may stay full, before
-         *  the sink is considered stalled. Well below the director's stall guard, which would blame the
-         *  track and skip it: the generator falls silent as soon as the speaker stops taking buffers. */
+         *  the sink is considered stalled. A full queue must be given up on well below the director's stall
+         *  guard, which would blame the track and skip it: the generator falls silent as soon as the
+         *  speaker stops taking buffers, and only a wait for the context is reported to the director. */
         const val OUTPUT_WAIT_TIMEOUT_MS = STALL_TIMEOUT_MS - 2_000L
 
         // Target queue depth in OUTPUT (context-rate) frames — ~1 second at 48 kHz. Large enough

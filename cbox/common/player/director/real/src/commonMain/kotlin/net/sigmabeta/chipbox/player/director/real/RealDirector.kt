@@ -21,6 +21,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.yield
 import net.sigmabeta.chipbox.models.Track
+import net.sigmabeta.chipbox.player.common.OUTPUT_START_TIMEOUT_MS
 import net.sigmabeta.chipbox.player.common.PlaybackError
 import net.sigmabeta.chipbox.player.common.PlaybackErrorReason
 import net.sigmabeta.chipbox.player.common.RepeatMode
@@ -150,9 +151,13 @@ class RealDirector(
          *  the generator reports anything of the track: it may still be reading its file. */
         val lastRenderProgressMs: Long,
         /** An offset (ms) to start the current track at, once there is a source to seek in and playback
-         *  is wanted: the saved one of a restored session, or a seek made while paused or loading.
+         *  is wanted: the saved one of a restored session, a seek made while paused or loading, or where
+         *  the track was when the browser blocked audio.
          *  Shown as the position meanwhile. Cleared when it's sought to or the track is left. */
         val pendingResumeMs: Long? = null,
+        /** [pendingResumeMs] is only where the track was when the browser blocked audio, not a place the
+         *  user chose, so picking the track again starts it over. */
+        val isOffsetFromBlock: Boolean = false,
         /** Play from [pendingResumeMs] as soon as the track has loaded. While it's false, an offset
          *  means "loaded, paused, waiting for the user to press play", and the track loads into
          *  PAUSED. */
@@ -184,6 +189,9 @@ class RealDirector(
         /** The speaker has run dry, and nothing was produced or played since. It says so only once, so a
          *  render that ends while this is true has no tail to wait for. */
         val isSpeakerDry: Boolean = false,
+        /** The speaker waits for its output to start, and takes no buffers meanwhile. The generator falls
+         *  silent once they are all full, which says nothing about the track. */
+        val isSpeakerStarting: Boolean = false,
     )
 
     /** See [Model.startStage]. */
@@ -849,8 +857,10 @@ class RealDirector(
                 // would just block on an empty channel forever — so re-issue the current track from
                 // the top, matching the user's expectation that play restarts the track on screen.
                 // A fatal error tears the loops down exactly the same way, and the Home/Now Playing
-                // play gestures mean the same thing for it (the restart also clears the stale error).
-                isTornDown && !isStarting -> restartCurrentTrack()
+                // play gestures mean the same thing for it (the restart also clears the stale error). It
+                // goes on from an offset only when there is one: the track failed before it could be played
+                // from there, or the browser blocked audio partway through.
+                isTornDown && !isStarting -> restartCurrentTrack(model.pendingResumeMs)
 
                 // The track on its way starts the generator itself, and only a tail being played out
                 // needs none. Starting one here could race the outgoing track's teardown and leave two
@@ -920,16 +930,14 @@ class RealDirector(
     }
 
     /**
-     * Reload and restart the track the session ended on, from the beginning unless it failed
-     * before it could be played from an offset. Unlike a
-     * paused resume there's nothing to un-pause — after a setlist completes or a fatal error the
-     * generator and speaker have been torn down — so the track has to be queued afresh, which
-     * re-spins both the generation and consume loops (and walks the state back through
+     * Reload and restart the track the session ended on, from [offset], or from the beginning when that
+     * is null. Unlike a paused resume there's nothing to un-pause — after a setlist completes or a
+     * fatal error the generator and speaker have been torn down — so the track has to be queued
+     * afresh, which re-spins both the generation and consume loops (and walks the state back through
      * BUFFERING -> PLAYING via the usual Loading/Emitting reducers). The state stays STOPPED/ERROR
      * until the restarted track's first Loading lands. No-op if there's no session to restart.
      */
-    private fun restartCurrentTrack() {
-        val offset = model.pendingResumeMs
+    private fun restartCurrentTrack(offset: Long?) {
         val position = model.audiblePosition()
         if (position == null || currentTrackId(model) == null) {
             hatchet.w("play() after STOPPED/ERROR but no current track to restart.")
@@ -942,8 +950,9 @@ class RealDirector(
                 // A restart supersedes the error that ended the previous attempt: clear it up front
                 // so the mini-player warning goes away as soon as the user taps play.
                 playback = model.playback.copy(error = null),
-                // An offset the failed load never got to still holds, and this is the play it waits for.
+                // This is the play that an offset waits for.
                 pendingResumeMs = offset,
+                isOffsetFromBlock = model.isOffsetFromBlock,
                 resumeWhenLoaded = offset != null,
                 restored = model.restored,
             ),
@@ -974,10 +983,20 @@ class RealDirector(
     private fun guardTail() = stallWatchdog.arm(TRACK_LOAD_TIMEOUT_MS)
 
     /** How long the generator may go without progress. Reading and opening a track's file can take a
-     *  slow drive or server a while, and nothing is reported meanwhile. */
-    private fun stallTimeoutMs(): Long = if (model.isOpened()) STALL_TIMEOUT_MS else TRACK_LOAD_TIMEOUT_MS
+     *  slow drive or server a while, and nothing is reported meanwhile. While the speaker's output starts
+     *  it is the speaker that is waited for: it reports a failure itself, well before this is over. */
+    private fun stallTimeoutMs(): Long = when {
+        model.isSpeakerStarting -> OUTPUT_START_TIMEOUT_MS + STALL_TIMEOUT_MS
+        model.isOpened() -> STALL_TIMEOUT_MS
+        else -> TRACK_LOAD_TIMEOUT_MS
+    }
 
     private suspend fun reportStall() {
+        if (model.isSpeakerStarting) {
+            val error = SpeakerEvent.Error("Audio output couldn't start: the speaker reported nothing more.")
+            internalInputs.emit(Input.Spk(error, cutOver, outputs, seeks))
+            return
+        }
         if (model.playback.state == PlayerState.ENDING) {
             hatchet.w("The speaker reported nothing more of the last track; taking it as played out.")
             val dry = SpeakerEvent.Buffering(speaker.currentPositionMs())
@@ -1019,8 +1038,12 @@ class RealDirector(
         val unshownTrackId = audibleTrackId(model)
             .takeIf { model.startStage == StartStage.NONE && model.shownTrackId == null }
         commit(
-            model.copy(pausedForFocus = pausedForFocus, shownTrackId = unshownTrackId ?: model.shownTrackId)
-                .inState(PlayerState.PAUSED),
+            model.copy(
+                pausedForFocus = pausedForFocus,
+                shownTrackId = unshownTrackId ?: model.shownTrackId,
+                // The speaker stops waiting too, and says so again if it has to when it goes on.
+                isSpeakerStarting = false,
+            ).inState(PlayerState.PAUSED),
         )
         cancelStallWatchdog()
         unshownTrackId?.let(::readTrack)
@@ -1062,7 +1085,13 @@ class RealDirector(
             // it failed to, there is nothing to seek in. Keep the target for when there is, or for the
             // next play().
             state == PlayerState.PAUSED || (isLoading && !model.sourceLoaded) || model.failedBeforeOffset() ->
-                commit(model.copy(pendingResumeMs = offset, resumeWhenLoaded = !model.isHeld()))
+                commit(
+                    model.copy(
+                        pendingResumeMs = offset,
+                        isOffsetFromBlock = false,
+                        resumeWhenLoaded = !model.isHeld(),
+                    ),
+                )
 
             else -> {
                 commit(model.soughtTo(offset))
@@ -1166,9 +1195,9 @@ class RealDirector(
             if (position !in setlist.indices) return@inTurn
             if (position == model.audiblePosition()) {
                 // Tapping the already-playing track is a no-op rather than a disruptive restart. When
-                // nothing plays, it plays that track.
+                // nothing plays, it plays that track, as play does, but not from where the browser blocked it.
                 val isEnded = !model.playback.state.hasActiveAudio() && model.startStage == StartStage.NONE
-                if (isEnded) restartCurrentTrack()
+                if (isEnded) restartCurrentTrack(model.pendingResumeMs.takeUnless { model.isOffsetFromBlock })
                 return@inTurn
             }
             hatchet.i("playPosition: jumping to position $position (state=${model.playback.state}).")

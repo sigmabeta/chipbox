@@ -5,9 +5,15 @@ package net.sigmabeta.chipbox.player.speaker
  * [net.sigmabeta.chipbox.player.director.Director] to drive playback-state transitions.
  */
 sealed class SpeakerEvent {
-    /** The sink reported a fatal write error. */
+    /** The sink can't take audio yet, and the speaker waits for it. The generator falls silent meanwhile
+     *  through no fault of its own, as nobody takes its buffers. The wait is over with the next event of
+     *  any other kind. */
+    data object Starting : SpeakerEvent()
+
+    /** The sink failed for good, for the reason [cause]. [message] is diagnostic text for logs. */
     data class Error(
-        val message: String
+        val message: String,
+        val cause: SpeakerErrorCause = SpeakerErrorCause.Failed,
     ) : SpeakerEvent()
 
     /** The speaker has crossed a track boundary: a buffer arrived whose `trackId` differs from the
