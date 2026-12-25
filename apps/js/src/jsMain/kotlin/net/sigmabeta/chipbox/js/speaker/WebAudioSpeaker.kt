@@ -183,17 +183,12 @@ class WebAudioSpeaker(
         val ctx = audioContext ?: return
         val outputRate = ctx.sampleRate.toInt()
 
-        // A queue that ran dry stood still while the clock went on.
-        val queuedFrames = postedOutputFrames - consumedOutputFrames.value
-        if (queuedFrames == 0L) clockPosition.onFlush()
         clockPosition.onBuffer(
             trackId = audio.trackId,
             frameIndex = audio.frameIndex,
             frames = audio.data.size / SHORTS_PER_FRAME,
             sampleRate = audio.sampleRate,
             nowSeconds = ctx.currentTime,
-            // Right after a flush, the worklet may still report what it consumed before it.
-            queuedSeconds = queuedFrames.coerceAtLeast(0L) / ctx.sampleRate,
         )
 
         if (audio.sampleRate != currentInputRate) {
@@ -286,13 +281,17 @@ class WebAudioSpeaker(
 
     override fun flushSink() {
         clockPosition.onFlush()
-        postedOutputFrames = 0L
-        consumedOutputFrames.value = 0L
-        resampler?.reset()
+        forgetQueue()
         val port = workletPort ?: return
         val flush = js("{}")
         flush.type = "flush"
         port.postMessage(flush)
+    }
+
+    private fun forgetQueue() {
+        postedOutputFrames = 0L
+        consumedOutputFrames.value = 0L
+        resampler?.reset()
     }
 
     override fun onPaused() {
@@ -408,7 +407,9 @@ class WebAudioSpeaker(
             if (next.phase == AudioInitPhase.PREPARING) launchInitAttempt(ctx)
         } else if (next.isTerminalFailure) {
             hatchet.e("WebAudioSpeaker: init failed permanently: $message")
-            emitError("Audio output couldn't start: $message.")
+            // With the worklet loaded, all that was left to wait for is the browser resuming the context.
+            val isBlocked = workletPort != null && ctx.state == "suspended"
+            if (isBlocked) emitSuspended() else emitError("Audio output couldn't start: $message.")
         }
     }
 
@@ -441,6 +442,10 @@ class WebAudioSpeaker(
         if (existing != null && existing.state != "closed") return existing
         if (existing != null) {
             // The page was in the back/forward cache and the context was closed by `pagehide`.
+            // Its worklet took the queue with it, and mustn't report on the next one's.
+            clockPosition.onClockReplaced(existing.currentTime)
+            forgetQueue()
+            workletPort?.onmessage = null
             audioContext = null
             workletNode = null
             workletPort = null

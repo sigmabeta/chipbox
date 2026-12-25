@@ -210,6 +210,62 @@ class RealDirectorBlockedAudioTest {
     }
 
     @Test
+    fun `picking the track after it was blocked twice starts from the top too`() = runTest {
+        val harness = playingAt(HEARD_MS)
+        harness.block(HEARD_MS)
+        harness.request(SessionRequest.Play)
+        // Before the track had loaded, so the offset was never sought to.
+        harness.block(0L)
+        harness.request(SessionRequest.PlayPosition(0))
+        harness.load(1L)
+
+        assertEquals(emptyList(), harness.generator.seekCalls)
+        harness.release()
+    }
+
+    @Test
+    fun `picking a track that failed to load keeps the seek made meanwhile`() = runTest {
+        val harness = DirectorHarness(this)
+        harness.request(SessionRequest.Start(setlistSession(listOf(1L))))
+        harness.emit(GeneratorEvent.Loading(1L))
+        harness.request(SessionRequest.Seek(50_000L))
+        harness.emit(GeneratorEvent.Error("drive is asleep"))
+        assertEquals(PlayerState.ERROR, harness.state())
+
+        harness.request(SessionRequest.PlayPosition(0))
+        harness.load(1L)
+
+        assertEquals(listOf(50_000L), harness.generator.seekCalls)
+        harness.release()
+    }
+
+    @Test
+    fun `picking the track keeps a seek made after the block`() = runTest {
+        val harness = playingAt(HEARD_MS)
+        harness.block(HEARD_MS)
+        harness.request(SessionRequest.Seek(50_000L))
+        harness.request(SessionRequest.PlayPosition(0))
+        harness.load(1L)
+
+        assertEquals(listOf(50_000L), harness.generator.seekCalls)
+        harness.release()
+    }
+
+    @Test
+    fun `picking a restored track that was blocked keeps the saved offset`() = runTest {
+        val harness = DirectorHarness(this)
+        harness.request(SessionRequest.Restore(setlistSession(listOf(1L, 2L)), HEARD_MS))
+        harness.load(1L)
+        harness.request(SessionRequest.Play)
+        harness.block(0L)
+        harness.request(SessionRequest.PlayPosition(0))
+        harness.load(1L)
+
+        assertEquals(listOf(HEARD_MS, HEARD_MS), harness.generator.seekCalls)
+        harness.release()
+    }
+
+    @Test
     fun `a new queue or a stop after the block starts from the top`() = runTest {
         val harness = playingAt(HEARD_MS)
         harness.block(HEARD_MS)

@@ -60,7 +60,7 @@ and `ERROR` both re-issue the current track (clearing `errorMessage`), from the 
 unless it failed before a saved or sought offset could be used, or the browser blocked
 audio (`SpeakerErrorCause.Blocked`): then it goes on from what was heard of the track,
 which the error carries because the teardown resets the clock. Any other error starts the
-track over, and so does picking it again in the queue. It is always loaded afresh: both
+track over, and so does picking a blocked one again in the queue. It is always loaded afresh: both
 states have torn the generator loop and speaker sink down — a bare `generator.play()` would
 spin on an empty channel while the UI looked alive. The re-issued track walks the
 state back through BUFFERING→PLAYING via the normal Loading/Emitting reducers, which
@@ -245,7 +245,9 @@ buffer's track frame. A disconnect reopens the output; other output failures emi
   `AudioContext` takes buffers without playing them, so before each one it waits
   up to 3 s for the browser to resume the context, then reports an `Error`. That wait
   and the one for the worklet to load are reported as `Starting`. Its position runs with
-  the context's clock, from when what was queued before a track has played out.
+  the context's clock, from when what was queued before a track has played out, and
+  leaves out the time the queue was dry (`ClockPosition`). A context that is still
+  suspended when the worklet has loaded and the start times out is `Blocked` too.
 - `FileSpeaker`/`TextSpeaker` fakes — WAV file / stdout level meter (headless).
 
 `SpeakerEvent`: `Starting`, `Buffering(positionMs)`, `Playing(positionMs)`,

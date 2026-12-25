@@ -74,6 +74,7 @@ internal fun Model.cutTo(position: Int): Model = copy(
     audibleSlotId = setlistSlotIds?.getOrNull(position),
     startStage = StartStage.LOADING,
     pendingResumeMs = null,
+    isOffsetFromBlock = false,
     resumeWhenLoaded = false,
     restored = false,
     sourceLoaded = false,

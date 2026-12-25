@@ -323,7 +323,8 @@ abstract class BaseSpeaker(
     }
 
     /** Report that the platform keeps the sink from playing until the user asks again
-     *  ([SpeakerErrorCause.Blocked]). Only for the consume coroutine, as [readSinkPositionMs] is. */
+     *  ([SpeakerErrorCause.Blocked]). Only where [readSinkPositionMs] may be called: on the
+     *  consume coroutine, or on the only thread there is. */
     protected fun emitBlocked(error: String) = emitError(error, SpeakerErrorCause.Blocked(refreshPositionMs()))
 
     /** Double equality that treats NaN-as-NaN as the same value (so an unmeasured buffer

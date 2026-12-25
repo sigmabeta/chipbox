@@ -155,6 +155,9 @@ class RealDirector(
          *  the track was when the browser blocked audio.
          *  Shown as the position meanwhile. Cleared when it's sought to or the track is left. */
         val pendingResumeMs: Long? = null,
+        /** [pendingResumeMs] is only where the track was when the browser blocked audio, not a place the
+         *  user chose, so picking the track again starts it over. */
+        val isOffsetFromBlock: Boolean = false,
         /** Play from [pendingResumeMs] as soon as the track has loaded. While it's false, an offset
          *  means "loaded, paused, waiting for the user to press play", and the track loads into
          *  PAUSED. */
@@ -949,6 +952,7 @@ class RealDirector(
                 playback = model.playback.copy(error = null),
                 // This is the play that an offset waits for.
                 pendingResumeMs = offset,
+                isOffsetFromBlock = model.isOffsetFromBlock,
                 resumeWhenLoaded = offset != null,
                 restored = model.restored,
             ),
@@ -1081,7 +1085,13 @@ class RealDirector(
             // it failed to, there is nothing to seek in. Keep the target for when there is, or for the
             // next play().
             state == PlayerState.PAUSED || (isLoading && !model.sourceLoaded) || model.failedBeforeOffset() ->
-                commit(model.copy(pendingResumeMs = offset, resumeWhenLoaded = !model.isHeld()))
+                commit(
+                    model.copy(
+                        pendingResumeMs = offset,
+                        isOffsetFromBlock = false,
+                        resumeWhenLoaded = !model.isHeld(),
+                    ),
+                )
 
             else -> {
                 commit(model.soughtTo(offset))
@@ -1185,10 +1195,9 @@ class RealDirector(
             if (position !in setlist.indices) return@inTurn
             if (position == model.audiblePosition()) {
                 // Tapping the already-playing track is a no-op rather than a disruptive restart. When
-                // nothing plays, it plays that track: from the top, unless it is a restored one that is
-                // yet to be heard.
+                // nothing plays, it plays that track, as play does, but not from where the browser blocked it.
                 val isEnded = !model.playback.state.hasActiveAudio() && model.startStage == StartStage.NONE
-                if (isEnded) restartCurrentTrack(model.pendingResumeMs.takeIf { model.restored })
+                if (isEnded) restartCurrentTrack(model.pendingResumeMs.takeUnless { model.isOffsetFromBlock })
                 return@inTurn
             }
             hatchet.i("playPosition: jumping to position $position (state=${model.playback.state}).")
