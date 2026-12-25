@@ -55,6 +55,9 @@ kotlin {
                 // ChipboxSettingsManager + ThemeMode — read by ChipboxAppUiViewModel to pick
                 // the light/dark color scheme passed into ChipboxTheme.
                 implementation(projects.cbox.common.settings.api)
+                // Director.errorEvents(): ChipboxAppUiViewModel shows playback errors in the app's snackbar.
+                implementation(projects.cbox.common.player.director.api)
+                implementation(projects.cbox.common.player.common.api)
                 // DebugSettingsManager + ImageLoaderSource — read by ChipboxAppUiViewModel to drive
                 // LocalForceFakeImages (the debug "image loader = fake" switch).
                 implementation(projects.cbox.common.debug.api)
@@ -133,6 +136,7 @@ kotlin {
                 implementation(libs.sage.testing.testSupport)
                 implementation(projects.cbox.common.settings.fake)
                 implementation(projects.cbox.common.debug.fake)
+                implementation(projects.cbox.common.player.director.fake)
             }
         }
         // OuterSinkTest checks its event table against ChipboxEvent's sealed subclasses;

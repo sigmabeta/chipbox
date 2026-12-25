@@ -9,12 +9,13 @@ import kotlinx.coroutines.launch
 import kotlin.time.TimeSource
 
 /**
- * Calls [onStall] once [timeoutMs] pass without an [arm], unless [disarm] comes first.
+ * Calls [onStall] once the time given to the last [arm] has passed, unless [disarm] comes first.
  *
  * [arm] runs on every progress signal, about 20 times a second while audio plays. Rather than
  * cancel and relaunch a timer each time, it moves a deadline that one sleeping job checks when it
  * wakes; the job sleeps again until the deadline if it has moved. So the stall still fires exactly
- * [timeoutMs] after the last [arm], with no job or cancellation per tick.
+ * when the last [arm] said, with no job or cancellation per tick. Only a deadline that moves closer
+ * takes a new job, since the old one would oversleep.
  *
  * Not thread-safe: call it from one thread, as [RealDirector]'s single-threaded scope does.
  *
@@ -23,7 +24,6 @@ import kotlin.time.TimeSource
  */
 internal class StallWatchdog(
     private val scope: CoroutineScope,
-    private val timeoutMs: Long,
     private val nowMs: () -> Long,
     private val onStall: suspend () -> Unit,
 ) {
@@ -37,10 +37,11 @@ internal class StallWatchdog(
     /** Whether a stall is being watched for. */
     val isArmed: Boolean get() = job != null
 
-    /** Watch for a stall, or push the deadline of the current watch out to [timeoutMs] from now. */
-    fun arm() {
+    /** Watch for a stall, or move the deadline of the current watch to [timeoutMs] from now. */
+    fun arm(timeoutMs: Long) {
+        val previousMs = deadlineMs
         deadlineMs = nowMs() + timeoutMs
-        if (job == null || firing) {
+        if (job == null || firing || deadlineMs < previousMs) {
             job?.cancel()
             firing = false
             job = scope.launch { watch() }

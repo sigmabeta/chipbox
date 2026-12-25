@@ -10,8 +10,9 @@ sealed class SpeakerEvent {
         val message: String
     ) : SpeakerEvent()
 
-    /** A buffer arrived whose `trackId` differs from the previous one — the speaker has
-     *  crossed a track boundary. The director uses this to update displayed metadata. */
+    /** The speaker has crossed a track boundary: a buffer arrived whose `trackId` differs from the
+     *  previous one, or that starts the same track over (a repeat, or the same track twice in a row).
+     *  The director uses this to update displayed metadata and the queue's highlighted slot. */
     data class TrackChange(
         val trackId: Long
     ) : SpeakerEvent()
@@ -21,9 +22,10 @@ sealed class SpeakerEvent {
      *  the moment of the underrun. */
     data class Buffering(val positionMs: Long) : SpeakerEvent()
 
-    /** A buffer was successfully written to the sink. [positionMs] is sampled right before the
-     *  write, so consecutive Playing emissions carry monotonically advancing positions — this
-     *  also keeps `distinctUntilChanged()` from collapsing them, so playback-state observers
-     *  see live position updates instead of one stuck value. */
+    /** A buffer was written to the sink. When that is what failed, [Error] comes first.
+     *  [positionMs] is sampled right after the write, so consecutive Playing emissions
+     *  carry monotonically advancing positions — this also keeps `distinctUntilChanged()` from
+     *  collapsing them, so playback-state observers see live position updates instead of one
+     *  stuck value. */
     data class Playing(val positionMs: Long) : SpeakerEvent()
 }

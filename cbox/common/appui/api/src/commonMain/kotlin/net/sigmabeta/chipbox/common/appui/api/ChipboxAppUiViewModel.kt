@@ -19,6 +19,9 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import net.sigmabeta.chipbox.debug.DebugSettingsManager
 import net.sigmabeta.chipbox.debug.ImageLoaderSource
+import net.sigmabeta.chipbox.player.director.Director
+import net.sigmabeta.chipbox.player.director.PlayerErrorEvent
+import net.sigmabeta.chipbox.player.director.playbackErrorStringId
 import net.sigmabeta.chipbox.settings.ChipboxSettingsManager
 import net.sigmabeta.chipbox.ui.fonts.ChipboxFont
 import net.sigmabeta.sage.appcomm.SageEvent
@@ -28,6 +31,7 @@ import net.sigmabeta.sage.logging.Hatchet
 import net.sigmabeta.sage.settings.GeneralSettingsManager
 import net.sigmabeta.sage.settings.ThemeMode
 import net.sigmabeta.sage.telemetry.ScreenViewRecorder
+import net.sigmabeta.sage.ui.StringProvider
 
 @ContributesIntoMap(AppScope::class, binding = binding<ViewModel>())
 @ViewModelKey
@@ -39,6 +43,8 @@ class ChipboxAppUiViewModel(
     appInfo: AppInfo,
     private val hatchet: Hatchet,
     screenViewRecorder: ScreenViewRecorder,
+    private val director: Director,
+    private val stringProvider: StringProvider,
 ) : ViewModel() {
     /**
      * Whether this is a debug build. Drives `ChipboxTheme`'s primary/secondary swap so debug
@@ -124,6 +130,24 @@ class ChipboxAppUiViewModel(
      * here, in one place, instead of in the host's event-application layer.
      */
     val effects: SharedFlow<SageEvent> = _effects.asSharedFlow()
+
+    init {
+        // A failed track or session must be visible whatever screen is open: Now Playing's error log
+        // may not be on screen, and when the very first session fails there is no mini-player either.
+        viewModelScope.launch {
+            director.errorEvents().collect { handleEvent(it.toSnackbar()) }
+        }
+    }
+
+    private fun PlayerErrorEvent.toSnackbar(): SageEvent.ShowSnackbar {
+        val message = stringProvider.getString(playbackErrorStringId(error.reason))
+        val title = track?.title?.takeIf { it.isNotBlank() }
+        return SageEvent.ShowSnackbar(
+            message = if (title == null) message else "$title: $message",
+            withDismissAction = true,
+            source = "Director",
+        )
+    }
 
     /**
      * Single entry point for every event that escapes a screen: a

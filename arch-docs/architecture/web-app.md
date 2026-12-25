@@ -172,8 +172,8 @@ position, shuffle, and repeat come back **paused** at the saved offset. Before
 `Repository.getTracksByIds`; unknown ids are dropped, the current track is
 remapped to the nearest surviving queue position, and the snapshot is cleared if
 nothing survives. A failed lookup leaves the snapshot untouched (a transient
-server error must not erase a resumable session). Saving happens on the
-`PLAYING → PAUSED` edge, and `snapshotNow()` also runs on `pagehide`,
+server error must not erase a resumable session). Saving happens
+whenever the session is `PAUSED` somewhere it wasn't last saved, and `snapshotNow()` also runs on `pagehide`,
 `beforeunload`, and `visibilitychange=hidden`, so reopening a tab after playing
 without pausing keeps the position. Every browser flush is the non-teardown form
 (the page stays alive), so a later real stop still clears; `pageshow` explicitly
@@ -207,15 +207,16 @@ saved snapshot, and reloading a tab restores that snapshot.
   failed init is reset on stop so the next gesture can rebuild it.
 - A worklet/node/context failure and a stalled or suspended context are visible:
   the speaker emits `SpeakerEvent.Error`; the director moves to `ERROR` (also
-  for a failed last track, instead of looking like a normal stop); and the web
-  host routes `Director.errorEvents()` into the app snackbar while NowPlaying
+  for a failed last track, instead of looking like a normal stop); and the app
+  shell shows `Director.errorEvents()` in its snackbar while NowPlaying
   keeps its error log. Tapping play in `ERROR` recovers: the director restarts
   the current track from the top, so the mini-player and Now Playing transport
   are not dead ends (the message clears immediately; the warning icon clears
   when the restarted track reaches `BUFFERING`).
-- The 10 s capacity wait (`CAPACITY_WAIT_TIMEOUT_MS`) stays a **terminal**
+- The 3 s capacity wait (`OUTPUT_WAIT_TIMEOUT_MS`, 2 s below the director's stall
+  guard, which would blame the track and skip it) stays a **terminal**
   speaker error; there is deliberately no in-place retry. By the time it fires
-  the queue is full and `consumed` has stopped advancing for 10 s, so the sink
+  the queue is full and `consumed` has stopped advancing for 3 s, so the sink
   has already had the whole window to make progress — repeating the same wait
   would only keep the consume loop (and the track) hostage while the UI looks
   alive, and a browser-suspended context cannot be resumed without a gesture,

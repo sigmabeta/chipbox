@@ -36,20 +36,24 @@ sealed interface SessionRequest {
      * Restore a previously-saved [session] without auto-playing: resolves the setlist, loads the
      * track the session points at, and lands paused showing [positionMs] — the speaker never
      * starts, so launch is silent. The saved offset is applied as a seek the first time the user
-     * hits [Play]. Used on app launch to bring the last session back.
+     * hits [Play], which may be before the track has loaded. Used on app launch to bring the last
+     * session back. No-op when a session is already playing, paused or loading, or has failed.
      */
     data class Restore(val session: Session, val positionMs: Long) : SessionRequest
 
     /** Resume the current session if paused, or (re)attach the speaker to the buffer stream. */
     data object Play : SessionRequest
 
-    /** Stop the speaker but keep the generator's loaded track and buffer state intact. */
+    /** Stop the speaker but keep the generator's loaded track and buffer state intact. Holds until
+     *  [Play], through skips and through tracks that load, end or fail meanwhile. No-op when nothing
+     *  is playing or loading. */
     data object Pause : SessionRequest
 
     /** Tear down both speaker and generator. The session is effectively over. */
     data object Stop : SessionRequest
 
-    /** Reposition playback within the current track to [positionMs]. */
+    /** Reposition playback within the track being heard to [positionMs]. While it is paused or still
+     *  loading, the position is kept and used once it plays. */
     data class Seek(val positionMs: Long) : SessionRequest
 
     /** Advance to the next track in the current setlist. No-op at the last track / no session. */
@@ -60,8 +64,8 @@ sealed interface SessionRequest {
 
     /**
      * Jump playback to the track at [position] in the current setlist. Switches the generator and
-     * speaker over to that track like a skip. No-op when there's no session, [position] is out of
-     * range, or it's already the active position.
+     * speaker over to that track like a skip, and plays it even if the session was paused. No-op
+     * when there's no session, [position] is out of range, or it's already the active position.
      */
     data class PlayPosition(val position: Int) : SessionRequest
 
@@ -93,7 +97,8 @@ sealed interface SessionRequest {
     /** Duck output volume to 50% for transient focus loss it's OK to play quietly through. 🦆 */
     data object Duck : SessionRequest
 
-    /** Undo [PauseTemporarily] / [Duck] when audio focus returns. */
+    /** Undo [PauseTemporarily] / [Duck] when audio focus returns. A [Pause] from before or during the
+     *  focus loss stays. */
     data object ResumeFocus : SessionRequest
 
     /** Apply a master output volume [scale] (1.0 = unchanged; negatives clamp to 0.0). */

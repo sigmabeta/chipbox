@@ -498,7 +498,7 @@ object WebPlaybackSessionModule {
         events: BrowserStateEvents,
     ): PlaybackSessionStore = StoragePlaybackSessionStore(storage, events)
 
-    // The shared persister owns the save/restore semantics (save on PLAYING -> PAUSED, clear on
+    // The shared persister owns the save/restore semantics (save while PAUSED, clear on
     // STOPPED, snapshotNow for teardown); the filter is the browser-only pre-restore step that
     // drops track ids a rebuilt library/RSN re-key no longer has. If the lookup itself fails we
     // keep the snapshot untouched — a transient server error must not erase a resumable session.

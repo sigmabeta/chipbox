@@ -21,7 +21,7 @@ class StallWatchdogTest {
     @Test
     fun `fires exactly the timeout after arming`() = runTest {
         val (watchdog, stalls, scope) = newWatchdog()
-        watchdog.arm()
+        watchdog.arm(TIMEOUT_MS)
 
         advanceTimeBy(TIMEOUT_MS - 1)
         runCurrent()
@@ -37,10 +37,10 @@ class StallWatchdogTest {
     @Test
     fun `each re-arm pushes the stall out to the timeout after the last arm`() = runTest {
         val (watchdog, stalls, scope) = newWatchdog()
-        watchdog.arm()
+        watchdog.arm(TIMEOUT_MS)
         repeat(10) {
             advanceTimeBy(TIMEOUT_MS / 2)
-            watchdog.arm()
+            watchdog.arm(TIMEOUT_MS)
         }
         val lastArmMs = testScheduler.currentTime
 
@@ -53,13 +53,13 @@ class StallWatchdogTest {
     @Test
     fun `re-arming keeps the one watch job instead of launching another`() = runTest {
         val (watchdog, _, scope) = newWatchdog()
-        watchdog.arm()
+        watchdog.arm(TIMEOUT_MS)
         runCurrent()
         val first = scope.coroutineContext[Job]!!.children.single()
 
         repeat(100) {
             advanceTimeBy(10)
-            watchdog.arm()
+            watchdog.arm(TIMEOUT_MS)
         }
         runCurrent()
 
@@ -71,7 +71,7 @@ class StallWatchdogTest {
     @Test
     fun `disarm stops the watch and nothing fires`() = runTest {
         val (watchdog, stalls, scope) = newWatchdog()
-        watchdog.arm()
+        watchdog.arm(TIMEOUT_MS)
         advanceTimeBy(TIMEOUT_MS / 2)
 
         watchdog.disarm()
@@ -86,12 +86,12 @@ class StallWatchdogTest {
     @Test
     fun `arming after a disarm starts a fresh full timeout`() = runTest {
         val (watchdog, stalls, scope) = newWatchdog()
-        watchdog.arm()
+        watchdog.arm(TIMEOUT_MS)
         advanceTimeBy(TIMEOUT_MS - 1)
         watchdog.disarm()
         val rearmMs = testScheduler.currentTime
 
-        watchdog.arm()
+        watchdog.arm(TIMEOUT_MS)
         advanceUntilIdle()
 
         assertEquals(listOf(rearmMs + TIMEOUT_MS), stalls)
@@ -101,14 +101,27 @@ class StallWatchdogTest {
     @Test
     fun `arming after a stall fired watches again`() = runTest {
         val (watchdog, stalls, scope) = newWatchdog()
-        watchdog.arm()
+        watchdog.arm(TIMEOUT_MS)
         advanceUntilIdle()
         val firstStallMs = testScheduler.currentTime
 
-        watchdog.arm()
+        watchdog.arm(TIMEOUT_MS)
         advanceUntilIdle()
 
         assertEquals(listOf(firstStallMs, firstStallMs + TIMEOUT_MS), stalls)
+        scope.cancel()
+    }
+
+    @Test
+    fun `arming for a shorter time than is left fires sooner`() = runTest {
+        val (watchdog, stalls, scope) = newWatchdog()
+        watchdog.arm(TIMEOUT_MS * 3)
+        advanceTimeBy(TIMEOUT_MS)
+
+        watchdog.arm(TIMEOUT_MS)
+        advanceUntilIdle()
+
+        assertEquals(listOf(TIMEOUT_MS * 2), stalls)
         scope.cancel()
     }
 
@@ -123,7 +136,6 @@ class StallWatchdogTest {
         val scope = CoroutineScope(Job() + StandardTestDispatcher(testScheduler))
         val watchdog = StallWatchdog(
             scope = scope,
-            timeoutMs = TIMEOUT_MS,
             nowMs = { testScheduler.currentTime },
             onStall = { stalls += testScheduler.currentTime },
         )

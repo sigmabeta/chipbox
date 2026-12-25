@@ -20,6 +20,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 import net.sigmabeta.chipbox.player.buffer.AudioBuffer
 import net.sigmabeta.chipbox.player.buffer.ConsumerBufferManager
 import net.sigmabeta.chipbox.player.common.SHORTS_PER_FRAME
+import net.sigmabeta.chipbox.player.common.STALL_TIMEOUT_MS
 import net.sigmabeta.chipbox.player.common.setTimeoutOnEventLoop
 import net.sigmabeta.chipbox.player.resampler.Resampler
 import net.sigmabeta.chipbox.player.resampler.ResamplerDebugInfo
@@ -27,6 +28,7 @@ import net.sigmabeta.chipbox.player.speaker.AudioInitEvent
 import net.sigmabeta.chipbox.player.speaker.AudioInitPhase
 import net.sigmabeta.chipbox.player.speaker.AudioInitState
 import net.sigmabeta.chipbox.player.speaker.BaseSpeaker
+import net.sigmabeta.chipbox.player.speaker.ClockPosition
 import net.sigmabeta.chipbox.player.speaker.reduce
 import net.sigmabeta.sage.coroutines.SageDispatchers
 import net.sigmabeta.sage.logging.Hatchet
@@ -93,16 +95,10 @@ class WebAudioSpeaker(
     private var currentInputRate: Int = 0
     private var resampleBuffer: ShortArray = ShortArray(0)
 
-    // Set once on the first post-flush buffer (and again whenever the trackId in the buffer
-    // stream changes — natural end → next track skips the flushSink path); AudioContext.currentTime
-    // then drives the position at realtime. Updating per-buffer would race ahead of playback
-    // because the consume loop drains BufferManager faster than realtime when the cache is far
-    // render-ahead.
-    private var referenceContextTime: Double = 0.0
-    private var referenceTrackFrame: Long = 0L
-    private var referenceSampleRate: Int = 0
-    private var needsReferenceUpdate: Boolean = true
-    private var referenceTrackId: Long? = null
+    // Driven by AudioContext.currentTime, at realtime. Going by the buffers would race ahead of
+    // playback, because the consume loop drains BufferManager faster than realtime when the cache is
+    // far render-ahead.
+    private val clockPosition = ClockPosition()
 
     // Backpressure accounting in OUTPUT (context-rate) frames — both reset on flush.
     // `postedOutputFrames` is the cumulative total handed to the worklet since the last flush;
@@ -132,7 +128,7 @@ class WebAudioSpeaker(
 
     override suspend fun awaitSinkReady(): Boolean {
         val current = initState.value
-        if (current.isReady) return true
+        if (current.isReady) return awaitContextRunning()
 
         // Defensive: if playback was started through a path that did not go through the gesture
         // seam, start initialization here rather than waiting for an init that was never begun.
@@ -158,19 +154,32 @@ class WebAudioSpeaker(
         return settled.isReady
     }
 
+    /** A context that is suspended takes buffers without playing them, which would be reported as playing.
+     *  Wait for the browser to resume it. */
+    private suspend fun awaitContextRunning(): Boolean {
+        val ctx = audioContext
+        if (ctx == null || ctx.state != "suspended") return true
+        val resumed = try {
+            withTimeoutOrNull(OUTPUT_WAIT_TIMEOUT_MS) {
+                ctx.resume().await("AudioContext.resume")
+                true
+            }
+        } catch (t: CancellationException) {
+            throw t
+        } catch (t: Throwable) {
+            hatchet.w("WebAudioSpeaker: ${t.message}")
+            null
+        }
+        if (resumed == null) emitError("Audio output stalled: $SUSPENDED_REASON.")
+        return resumed != null
+    }
+
     override fun onAudioReceived(audio: AudioBuffer) {
         val port = workletPort ?: return
         val ctx = audioContext ?: return
         val outputRate = ctx.sampleRate.toInt()
 
-        val trackChanged = referenceTrackId != null && referenceTrackId != audio.trackId
-        if (needsReferenceUpdate || trackChanged) {
-            referenceContextTime = ctx.currentTime
-            referenceTrackFrame = audio.frameIndex
-            referenceSampleRate = audio.sampleRate
-            needsReferenceUpdate = false
-        }
-        referenceTrackId = audio.trackId
+        clockPosition.onBuffer(audio.trackId, audio.frameIndex, audio.sampleRate, ctx.currentTime)
 
         if (audio.sampleRate != currentInputRate) {
             currentInputRate = audio.sampleRate
@@ -220,22 +229,18 @@ class WebAudioSpeaker(
     private fun isResampling(outputRate: Int): Boolean = resampler != null && currentInputRate != outputRate
 
     override suspend fun awaitSinkCapacity() {
-        val ctx = audioContext
-        // A paused context is expected to make no progress; the next gesture resumes it. Outside
-        // pause, a suspended context means the browser blocked audio — don't wait forever for a
-        // `consumed` message that will never come.
-        if (ctx != null && ctx.state == "suspended") resumeContext(ctx)
+        // One window in two halves: after a blocked main thread or a sleeping tab, the timer can run out
+        // before the `consumed` messages that queued up meanwhile are handled. They are in the second half.
+        val hasCapacity = hasCapacityWithin(OUTPUT_WAIT_TIMEOUT_MS / 2) ||
+            hasCapacityWithin(OUTPUT_WAIT_TIMEOUT_MS / 2)
 
         // Deliberately terminal, with no in-place retry: the queue has been full and the worklet
         // has reported no progress for the whole window, and a browser-suspended context can only
         // be resumed from a user gesture anyway. The director's ERROR + Play recovery restarts the
         // track with a fresh budget and a real gesture behind it (see Director.restartCurrentTrack).
-        val caughtUp = withTimeoutOrNull(CAPACITY_WAIT_TIMEOUT_MS) {
-            consumedOutputFrames.first { consumed -> postedOutputFrames - consumed <= MAX_QUEUE_DEPTH_FRAMES }
-        }
-        if (caughtUp == null) {
+        if (!hasCapacity) {
             val reason = when (audioContext?.state) {
-                "suspended" -> "the AudioContext is suspended (the browser blocked playback; press play again)"
+                "suspended" -> SUSPENDED_REASON
                 "closed" -> "the AudioContext was closed"
                 else -> "the audio worklet stopped reporting progress"
             }
@@ -246,9 +251,17 @@ class WebAudioSpeaker(
         }
     }
 
+    private suspend fun hasCapacityWithin(timeoutMs: Long): Boolean {
+        // A pause cancels this wait before it suspends the context, so a suspended context here means
+        // the browser blocked audio: no `consumed` message comes unless it can be resumed.
+        audioContext?.let(::resumeContext)
+        return withTimeoutOrNull(timeoutMs) {
+            consumedOutputFrames.first { consumed -> postedOutputFrames - consumed <= MAX_QUEUE_DEPTH_FRAMES }
+        } != null
+    }
+
     override fun flushSink() {
-        needsReferenceUpdate = true
-        referenceTrackId = null
+        clockPosition.onFlush()
         postedOutputFrames = 0L
         consumedOutputFrames.value = 0L
         resampler?.reset()
@@ -276,9 +289,7 @@ class WebAudioSpeaker(
         // rebuilding them would re-trigger the user-gesture gate on the next play (and the old
         // `initStarted = true` latch left every play after an end-of-setlist silent).
         flushSink()
-        referenceSampleRate = 0
-        referenceTrackId = null
-        needsReferenceUpdate = true
+        clockPosition.reset()
         // Reset the rate gate so the next play re-resets the (injected, fixed) resampler.
         currentInputRate = 0
         updateResamplerDebug(null)
@@ -312,11 +323,7 @@ class WebAudioSpeaker(
     // under suspend()), so position survives pause/seek without per-buffer tracking.
     override fun readSinkPositionMs(): Long {
         val ctx = audioContext ?: return 0L
-        val rate = referenceSampleRate
-        if (rate <= 0) return 0L
-        val elapsedSeconds = (ctx.currentTime - referenceContextTime).coerceAtLeast(0.0)
-        val frame = referenceTrackFrame + (elapsedSeconds * rate).toLong()
-        return frame * MILLIS_PER_SECOND / rate
+        return clockPosition.positionMs(ctx.currentTime)
     }
 
     // ---- initialization ----
@@ -499,14 +506,19 @@ class WebAudioSpeaker(
         const val ACTIVATION_LISTENER_CAPTURE = true
         const val MILLIS_PER_SECOND = 1_000L
 
+        const val SUSPENDED_REASON =
+            "the AudioContext is suspended (the browser blocked playback; press play again)"
+
         /** One worklet init attempt (module fetch + node + resume). The retry gets its own budget. */
         const val INIT_TIMEOUT_MS = 4_000L
 
         /** Backstop around the full (initial + retry) preparation while the consume loop waits. */
         const val READY_WAIT_TIMEOUT_MS = 12_000L
 
-        /** How long a full worklet queue may stay full before the sink is considered stalled. */
-        const val CAPACITY_WAIT_TIMEOUT_MS = 10_000L
+        /** How long a suspended context may take to resume, and a full worklet queue may stay full, before
+         *  the sink is considered stalled. Well below the director's stall guard, which would blame the
+         *  track and skip it: the generator falls silent as soon as the speaker stops taking buffers. */
+        const val OUTPUT_WAIT_TIMEOUT_MS = STALL_TIMEOUT_MS - 2_000L
 
         // Target queue depth in OUTPUT (context-rate) frames — ~1 second at 48 kHz. Large enough
         // that the worklet has audio to play through significant main-thread stalls (e.g. Coil image

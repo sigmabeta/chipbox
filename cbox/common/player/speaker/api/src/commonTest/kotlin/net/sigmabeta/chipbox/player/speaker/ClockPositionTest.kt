@@ -1,0 +1,59 @@
+package net.sigmabeta.chipbox.player.speaker
+
+import kotlin.test.Test
+import kotlin.test.assertEquals
+
+class ClockPositionTest {
+
+    @Test
+    fun `the position runs with the clock however far ahead buffers are queued`() {
+        val position = ClockPosition()
+        position.onBuffer(trackId = 1L, frameIndex = 0L, RATE, nowSeconds = 10.0)
+        position.onBuffer(trackId = 1L, frameIndex = 48_000L, RATE, nowSeconds = 10.0)
+
+        assertEquals(2_500L, position.positionMs(nowSeconds = 12.5))
+    }
+
+    @Test
+    fun `another track starts from its own beginning`() {
+        val position = ClockPosition()
+        position.onBuffer(trackId = 1L, frameIndex = 0L, RATE, nowSeconds = 10.0)
+        position.onBuffer(trackId = 2L, frameIndex = 0L, RATE, nowSeconds = 70.0)
+
+        assertEquals(1_000L, position.positionMs(nowSeconds = 71.0))
+    }
+
+    @Test
+    fun `the same track starting over starts from its beginning`() {
+        val position = ClockPosition()
+        position.onBuffer(trackId = 1L, frameIndex = 0L, RATE, nowSeconds = 10.0)
+        position.onBuffer(trackId = 1L, frameIndex = 2_048L, RATE, nowSeconds = 10.1)
+        position.onBuffer(trackId = 1L, frameIndex = 0L, RATE, nowSeconds = 70.0)
+
+        assertEquals(1_000L, position.positionMs(nowSeconds = 71.0))
+    }
+
+    @Test
+    fun `after a flush the position is that of the next buffer`() {
+        val position = ClockPosition()
+        position.onBuffer(trackId = 1L, frameIndex = 0L, RATE, nowSeconds = 10.0)
+        position.onFlush()
+        position.onBuffer(trackId = 1L, frameIndex = RATE * 30L, RATE, nowSeconds = 20.0)
+
+        assertEquals(31_000L, position.positionMs(nowSeconds = 21.0))
+    }
+
+    @Test
+    fun `there is no position before the first buffer nor after a reset`() {
+        val position = ClockPosition()
+        assertEquals(0L, position.positionMs(nowSeconds = 5.0))
+        position.onBuffer(trackId = 1L, frameIndex = 0L, RATE, nowSeconds = 10.0)
+        position.reset()
+
+        assertEquals(0L, position.positionMs(nowSeconds = 20.0))
+    }
+
+    private companion object {
+        const val RATE = 44_100
+    }
+}

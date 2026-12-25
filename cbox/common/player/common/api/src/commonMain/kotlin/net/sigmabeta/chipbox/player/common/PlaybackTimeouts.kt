@@ -6,7 +6,8 @@ package net.sigmabeta.chipbox.player.common
  *
  * Two concerns share it:
  *  - the director's stall guard (the generator making no progress — no audio produced and, during
- *    a render-ahead wait, no advancing watermark), and
+ *    a render-ahead wait, no advancing watermark) once it has the track open; opening one may take
+ *    longer, and
  *  - the shared [SilenceTracker] silence rule: this much continuous digital silence means the
  *    track has no more audio — abort with [NO_AUDIO_ERROR_MESSAGE] if no audible frame has
  *    played yet, or end the track once audio has started. A caller trims by dropping whole held
