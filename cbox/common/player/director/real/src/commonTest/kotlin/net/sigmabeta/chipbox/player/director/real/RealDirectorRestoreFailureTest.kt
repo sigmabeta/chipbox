@@ -5,6 +5,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import net.sigmabeta.chipbox.player.common.PlaybackErrorReason
@@ -240,6 +241,31 @@ class RealDirectorRestoreFailureTest {
         harness.request(SessionRequest.Play)
         harness.load(2L)
 
+        assertEquals(listOf(OFFSET_MS, OFFSET_MS), harness.generator.seekCalls)
+        persister.release()
+        harness.release()
+    }
+
+    @Test
+    fun `an output that can't be opened for a restored track keeps the offset`() = runTest {
+        val buffers = QueuedBuffers()
+        val harness = DirectorHarness(
+            scope = this,
+            wrapSpeaker = { BrokenSpeaker(buffers, UnconfinedTestDispatcher(testScheduler)) },
+        )
+        val store = FakePlaybackSessionStore(SNAPSHOT)
+        val persister = harness.persister(store)
+        persister.restore()
+        harness.load(2L)
+
+        harness.request(SessionRequest.Play)
+        buffers.queue(trackId = 2L, frameIndex = 44_100L * 22)
+
+        assertEquals(PlayerState.ERROR, harness.state())
+        assertEquals(OFFSET_MS, harness.playback().position)
+        assertEquals(SNAPSHOT, store.stored)
+        harness.request(SessionRequest.Play)
+        harness.load(2L)
         assertEquals(listOf(OFFSET_MS, OFFSET_MS), harness.generator.seekCalls)
         persister.release()
         harness.release()

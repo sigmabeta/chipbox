@@ -331,12 +331,6 @@ abstract class BaseSpeaker(
                     emitTrackChangeIfNeeded(audioBuffer)
                 }
 
-                val playingEvent = SpeakerEvent.Playing(refreshPositionMs())
-                updateDebug {
-                    it.copy(lastEvent = playingEvent, positionMs = playingEvent.positionMs)
-                }
-                eventSink.emit(playingEvent)
-
                 if (!sameDouble(audioBuffer.loudnessLufs, appliedNormalizationLufs) ||
                     !sameDouble(audioBuffer.truePeakDbtp, appliedNormalizationTruePeakDbtp)
                 ) {
@@ -359,6 +353,15 @@ abstract class BaseSpeaker(
 
                 onAudioReceived(audioBuffer)
                 bufferManager.recycleShortArray(audioBuffer.data)
+
+                // Only now, since the first buffer is what opens the output: if that failed, the sink has
+                // reported its error by now, and nothing was heard.
+                val playingEvent = SpeakerEvent.Playing(refreshPositionMs())
+                updateDebug {
+                    it.copy(lastEvent = playingEvent, positionMs = playingEvent.positionMs)
+                }
+                eventSink.emit(playingEvent)
+
                 // Throttle the loop to actual playback rate. Sinks whose `onAudioReceived` already
                 // blocks (e.g. AudioOutputSpeaker's queue write) leave this as a no-op; sinks with an
                 // unbounded downstream queue (WebAudioSpeaker → AudioWorklet via postMessage)

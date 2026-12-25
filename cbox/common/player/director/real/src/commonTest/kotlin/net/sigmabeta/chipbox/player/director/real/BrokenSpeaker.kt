@@ -1,0 +1,39 @@
+package net.sigmabeta.chipbox.player.director.real
+
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.channels.Channel
+import net.sigmabeta.chipbox.player.buffer.AudioBuffer
+import net.sigmabeta.chipbox.player.buffer.ConsumerBufferManager
+import net.sigmabeta.chipbox.player.speaker.BaseSpeaker
+import net.sigmabeta.sage.logging.BluntHatchet
+
+/** The real consume loop over an output that can't be opened: it fails on the first buffer it is given,
+ *  as the device sinks do. */
+internal class BrokenSpeaker(
+    val buffers: QueuedBuffers,
+    dispatcher: CoroutineDispatcher,
+) : BaseSpeaker(buffers, BluntHatchet(), dispatcher) {
+    override fun onAudioReceived(audio: AudioBuffer) = emitError("Audio output unavailable")
+
+    override fun teardown() = Unit
+}
+
+internal class QueuedBuffers : ConsumerBufferManager {
+    private val full = Channel<AudioBuffer>(Channel.UNLIMITED)
+
+    suspend fun queue(trackId: Long, frameIndex: Long) = full.send(
+        AudioBuffer(trackId, sampleRate = 44_100, frameIndex, ShortArray(4), fadeStartMs = 60_000L, fadeLengthMs = 0L),
+    )
+
+    override fun checkForNextAudioBuffer(): AudioBuffer? = full.tryReceive().getOrNull()
+
+    override suspend fun waitForNextAudioBuffer(): AudioBuffer = full.receive()
+
+    override suspend fun recycleShortArray(data: ShortArray) = Unit
+
+    override suspend fun drain() {
+        while (full.tryReceive().isSuccess) {
+            // draining
+        }
+    }
+}

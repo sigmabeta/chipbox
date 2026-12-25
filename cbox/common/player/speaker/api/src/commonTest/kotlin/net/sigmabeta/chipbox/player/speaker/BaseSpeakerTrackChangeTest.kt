@@ -86,11 +86,23 @@ class BaseSpeakerTrackChangeTest {
         speaker.release()
     }
 
+    @Test
+    fun `a buffer is reported as playing only once the sink has taken it`() = runTest {
+        val speaker = newSpeaker()
+        speaker.isBroken = true
+        speaker.play()
+
+        speaker.buffers.queue(trackId = 1L, frameIndex = 0L)
+
+        assertEquals(SpeakerEvent.Error("no output"), speaker.events.first { it !is SpeakerEvent.Buffering })
+        speaker.release()
+    }
+
     private fun TestScope.newSpeaker(): RecordingSpeaker {
         val dispatcher = UnconfinedTestDispatcher(testScheduler)
         val speaker = RecordingSpeaker(QueuedBuffers(), dispatcher)
         backgroundScope.launch(dispatcher) {
-            speaker.events().collect { if (it is SpeakerEvent.TrackChange) speaker.trackChanges += it.trackId }
+            speaker.events().collect { speaker.events += it }
         }
         return speaker
     }
@@ -99,9 +111,13 @@ class BaseSpeakerTrackChangeTest {
         val buffers: QueuedBuffers,
         dispatcher: CoroutineDispatcher,
     ) : BaseSpeaker(buffers, BluntHatchet(), dispatcher) {
-        val trackChanges = mutableListOf<Long>()
+        val events = mutableListOf<SpeakerEvent>()
+        val trackChanges get() = events.filterIsInstance<SpeakerEvent.TrackChange>().map { it.trackId }
+        var isBroken = false
 
-        override fun onAudioReceived(audio: AudioBuffer) = Unit
+        override fun onAudioReceived(audio: AudioBuffer) {
+            if (isBroken) emitError("no output")
+        }
 
         override fun teardown() = Unit
     }

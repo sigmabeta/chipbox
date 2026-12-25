@@ -132,7 +132,7 @@ class WebAudioSpeaker(
 
     override suspend fun awaitSinkReady(): Boolean {
         val current = initState.value
-        if (current.isReady) return true
+        if (current.isReady) return awaitContextRunning()
 
         // Defensive: if playback was started through a path that did not go through the gesture
         // seam, start initialization here rather than waiting for an init that was never begun.
@@ -156,6 +156,26 @@ class WebAudioSpeaker(
             return false
         }
         return settled.isReady
+    }
+
+    /** A context that is suspended takes buffers without playing them, which would be reported as playing.
+     *  Wait for the browser to resume it, as long as [awaitSinkCapacity] would. */
+    private suspend fun awaitContextRunning(): Boolean {
+        val ctx = audioContext
+        if (ctx == null || ctx.state != "suspended") return true
+        val resumed = try {
+            withTimeoutOrNull(CAPACITY_WAIT_TIMEOUT_MS) {
+                ctx.resume().await("AudioContext.resume")
+                true
+            }
+        } catch (t: CancellationException) {
+            throw t
+        } catch (t: Throwable) {
+            hatchet.w("WebAudioSpeaker: ${t.message}")
+            null
+        }
+        if (resumed == null) emitError("Audio output stalled: $SUSPENDED_REASON.")
+        return resumed != null
     }
 
     override fun onAudioReceived(audio: AudioBuffer) {
@@ -235,7 +255,7 @@ class WebAudioSpeaker(
         }
         if (caughtUp == null) {
             val reason = when (audioContext?.state) {
-                "suspended" -> "the AudioContext is suspended (the browser blocked playback; press play again)"
+                "suspended" -> SUSPENDED_REASON
                 "closed" -> "the AudioContext was closed"
                 else -> "the audio worklet stopped reporting progress"
             }
@@ -498,6 +518,9 @@ class WebAudioSpeaker(
         /** Capture phase, so a handler that stops propagation cannot hide the activation. */
         const val ACTIVATION_LISTENER_CAPTURE = true
         const val MILLIS_PER_SECOND = 1_000L
+
+        const val SUSPENDED_REASON =
+            "the AudioContext is suspended (the browser blocked playback; press play again)"
 
         /** One worklet init attempt (module fetch + node + resume). The retry gets its own budget. */
         const val INIT_TIMEOUT_MS = 4_000L

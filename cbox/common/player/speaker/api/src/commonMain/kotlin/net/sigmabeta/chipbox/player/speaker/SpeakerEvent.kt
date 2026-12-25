@@ -22,9 +22,10 @@ sealed class SpeakerEvent {
      *  the moment of the underrun. */
     data class Buffering(val positionMs: Long) : SpeakerEvent()
 
-    /** A buffer was successfully written to the sink. [positionMs] is sampled right before the
-     *  write, so consecutive Playing emissions carry monotonically advancing positions — this
-     *  also keeps `distinctUntilChanged()` from collapsing them, so playback-state observers
-     *  see live position updates instead of one stuck value. */
+    /** A buffer was written to the sink. When that is what failed, [Error] comes first.
+     *  [positionMs] is sampled right after the write, so consecutive Playing emissions
+     *  carry monotonically advancing positions — this also keeps `distinctUntilChanged()` from
+     *  collapsing them, so playback-state observers see live position updates instead of one
+     *  stuck value. */
     data class Playing(val positionMs: Long) : SpeakerEvent()
 }
