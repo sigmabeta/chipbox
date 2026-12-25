@@ -65,17 +65,82 @@ class BaseGeneratorSeekTest {
         rig.generator.release()
     }
 
+    // ---- a seek that lands while a buffer is being read ----
+
+    @Test
+    fun `a seek back while the end is being read goes on from there`() = runTest {
+        val rig = Rig(this)
+        rig.start(1L)
+        rig.generator.seek(5_000L)
+
+        rig.source.duringNextRead = { assertTrue(rig.generator.seek(0L)) }
+        rig.takeBuffer()
+
+        assertEquals(emptyList(), rig.errors)
+        assertEquals(listOf(0L to 0L, 0L to 0L), rig.sent)
+        assertEquals(0, rig.trackChanges)
+        rig.generator.release()
+    }
+
+    @Test
+    fun `a buffer read across a seek is read again from the target`() = runTest {
+        val rig = Rig(this)
+        rig.start(1L)
+
+        rig.source.duringNextRead = { rig.generator.seek(500L) }
+        rig.takeBuffer()
+        rig.takeBuffer()
+
+        assertEquals(listOf(0L to 0L, 22_050L to 22_050L, 22_054L to 22_054L), rig.sent)
+        rig.generator.release()
+    }
+
+    @Test
+    fun `a seek past the end leaves nothing of a buffer being read`() = runTest {
+        val rig = Rig(this)
+        rig.start(1L)
+
+        rig.source.duringNextRead = { rig.generator.seek(5_000L) }
+        rig.takeBuffer()
+
+        assertEquals(listOf(0L to 0L, 220_500L to -AUDIBLE), rig.sent, "the last one is silent")
+        assertEquals(1, rig.trackChanges)
+        rig.generator.release()
+    }
+
+    @Test
+    fun `a source with nothing to give still fails once after a seek`() = runTest {
+        val rig = Rig(this)
+        rig.start(1L)
+
+        rig.source.isEmpty = true
+        rig.source.duringNextRead = { rig.generator.seek(500L) }
+        rig.takeBuffer()
+
+        assertEquals(listOf("Source returned 0 frames."), rig.errors)
+        assertEquals(listOf(0L to 0L), rig.sent)
+        rig.generator.release()
+    }
+
     /** A generator with a buffer pool of one, so that it goes on only when that is taken. */
     private class Rig(private val scope: TestScope) {
         private val pool = OneBufferPool()
+        private val testGenerator = TestGenerator(pool, StandardTestDispatcher(scope.testScheduler))
+        val generator: Generator = testGenerator
+        val source get() = testGenerator.source
+        val errors = mutableListOf<String>()
         var trackChanges = 0
             private set
 
-        val generator: Generator = TestGenerator(pool, StandardTestDispatcher(scope.testScheduler))
+        /** The frame each buffer was sent as, and the one its audio is from. */
+        val sent get() = pool.sent.map { it.frameIndex to it.data[0].toLong() - AUDIBLE }
 
         init {
             scope.backgroundScope.launch(UnconfinedTestDispatcher(scope.testScheduler)) {
-                generator.events().collect { if (it is GeneratorEvent.TrackChange) trackChanges++ }
+                generator.events().collect {
+                    if (it is GeneratorEvent.TrackChange) trackChanges++
+                    if (it is GeneratorEvent.Error) errors += it.message
+                }
             }
         }
 
@@ -101,21 +166,30 @@ class BaseGeneratorSeekTest {
         BluntHatchet(),
         dispatcher,
     ) {
+        lateinit var source: OneSecondSource
+
         override val pcmSourceFactory = object : PcmTrackSource.Factory {
             override val requiresContent = false
-            override suspend fun open(track: Track, bytes: ByteArray): PcmTrackSource = OneSecondSource()
+            override suspend fun open(track: Track, bytes: ByteArray): PcmTrackSource =
+                OneSecondSource().also { source = it }
         }
     }
 
+    /** Every sample is [AUDIBLE] more than the number of the frame its read starts at. */
     private class OneSecondSource : PcmTrackSource {
         private var cursor = 0L
+        var isEmpty = false
+
+        /** Runs once, before the cursor moves past what was read. */
+        var duringNextRead: (suspend () -> Unit)? = null
         override val sampleRate = 44_100
         override val totalFrames = 44_100L
         override val isOver get() = cursor >= totalFrames
 
         override suspend fun readFrames(buffer: ShortArray): Int {
-            val frames = (totalFrames - cursor).coerceIn(0L, buffer.size / 2L).toInt()
-            buffer.fill(1_000)
+            val frames = if (isEmpty) 0 else (totalFrames - cursor).coerceIn(0L, buffer.size / 2L).toInt()
+            if (frames > 0) buffer.fill((cursor + AUDIBLE).toShort())
+            duringNextRead?.also { duringNextRead = null }?.invoke()
             cursor += frames
             return frames
         }
@@ -131,6 +205,7 @@ class BaseGeneratorSeekTest {
 
     private class OneBufferPool : ProducerBufferManager {
         private val empty = Channel<ShortArray>(Channel.UNLIMITED)
+        val sent = mutableListOf<AudioBuffer>()
 
         fun giveBack() = empty.trySend(ShortArray(8))
 
@@ -141,12 +216,17 @@ class BaseGeneratorSeekTest {
 
         override suspend fun getNextEmptyBuffer(): ShortArray = empty.receive()
 
-        override suspend fun sendAudioBuffer(audioBuffer: AudioBuffer) = Unit
+        override suspend fun sendAudioBuffer(audioBuffer: AudioBuffer) {
+            sent += audioBuffer
+        }
 
         override suspend fun reset() = Unit
     }
 
     private companion object {
+        /** Loud enough not to be trimmed as leading silence. */
+        const val AUDIBLE = 1_000L
+
         fun trackOf(id: Long) = Track(
             id = id,
             path = "/library/$id.psf",
