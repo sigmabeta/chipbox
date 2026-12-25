@@ -46,8 +46,8 @@ if [ -f sage/README.md ]; then
     warn "sage is at ${checked:0:8} but the superproject records ${recorded:0:8}"
     warn "pull latest per AGENTS.md; if the new tip breaks the build, flag it before other work"
   fi
-  # `git submodule update --remote` follows the branch pinned in .gitmodules. Catch a checkout that
-  # is behind that branch (e.g. an old `main` left over from before it was synced with `beta`).
+  # `git submodule update --remote` follows the branch pinned in .gitmodules, or the remote default
+  # branch (main) when no branch is pinned. Catch a checkout that is behind it.
   sage_branch="$(git config -f .gitmodules --get submodule.sage.branch 2>/dev/null || echo main)"
   sage_tip="$(git -C sage rev-parse --verify --quiet "origin/$sage_branch" 2>/dev/null || true)"
   if [ -n "$checked" ] && [ -n "$sage_tip" ] && [ "$checked" != "$sage_tip" ] \
@@ -73,20 +73,21 @@ fi
 if [ -n "$java_bin" ]; then
   jv="$("$java_bin" -version 2>&1 | head -1)"
   if printf '%s' "$jv" | grep -q 'version "'; then
-    ok "java: $jv"
-    case "$jv" in
-      *\"21.*|*\"22.*|*\"23.*|*\"24.*|*\"25.*) : ;;
-      *) warn "JDK 21+ expected by the Android/JVM builds (found: $jv)" ;;
-    esac
+    java_major="$(printf '%s' "$jv" | sed -n 's/.*version "\([0-9]*\).*/\1/p')"
+    if [ "${java_major:-0}" -ge 25 ]; then
+      ok "java: $jv"
+    else
+      fail "the build needs JDK 25 or newer (found: $jv at $java_bin); set JAVA_HOME to one"
+    fi
   else
-    fail "java at $java_bin is not usable ($jv); set JAVA_HOME to a JDK 21"
+    fail "java at $java_bin is not usable ($jv); set JAVA_HOME to a JDK 25"
     if [ -d "$HOME/.gradle/jdks" ]; then
       hint="$(find "$HOME/.gradle/jdks" -maxdepth 5 -path '*/Contents/Home' -type d 2>/dev/null | head -1)"
       [ -n "$hint" ] && printf '        try: export JAVA_HOME="%s"\n' "$hint"
     fi
   fi
 else
-  fail "no java on PATH or JAVA_HOME (install JDK 21 and export JAVA_HOME)"
+  fail "no java on PATH or JAVA_HOME (install JDK 25 or newer and export JAVA_HOME)"
 fi
 gradle_version="$(./gradlew --version 2>/dev/null | awk '/^Gradle / {print $2; exit}')"
 if [ -x ./gradlew ] && [ -n "$gradle_version" ]; then

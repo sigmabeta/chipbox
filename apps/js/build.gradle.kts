@@ -14,6 +14,51 @@ plugins {
     alias(libs.plugins.kotlin.serialization)
 }
 
+// The emulator worker bundle (`chipbox-worker.js`, built by apps/js-worker) ships inside this app's
+// distributions, because `sage.server.web` serves exactly one browser app's distribution. It is
+// resolved as a variant of apps/js-worker (production for jsBrowserDistribution, development for the
+// development distribution and the dev server), so this project holds no reference to that
+// project's tasks or build directory, and it joins at the distribution Sync, after webpack, so the
+// compile and webpack tasks stay cacheable. The names and attributes match the consumable
+// configurations in apps/js-worker/build.gradle.kts.
+val emulatorWorkerBundleUsage = objects.named<Usage>("chipbox-emulator-worker-bundle")
+val emulatorWorkerBundleFlavour = Attribute.of("net.sigmabeta.chipbox.emulatorWorker.flavour", String::class.java)
+val emulatorWorker = configurations.dependencyScope("emulatorWorker") {
+    description = "The emulator worker project, whose bundles the distributions resolve."
+}
+dependencies {
+    emulatorWorker(projects.apps.jsWorker)
+}
+val emulatorWorkerBundles = listOf("production", "development").associateWith { flavour ->
+    configurations.resolvable("${flavour}EmulatorWorkerBundle") {
+        description = "The $flavour emulator worker bundle, from apps/js-worker."
+        extendsFrom(emulatorWorker.get())
+        attributes {
+            attribute(Usage.USAGE_ATTRIBUTE, emulatorWorkerBundleUsage)
+            attribute(emulatorWorkerBundleFlavour, flavour)
+        }
+    }
+}
+// Only the bundle and its source map: the worker's distribution holds nothing else worth serving.
+val emulatorWorkerFiles = listOf("chipbox-worker.js", "chipbox-worker.js.map")
+tasks.named { it == "jsBrowserDistribution" }.configureEach {
+    (this as Sync).from(emulatorWorkerBundles.getValue("production")) { include(emulatorWorkerFiles) }
+}
+tasks.named { it == "jsBrowserDevelopmentExecutableDistribution" }.configureEach {
+    (this as Sync).from(emulatorWorkerBundles.getValue("development")) { include(emulatorWorkerFiles) }
+}
+// The dev server serves the development worker bundle from its own directory, as sage.js.app does
+// for build-info.js. Captures only a FileCollection and the task, so it is configuration-cache safe.
+tasks.named<org.jetbrains.kotlin.gradle.targets.js.webpack.KotlinWebpack>("jsBrowserDevelopmentRun") {
+    val workerBundle: FileCollection = files(emulatorWorkerBundles.getValue("development"))
+    inputs.files(workerBundle).withPropertyName("emulatorWorkerBundle")
+    doFirst {
+        val devServer = devServerProperty.orNull
+            ?: error("$name has no devServer configuration, so chipbox-worker.js would not be served.")
+        devServer.static(workerBundle.singleFile.absolutePath)
+    }
+}
+
 // Build identity for the browser app. The Settings/About rows read `AppInfo`, which on JS comes from
 // the generated `WebBuildInfo` object (the twin of Android's BuildConfig fields). Its values aren't
 // compiled in: it reads them at runtime from `build-info.js`, which SAGE generates on every build into
@@ -28,6 +73,9 @@ sageJsApp {
     buildInfoPackage.set("net.sigmabeta.chipbox.js")
     overrideEnvironmentPrefix.set("CHIPBOX_BUILD")
     overridePropertyPrefix.set("chipbox.build")
+    // telemetry-config.js: where a published bundle sends Telemetry. Blank, and the app silent, unless
+    // the build was given SAGE_TELEMETRY_BUILD_URL and SAGE_TELEMETRY_BUILD_TOKEN.
+    telemetryEndpoint = true
 }
 
 // Sister to apps/jvm + apps/android, but browser-only. sage.kmp / sage.compose.kmp aren't applied
@@ -60,6 +108,9 @@ sageJsEmscripten {
     sharedSources.from(isolated.rootProject.projectDirectory.dir("cbox/native/native-common"))
     // The pinned emsdk version: a compiler bump invalidates every cache entry.
     sdkVersionFile.set(isolated.rootProject.projectDirectory.file("docker/emsdk-version"))
+    // `verifyWebBundle` (below) builds the bundle too, so requesting it must also make
+    // jsProcessResources wait for copyEmulatorWasm. This extends SAGE's defaults, which cover the
+    // webpack, distribution and dev server tasks.
     bundleTaskNameParts.add("verifyWebBundle")
     modulesFrom(layout.projectDirectory.file("wasm-emulators.txt"))
 }
@@ -68,8 +119,9 @@ sageJsEmscripten {
 // plus the app entry points. Runs as a normal Gradle task and mirrors
 // scripts/ci/verify-web-bundle.sh, which CI/Docker invoke directly.
 tasks.register("verifyWebBundle") {
-    description = "Asserts the production web bundle contains index.html, chipbox.js, build-info.js, and all " +
-        "nine emulator loader/WASM pairs."
+    description = "Asserts the production web bundle contains index.html, chipbox.js, build-info.js, " +
+        "telemetry-config.js, the emulator worker bundle chipbox-worker.js (without Skiko), and " +
+        "all nine emulator loader/WASM pairs."
     group = "verification"
     dependsOn("jsBrowserDistribution")
     val distDir = layout.buildDirectory.dir("dist/js/productionExecutable")
@@ -79,6 +131,8 @@ tasks.register("verifyWebBundle") {
         add("index.html")
         add("chipbox.js")
         add("build-info.js")
+        add("telemetry-config.js")
+        add("chipbox-worker.js")
         emulators.forEach {
             add("wasm/${it.output}.js")
             add("wasm/${it.output}.wasm")
@@ -88,7 +142,14 @@ tasks.register("verifyWebBundle") {
         val dir = distDir.get().asFile
         val missing = requiredFiles.filterNot { File(dir, it).isFile }
         check(missing.isEmpty()) { "Web bundle at $dir is missing: ${missing.joinToString()}" }
-        logger.lifecycle("Web bundle OK: index.html + chipbox.js + build-info.js + $emulatorCount loader/WASM pairs.")
+        val worker = File(dir, "chipbox-worker.js")
+        check(!worker.readText().contains("skiko", ignoreCase = true)) {
+            "chipbox-worker.js contains Skiko; the emulator worker bundle must stay free of Compose/Skiko"
+        }
+        logger.lifecycle(
+            "Web bundle OK: index.html + chipbox.js + build-info.js + telemetry-config.js + chipbox-worker.js + " +
+                "$emulatorCount loader/WASM pairs.",
+        )
     }
 }
 
@@ -105,6 +166,7 @@ kotlin {
                 implementation(projects.cbox.common.strings.real)
                 implementation(projects.cbox.common.strings.api)
                 implementation(libs.sage.common.ui.strings)
+                implementation(libs.sage.common.ui.stringResources)
 
                 // Library data comes from the chipbox-server JSON API via RemoteRepository (see
                 // jsMain/.../repository/RemoteRepository.kt). The other fakes stay because the
@@ -139,6 +201,8 @@ kotlin {
                 implementation(projects.cbox.common.player.persistence.api)
                 implementation(projects.cbox.common.player.persistence.real)
                 implementation(projects.cbox.common.player.emulators.api)
+                // The WASM emulators and their module loader, shared with the emulator worker.
+                implementation(projects.cbox.web.emulators)
                 implementation(projects.cbox.common.player.buffer.api)
                 implementation(projects.cbox.common.player.buffer.real)
                 implementation(projects.cbox.common.player.generator.real)
@@ -149,11 +213,13 @@ kotlin {
                 implementation(projects.cbox.common.player.resampler.real)
                 implementation(projects.cbox.common.settings.api)
                 implementation(projects.cbox.common.settings.real)
+                implementation(libs.sage.common.settings.general)
                 implementation(projects.cbox.common.notif.api)
                 implementation(projects.cbox.common.notif.real)
-                implementation(projects.cbox.common.crash.api)
+                implementation(libs.sage.common.crash)
                 implementation(projects.cbox.common.debug.api)
                 implementation(projects.cbox.common.debug.real)
+                implementation(libs.sage.common.debug)
                 // sage's `Storage` interface — SAGE's `LocalStorageStorage` implements it for the
                 // browser so the commonMain `RealChipboxSettingsManager` / `RealDebugSettingsManager`
                 // drop in unchanged. Persistence is `window.localStorage`.
@@ -197,6 +263,8 @@ kotlin {
                 implementation(libs.sage.common.viewmodel.factory)
                 implementation(libs.sage.common.coroutines.bindings)
                 implementation(libs.sage.common.analytics)
+                // Telemetry, minus the browser's own parts (WebTelemetryBindings).
+                implementation(projects.cbox.common.telemetry)
                 implementation(libs.sage.common.logging)
                 implementation(libs.sage.common.appinfo)
                 implementation(libs.sage.common.ui.perfCompose)

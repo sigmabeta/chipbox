@@ -1,10 +1,12 @@
 package net.sigmabeta.chipbox.cli
 
 import net.sigmabeta.chipbox.strings.api.ChipboxStringId
+import net.sigmabeta.chipbox.strings.api.chipboxStringIds
+import net.sigmabeta.sage.tui.TuiStrings
 import net.sigmabeta.sage.ui.MapStringProvider
-import net.sigmabeta.sage.ui.SageComponentStringId
 import net.sigmabeta.sage.ui.SageStringId
 import net.sigmabeta.sage.ui.StringProvider
+import net.sigmabeta.sage.ui.stringResourceKey
 import java.net.JarURLConnection
 import java.net.URL
 import java.nio.file.Files
@@ -14,7 +16,7 @@ import java.util.jar.JarFile
 
 /**
  * Builds the CLI's [StringProvider] by reading Compose Resources' packaged `.cvr` files directly off
- * the classpath, instead of going through strings.real's `loadChipboxStrings()` -> Compose
+ * the classpath, instead of going through SAGE's Compose-resources string loader -> Compose
  * `getString()`.
  *
  * Why bother: on the JVM, `getString()` decides which qualified variant to return by calling
@@ -31,12 +33,12 @@ import java.util.jar.JarFile
  * `string` rows — no plurals, arrays, or qualifier variants — so a line parser is sufficient.
  */
 fun cliClasspathStringProvider(): StringProvider =
-    MapStringProvider(loadChipboxStringsFromCvr())
+    MapStringProvider(assembleCliStrings(loadCvrStringsFromClasspath()))
 
 private const val VALUES_DIR =
     "composeResources/net.sigmabeta.chipbox.common.strings.real.generated.resources/values"
 
-private fun loadChipboxStringsFromCvr(): Map<SageStringId, String> {
+private fun loadCvrStringsFromClasspath(): Map<String, String> {
     val loader = CvrAnchor::class.java.classLoader
         ?: error("No classloader available to read packaged .cvr strings")
 
@@ -46,18 +48,23 @@ private fun loadChipboxStringsFromCvr(): Map<SageStringId, String> {
             ?: continue
         parseCvr(text, byKey)
     }
+    return byKey
+}
 
+/**
+ * Resolves every app and SAGE renderer string from the packaged `.cvr` table and layers SAGE's shared
+ * terminal vocabulary ([TuiStrings.english]) on top, since it is shared code rather than app
+ * resources. The merge is a pure step so the wiring can be tested without a terminal or classpath.
+ */
+internal fun assembleCliStrings(byKey: Map<String, String>): Map<SageStringId, String> {
     // Build a Map<SageStringId, String> explicitly: associateWith here would let the declared
     // SageStringId key type drive the element type to SageStringId (which has no `name`).
     val strings = mutableMapOf<SageStringId, String>()
-    for (id in ChipboxStringId.entries) {
-        val key = id.name.lowercase()
-        strings[id] = byKey[key] ?: error("Missing string for ${id.name} (key '$key') in packaged .cvr files")
+    for (id in chipboxStringIds) {
+        val key = id.stringResourceKey()
+        strings[id] = byKey[key] ?: error("Missing string for $id (key '$key') in packaged .cvr files")
     }
-    for (id in SageComponentStringId.entries) {
-        val key = id.name.lowercase()
-        strings[id] = byKey[key] ?: error("Missing string for ${id.name} (key '$key') in packaged .cvr files")
-    }
+    strings.putAll(TuiStrings.english)
     return strings
 }
 

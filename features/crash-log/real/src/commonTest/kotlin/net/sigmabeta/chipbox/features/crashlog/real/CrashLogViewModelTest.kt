@@ -7,10 +7,10 @@ import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
-import net.sigmabeta.chipbox.crash.CrashReport
-import net.sigmabeta.chipbox.crash.CrashReportStore
 import net.sigmabeta.sage.components.CollapsibleDetailsListModel
 import net.sigmabeta.sage.components.EmptyStateListModel
+import net.sigmabeta.sage.crash.CrashReport
+import net.sigmabeta.sage.crash.CrashReportStore
 import net.sigmabeta.sage.logging.BluntHatchet
 import net.sigmabeta.sage.testing.FakeStringProvider
 import kotlin.test.AfterTest

@@ -17,6 +17,7 @@ kotlin {
                 implementation(projects.cbox.common.models.api)
                 implementation(projects.cbox.common.player.common.api)
                 implementation(projects.cbox.common.player.director.api)
+                implementation(projects.cbox.common.telemetry)
 
                 implementation(projects.features.gameDetail.api)
                 implementation(projects.features.playlists.api)

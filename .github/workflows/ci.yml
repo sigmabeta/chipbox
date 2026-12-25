@@ -31,11 +31,13 @@ jobs:
     # chipbox's own run around Gradle as pre/post scripts. Secrets are listed one by one, never inherited.
     permissions:
       contents: read
-    uses: sigmabeta/sage/.github/workflows/static-analysis.yml@v14
+    uses: sigmabeta/sage/.github/workflows/static-analysis.yml@v15
     with:
       # No Paparazzi here: the LFS objects are only the goldens, so skip the fetch.
       lfs: 'false'
-      tasks: ktlintCheck detekt
+      # buildLogicLint: ktlint + detekt over the included build-logic build, which the
+      # task-name selectors before it don't reach.
+      tasks: ktlintCheck detekt androidApiCheck buildLogicLint
       gradle-args: --continue --build-cache --no-daemon --max-workers=2 -Pchipbox.skipNative
       pre-script: |
         scripts/ci/verify-docker-release.sh
@@ -43,9 +45,13 @@ jobs:
       # The build identity reads `.git` files instead of launching a git process at configuration
       # time (build-logic/git, ticket 21). That fix only had a manual proof; this step is the gate:
       # a fake `git` first on PATH records any invocation while Gradle configures :apps:android and
-      # :benchmark, cold then configuration-cache-reused. Two config-only `help` runs — no SDK/NDK
+      # :device-bench, cold then configuration-cache-reused. Two config-only `help` runs — no SDK/NDK
       # (-Pchipbox.skipNative, like the lint step above), no device, no browser.
-      post-script: scripts/ci/verify-no-config-git.sh
+      # The second script sets a dummy Telemetry endpoint and checks that only the release build type
+      # carries it: a benchmark run must never send Telemetry.
+      post-script: |
+        scripts/ci/verify-no-config-git.sh
+        scripts/ci/verify-silent-benchmark.sh
       report-name: static-analysis-reports
       report-path: '**/build/reports/**'
       android-native: 'false'
@@ -55,19 +61,56 @@ jobs:
       cache-password: ${{ secrets.GRADLE_CACHE_PASSWORD }}
       cache-encryption-key: ${{ secrets.GRADLE_ENCRYPTION_KEY }}
 
+  js-lint:
+    # The JS-only modules (apps/js, apps/js-worker, cbox/web/emulators) exist only when
+    # -Psage.js=true, so static-analysis's ktlint/detekt never sees them. Lint exactly those
+    # modules in the web toolchain's mode on every pull request and push.
+    needs: static-analysis
+    runs-on: ubuntu-latest
+    steps:
+      - uses: sigmabeta/sage/.github/actions/setup@v15
+        with:
+          android-native: 'false'
+          lfs: 'false'
+          cache-url: ${{ vars.GRADLE_CACHE_URL }}
+          cache-user: ${{ secrets.GRADLE_CACHE_USER || 'ci' }}
+          cache-password: ${{ secrets.GRADLE_CACHE_PASSWORD }}
+          cache-encryption-key: ${{ secrets.GRADLE_ENCRYPTION_KEY }}
+      - name: Lint the JS-only modules
+        run: >-
+          ./gradlew
+          :apps:js:ktlintCheck :apps:js:detekt
+          :apps:js-worker:ktlintCheck :apps:js-worker:detekt
+          :cbox:web:emulators:ktlintCheck :cbox:web:emulators:detekt
+          -Psage.js=true -Dorg.gradle.isolated-projects=false
+          -Dorg.gradle.configureondemand=false --no-parallel
+          --continue --build-cache --no-daemon --max-workers=2 -Pchipbox.skipNative
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: js-lint-reports
+          path: '**/build/reports/**'
+
   web:
     # The browser app has its own toolchain: Kotlin/JS + webpack need Node/Yarn, the nine emulator
     # modules need a pinned Emscripten SDK, and the deployable artifact is the Docker image. Nothing
     # in the other jobs builds any of it, so a WASM/bundle/image break would otherwise only surface
     # in a release. SAGE's web workflow builds the bundle, the WASM and the server distribution once
-    # on the runner (one Gradle run, which also runs the server and JS-side tests), then builds the
-    # Dockerfile's `smoke` target from that distribution (no Gradle inside Docker) for linux/amd64
-    # and smokes it. Not pushed (no registry in v1). The release workflow builds the default
-    # `runtime` target from source.
+    # on the runner (one Gradle run), then builds the Dockerfile's `smoke` target from that
+    # distribution (no Gradle inside Docker) for linux/amd64 and smokes it. The server tests are
+    # plain JVM and run in the unit-test job, not here.
+    # Not pushed (no registry in v1). The release workflow builds the default `runtime` target from
+    # source.
+    #
+    # Only two modules have JS-only tests (:cbox:web:emulators and :cbox:common:player:cache:real), so
+    # pull requests run just those module-qualified jsNodeTest tasks. Every other module's
+    # jsNodeTest only re-runs commonTest that the unit-test job's jvmTest already covers, and
+    # linking all 32 JS test executables takes about two thirds of a cold web build, so the bare
+    # `jsNodeTest` runs only on pushes to main and workflow_dispatch.
     needs: static-analysis
     permissions:
       contents: read
-    uses: sigmabeta/sage/.github/workflows/web.yml@v14
+    uses: sigmabeta/sage/.github/workflows/web.yml@v15
     with:
       lfs: 'false'
       # The same pins the Dockerfile's build stage installs.
@@ -79,9 +122,14 @@ jobs:
       tool-cache-path: ~/emsdk
       tool-cache-key-files: docker/emsdk-version
       pre-build: scripts/ci/install-emsdk.sh
-      gradle-tasks: ':apps:js:verifyWebBundle :apps:server:installDist :apps:server:test jsNodeTest'
-      # --no-parallel avoids the cross-project npm configuration lock.
-      extra-gradle-args: -Pchipbox.skipNative --no-parallel
+      gradle-tasks: "${{ github.event_name == 'pull_request' && ':apps:js:verifyWebBundle :apps:server:installDist :cbox:web:emulators:jsNodeTest :cbox:common:player:cache:real:jsNodeTest' || ':apps:js:verifyWebBundle :apps:server:installDist jsNodeTest' }}"
+      # --no-parallel avoids the cross-project npm configuration lock. Both daemons are capped at 4 GB
+      # (gradle.properties), so SAGE's link service caps concurrent JS test-executable links at two
+      # (~1.5-2 GB of live heap, about half the old peak with four links at once). The 4 GB cap holds
+      # here too; a job that needs more memory runs fewer things at once instead of raising it.
+      # kotlin.incremental.js.ir=false skips per-executable incremental caches that a fresh runner
+      # never reuses (13-26% less link time, same peak memory); locally the caches pay off.
+      extra-gradle-args: -Pchipbox.skipNative --no-parallel -Psage.js.testLinkParallelism=2 -Pkotlin.incremental.js.ir=false
       verify-bundle: scripts/ci/verify-web-bundle.sh
       distribution-path: apps/server/build/install/chipbox-server
       image-dockerfile: Dockerfile
@@ -100,7 +148,7 @@ jobs:
     needs: static-analysis
     runs-on: ubuntu-latest
     steps:
-      - uses: sigmabeta/sage/.github/actions/setup@v14
+      - uses: sigmabeta/sage/.github/actions/setup@v15
         with:
           android-native: 'false'
           lfs: 'false'
@@ -109,9 +157,22 @@ jobs:
           cache-password: ${{ secrets.GRADLE_CACHE_PASSWORD }}
           cache-encryption-key: ${{ secrets.GRADLE_ENCRYPTION_KEY }}
       # jvmTest spins up Compose Desktop windows, so it needs an X display — same xvfb wrapper CI used.
-      - name: jvmTest (commonTest JVM target)
-        run: xvfb-run -a ./gradlew jvmTest --continue --build-cache --no-daemon --max-workers=2
-      - uses: actions/upload-artifact@v4
+      # buildLogicTest runs the included build-logic build's tests, which jvmTest doesn't reach; the
+      # explicit module tasks cover tests jvmTest doesn't reach either: the Android library's
+      # Robolectric test (:cbox:android:services:api:testDebugUnitTest), the host benchmark CLI's
+      # plain-JVM tests (:testing:host-bench:test), the desktop app's tests (:apps:jvm:test), the
+      # Ktor server's plain-JVM tests (:apps:server:test), the terminal CLI's plain-JVM tests
+      # (:apps:cli:test) and the Android app's Robolectric tests
+      # (:apps:android:testDebugUnitTest). Explicit paths only: a bare testDebugUnitTest selector
+      # would re-record Paparazzi goldens on screenshot modules. skipNative matches the setup's
+      # android-native: 'false' — none of these needs the emulator .so libs.
+      - name: jvmTest + build-logic + module tests
+        run: >-
+          xvfb-run -a ./gradlew jvmTest buildLogicTest
+          :cbox:android:services:api:testDebugUnitTest :testing:host-bench:test
+          :apps:jvm:test :apps:server:test :apps:cli:test :apps:android:testDebugUnitTest
+          --continue --build-cache --no-daemon --max-workers=2 -Pchipbox.skipNative
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: unit-test-results
@@ -122,7 +183,7 @@ jobs:
     # the checkout's default lfs: 'true'; every other job passes 'false'.
     runs-on: ubuntu-latest
     steps:
-      - uses: sigmabeta/sage/.github/actions/setup@v14
+      - uses: sigmabeta/sage/.github/actions/setup@v15
         with:
           android-native: 'false'
           cache-url: ${{ vars.GRADLE_CACHE_URL }}
@@ -131,7 +192,7 @@ jobs:
           cache-encryption-key: ${{ secrets.GRADLE_ENCRYPTION_KEY }}
       - name: Verify Paparazzi snapshots
         run: ./gradlew verifyPaparazziDebug --continue --build-cache --no-daemon --max-workers=2
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: paparazzi-diffs
@@ -140,13 +201,13 @@ jobs:
   android-lint:
     # Runs alongside android-apk and desktop-linux straight off static-analysis: each job's Kotlin
     # compiles are remote-cache hits from the previous push's entries, so the old chain that warmed
-    # the cache job by job only cost wall-clock. Also the one place the `:benchmark` device-test
+    # the cache job by job only cost wall-clock. Also the one place the `:device-bench` device-test
     # module is compiled — ktlint/detekt lint it, but nothing else builds it, so a compile break
     # would otherwise only surface on a device run.
     needs: static-analysis
     runs-on: ubuntu-latest
     steps:
-      - uses: sigmabeta/sage/.github/actions/setup@v14
+      - uses: sigmabeta/sage/.github/actions/setup@v15
         with:
           android-native: 'false'
           lfs: 'false'
@@ -155,8 +216,8 @@ jobs:
           cache-password: ${{ secrets.GRADLE_CACHE_PASSWORD }}
           cache-encryption-key: ${{ secrets.GRADLE_ENCRYPTION_KEY }}
       - name: Android lint (release) + device-benchmark compile
-        run: ./gradlew :apps:android:lintRelease :benchmark:compileBenchmarkKotlin --build-cache --no-daemon --max-workers=4 -Pchipbox.skipNative
-      - uses: actions/upload-artifact@v4
+        run: ./gradlew :apps:android:lintRelease :device-bench:compileBenchmarkKotlin --build-cache --no-daemon --max-workers=4 -Pchipbox.skipNative
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: android-lint-report
@@ -170,7 +231,7 @@ jobs:
     needs: static-analysis
     runs-on: ubuntu-latest
     steps:
-      - uses: sigmabeta/sage/.github/actions/setup@v14
+      - uses: sigmabeta/sage/.github/actions/setup@v15
         with:
           android-native: 'false'
           lfs: 'false'
@@ -178,11 +239,20 @@ jobs:
           cache-user: ${{ secrets.GRADLE_CACHE_USER || 'ci' }}
           cache-password: ${{ secrets.GRADLE_CACHE_PASSWORD }}
           cache-encryption-key: ${{ secrets.GRADLE_ENCRYPTION_KEY }}
-      # Builds the jpackage app image (host emulator natives via the image's gcc/g++/make + jlink
-      # runtime) — the desktop packaging path after the move to compose.desktop.application. The
-      # OS-specific installers (.deb/.rpm) are release-only; this just proves the app assembles.
+      # Builds the shrunk jpackage app image (host emulator natives via the image's gcc/g++/make + jlink
+      # runtime + ProGuard), the same image the release installers wrap. It proves that ProGuard accepts
+      # the app and the image assembles, not that the shrunk app works: ProGuard also succeeds when it
+      # removes a class that is only looked up by name. sage/scripts/check-desktop-image.sh runs the
+      # image; use it when a library or a ProGuard rule changes. The OS-specific installers (.deb/.rpm)
+      # are built only for a release or a nightly.
       - name: Build desktop app image (Linux)
-        run: ./gradlew :apps:jvm:createDistributable --build-cache --no-daemon --max-workers=4
+        run: ./gradlew :apps:jvm:createReleaseDistributable --build-cache --no-daemon --max-workers=4
+      - name: Check that the image holds the native cores and the splash
+        run: scripts/ci/check-desktop-resources.sh
+      # The SSF interrupt-level regression test loads the host SSF core from the host natives the
+      # image just built (the test task's java.library.path is wired to the same libs).
+      - name: Run host-native tests (abrender)
+        run: ./gradlew :testing:abrender:test --build-cache --no-daemon --max-workers=4
 
   android-apk:
     # Straight off static-analysis, in parallel with android-lint and desktop-linux: assembleRelease's
@@ -196,7 +266,7 @@ jobs:
       CHIPBOX_KEYSTORE_PASSWORD: ${{ secrets.CHIPBOX_KEYSTORE_PASSWORD }}
       CHIPBOX_KEY_PASSWORD: ${{ secrets.CHIPBOX_KEY_PASSWORD }}
     steps:
-      - uses: sigmabeta/sage/.github/actions/setup@v14
+      - uses: sigmabeta/sage/.github/actions/setup@v15
         with:
           lfs: 'false'
           cache-url: ${{ vars.GRADLE_CACHE_URL }}
@@ -205,12 +275,18 @@ jobs:
           cache-encryption-key: ${{ secrets.GRADLE_ENCRYPTION_KEY }}
       - name: Assemble and name release APKs (split, by version + ABI)
         run: ./gradlew :apps:android:collectReleaseApks -PdisablePreDex --build-cache --no-daemon --max-workers=4
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: release-apks
           path: apps/android/build/outputs/release-apks/chipbox-*.apk
       # R8 mapping: needed to retrace obfuscated crash reports from this build.
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: release-mapping
           path: apps/android/build/outputs/release-apks/chipbox-*-mapping.txt.gz
+      # The keepnames gate reads the mapping the build above just wrote: first-party class names are
+      # logger tags (an error event's `operation`, a crash report's recent error tags), so a renamed
+      # `net.sigmabeta` class degrades telemetry silently. After the uploads, so a red gate still
+      # leaves the mapping downloadable for the fix.
+      - name: Check that R8 kept first-party class names
+        run: scripts/ci/check-r8-keepnames.sh

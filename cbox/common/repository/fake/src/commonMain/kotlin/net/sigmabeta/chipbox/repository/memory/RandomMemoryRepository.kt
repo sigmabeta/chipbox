@@ -3,7 +3,6 @@ package net.sigmabeta.chipbox.repository.memory
 import kotlinx.coroutines.CoroutineDispatcher
 import net.sigmabeta.chipbox.repository.RawGame
 import net.sigmabeta.chipbox.repository.RawTrack
-import net.sigmabeta.chipbox.utils.ioDispatcher
 import kotlin.random.Random
 
 /**
@@ -26,7 +25,7 @@ class RandomMemoryRepository(
     games: Int = DEFAULT_GAMES,
     tracks: Int = DEFAULT_TRACKS,
     artists: Int = DEFAULT_ARTISTS,
-    dispatcher: CoroutineDispatcher = ioDispatcher,
+    dispatcher: CoroutineDispatcher,
 ) : MemoryRepository(dispatcher) {
 
     init {

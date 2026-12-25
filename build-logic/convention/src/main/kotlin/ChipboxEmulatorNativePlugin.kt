@@ -80,7 +80,8 @@ class ChipboxEmulatorNativePlugin : Plugin<Project> {
                     variantConfigureArgs.put(
                         abi,
                         listOf(
-                            "-G", "Ninja",
+                            "-G",
+                            "Ninja",
                             "-DCMAKE_MAKE_PROGRAM=${ninja.absolutePath}",
                             "-DCMAKE_TOOLCHAIN_FILE=${toolchain.absolutePath}",
                             "-DANDROID_ABI=$abi",

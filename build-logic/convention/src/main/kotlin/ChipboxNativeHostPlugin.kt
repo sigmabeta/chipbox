@@ -65,7 +65,10 @@ class ChipboxNativeHostPlugin : Plugin<Project> {
                     // Native GCC/clang (Linux/macOS): PIC for the .so/.dylib, and blank out the MSVC
                     // calling-convention keywords the Windows-derived cores reference (they don't exist
                     // off Windows). On the real Windows target those ARE live ABI keywords — keep them.
-                    add("-fPIC"); add("-D__fastcall="); add("-D__cdecl="); add("-D__stdcall=")
+                    add("-fPIC")
+                    add("-D__fastcall=")
+                    add("-D__cdecl=")
+                    add("-D__stdcall=")
                 }
                 add("-I${shimDirFile.absolutePath}/include")
             }.joinToString(" ")
@@ -77,7 +80,8 @@ class ChipboxNativeHostPlugin : Plugin<Project> {
             }
 
             val perEmulator = NativeEmulators.subdirs.map { emulator ->
-                tasks.register<BuildEmulatorNativeLib>("buildHostNative${emulator.replaceFirstChar { it.uppercase() }}") {
+                val taskName = "buildHostNative${emulator.replaceFirstChar { it.uppercase() }}"
+                tasks.register<BuildEmulatorNativeLib>(taskName) {
                     group = "native"
                     dependsOn(shim)
                     nativeSources.from(nativeRoot.dir(emulator), nativeRoot.dir(NativeEmulators.COMMON_SUBDIR))
@@ -141,8 +145,7 @@ class ChipboxNativeHostPlugin : Plugin<Project> {
 }
 
 /** Writes + compiles the `liblog` host shim (a no-op `__android_log_print` filtered by priority). */
-abstract class BuildHostLogShim @Inject constructor(private val exec: ExecOperations) :
-    org.gradle.api.DefaultTask() {
+abstract class BuildHostLogShim @Inject constructor(private val exec: ExecOperations) : org.gradle.api.DefaultTask() {
 
     @get:org.gradle.api.tasks.OutputDirectory
     abstract val outputDir: org.gradle.api.file.DirectoryProperty
@@ -171,7 +174,10 @@ abstract class BuildHostLogShim @Inject constructor(private val exec: ExecOperat
                 buildList {
                     add(compiler.get())
                     addAll(extraCompileArgs.get())
-                    add("-c"); add(logC.absolutePath); add("-o"); add(logO.absolutePath)
+                    add("-c")
+                    add(logC.absolutePath)
+                    add("-o")
+                    add(logO.absolutePath)
                 },
             )
         }

@@ -13,6 +13,12 @@ It is **not** a Maven publication — it's pulled in as Gradle composite builds 
 
 ```kotlin
 pluginManagement {
+    // Listed here because sage.settings itself brings the Android and Kotlin plugins.
+    repositories {
+        google()
+        mavenCentral()
+        gradlePluginPortal()
+    }
     includeBuild("sage/sage-build-logic/sage-settings") // the sage.settings settings plugin
 }
 plugins { id("sage.settings") }   // repos, the `libs` catalog, sage/local.properties copy
@@ -61,8 +67,50 @@ chipbox commit that depends on them must also stage the updated submodule pointe
   `storage/common` (`Storage`), `appinfo` (`AppInfo`), `analytics`, `events`,
   `connectivity`, `perf`.
 
+### SAGE audio modules
+
+Chipbox uses two of `sage/common/audio/*`, both on every target including JS:
+
+- `gain` — `VolumeProcessor` (`:cbox:common:player:common:api`) applies its gain
+  through a `GainProcessor`: the asymmetric anti-click ramp, the per-frame
+  application to interleaved stereo 16-bit PCM (`processPcm16`) and the clamp. The
+  end-of-track fade-out goes in as a `FrameEnvelope`. Chipbox keeps what is its own:
+  the fade window, the start-of-track fade-in toggle (`resetGain` to 0.5 or unity),
+  normalization derived from BS.1770 loudness, the duck/master/normalization keys
+  and the debug snapshot. Chipbox's writers update a compare-and-set registry and
+  the speaker coroutine copies it into the `GainProcessor`'s stages, because SAGE's
+  `setStage` publishes without compare-and-set and two writers on different threads
+  (audio focus, the director, the speaker) could otherwise lose an update.
+- `synth` — the fake emulator (`:cbox:common:player:emulators:fake`) renders each
+  generated note with `Synth.render` (sine, time-based ADSR `Envelope`) and copies it
+  out as 16-bit PCM.
+
+- `output-api` / `output-real` — the Android and desktop speakers
+  (`:cbox:common:player:speaker:real`) play through an `AudioOutput`: Oboe
+  (`AndroidAudioOutput`, with `output-native` packaged into the APK) on Android, a
+  `SourceDataLine` (`DesktopAudioOutput`) on the desktop. `AudioOutputSpeaker` bridges
+  `BaseSpeaker`'s push loop to the output's pull renderer through a small stereo
+  PCM queue, opens the output `STEREO` so the interleaved frames keep their image,
+  and builds a new output when the input rate changes (an output's rate is fixed).
+  Chipbox keeps its resampler modes, seek flush, pause/resume, track switching,
+  position and error events (see `playback-system.md`). `output-fake` backs the
+  speaker's JVM tests.
+
+  Android opens Oboe on the shared, non-low-latency path (performance `None`,
+  sharing `Shared`, media/music, no Oboe resampler), which is the path the replaced
+  `AudioTrack` used; in OS resampling mode the platform still converts a native
+  rate. What differs: SAGE keeps its own ring of at least 10 ms or four bursts ahead
+  of the device, so a few tens of milliseconds more audio is queued than with an
+  `AudioTrack` at `getMinBufferSize` (seeks flush all of it), and a disconnect is
+  handled by reopening the output rather than by `AudioTrack` re-routing. The
+  desktop keeps the old total buffering (line plus queue ≈ the old 4096-frame
+  line), and its 16-bit → float → 16-bit trip is exact except `-32768 → -32767`.
+
+  The web speaker (`WebAudioSpeaker`) stays chipbox's own: the outputs have no
+  browser implementation.
+
 `sage/android/*` — Android impls: `AndroidHatchet` (logging), `ui/themes`
-(`SageMaterial`), `ui/strings`, `analytics` (Firebase), `coroutines`,
+(`ThemedSystemBars`, `SageMaterial`), `ui/strings`, `coroutines`,
 `resources`, `ui/icons-real`. `sage/fake/*` — no-op `analytics`/`perf` for the
 JVM classpath.
 
@@ -75,14 +123,15 @@ JVM classpath.
   feature `<Name>Action` extends sage's `SageAction`; rows are sage `ListModel`s;
   rendering goes `ListState.toActual()` → `ListStateActual` →
   `ChipboxListEntry` → sage `ListScreen`/`GridScreen` → `ListModel.Content()`
-  (which consults chipbox's `ChipboxRenderers.contentFor` for the Chipbox-owned
-  rows — `NowPlayingHomeCardListModel`, `ScanStatusCardListModel` — and falls
+  (which consults chipbox's `chipboxRenderers(showListItemDebugOverlay).contentFor` for the
+  Chipbox-owned rows — `NowPlayingHomeCardListModel`, `ScanStatusCardListModel` — and falls
   through to SAGE's built-in renderers for the rest).
   See `feature-screens.md`.
 - **Strings**: chipbox defines `ChipboxStringId` (enum) and injects sage's
-  `StringProvider`. Android, JVM and web all build a
-  `MapStringProvider(loadChipboxStrings())` from the compiled Compose Multiplatform
-  `Res.string.*` (`:cbox:common:strings:real`); the CLI reads the same strings
+  `StringProvider`. Android, JVM and web all build a `MapStringProvider` with SAGE's
+  shared `loadStringTable(chipboxStringIds, Res.allStringResources)` from the compiled Compose Multiplatform resources
+  (`:cbox:common:strings:real`); composables resolve text through SAGE's
+  `LocalSageStringProvider` / `.text()` helpers. The CLI reads the same strings
   from the classpath (`CliStringLoader`).
 - **Icons**: feature rows pass `Icon.*` (sage `icons-api`) into `IconNameListModel`.
 - **DI scope**: everything is scoped to sage's `AppScope`.
@@ -121,7 +170,7 @@ JVM classpath.
 |---|---|---|
 | Logging | `Hatchet` + `AndroidHatchet` | injects it everywhere |
 | Build | `sage.*` plugins, `libs.versions.toml` | `chipbox.*` plugins layered on top |
-| List UI | `ListState`, `ListModel`, `ListScreen`/`GridScreen`, the `ui/composables` renderer suite, `StringProvider`, `Icon` | `ChipboxListViewModel`, `<Name>State/Action`, `ChipboxListEntry`, `ChipboxStringId`, `ChipboxRenderers` (own rows via `contentFor`) |
+| List UI | `ListState`, `ListModel`, `ListScreen`/`GridScreen`, the `ui/composables` renderer suite, `StringProvider`, `Icon` | `ChipboxListViewModel`, `<Name>State/Action`, `ChipboxListEntry`, `ChipboxStringId`, `chipboxRenderers` (own rows via `contentFor`, overlay flag wired by `ProvideChipboxText`) |
 | DI | `AppScope` marker | `ChipboxAppGraph` + 21 binding containers (Metro) |
 | Nav | `RouteDescriptor`/`ArgType` contracts | Voyager wiring in `ChipboxScreens.kt` |
-| Theme | `SageMaterial` | `ChipboxTheme` (palette + pixel fonts) |
+| Theme | `SageTheme` (multiplatform wrapper), `ThemedSystemBars` | `ChipboxTheme` (palette, pixel fonts, swap + ripple) |

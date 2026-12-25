@@ -21,6 +21,7 @@ kotlin {
                 api(projects.cbox.common.readers.api)
                 implementation(projects.cbox.common.perf.api)
                 implementation(projects.cbox.common.utils.api)
+                implementation(projects.cbox.common.telemetry)
                 // okio for the SHA-256 folder signature (multiplatform, replaces java MessageDigest).
                 implementation(libs.okio)
                 implementation(libs.sage.common.logging)

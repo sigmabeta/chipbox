@@ -1,0 +1,6 @@
+# compiler: R8
+# compiler_version: synthetic fixture for scripts/tests/check-r8-keepnames-test.sh
+# Library classes renamed; the check only guards net.sigmabeta, so this mapping is compliant.
+androidx.collection.internal.ContainerHelpersKt -> y64:
+kotlinx.coroutines.JobSupportKt -> m:
+net.sigmabeta.chipbox.ok.Kept -> net.sigmabeta.chipbox.ok.Kept:

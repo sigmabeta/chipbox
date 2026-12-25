@@ -1,5 +1,6 @@
 package net.sigmabeta.chipbox.server.scanner
 
+import kotlinx.coroutines.Dispatchers
 import java.io.File
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -211,6 +212,7 @@ class OverlappingRootsTest {
             librarySource = source,
             readers = Readers(hatchet),
             hatchet = hatchet,
+            dispatcher = Dispatchers.IO,
         )
         return runBlocking {
             scanner.startScan()

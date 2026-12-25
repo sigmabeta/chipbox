@@ -2,6 +2,7 @@ package net.sigmabeta.chipbox.player.cache.real
 
 import java.io.File
 import java.nio.file.Files
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -11,6 +12,10 @@ import net.sigmabeta.chipbox.models.Track
 import net.sigmabeta.chipbox.player.cache.PcmCacheKey
 import net.sigmabeta.chipbox.player.cache.PcmTrackSource
 import net.sigmabeta.chipbox.player.cache.fake.FakePcmTrackSource
+import net.sigmabeta.chipbox.player.cache.fake.ScriptedEmulator
+import net.sigmabeta.chipbox.player.cache.fake.Segment
+import net.sigmabeta.chipbox.player.common.NO_AUDIO_ERROR_MESSAGE
+import net.sigmabeta.chipbox.player.emulators.Emulator
 import net.sigmabeta.sage.logging.BluntHatchet
 import okio.FileSystem
 import okio.Path
@@ -21,6 +26,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /**
@@ -138,6 +144,87 @@ internal class CachingPcmSourceTest {
     }
 
     @Test
+    fun `a source that stops cleanly before any audio fails as no-audio and promotes nothing`() = runTest {
+        val source = emulatorSource(
+            ScriptedEmulator(
+                segments = listOf(Segment.Silence(frames = 1)),
+                error = null,
+                loadError = null,
+                throwAfterFrames = null,
+                rate = SAMPLE_RATE,
+                toneHz = 441.0,
+                extension = "bin",
+            ),
+            UnconfinedTestDispatcher(testScheduler),
+        )
+        var completeCalls = 0
+        var abortCalls = 0
+
+        val caching = newCachingSource(source, onComplete = { completeCalls++ }, onAbort = { abortCalls++ })
+
+        assertEquals(0, completeCalls, "complete must not fire for a no-audio stop")
+        assertEquals(1, abortCalls, "onWriteAbort must fire for a no-audio stop")
+        assertEquals(NO_AUDIO_ERROR_MESSAGE, caching.getLastError())
+        assertFalse(fileSystem.exists(finalPath()), "no .pcm should be promoted for a no-audio stop")
+        caching.close()
+        assertFalse(fileSystem.exists(finalPath()), "no .pcm should be promoted on close")
+        assertFalse(fileSystem.exists(tempPath()), "the aborted .pcm.tmp must be gone")
+    }
+
+    @Test
+    fun `audio followed by a clean stop without ending finishes and caches those frames`() = runTest {
+        val source = emulatorSource(
+            ScriptedEmulator(
+                segments = listOf(Segment.Tone(frames = AUDIBLE_FRAMES, amplitude = 5_000.0)),
+                error = null,
+                loadError = null,
+                throwAfterFrames = null,
+                rate = SAMPLE_RATE,
+                toneHz = 441.0,
+                extension = "bin",
+            ),
+            UnconfinedTestDispatcher(testScheduler),
+        )
+        var completeCalls = 0
+
+        val caching = newCachingSource(source, onComplete = { completeCalls++ })
+
+        assertEquals(1, completeCalls, "a clean stop after audio must complete the cache write")
+        assertNull(caching.getLastError())
+        caching.close()
+        assertTrue(fileSystem.exists(finalPath()), ".pcm should be promoted after close")
+        val reader = PcmCacheFile.openForRead(fileSystem, cacheDir, key)
+        assertNotNull(reader)
+        try {
+            assertEquals(AUDIBLE_FRAMES.toLong(), reader.totalFrames)
+            val pcm = ShortArray(AUDIBLE_FRAMES * 2)
+            assertEquals(AUDIBLE_FRAMES, reader.readFrames(pcm, 0L))
+            assertTrue(pcm.any { it != 0.toShort() }, "the cached frames should carry the audio")
+        } finally {
+            reader.close()
+        }
+    }
+
+    @Test
+    fun `a source that is over with nothing audible keeps today's finished empty file`() = runTest {
+        val fake = FakePcmTrackSource(sampleRate = SAMPLE_RATE).apply { enqueueSilent(1) }
+        var completeCalls = 0
+        var abortCalls = 0
+
+        val source = newCachingSource(fake, onComplete = { completeCalls++ }, onAbort = { abortCalls++ })
+
+        assertEquals(1, completeCalls, "a declared end still completes")
+        assertEquals(0, abortCalls)
+        assertNull(source.getLastError())
+        source.close()
+        assertTrue(fileSystem.exists(finalPath()), "a declared end with no audio still promotes its file")
+        val reader = PcmCacheFile.openForRead(fileSystem, cacheDir, key)
+        assertNotNull(reader)
+        assertEquals(0L, reader.totalFrames)
+        reader.close()
+    }
+
+    @Test
     fun `an entirely silent track surfaces as a writer error and aborts the cache`() = runTest {
         // pendingSilentFrames hits the threshold while framesWritten == 0 → not "trailing
         // silence", it's a track that produced nothing at all. Sealing it as an empty,
@@ -230,10 +317,40 @@ internal class CachingPcmSourceTest {
 
     // ---- helpers ----
 
-    private val key = PcmCacheKey(sourceHash = "test", trackNumber = 0, renderVersion = 1)
+    private val key = PcmCacheKey(sourceHash = "0123456789abcdef", trackNumber = 0, renderVersion = 1)
+
+    private val track = Track(
+        id = 1L,
+        path = "/library/test.psf",
+        source = "test",
+        title = "Test Track",
+        trackLengthMs = 0L,
+        trackNumber = 0,
+        fadeLengthMs = 0L,
+        game = null,
+        artists = null,
+        platform = Platform.OTHER,
+    )
 
     private fun finalPath(): Path = cacheDir / key.filename()
     private fun tempPath(): Path = cacheDir / key.tempFilename()
+
+    private fun emulatorSource(emulator: Emulator, dispatcher: CoroutineDispatcher): PcmTrackSource {
+        val stagingDir = workDir.absolutePath.toPath() / "staging"
+        fileSystem.createDirectories(stagingDir)
+        val stagedFile = stagingDir / "main.bin"
+        fileSystem.write(stagedFile) { writeUtf8("x") }
+        return EmulatorPcmSource(
+            emulator = emulator,
+            track = track.copy(trackLengthMs = 60_000L),
+            stagedFile = stagedFile,
+            stagingTrackDir = stagingDir,
+            fileSystem = fileSystem,
+            hatchet = BluntHatchet(),
+            emulatorDispatcher = dispatcher,
+            measureLoudness = false,
+        )
+    }
 
     private fun TestScope.newCachingSource(
         emulator: PcmTrackSource,
@@ -244,7 +361,7 @@ internal class CachingPcmSourceTest {
             fileSystem = fileSystem,
             cacheDir = cacheDir,
             key = key,
-            sampleRate = 1000,
+            sampleRate = SAMPLE_RATE,
             trackId = 1L,
             trackLengthMs = 0L,
         )
@@ -252,23 +369,17 @@ internal class CachingPcmSourceTest {
             emulatorSource = emulator,
             writer = writer,
             fileSystem = fileSystem,
-            track = Track(
-                id = 1L,
-                path = "/library/test.psf",
-                source = "test",
-                title = "Test Track",
-                trackLengthMs = 0L,
-                trackNumber = 0,
-                fadeLengthMs = 0L,
-                game = null,
-                artists = null,
-                platform = Platform.OTHER,
-            ),
+            track = track,
             key = key,
             hatchet = BluntHatchet(),
             onWriteComplete = onComplete,
             onWriteAbort = onAbort,
             dispatcher = UnconfinedTestDispatcher(testScheduler),
         )
+    }
+
+    private companion object {
+        const val SAMPLE_RATE = 1_000
+        const val AUDIBLE_FRAMES = 500
     }
 }

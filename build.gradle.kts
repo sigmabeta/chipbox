@@ -45,6 +45,26 @@ plugins.withType<org.jetbrains.kotlin.gradle.targets.js.yarn.YarnPlugin> {
     }
 }
 
+// chipbox's convention plugins live in the included build-logic build, which no task-name selector
+// (`ktlintCheck`, `test`, …) reaches from here. Verification runs its lint and tests through these
+// root tasks (scripts/ci/verify.sh static-analysis and unit-test, and the matching CI jobs).
+val buildLogicProjects = listOf(":convention", ":git")
+tasks.register("buildLogicLint") {
+    group = "verification"
+    description = "Runs ktlint and detekt over the included build-logic build."
+    buildLogicProjects.forEach { path ->
+        dependsOn(gradle.includedBuild("build-logic").task("$path:ktlintCheck"))
+        dependsOn(gradle.includedBuild("build-logic").task("$path:detekt"))
+    }
+}
+tasks.register("buildLogicTest") {
+    group = "verification"
+    description = "Runs the tests of the included build-logic build."
+    buildLogicProjects.forEach { path ->
+        dependsOn(gradle.includedBuild("build-logic").task("$path:test"))
+    }
+}
+
 // ktlint + detekt are applied per-module by the SAGE base plugins (sage.kmp/android/jvm) via
 // configureDetekt()/configureKtlint(); the `apply false` declarations above just put their runtime
 // on the shared classpath. This replaced the old root `subprojects { }` lint block, which Isolated

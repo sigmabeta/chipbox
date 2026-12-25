@@ -9,7 +9,7 @@
 # `providers.exec { commandLine("git", …) }` would only show up as a slower configure.
 #
 # This gate puts a fake `git` first on PATH that records its argv and exits non-zero, then configures
-# `:apps:android` and `:benchmark` twice against a throwaway project cache dir, so the pair is cold
+# `:apps:android` and `:device-bench` twice against a throwaway project cache dir, so the pair is cold
 # then reused and the developer's real configuration cache is untouched:
 #
 #   1. cold   — no configuration-cache entry, so every configuration-time reader really runs;
@@ -79,7 +79,7 @@ fi
 # -Pchipbox.skipNative matches the CI static-analysis context: the emulator `:native` modules then
 # need no Android SDK/NDK/CMake, so this check runs on a box without them (as CI's lint job does).
 gradle_help() { # <output-file>
-  ./gradlew :apps:android:help :benchmark:help \
+  ./gradlew :apps:android:help :device-bench:help \
     --configuration-cache --console=plain --no-daemon -Pchipbox.skipNative \
     --project-cache-dir "$cache_dir" >"$1" 2>&1
 }
@@ -133,5 +133,5 @@ if [ "$failures" -ne 0 ]; then
   exit 1
 fi
 
-echo "no-config-git invariant OK: 0 git processes while configuring :apps:android + :benchmark" \
+echo "no-config-git invariant OK: 0 git processes while configuring :apps:android + :device-bench" \
   "(cold ${cold_seconds}s, reused ${reuse_seconds}s)"

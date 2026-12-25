@@ -12,12 +12,11 @@ import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.launch
 import net.sigmabeta.chipbox.scanner.state.ScannerEvent
 import net.sigmabeta.chipbox.scanner.state.ScannerState
-import net.sigmabeta.chipbox.utils.ioDispatcher
 import net.sigmabeta.sage.logging.BluntHatchet
 import net.sigmabeta.sage.logging.Hatchet
 
 abstract class Scanner(
-    dispatcher: CoroutineDispatcher = ioDispatcher,
+    dispatcher: CoroutineDispatcher,
     private val hatchet: Hatchet = BluntHatchet(),
 ) {
     /**

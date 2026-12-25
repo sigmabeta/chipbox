@@ -6,14 +6,11 @@ plugins {
     alias(libs.plugins.sage.compose.kmp)
     alias(libs.plugins.metro)
     alias(chipbox.plugins.kmp.test)
-    // Only for Compose's ui-test artifact and `compose.desktop.currentOs`: jvmTest renders the
-    // shell's top bar.
-    alias(libs.plugins.compose.multiplatform)
 }
 
 // Promoted from sage.android → sage.kmp so the same `ChipboxAppUi()` composable drives the
-// Android `MainActivity` and the JVM `DesktopMain.kt`. Voyager + JetBrains-Compose `material3-
-// adaptive-navigation-suite` are both cross-platform; the Android-only pieces of the old
+// Android `MainActivity` and the JVM `DesktopMain.kt`. SAGE's tab shell and Voyager are both
+// cross-platform; the Android-only pieces of the old
 // `buildOuterSink` (Intent.ACTION_VIEW, ClipboardManager) became platform-callback parameters
 // in [ChipboxAppUi], filled in by each app entry point.
 kotlin {
@@ -45,6 +42,8 @@ kotlin {
                 // Host capability policy (which surfaces this installation exposes), seeded by each
                 // app graph. The shell reads it to refuse blocked destinations.
                 implementation(projects.cbox.common.capabilities.api)
+                // Telemetry: the shell reports each screen it shows.
+                implementation(projects.cbox.common.telemetry)
                 // The route<->URL codec's pure home — it owns the shared `allowsNavigation`
                 // policy so the shell and the browser decoder cannot drift.
                 implementation(projects.cbox.common.webroutes)
@@ -59,6 +58,9 @@ kotlin {
                 // DebugSettingsManager + ImageLoaderSource — read by ChipboxAppUiViewModel to drive
                 // LocalForceFakeImages (the debug "image loader = fake" switch).
                 implementation(projects.cbox.common.debug.api)
+                // GeneralSettingsManager + ThemeMode — read by ChipboxAppUiViewModel to pick
+                // the light/dark color scheme passed into ChipboxTheme.
+                implementation(libs.sage.common.settings.general)
                 // AppInfo.isDebug — read by ChipboxAppUiViewModel so debug builds swap the
                 // primary/secondary palette (ChipboxTheme.swapPrimaryAndSecondary).
                 implementation(libs.sage.common.appinfo)
@@ -109,19 +111,17 @@ kotlin {
                 // showSageSnackbar: the outer sink shows SageEvent.ShowSnackbar through it.
                 implementation(libs.sage.common.ui.composables)
                 implementation(libs.sage.common.ui.iconsReal)
-                implementation(libs.jetbrains.compose.material3.adaptive.navigation.suite)
 
-                // Voyager — single Compose Multiplatform nav stack shared with apps/jvm.
-                // Replaces androidx.navigation:navigation-compose (the AndroidX CMP fork
-                // publishes JVM stubs only). Four artifacts: navigator (per-stack push/pop),
-                // tab-navigator (per-tab back stacks for Home/Library/Search —
-                // saveState + restoreState equivalent), transitions (SlideTransition).
+                // SAGE's tab shell: the tabs, one Voyager back stack per tab, the rail/bottom bar,
+                // top bar, mini-player overlay, insets and the Back policy. Chipbox supplies its
+                // tabs, screens and top-bar options. Exposed as `api` because ChipboxAppUi's
+                // deep-link source and toShellTarget use ShellDeepLinkSource / ShellTarget.
+                api(libs.sage.common.ui.tabShell)
+                implementation(libs.sage.common.ui.navScaffold)
+                // Screens are Voyager `Screen`s pushed onto the shell's per-tab navigators.
                 implementation(libs.voyager.navigator)
-                implementation(libs.voyager.tab.navigator)
-                implementation(libs.voyager.transitions)
-                // SAGE's Voyager plumbing: WithPerScreenViewModelStore (one ViewModelStore per
-                // Screen on JVM/JS, kept for the Screen's back-stack lifetime) and
-                // LocalScreenLifecycleOwner, which the shell provides for ScreenLifecycleEffect.
+                // SAGE's Voyager plumbing: LocalScreenLifecycleOwner, which the app provides for
+                // ScreenLifecycleEffect.
                 implementation(libs.sage.common.ui.voyager)
                 implementation(libs.metrox.viewmodel)
                 implementation(libs.metrox.viewmodel.compose)
@@ -135,26 +135,19 @@ kotlin {
                 implementation(projects.cbox.common.debug.fake)
             }
         }
-        // The mouse back button's desktop actual is SAGE's; Android and JS have their own.
-        named("jvmMain") {
-            dependencies {
-                implementation(libs.sage.common.ui.desktopWindow)
-            }
-        }
-        // OuterSinkTest checks its event table against ChipboxEvent's sealed subclasses.
+        // OuterSinkTest checks its event table against ChipboxEvent's sealed subclasses;
+        // PlayerStatusListInsetTest composes the list-inset provider.
         named("jvmTest") {
             dependencies {
                 implementation(libs.kotlin.reflect)
                 implementation(libs.jetbrains.compose.ui.test)
-                implementation(compose.desktop.currentOs)
             }
         }
     }
 }
 
-// appui's commonMain has four top-level `staticCompositionLocalOf<MaterialType>` declarations
-// (LocalActiveTabNavigator, LocalAppActionSink, LocalAppSnackbarHostState, LocalPlatformBackKeys).
-// Those force the Material3 / Compose UI runtime to link at class-init on Kotlin/JS — which
+// appui's commonMain has top-level `staticCompositionLocalOf` declarations (LocalChipboxShellHost)
+// and Compose types throughout. Those force the Material3 / Compose UI runtime to link at class-init on Kotlin/JS — which
 // drags Skiko, whose JS distribution ships only browser/WASM builds, not a Node loader. The
 // VM is fully covered by jvmTest; jsTest on every other module guards the cross-platform
 // contract. Disable jsTest here rather than restructure the host-UI module.

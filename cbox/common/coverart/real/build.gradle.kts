@@ -5,10 +5,11 @@ plugins {
 }
 
 // Implementations behind the cover-art domain (coverart/api). The logic is all commonMain — files
-// via okio, time via kotlin.time.Clock, waits via coroutines, and the HTTP boundary behind the
-// [CoverArtHttp] interface — so Android, the desktop JVM app and the CLI all share it (the js target
-// keeps the metadata compile honest about purity). The one platform-bound piece, the OkHttp-backed
-// [CoverArtHttp] impl, lives in jvmSharedMain (src/main/java), shared by the android + jvm targets.
+// via okio, time via kotlin.time.Clock, waits via coroutines, IGDB search through SAGE's shared
+// :common:igdb client, and cover image downloads behind the [CoverArtHttp] interface — so Android,
+// the desktop JVM app and the CLI all share it (the js target keeps the metadata compile honest
+// about purity). The app supplies the Ktor HttpClient (and with it the engine) that both SAGE's
+// client and the Ktor-backed downloader use.
 kotlin {
     android {
         namespace = "net.sigmabeta.chipbox.coverart.real"
@@ -19,6 +20,9 @@ kotlin {
             dependencies {
                 api(projects.cbox.common.coverart.api)
                 api(projects.cbox.common.models.api)
+                // CoverArtIgdb wraps SAGE's IgdbClient; KtorCoverArtHttp takes its HttpClient.
+                api(libs.sage.common.igdb)
+                api(libs.ktor.client.core)
                 implementation(libs.okio)
                 implementation(libs.kotlinx.serialization.json)
                 implementation(libs.kotlinx.coroutines.core)
@@ -28,20 +32,8 @@ kotlin {
             dependencies {
                 implementation(kotlin("test"))
                 implementation(libs.okio.fakefilesystem)
-                // okio-fakefilesystem 3.9.1's FakeFileSystem.<init> references
-                // kotlinx.datetime.Clock.System, which was removed in kotlinx-datetime 0.7.x
-                // (Clock moved into kotlin.time in stdlib). Compose's transitive datetime is
-                // 0.7.1; we strictly downgrade to 0.6.1 on the *test* classpath only so okio's
-                // bytecode can resolve, without affecting main runtime.
-                implementation("org.jetbrains.kotlinx:kotlinx-datetime:0.6.1") {
-                    version { strictly("0.6.1") }
-                }
-            }
-        }
-
-        named("jvmSharedMain") {
-            dependencies {
-                implementation(libs.okhttp)
+                implementation(libs.kotlinx.coroutines.test)
+                implementation(libs.ktor.client.mock)
             }
         }
     }

@@ -16,10 +16,13 @@ kotlin {
     sourceSets {
         named("commonMain") {
             dependencies {
+                // The route key, re-exported; split out for Node-testable consumers (see its README).
+                api(projects.features.settings.route)
                 api(libs.kotlinx.serialization.core)
                 api(libs.kotlinx.collections.immutable)
                 api(libs.sage.common.appcomm)
                 api(libs.sage.common.list)
+                api(libs.sage.common.ui.settingsScreen)
                 api(libs.sage.common.appinfo)
                 api(libs.sage.common.ui.components)
                 api(libs.sage.common.ui.strings)

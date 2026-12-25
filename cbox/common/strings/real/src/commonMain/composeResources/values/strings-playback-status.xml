@@ -21,6 +21,7 @@
     <string name="playback_status_label_playback_speed">Playback speed</string>
     <string name="playback_status_label_skip_forward">Skip forward allowed</string>
     <string name="playback_status_label_error_message">Error message</string>
+    <string name="playback_status_label_error_detail">Error detail</string>
 
     <string name="playback_status_label_session_id">Session id</string>
     <string name="playback_status_label_session_type">Session type</string>

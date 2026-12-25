@@ -9,13 +9,11 @@ kotlin {
     }
 
     sourceSets {
-        // ChipboxSettingsManager + ThemeMode live in commonMain so the multiplatform
-        // ChipboxAppUi / ChipboxAppUiViewModel (appui commonMain) can read the theme setting.
+        // ChipboxSettingsManager lives in commonMain so the multiplatform ChipboxAppUi
+        // (appui commonMain) can read the app settings.
         named("commonMain") {
             dependencies {
                 api(libs.kotlinx.coroutines.core)
-                // ThemeMode is part of ChipboxSettingsManager's signature.
-                api(libs.sage.common.settings.general)
             }
         }
     }

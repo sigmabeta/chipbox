@@ -1,5 +1,6 @@
 package net.sigmabeta.chipbox.server.http
 
+import kotlinx.coroutines.Dispatchers
 import io.ktor.client.HttpClient
 import io.ktor.client.request.get
 import io.ktor.client.statement.bodyAsText
@@ -113,6 +114,60 @@ class LibraryPagingTest {
     }
 
     @Test
+    fun `track ids route returns the catalog ids in order and filters by length`() = withLibrary(
+        tracks = listOf(
+            TrackEntity("Same", "/library/0.spc", "file", 20_000L, 0, 0L, 1),
+            TrackEntity("same", "/library/1.spc", "file", 9_999L, 0, 0L, 1),
+            TrackEntity("Same", "/library/2.spc", "file", 10_000L, 0, 0L, 1),
+            TrackEntity("alpha", "/library/3.spc", "file", 10_001L, 0, 0L, 1),
+        ),
+    ) { repo ->
+        testApplication {
+            configureJson { libraryRoutes(repo) }
+
+            val full = itemIds(client, "/api/tracks")
+            val fullTracks = Json.parseToJsonElement(client.get("/api/tracks").bodyAsText()).jsonArray
+            val atLimit = fullTracks
+                .filter { it.jsonObject.getValue("trackLengthMs").jsonPrimitive.long >= 10_000L }
+                .map { it.jsonObject.getValue("id").jsonPrimitive.long }
+
+            assertEquals(full, trackIds(client, "/api/tracks/ids"))
+            assertEquals(atLimit, trackIds(client, "/api/tracks/ids?minLengthMs=10000"))
+            assertEquals(
+                full,
+                trackIds(client, "/api/tracks/ids?minLengthMs=lots"),
+                "a malformed minimum length is ignored like other optional numeric params",
+            )
+        }
+    }
+
+    @Test
+    fun `track id route still resolves a single track`() = withLibrary(tracks = duplicateTitleTracks(3)) { repo ->
+        testApplication {
+            configureJson { libraryRoutes(repo) }
+
+            val id = trackIds(client, "/api/tracks/ids").first()
+            val track = Json.parseToJsonElement(client.get("/api/tracks/$id").bodyAsText()).jsonObject
+
+            assertEquals(id, track.getValue("id").jsonPrimitive.long)
+        }
+    }
+
+    @Test
+    fun `track ids route serves a 1055-track library as a compact id array`() = withLibrary(
+        tracks = duplicateTitleTracks(1055),
+    ) { repo ->
+        testApplication {
+            configureJson { libraryRoutes(repo) }
+
+            val ids = trackIds(client, "/api/tracks/ids")
+
+            assertEquals(1055, ids.size)
+            assertEquals(1055, ids.toSet().size)
+        }
+    }
+
+    @Test
     fun `absent limit returns the whole catalog`() = withLibrary(games = duplicateTitleGames(12)) { repo ->
         testApplication {
             configureJson { libraryRoutes(repo) }
@@ -221,6 +276,11 @@ private suspend fun itemIds(client: HttpClient, path: String): List<Long> =
         .jsonArray
         .map { it.jsonObject.getValue("id").jsonPrimitive.long }
 
+private suspend fun trackIds(client: HttpClient, path: String): List<Long> =
+    Json.parseToJsonElement(client.get(path).bodyAsText())
+        .jsonArray
+        .map { it.jsonPrimitive.long }
+
 /** Runs [block] against the JSON routes over a freshly seeded in-memory library. */
 private fun withLibrary(
     games: List<GameEntity> = emptyList(),
@@ -240,6 +300,7 @@ private fun withLibrary(
         trackArtistDao = db.trackArtistDao,
         searchHistoryDao = db.searchHistoryDao,
         hatchet = BluntHatchet(),
+        dispatcher = Dispatchers.IO,
     )
     block(repository)
 }

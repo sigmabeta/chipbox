@@ -25,17 +25,21 @@ produces the installable app.
 - The **`benchmark` variant** also seeds its library from a snapshot pushed to
   shared external storage (`/sdcard/Music/chipbox-test/`) at startup — see
   [`BenchmarkLibrarySeed`](src/main/kotlin/net/sigmabeta/chipbox/BenchmarkLibrarySeed.kt)
-  and the `:benchmark` module. `buildConfigField("boolean", "BENCHMARK", …)` gates
+  and the `:device-bench` module. `buildConfigField("boolean", "BENCHMARK", …)` gates
   it to that variant. That variant also reports itself fully drawn the first time a
-  grid cell composes (via `LocalFirstContentReporter`), so the `:benchmark` startup
+  grid cell composes (via `LocalFirstContentReporter`), so the `:device-bench` startup
   scenario can measure time-to-first-content.
-- **R8:** `release` (and `benchmark`, which inherits it) is minified with resource
-  shrinking: `isMinifyEnabled`/`isShrinkResources`, `proguard-android-optimize.txt` +
-  [`proguard-rules.pro`](proguard-rules.pro). Debug is untouched. The rules file lists
-  only what the libraries' own consumer rules don't cover, each with its reason:
-  line numbers + `SourceFile` for crash reports, readable names for `Throwable`s,
+- **R8:** SAGE's `sage.android.app` minifies and resource-shrinks `release` (and
+  `benchmark`, which inherits it) by default, with `proguard-android-optimize.txt`,
+  [`proguard-rules.pro`](proguard-rules.pro) and SAGE's shared rules (stack-trace
+  attributes, `InnerClasses`, `Throwable` names, Voyager screen names). The module sets
+  none of this itself. Debug is untouched. The rules file lists
+  only what SAGE's shared rules and the libraries' own consumer rules don't cover, each
+  with its reason: readable names for `net.sigmabeta.**` (log tags),
   resamplers and generator/speaker event types (the playback status screen and error
-  messages show their `simpleName`), and Voyager screens. The JNI emulators need no
+  messages show their `simpleName`), and the names (only) of the
+  `@Serializable` route keys under `net.sigmabeta.chipbox.features`, which Telemetry's
+  `screen_view` sends. The JNI emulators need no
   extra rule — the optimize defaults keep native-method classes/names, and the native
   code makes no JNI upcalls. If a change adds `external` funs, reflection
   (`Class.forName`, `getIdentifier`), `ServiceLoader`, or a persisted/displayed class
@@ -55,28 +59,49 @@ produces the installable app.
 ## Entry points
 
 - `ChipboxApplication` — the `Application`. Owns the `appGraph` (lazy
-  `ChipboxAppGraph`), installs the crash handler in `onCreate`, sets the artwork
+  `ChipboxAppGraph`), moves earlier versions' crash and Telemetry files out of the backup and then starts
+  crash reporting and Telemetry (`startTelemetry()`) in `onCreate`, sets the artwork
   provider authority in `attachBaseContext`, and implements the narrow
   `ArtworkProviderGraph` / `ChipboxServiceGraph` faces that the
   `ContentProvider` / playback service cast to.
 - `MainActivity` — the single `ComponentActivity`. Installs the splash, enables
   edge-to-edge (`ThemedSystemBars`, whose icon colours follow the app's own
-  theme setting via `ChipboxAppUiViewModel.themeMode`), provides `LocalMetroViewModelFactory` / `LocalChipboxStringProvider`
-  / `LocalLogger`, mounts `ChipboxAppUi`, binds the `MediaController` to
+  theme setting via `ChipboxAppUiViewModel.themeMode`), provides `LocalMetroViewModelFactory` / `LocalLogger`, installs the string
+  and renderer locals via `ProvideChipboxText`, mounts `ChipboxAppUi`, binds the `MediaController` to
   `ChipboxPlaybackService` in `onStart`, and routes hardware back keys
-  (Escape/Backspace) into the shell.
+  (Escape/Backspace) into the shell. It decodes native `chipbox://` launch links
+  (scheme-only `VIEW`/`DEFAULT`/`BROWSABLE` intent filter, `launchMode="singleTop"`;
+  a fresh `onCreate` with no saved state and no `FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY`
+  — reopening a finished Activity from Recents is not a new link — and `onNewIntent`
+  offer the intent's URI through `ChipboxDeepLink` to the shell's
+  `MutableShellDeepLinkSource`; a link only navigates, and a plain launcher or other
+  intent leaves the shell alone). Its
+  manifest declares `android:configChanges="allKnown"` so configuration changes are
+  handled in place without recreating the Activity.
 
 ## The graph it assembles
 
 `ChipboxAppGraph` (`di/ChipboxAppGraph.kt`) is the `@DependencyGraph(AppScope::class)`
 root — it extends `ViewModelGraph` so `metroViewModel<T>()` resolves, exposes the
 accessors the entry points read (`repository`, `director`, `libraryBrowser`,
-`crashReporter`, etc.), and binds `Context` from `Application`. `AndroidAppModule`
+`crashReporter`, etc.), and binds `Context` from `Application`. Its factory takes the `Application`,
+the `AppInfo` (SAGE's `readAppInfo`) and the Telemetry endpoint. `AndroidAppModule`
 is the `@ContributesTo(AppScope::class)` `@BindingContainer` supplying the
-Android-specific bindings (`AndroidHatchet`, `NoopAnalytics`, `AppInfo` from
-`BuildConfig`, crash dir/reporter/store, the `MapStringProvider`-backed `StringProvider`,
-`LocalFileContentSource` as `LibrarySource`, `FileSystem.SYSTEM`). Every other
+Android-specific bindings (`AndroidHatchet`, the `MapStringProvider`-backed `StringProvider`,
+`LocalFileContentSource` as `LibrarySource`, `FileSystem.SYSTEM`). The crash reporter and store come from
+SAGE's `CrashBindings`, over the directory `AndroidTelemetryBindings` names. Every other
 binding comes from the contributed `:di` modules listed in `dependencies {}`.
+
+Telemetry: the graph lists SAGE's `TelemetryBindings`, `StoredTelemetryConsentBindings`,
+`CrashBindings` and `ExitInfoCrashBindings` (native crashes and ANRs, Android 11 and later);
+[`:cbox:common:telemetry`](../../cbox/common/telemetry/README.md) has the reporter and the launch
+order, and `di/AndroidTelemetryBindings.kt` what is Android's own: the OkHttp engine, and the queue
+and crash files in `noBackupFilesDir`. `TelemetryFilesMove.kt` takes both out of `filesDir`, where
+earlier versions kept them and Android backs them up. The endpoint and write token come from the
+`telemetry.properties` asset SAGE's plugin generates (`telemetryEndpoint = true`) from
+`SAGE_TELEMETRY_BUILD_URL` / `SAGE_TELEMETRY_BUILD_TOKEN`. Only the `release` build type gets them:
+any other build, or one without them, sends nothing. `scripts/ci/verify-silent-benchmark.sh` checks
+that. See `PRIVACY.md`.
 
 ## Contents
 
@@ -84,16 +109,18 @@ binding comes from the contributed `:di` modules listed in `dependencies {}`.
 | --- | --- |
 | `ChipboxApplication.kt` | `Application`; owns `appGraph`, installs crash handler, sets artwork authority; seeds the benchmark library. |
 | `BenchmarkLibrarySeed.kt` | `benchmark`-variant only: ingests the pushed library snapshot (fixed shared external storage location) at startup. |
+| `TelemetryFilesMove.kt` | Moves earlier versions' crash reports and unsent Events out of Android's backup. |
 | `MainActivity.kt` | Single `ComponentActivity`; mounts `ChipboxAppUi`, binds the media service. |
 | `di/ChipboxAppGraph.kt` | `@DependencyGraph(AppScope)` root extending `ViewModelGraph`. |
 | `di/AndroidAppModule.kt` | `@ContributesTo(AppScope)` `@BindingContainer` with Android-specific bindings. |
-| `src/main/AndroidManifest.xml` | Permissions (storage, foreground-service media playback), the launcher activity, Android Auto descriptor. |
+| `di/AndroidTelemetryBindings.kt` | What Telemetry and crash reporting need from Android: engine, device facts, and files in `noBackupFilesDir`. |
+| `src/main/AndroidManifest.xml` | Permissions (storage, foreground-service media playback), the single-top launcher activity with the `chipbox://` deep-link filter, Android Auto descriptor. |
 | `src/main/res/`, `src/debug/res/` | Launcher icons, themes, colors, splash theme, strings. |
 
 ## Module facts
 
 - **Plugin:** `sage.compose.android.app` (AGP application + Compose, SDK levels,
-  Java/Kotlin 17, detekt + ktlint, `<variant>PrintTestApk`, git-tag release
+  Java/Kotlin 25, detekt + ktlint, `<variant>PrintTestApk`, git-tag release
   versioning) + `metro`. Metro runs `interop.includeDagger()` so the Dagger-shaped
   `@Inject`/`@Provides`/`@Module` annotations on contributed modules keep working.
 - **Targets:** Android only.
@@ -101,8 +128,8 @@ binding comes from the contributed `:di` modules listed in `dependencies {}`.
 - **SAGE/module dependencies:** the full app composition — feature `:api`/`:real`,
   the shared `cbox/common/*` and `cbox/android/*` `:di`/`:api` modules (database,
   repository, scanner, player chain, history, favorites, playlists, settings,
-  crash, strings, services, artwork provider, debug), plus `sage.common.*` /
+  telemetry, strings, services, artwork provider, debug), plus `sage.common.*` /
   `sage.android.*` (di, list, appcomm, analytics, logging, coroutines, ui themes,
   appinfo) and AndroidX Compose / Activity / Lifecycle / splash and `metrox.viewmodel`.
-  Also `:testing:perfbench-core`, for the fixed device-benchmark layout the benchmark-only
+  Also `:testing:bench-results`, for the fixed device-benchmark layout the benchmark-only
   seed rebases onto.

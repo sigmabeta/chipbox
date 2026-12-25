@@ -4,18 +4,22 @@ Current-state map of the KMP layout. The Android→KMP migration is complete; th
 doc is the end-state reference. Trust the code when it disagrees.
 
 Targets: `androidTarget` + `jvm()` everywhere; some modules also add
-`js { nodejs() }` as a purity-enforcement target. JVM 17. compileSdk 37 /
+`js { nodejs() }` as a purity-enforcement target. JVM 25. compileSdk 37.1 /
 minSdk 26, targetSdk 36.
 
 ## Top-level layout
 
 ```
-apps/        application targets: android, jvm (desktop+headless), cli, js, server
+apps/        application targets: android, jvm (desktop+headless), cli, js, js-worker, server
 cbox/
   common/    KMP library code (builds for android + jvm) — the bulk of the app
   android/   Android-only system glue + the :native CMake companions
+  web/       browser-only (Kotlin/JS) libraries, included only under -Psage.js=true
   native/    C/C++ emulator source trees (built by both Android NDK and host CMake)
 features/    user-facing screens, all KMP (api/real/screenshot)
+testing/     test systems, not shipped: abrender + abrender-core (A/B render), host-bench
+             (host benchmark CLI) and bench-results (chipbox's side of the result contract)
+device-bench/ the on-device benchmark test APK (`:device-bench`)
 build-logic/ chipbox-specific convention plugins (id "chipbox.*"); `git/` is the
              dependency-free build-identity leaf (see its README)
 sage/        vendored SAGE submodule: convention plugins + version catalog + libs
@@ -30,8 +34,8 @@ A logical module splits into variants by suffix:
 - `:api` — interfaces, types, route keys, and a screen's `State`/`Action`
   value types. Always KMP (`sage.kmp`).
 - `:real` — production impl. Usually KMP; uses `androidMain`/`jvmMain` only for
-  genuine platform seams (e.g. `speaker/real` = AudioTrack on Android,
-  SourceDataLine on JVM).
+  genuine platform seams (e.g. `speaker/real` binds SAGE's Oboe output on
+  Android and its SourceDataLine output on JVM).
 - `:di` — Metro binding container. (Historically Hilt-only/`sage.android`; with
   Metro these are plain binding containers — see `sage-integration.md`.)
 - `:fake` — test doubles, KMP, consumed from `commonTest`.
@@ -78,7 +82,7 @@ applied as `alias(libs.plugins.sage.*)`):
 - `sage.kmp` (`SageKmpModulePlugin`) — `kotlin.multiplatform` + AGP 9
   `com.android.kotlin.multiplatform.library` (note: the old `com.android.library`
   is rejected alongside the KMP plugin in AGP 9), the `jvmSharedMain`/`jvmSharedTest`
-  source sets, JVM 17, detekt, warnings-as-errors, coroutines opt-in.
+  source sets, JVM 25, detekt, warnings-as-errors, coroutines opt-in.
 - `sage.jvm` / `sage.android` — single-target Kotlin/JVM or Android library.
 - `sage.compose.kmp` / `sage.compose.android` — layer Compose Multiplatform
   (runtime/foundation/material3/ui + compiler plugin) over the above.
@@ -96,12 +100,29 @@ Chipbox plugins (in `build-logic/convention/src/main/kotlin/`, applied as
 - `sage.screenshot` (SAGE's plugin, not a chipbox one) — `sage.android` + `sage.compose.android` + Paparazzi. A screenshot module names its previews and resource modules in `sageScreenshot { }`.
 - `chipbox.kmp.test` — adds `kotlin("test")` + coroutines-test to `commonTest`.
 - `chipbox.build.identity` (in `build-logic/git/`, no dependencies) — exposes
-  `buildIdentity.branch()` / `shortCommit(dir)` / `commitTimeMs()` as lazy
-  providers resolved at execution time, and the `WriteBuildInfo` task that writes
+  `buildIdentity.shortCommit(dir)` as a lazy provider resolved at execution time, and the
+  `WriteBuildInfo` task that writes
   them into a generated asset the app reads at runtime. Use it instead of
   `providers.exec { git … }` or a `buildConfigField`: a value read while
   configuring invalidates the configuration cache on every commit, and one in
-  generated code makes every commit recompile.
+  generated code makes every commit recompile. The apps take their build info from
+  SAGE (`DesktopBuildInfo`, `WebBuildInfo`, and Android's `build-info.properties`
+  asset); this plugin serves only the device benchmark (ADR-0005).
+
+Browser-only modules (`cbox/web/*` libraries and `apps/js-worker`) use no
+convention plugin: they apply the raw `org.jetbrains.kotlin.multiplatform` plugin
+with a single `js { browser() }` target, plus ktlint and detekt by id, and set
+the system Node, the catalog's ktlint engine, the root detekt config and
+warnings-as-errors themselves (what `sage.kmp.js` / `sage.js.app` do for theirs).
+`sage.kmp` would add JVM and Android targets they cannot use. `settings.gradle.kts`
+includes them only under `-Psage.js=true`, next to `apps/js`. See
+`cbox/web/emulators/build.gradle.kts`.
+
+`build-logic` is an included build, so the root `ktlintCheck`/`detekt`/`jvmTest`
+selectors don't reach it. Its lint (ktlint + detekt, the app's rules, a
+`detekt-baseline.xml` per project) runs through the root `buildLogicLint` task and
+its tests through `buildLogicTest`; `scripts/ci/verify.sh` (static-analysis,
+unit-test) and CI run both.
 
 Namespaces are set per-module in `kotlin { androidLibrary { namespace = "…" } }`
 (derived from the Gradle path, e.g. `:cbox:common:player:director:real` →
@@ -154,12 +175,17 @@ not a top-level `dependencies {}` block (the common KMP gotcha). For
   headless CLI render modes (`scan`/`play`/single-file). `sage.jvm + application`.
   Host-builds native libs via CMake into `apps/jvm/libs`. Has its own Metro graph
   + JVM impls (`JvmModules`, etc.).
-- `apps/cli` — Mordant TUI scanner/organizer; scanning is pure Kotlin and the
-  distribution neither ships nor loads `libvgmstream` (ticket 13 removed the
-  last native-lib staging). See `apps/cli/README.md`.
+- `apps/cli` — terminal scanner/organizer on SAGE's shared `:common:tui` module
+  (Mordant widgets, picker/string vocabulary/list-state); scanning is pure Kotlin
+  and the distribution neither ships nor loads `libvgmstream` (ticket 13 removed
+  the last native-lib staging). See `apps/cli/README.md`.
 - `apps/js` — browser client: Compose UI + client-side WASM emulation, talking to
   `apps/server` over HTTP. Gated behind `-Psage.js=true`. See
   [web-app.md](web-app.md) and ADR-0003.
+- `apps/js-worker` — the emulator worker bundle (`chipbox-worker.js`): runs the WASM
+  emulators in a dedicated Web Worker; built and shipped inside `apps/js`'s
+  distributions, and where the web app renders every cache miss. Raw Kotlin Multiplatform plugin, no
+  Compose on its graph. Gated behind `-Psage.js=true`. See its README.
 - `apps/server` — headless Ktor library server: scans a configured library root
   (pure Kotlin, no native library on the scan path), serves the JSON API, file
   bytes, covers, and the bundled browser app. It stores

@@ -2,7 +2,6 @@ package net.sigmabeta.chipbox.features.settings
 
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import net.sigmabeta.chipbox.appcomm.ChipboxEvent
 import net.sigmabeta.sage.appcomm.SageEvent
 
 /**

@@ -15,7 +15,8 @@ targets too.
 ## Before doing any work
 
 Pull the latest `sage/` submodule first: `git submodule update --remote sage`
-(`.gitmodules` pins it to `main`). Chipbox builds against sage source, so a stale
+(`.gitmodules` has no `branch`, so it follows SAGE's default branch `main`).
+Chipbox builds against sage source, so a stale
 checkout means you're working against outdated APIs and build logic. The `sage`
 repo's `main` requires pull requests (the old `beta` line was folded into it), so
 there is one branch to refresh. If the latest tip breaks the build, flag that
@@ -37,6 +38,10 @@ which `scripts/ci/verify.sh` axes are runnable here.
   Cache → Buffer → Speaker pipeline and the events between them.
 - `arch-docs/architecture/sage-integration.md` — what the `sage/` submodule provides
   and the chipbox↔sage type/DI/build boundary.
+- [`sage/docs/ui-guidelines.md`](sage/docs/ui-guidelines.md) — the shared SAGE UI guidelines every
+  screen follows: the scaffold and top bar, low-detail rows and `*NameCaption*` fields, settings,
+  shared components, and the immersive-chrome exception. Chipbox's documented exceptions are listed
+  in [`CODING_STANDARDS.md`](CODING_STANDARDS.md#ui-follows-the-shared-sage-guidelines).
 
 ## Per-module READMEs
 
@@ -97,13 +102,21 @@ it when a load-bearing fact stops being true.
 scripts/dev/paparazzi-diff.sh                  # check screenshots (use this, NOT the Gradle task)
 scripts/dev/build-benchmark.sh                 # time this machine's builds (--quick / --full / --help)
 scripts/ci/verify.sh --device-audio <corpus>  # also run + gate ONE on-device axis (also -ui / -startup; needs a device; small corpus)
-scripts/ci/verify.sh --web                    # opt-in web suite (WASM bundle + jsNodeTest; slow, CI-only reliable)
+scripts/ci/verify.sh --web                    # opt-in web suite (WASM bundle + jsNodeTest)
 ```
 
 - The web suite is **not** part of a default `verify.sh` run (its Kotlin/JS test
   compile takes ~an hour and only passes reliably in CI): pass `--web` (or name
   `web`) to include it. `--web-image` adds the Docker `smoke`-target build (from
   the Gradle-built distribution, as CI does) + the container smoke.
+- `scripts/benchmark/web-scroll.sh` measures web-app scroll smoothness in headless Chrome
+  while an emulator core renders a track (`CHROME_BIN` required; measurement, not a gate;
+  see `scripts/benchmark/web-scroll/README.md`).
+- `scripts/ci/verify.sh unit-test` and CI's `unit-test` job run `jvmTest`,
+  `buildLogicTest`, and explicit module test paths (`:cbox:android:services:api:testDebugUnitTest`,
+  `:testing:host-bench:test`, `:apps:jvm:test`, `:apps:server:test`, `:apps:cli:test`,
+  `:apps:android:testDebugUnitTest`). Never use a bare `testDebugUnitTest`
+  selector in the gate: it re-records Paparazzi goldens on screenshot modules.
 
 - Run **ktlint and detekt together**; both gate commit/push.
 - Gradle prints thousands of task lines: redirect a long run to a file and grep it
@@ -118,13 +131,19 @@ scripts/ci/verify.sh --web                    # opt-in web suite (WASM bundle + 
 - **Never create or boot an emulator/AVD.** A **physical device already on `adb`**
   is fair game — run the device checks on it. The device recipes (corpus + snapshot
   push, `ANDROID_SERIAL` pinning, the duplicate-device trap, the arm64-only benchmark
-  APK, per-scenario tuning) are in `benchmark/README.md`; background in
+  APK, per-scenario tuning) are in `device-bench/README.md`; background in
   `arch-docs/scroll-performance-plan.md`. Hand off only what has no attached
-  hardware. Don't `git commit`/`push` unless explicitly asked.
+  hardware.
 - Always run `scripts/ci/verify.sh` (the full CI-mirroring suite — lint, unit tests,
   Paparazzi, shared build, android-lint, desktop natives, release APK) before any `git
   push`, and only push if it reports `OVERALL: PASS`. Heed its `WARNING:` lines too
   (uncommitted changes, unpushed `sage` commit) — they mean CI may not see what you tested.
+- **Landing work:** once that passes, agents may push a branch, open a PR against `main`, and merge
+  it, without asking each time. Merge only when every CI check has passed on the PR's head commit
+  (`gh pr merge <n> --squash --match-head-commit <sha>`); never use `--admin` or `--auto`, and never
+  push to `main` directly. Changed goldens still need the human's approval first. Releases stay the
+  human's call: don't push a version tag, touch the `release` branch or run **Cut a release** without
+  being asked. Never force-push.
 - A/B-testing a native emulator change (USF/PSF/SSF/…): `testing/abrender` renders a corpus to WAV + RMS
   metrics and diffs two runs. Two scripts drive it, each taking `--where host|device` and `--corpus`:
   `scripts/abrender/record.sh` renders a run (host JVM or arm64 on a device), and
@@ -150,7 +169,11 @@ scripts/ci/verify.sh --web                    # opt-in web suite (WASM bundle + 
   The wrappers run on SAGE's perfbench harness (`sage/testing/perfbench`: its
   `device-common.sh` and the result schema); chipbox adds only the
   corpus staging (`scripts/benchmark/device-setup.sh`) and its `audio`/`cache` axes.
-  See `benchmark/README.md`.
+  The modules are named by role: `:device-bench` (the device test APK the wrappers
+  run), `:testing:host-bench` (the host CLI: host axes, `snapshot`, `reader-parity`)
+  and `:testing:bench-results` (chipbox's side of the result contract, used by both).
+  They were `:benchmark`, `:testing:perfbench` and `:testing:perfbench-core`; result
+  folders keep their `build/perfbench-*` names. See `device-bench/README.md`.
 
 ## Worktrees
 
@@ -177,7 +200,13 @@ tasks are `:apps:jvm:buildHostNative<Emu>`; Android natives build through
 ## UI tests
 
 Cross-platform UI tests live in `:cbox:common:uitest` and drive the real Compose
-UI over fakes. **Two rules for agents:**
+UI over fakes. Specs open their screen through a real `chipbox://` launch link:
+`startAtScreen(route)` builds the route's link, decodes it and offers it like a new
+Android intent, and `runChipboxUiTest(deepLink = "chipbox://...")` opens a link
+given before launch. Destinations that have no link on purpose (admin/debug screens,
+picker-mode `Playlists`) or whose link the native parser refuses (the Error Log) are
+offered straight as their shell target through the same source.
+**Two rules for agents:**
 
 - ✅ You **may add** new UI tests for new features/screens.
 - ⛔ You **must not modify** an existing UI test — assertions, data, name, or

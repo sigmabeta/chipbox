@@ -38,6 +38,21 @@ fun firstAudibleFrame(buffer: ShortArray, frameCount: Int): Int {
 }
 
 /**
+ * Index of the last frame (within the first [frameCount] frames of [buffer]) that contains a
+ * sample louder than [SILENCE_THRESHOLD_AMPLITUDE], or `-1` if those frames are all silent /
+ * `frameCount <= 0`. The frames after it are the silent tail that starts a silent run.
+ */
+fun lastAudibleFrame(buffer: ShortArray, frameCount: Int): Int {
+    val sampleCount = (frameCount * SHORTS_PER_FRAME).coerceAtLeast(0)
+    for (i in sampleCount - 1 downTo 0) {
+        if (abs(buffer[i].toInt()) > SILENCE_THRESHOLD_AMPLITUDE) {
+            return i / SHORTS_PER_FRAME
+        }
+    }
+    return -1
+}
+
+/**
  * Largest absolute sample magnitude across the first [frameCount] frames of [buffer] (`0` when
  * there are none). Returned as an `Int` so the `abs` of [Short.MIN_VALUE] doesn't overflow.
  */

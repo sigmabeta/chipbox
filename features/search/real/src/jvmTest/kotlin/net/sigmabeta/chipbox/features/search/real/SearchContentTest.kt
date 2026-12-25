@@ -6,7 +6,7 @@ import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.v2.runComposeUiTest
 import kotlinx.collections.immutable.persistentListOf
-import net.sigmabeta.chipbox.strings.api.LocalChipboxStringProvider
+import net.sigmabeta.sage.ui.composables.LocalSageStringProvider
 import net.sigmabeta.sage.appcomm.ActionSink
 import net.sigmabeta.sage.testing.FakeStringProvider
 import kotlin.test.Test
@@ -23,7 +23,7 @@ class SearchContentTest {
         val received = mutableListOf<SearchAction>()
 
         setContent {
-            CompositionLocalProvider(LocalChipboxStringProvider provides FakeStringProvider.ids()) {
+            CompositionLocalProvider(LocalSageStringProvider provides FakeStringProvider.ids()) {
                 SearchContent(
                     listItems = persistentListOf(),
                     query = "chrono",

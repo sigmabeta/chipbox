@@ -14,7 +14,7 @@ maps the `:api` route key to it via `screenFor()`.
 | File | What it is |
 | --- | --- |
 | `PlaylistDetailRoute.kt` | `@Composable PlaylistDetailRoute(playlistId, onEvent, modifier)` — resolves the VM via `assistedMetroViewModel` and renders through `ChipboxReorderableEntry`. |
-| `PlaylistDetailViewModel.kt` | `ChipboxListViewModel<PlaylistDetailState>` with `@AssistedInject` (the `playlistId` route arg is `@Assisted`); reduces actions, hydrates tracks, drives the `Director`. Inner `Factory` is `@ContributesIntoMap(AppScope::class)`. |
+| `PlaylistDetailViewModel.kt` | `ChipboxListViewModel<PlaylistDetailState>` with `@AssistedInject` (the `playlistId` route arg is `@Assisted`); reduces actions, hydrates tracks, drives the `Director`, and reports `playlist_track_removed` once a removal persisted (renames, reorders and deletes are not allowlisted). Inner `Factory` is `@ContributesIntoMap(AppScope::class)`. |
 
 ## Why depend on this module
 
@@ -40,4 +40,4 @@ PlaylistDetailRoute(playlistId = playlistId, onEvent = LocalChipboxEventSink.cur
 - **Plugin:** `chipbox.feature.real` + `chipbox.kmp.test`
 - **Targets:** Android + JVM; JS (Node) when built with `-Psage.js`
 - **Source set:** `commonMain` (impl), `commonTest` (`PlaylistDetailViewModelTest`)
-- **SAGE/module dependencies:** `api(:features:playlist-detail:api)`; `implementation` of `:cbox:common:ui:list:api`, `:cbox:common:ui:components:api`, `:cbox:common:appcomm:api`, `:cbox:common:strings:api`, `:cbox:common:models:api`, `:cbox:common:repository:api`, `:cbox:common:playlists:api`, `:cbox:common:player:common:api`, `:cbox:common:player:director:api`. Test: `:cbox:common:repository:fake`, `:cbox:common:playlists:fake`, `:cbox:common:player:director:fake`.
+- **SAGE/module dependencies:** `api(:features:playlist-detail:api)`; `implementation` of `:cbox:common:ui:list:api`, `:cbox:common:ui:components:api`, `:cbox:common:appcomm:api`, `:cbox:common:strings:api`, `:cbox:common:models:api`, `:cbox:common:repository:api`, `:cbox:common:playlists:api`, `:cbox:common:player:common:api`, `:cbox:common:player:director:api`, `:cbox:common:telemetry`. Test: `:cbox:common:repository:fake`, `:cbox:common:playlists:fake`, `:cbox:common:player:director:fake`.

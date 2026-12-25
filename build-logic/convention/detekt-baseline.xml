@@ -1,0 +1,21 @@
+<?xml version="1.0" ?>
+<SmellBaseline>
+  <ManuallySuppressedIssues/>
+  <CurrentIssues>
+    <ID>LongMethod:ChipboxEmulatorNativePlugin.kt:ChipboxEmulatorNativePlugin$override fun apply</ID>
+    <ID>LongMethod:ChipboxNativeHostPlugin.kt:ChipboxNativeHostPlugin$override fun apply</ID>
+    <ID>ReturnCount:BuildEmulatorNativeLib.kt:internal fun staleOsxSysroot: String?</ID>
+    <ID>ReturnCount:NativeEmulators.kt:fun Project.androidSdkDir: File</ID>
+    <ID>ReturnCount:NativeEmulators.kt:fun Project.resolveCmake: File</ID>
+    <ID>StringShouldBeRawString:ChipboxNativeHostPlugin.kt:BuildHostLogShim.Companion$" const char *s = getenv(\"CHIPBOX_NATIVE_LOG_LEVEL\");\n"</ID>
+    <ID>StringShouldBeRawString:ChipboxNativeHostPlugin.kt:BuildHostLogShim.Companion$" if (!strcasecmp(s, \"debug\")) return 3;\n"</ID>
+    <ID>StringShouldBeRawString:ChipboxNativeHostPlugin.kt:BuildHostLogShim.Companion$" if (!strcasecmp(s, \"error\")) return 6;\n"</ID>
+    <ID>StringShouldBeRawString:ChipboxNativeHostPlugin.kt:BuildHostLogShim.Companion$" if (!strcasecmp(s, \"fatal\")) return 7;\n"</ID>
+    <ID>StringShouldBeRawString:ChipboxNativeHostPlugin.kt:BuildHostLogShim.Companion$" if (!strcasecmp(s, \"info\")) return 4;\n"</ID>
+    <ID>StringShouldBeRawString:ChipboxNativeHostPlugin.kt:BuildHostLogShim.Companion$" if (!strcasecmp(s, \"verbose\")) return 2;\n"</ID>
+    <ID>StringShouldBeRawString:ChipboxNativeHostPlugin.kt:BuildHostLogShim.Companion$" if (!strcasecmp(s, \"warn\")) return 5;\n"</ID>
+    <ID>StringShouldBeRawString:ChipboxNativeHostPlugin.kt:BuildHostLogShim.Companion$" int n = atoi(s);\n return (n &gt;= 2 &amp;&amp; n &lt;= 7) ? n : 5;\n}\n"</ID>
+    <ID>StringShouldBeRawString:ChipboxNativeHostPlugin.kt:BuildHostLogShim.Companion$" va_list a;va_start(a,f);fprintf(stderr,\"[%s] \",t?t:\"?\");\n"</ID>
+    <ID>StringShouldBeRawString:ChipboxNativeHostPlugin.kt:BuildHostLogShim.Companion$"#include &lt;stdarg.h&gt;\n#include &lt;stdio.h&gt;\n#include &lt;stdlib.h&gt;\n"</ID>
+  </CurrentIssues>
+</SmellBaseline>

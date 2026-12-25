@@ -325,11 +325,11 @@ vgmstream's subsong and `(path, trackNumber)` is the database identity.
 
 ### Parity harness
 
-The dev-only `perfbench reader-parity` command runs the registered readers over
+The dev-only `host-bench reader-parity` command runs the registered readers over
 a pre-cutover database export and compares `readerLengthMs + padding` (default
 `2000 ms`) with the stored length. It needs no native library and is not a CI
 gate. Capture the reference TSV and run it as documented in
-[`testing/perfbench/README.md`](../../../../testing/perfbench/README.md); the
+[`testing/host-bench/README.md`](../../../../testing/host-bench/README.md); the
 cutover reference is 618/618 exact. Tier-1 formats have no corpus rows and are
 covered by synthetic tests instead.
 

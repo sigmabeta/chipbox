@@ -13,16 +13,20 @@ Chipbox-specific rows and the glue that plugs them into SAGE's `ListModel.Conten
   variant of the mini-player) and `ScanStatusCardListModel` / `ScanStatusCard` (`ScanCardStatus`,
   `ScanStatusDetail` — the Home card mirroring the Rescan Status screen). These `ListModel`
   subclasses live here rather than in SAGE because they're Chipbox-domain.
-- **`ChipboxRenderers`** — a `SageRenderers` whose `contentFor` maps the two Chipbox rows to their
-  cards (and tags them with their model `simpleName`, the way the old `ComposableMapping` did) and
-  whose `previewImage` plugs Chipbox's Android `BitmapGenerator` art back into SAGE's
-  inspection-mode stand-in. SAGE's `ListModel.Content` consults it before its built-in renderers;
-  every other model falls through to SAGE.
-- **`ProvideChipboxText(stringProvider) { }`** — installs both locals the renderers read, in one
-  place: `LocalChipboxStringProvider` (chipbox's own) and SAGE's `LocalSageStringProvider` +
-  `LocalSageRenderers` (via `ProvideSageRenderers`, wired to `ChipboxRenderers`). Every composition
-  root that used to install `LocalChipboxStringProvider` alone (Android, desktop, web, the Paparazzi
-  `ScreenPreview`s, the UI-test harnesses) calls this instead.
+- **`chipboxRenderers(showListItemDebugOverlay)`** — builds a `SageRenderers` whose `contentFor`
+  maps the two Chipbox rows to their cards (and tags them with their model `simpleName`, the way the
+  old `ComposableMapping` did), whose `previewImage` plugs Chipbox's Android `BitmapGenerator` art
+  back into SAGE's inspection-mode stand-in, and whose `showListItemDebugOverlay` enables SAGE's
+  built-in list-item debug overlay. SAGE's `ListModel.Content` consults it before its built-in
+  renderers; every other model falls through to SAGE.
+- **`ProvideChipboxText(stringProvider, showListItemDebugOverlay) { }`** — remembers
+  `chipboxRenderers(showListItemDebugOverlay)` and calls SAGE's
+  `ProvideSageRenderers(stringProvider, renderers)` (in `ChipboxText.kt`), installing
+  `LocalSageStringProvider` + `LocalSageRenderers`. Every composition root (Android, desktop, web,
+  the Paparazzi `ScreenPreview`s, the UI-test harnesses) collects the effective
+  `ListItemOverlayProvider.showListItemOverlayFlow` and passes it here. The same file holds
+  `playPauseContentDescription(isPlaying)`, the one play/pause description both transport surfaces
+  use (it names the action, not the icon), built on SAGE's `.text()` helper.
 - **`chipboxPreviewImage`** — an `expect val` of type `(@Composable (SourceInfo, Modifier) -> Unit)?`
   with an Android `actual` that reuses `BitmapGenerator` (keeps the recorded Paparazzi goldens
   byte-identical) and JVM/JS `actual`s that are `null` (SAGE's default gradient).
@@ -31,7 +35,7 @@ Chipbox-specific rows and the glue that plugs them into SAGE's `ListModel.Conten
 
 Depend on `:cbox:common:ui:components:api` from any module that needs the Chipbox `ListModel` rows
 (`NowPlayingHomeCardListModel`, `ScanStatusCardListModel`) or the shared
-`ProvideChipboxText`/`ChipboxRenderers` wiring. It re-exports `libs.sage.common.ui.composables`
+`ProvideChipboxText`/`chipboxRenderers` wiring. It re-exports `libs.sage.common.ui.composables`
 (`api(...)`), so consumers get SAGE's `ListModel` vocabulary, the shared renderer entry points
 (`ListModel.Content`, `SageRenderers`, `CrossfadeText`, `CrossfadeImage`, …), and this module's
 Chipbox-only surface from one dependency.
@@ -43,5 +47,6 @@ Chipbox-only surface from one dependency.
 - **Source sets:** `commonMain` (rows + renderers + provider helper), `androidMain`/`jvmMain`/`jsMain`
   (the `chipboxPreviewImage` actuals)
 - **SAGE/module dependencies:** `libs.sage.common.ui.composables` (`api`),
-  `libs.sage.common.ui.iconsReal`; project deps `:cbox:common:strings:api`;
+  `libs.sage.common.ui.iconsReal`; project dep `:cbox:common:strings:api` (for `ChipboxStringId` in
+  `playPauseContentDescription`);
   `androidMain` adds `:cbox:android:images:api` (`BitmapGenerator`).

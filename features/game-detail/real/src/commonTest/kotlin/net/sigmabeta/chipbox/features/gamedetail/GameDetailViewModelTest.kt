@@ -25,11 +25,17 @@ import net.sigmabeta.chipbox.player.director.fake.FakeDirector
 import net.sigmabeta.chipbox.repository.Data
 import net.sigmabeta.chipbox.repository.Repository
 import net.sigmabeta.chipbox.repository.fake.FakeRepository
+import net.sigmabeta.chipbox.telemetry.ChipboxAction
+import net.sigmabeta.chipbox.telemetry.ChipboxDetailName
+import net.sigmabeta.chipbox.telemetry.FavoriteKind
 import net.sigmabeta.sage.appcomm.LCE
+import net.sigmabeta.sage.appcomm.SageAction
 import net.sigmabeta.sage.appcomm.SageEvent
 import net.sigmabeta.sage.logging.BluntHatchet
+import net.sigmabeta.sage.telemetry.TelemetryDetail
 import net.sigmabeta.sage.testing.FakeStringProvider
-import net.sigmabeta.sage.ui.StringProvider
+import net.sigmabeta.sage.testing.FakeTelemetry
+import net.sigmabeta.sage.testing.FakeTelemetry.Call
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
@@ -182,19 +188,53 @@ class GameDetailViewModelTest {
         assertEquals(Playlists(listOf(10L, 11L), "PLAYLISTS_NAME_FROM_GAME"), event.destination)
     }
 
+    @Test
+    fun `AddToFavoritesClicked toggles the game favorite and reports it once`() = runTest {
+        val telemetry = FakeTelemetry()
+        val favorites = FakeFavoritesRepository()
+        val vm = newViewModel(gameId = 42L, favorites = favorites, telemetry = telemetry)
+
+        vm.sendAction(GameDetailAction.AddToFavoritesClicked)
+
+        assertTrue(favorites.gameIds.value.contains(42L), "the game is favorited")
+        assertEquals(
+            listOf<Call>(
+                Call.Action(
+                    ChipboxAction.FAVORITE_TOGGLED,
+                    TelemetryDetail.of(ChipboxDetailName.KIND, FavoriteKind.GAME),
+                ),
+            ),
+            telemetry.calls,
+        )
+    }
+
+    @Test
+    fun `paging a list sends no action Event`() = runTest {
+        val telemetry = FakeTelemetry()
+        val vm = newViewModel(gameId = 1L, telemetry = telemetry)
+
+        vm.sendAction(SageAction.LoadMoreRequested)
+        vm.sendAction(SageAction.LoadPreviousRequested)
+
+        assertEquals(emptyList<Call>(), telemetry.calls, "pagination is not an allowlisted action")
+    }
+
     // ---- helpers ----
 
     private fun newViewModel(
         gameId: Long,
         repository: Repository = FakeRepository(emptyMap()),
         director: FakeDirector = FakeDirector(),
+        favorites: FakeFavoritesRepository = FakeFavoritesRepository(),
+        telemetry: FakeTelemetry = FakeTelemetry(),
     ) = GameDetailViewModel(
         gameId = gameId,
         repository = repository,
         director = director,
-        favorites = FakeFavoritesRepository(),
+        favorites = favorites,
         stringProvider = FakeStringProvider.ids(),
         hatchet = BluntHatchet(),
+        telemetry = telemetry,
     )
 
     private fun <T> sharedFlowOf(): MutableSharedFlow<T> = MutableSharedFlow(

@@ -49,7 +49,7 @@
 # Runs on the build platform (BUILDPLATFORM): Kotlin/JS and emsdk are architecture-independent, so
 # a multi-arch build must not run this expensive stage under QEMU.
 # ---------------------------------------------------------------------------------------------
-FROM --platform=$BUILDPLATFORM eclipse-temurin:21-jdk-jammy@sha256:742daacb9316be4b6fc60258f6e4ac2a11882f6c597373c92290a57bfad0d2e0 AS build
+FROM --platform=$BUILDPLATFORM eclipse-temurin:25-jdk-jammy@sha256:511b1bc3d37a73f53a66a5bb38f15ec4564214eb4db3ecc3dad364352e7429e5 AS build
 
 ARG NODE_VERSION=22.23.5
 ARG YARN_VERSION=1.22.22
@@ -63,6 +63,13 @@ ARG CHIPBOX_BUILD_VERSION_CODE=""
 ARG CHIPBOX_BUILD_COMMIT=""
 ARG CHIPBOX_BUILD_BRANCH=""
 ARG CHIPBOX_BUILD_TIME_MS=""
+
+# Telemetry endpoint and write token for the browser app's telemetry-config.js. Release CI passes
+# them; empty locally and in PR builds, which ships a bundle that sends nothing. They only reach the
+# build stage: the runtime image carries the generated script, not the build args. The token is
+# write-only and is public by design once served to browsers.
+ARG SAGE_TELEMETRY_BUILD_URL=""
+ARG SAGE_TELEMETRY_BUILD_TOKEN=""
 
 SHELL ["/bin/bash", "-c"]
 
@@ -119,10 +126,10 @@ RUN ./gradlew \
 RUN scripts/ci/verify-web-bundle.sh
 
 # ---------------------------------------------------------------------------------------------
-# runtime-base: everything both targets share; no distribution yet. JRE 21 (Ubuntu/glibc).
+# runtime-base: everything both targets share; no distribution yet. JRE 25 (Ubuntu/glibc).
 # Explicit $TARGETPLATFORM so the JRE matches every single- and multi-arch build.
 # ---------------------------------------------------------------------------------------------
-FROM --platform=$TARGETPLATFORM eclipse-temurin:21-jre-jammy@sha256:affcab5356e1270ac35d2361ee83135af2f03e8d580eca78a6d5d6fdbf048db0 AS runtime-base
+FROM --platform=$TARGETPLATFORM eclipse-temurin:25-jre-jammy@sha256:61902da0fe68cdaaf5f17c467b2caefad3fe5c82c8de7bc5a994b6d3cb32c9d0 AS runtime-base
 
 LABEL org.opencontainers.image.title="chipbox-server" \
       org.opencontainers.image.description="Chipbox self-hosted web client. NO AUTHENTICATION: loopback or trusted LAN only." \

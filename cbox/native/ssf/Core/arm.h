@@ -55,6 +55,11 @@ void   EMU_CALL arm_break(void *state);
 //
 sint32 EMU_CALL arm_execute(void *state, sint32 cycles, uint8 fiq);
 
+// Chipbox host-test seam: runs one encoded instruction from a small pointer-mapped
+// memory page, updating regs[0..15] and cpsr in place.
+sint32 EMU_CALL arm_execute_for_test(const uint32 *memory, uint32 memory_words,
+                                     uint32 *regs, uint32 *cpsr);
+
 #ifdef __cplusplus
 }
 #endif

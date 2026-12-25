@@ -12,14 +12,13 @@ classpath, and anywhere a real native core is unavailable.
 
 - **Emulator** — `FakeEmulator` (an `object` extending `Emulator`): claims every
   extension (`isFileExtensionSupported` always true), generates a `GeneratedTrack`
-  on `loadTrack`, then fills buffers note-by-note with a sine synth and an ADSR
-  envelope. Sample rate is fixed at 44.1 kHz.
+  on `loadTrack`, then fills buffers note-by-note: each note is rendered whole
+  by SAGE's `Synth` (a sine with a time-based ADSR `Envelope`: 20 ms attack to a
+  1.3× peak, 20 ms decay, 50 ms release) into a reused float buffer and copied
+  out as 16-bit PCM on both channels. Sample rate is fixed at 44.1 kHz.
 - **Generation** — `TrackRandomizer` (seeds a `Random` from the track id; picks
   tempo, key/`Scale`, `TimeSignature`, and loop length, then fills measures with
-  notes) and `AdsrProcessor` (`PercentAdsrProcessor` / `TimeAdsrProcessor` —
-  attack/decay/sustain/release amplitude shaping).
-- **Synths** — `Synth` interface with `SineSynth` and `SquareSynth`
-  implementations (`generate(timeMillis, frequency, amplitude): Short`).
+  notes).
 - **Music models** (`models/`) — `GeneratedTrack`, `Measure`, `Note`, `Pitch`,
   `PitchClass`, `Interval`, `Scale`, `ScaleMode`, `Duration`, `TimeSignature` —
   the small music-theory value types the randomizer composes.
@@ -47,4 +46,7 @@ FakeEmulator.teardown()
 - **Plugin:** `sage.kmp` + `sage.kmp.js`
 - **Targets:** Android + JVM; JS (Node) when built with `-Psage.js`
 - **Source set:** `commonMain` (+ `commonTest`)
-- **SAGE/module dependencies:** `:cbox:common:player:emulators:api` (`api`), `kotlinx-coroutines-core` (`api`), `:cbox:common:repository:api` (`implementation`)
+- **SAGE/module dependencies:** `:cbox:common:player:emulators:api` (`api`),
+  `kotlinx-coroutines-core` (`api`), SAGE `:common:audio:synth` (`implementation`)
+- **Tests:** `TrackRandomizerTest`, `DurationTest`, `FakeEmulatorTest` (same track
+  renders the same PCM, both channels match, output starts silent and has headroom)

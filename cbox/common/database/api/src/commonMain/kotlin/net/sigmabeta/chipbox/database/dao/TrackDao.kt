@@ -19,6 +19,14 @@ interface TrackDao {
     @Query("SELECT * FROM track ORDER BY title, id LIMIT :limit OFFSET :offset")
     fun getAllPaged(limit: Int, offset: Int): Flow<List<TrackEntity>>
 
+    // Id-only variants of [getAll], with the same total order. Callers that only need the ids
+    // avoid hydrating every row (and, over HTTP, avoid serializing every track).
+    @Query("SELECT id FROM track ORDER BY title, id")
+    fun getAllIds(): Flow<List<Long>>
+
+    @Query("SELECT id FROM track WHERE trackLengthMs >= :minLengthMs ORDER BY title, id")
+    fun getAllIdsMinLength(minLengthMs: Long): Flow<List<Long>>
+
     @Query("SELECT * FROM track WHERE game_id = :gameId")
     fun getTracksForGame(gameId: Long): Flow<List<TrackEntity>>
 

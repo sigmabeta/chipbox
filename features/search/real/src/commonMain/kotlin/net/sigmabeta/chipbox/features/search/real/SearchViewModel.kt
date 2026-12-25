@@ -14,8 +14,10 @@ import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.launch
 import net.sigmabeta.chipbox.appcomm.ChipboxEvent
+import net.sigmabeta.chipbox.common.ui.list.api.ChipboxListViewModel
 import net.sigmabeta.chipbox.features.artistdetail.ArtistDetail
 import net.sigmabeta.chipbox.features.gamedetail.GameDetail
+import net.sigmabeta.chipbox.features.search.Search
 import net.sigmabeta.chipbox.models.Artist
 import net.sigmabeta.chipbox.models.Game
 import net.sigmabeta.chipbox.models.Track
@@ -23,16 +25,17 @@ import net.sigmabeta.chipbox.player.director.Director
 import net.sigmabeta.chipbox.player.director.SessionRequest
 import net.sigmabeta.chipbox.repository.Data
 import net.sigmabeta.chipbox.repository.Repository
-import net.sigmabeta.chipbox.common.ui.list.api.ChipboxListViewModel
 import net.sigmabeta.sage.appcomm.LCE
 import net.sigmabeta.sage.appcomm.SageAction
 import net.sigmabeta.sage.appcomm.SageEvent
 import net.sigmabeta.sage.di.AppScope
 import net.sigmabeta.sage.logging.Hatchet
 import net.sigmabeta.sage.search.SearchPipeline
+import net.sigmabeta.sage.search.SearchSubmission
 import net.sigmabeta.sage.search.SearchTimings
 import net.sigmabeta.sage.search.allSettled
 import net.sigmabeta.sage.search.anyHasContent
+import net.sigmabeta.sage.telemetry.Telemetry
 import net.sigmabeta.sage.ui.StringProvider
 
 private const val OP_HISTORY = "search.history"
@@ -46,6 +49,7 @@ private const val OP_ARTISTS = "search.artists"
 class SearchViewModel(
     private val repository: Repository,
     private val director: Director,
+    private val telemetry: Telemetry,
     stringProvider: StringProvider,
     hatchet: Hatchet,
 ) : ChipboxListViewModel<SearchState>(
@@ -64,6 +68,11 @@ class SearchViewModel(
         record = { query -> repository.addSearchHistory(query) },
         timings = SearchTimings(),
     )
+
+    /** Counts one `search_performed` per settled submission; see [SearchTelemetryReporter]. */
+    private val searchTelemetry = SearchTelemetryReporter { resultCount ->
+        telemetry.recordSearch(resultCount = resultCount, destination = Search)
+    }
 
     init {
         observeSearchHistory()
@@ -138,6 +147,7 @@ class SearchViewModel(
                         artistResults = if (submission == null) LCE.Uninitialized else results.artists,
                     )
                 }
+                searchTelemetry.onSubmission(submission)
             }
             .launchIn(viewModelScope)
     }
@@ -155,8 +165,40 @@ class SearchViewModel(
         map { it.toLce(operation) }.onStart { emit(LCE.Loading(operation)) }
 }
 
+/**
+ * Counts one `search_performed` per submitted query whose three sections have all reached their
+ * final result — a zero-result search counts too, and the query text never leaves the device.
+ *
+ * The reported state is keyed on the submission, not on the pipeline's null-results emission that
+ * starts one: a `StateFlow` may conflate that transition away, so a new query can arrive already
+ * settled. A null submission retires the current one (nothing on screen, or the pipeline cleared),
+ * so a query searched again later counts again.
+ */
+internal class SearchTelemetryReporter(private val record: (resultCount: Int) -> Unit) {
+    /** The query whose settled results were reported; null when no submission is live. */
+    private var reportedQuery: String? = null
+
+    fun onSubmission(submission: SearchSubmission<SearchResults>?) {
+        val results = submission?.results
+        if (submission == null || results == null) {
+            // Nothing on screen, or a new submission is starting: the next settled result counts.
+            reportedQuery = null
+            return
+        }
+        if (submission.query == reportedQuery || !isSettled(results)) return
+        reportedQuery = submission.query
+        record(rowCount(results))
+    }
+
+    private fun isSettled(results: SearchResults): Boolean =
+        allSettled(results.games, results.songs, results.artists)
+
+    private fun rowCount(results: SearchResults): Int =
+        results.games.rowCount() + results.songs.rowCount() + results.artists.rowCount()
+}
+
 /** What a search found, section by section; each section settles on its own. */
-private data class SearchResults(
+internal data class SearchResults(
     val games: LCE<List<Game>>,
     val songs: LCE<List<Track>>,
     val artists: LCE<List<Artist>>,
@@ -182,3 +224,6 @@ private fun <T> Data<List<T>>.toLce(operation: String): LCE<List<T>> = when (thi
     is Data.Succeeded -> LCE.Content(data)
     is Data.Failed -> LCE.Error(operation, IllegalStateException(message))
 }
+
+/** How many rows a settled section found; an error section contributes none. */
+private fun LCE<List<*>>.rowCount(): Int = (this as? LCE.Content)?.data?.size ?: 0

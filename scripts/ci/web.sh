@@ -2,14 +2,19 @@
 #
 # web.sh — the local twin of CI's `web` job (and the opt-in Docker image smoke).
 #
-# Like CI's job (SAGE's web workflow), one Gradle run builds the WASM emulators + webpack bundle and
-# the server distribution and runs the server and shared JS-side tests (jsNodeTest); then the bundle
-# assertion. In `image` mode it also builds the Dockerfile's `smoke` target from that distribution
-# (build once: no Gradle inside Docker; amd64, or the host arch when buildx is unavailable) and
-# smokes the container.
+# Mirrors CI's main-push `web` job (SAGE's web workflow): one Gradle run builds the WASM emulators +
+# webpack bundle and the server distribution and runs the shared JS-side tests (jsNodeTest); then
+# the bundle assertion. Pull-request CI runs the same job with jsNodeTest only for the
+# modules with JS-only tests (listed in .github/workflows/ci.yml) — every other module's
+# jsNodeTest only re-runs commonTest, which the unit-test job's jvmTest already covers, and linking
+# the JS test executables dominates a cold web build — so running it here (and on pushes to main)
+# keeps the Kotlin/JS-platform coverage. The server tests are plain JVM and run in the unit-test job
+# and verify.sh's default unit-test task. In `image` mode it also builds the Dockerfile's `smoke`
+# target from that distribution (build once: no Gradle inside Docker; amd64, or the host arch when
+# buildx is unavailable) and smokes the container.
 #
 # Invoked by scripts/ci/verify.sh (opt-in: `--web`, or `--web-image`), or directly:
-#   scripts/ci/web.sh          # bundle + installDist + server tests + jsNodeTest + bundle assertion
+#   scripts/ci/web.sh          # bundle + installDist + jsNodeTest + bundle assertion
 #   scripts/ci/web.sh image    # ... plus the smoke-target image build + container smoke
 #
 # Exit codes: 0 = pass, 1 = failure, 3 = SKIP (no emsdk/yarn/node, or no Docker daemon/buildx for
@@ -60,9 +65,16 @@ GRADLE_FLAGS=(
   -Dorg.gradle.isolated-projects=false
   -Dorg.gradle.configureondemand=false
   --no-parallel
-  # Same cap as CI's web job: on a many-core machine the default links a dozen-plus JS test
-  # executables at once and exhausts the Kotlin daemon's heap.
+  # Same cap as CI's web job (SAGE web.yml's default gradle-args); SAGE's link service bounds the JS
+  # test-executable links themselves.
   --max-workers=4
+  # Both daemons are capped at 4 GB (gradle.properties), so cap concurrent JS test-executable links
+  # at two: ~1.5-2 GB of live heap, about half the old peak with four links at once. The 4 GB cap
+  # holds here too; a job that needs more memory runs fewer things at once instead of raising it.
+  # kotlin.incremental.js.ir=false skips per-executable incremental caches a fresh CI runner never
+  # reuses (13-26% less link time, same peak memory).
+  -Psage.js.testLinkParallelism=2
+  -Pkotlin.incremental.js.ir=false
   --build-cache
   --console=plain
 )
@@ -72,19 +84,22 @@ run_gradle() {
   ./gradlew "$@"
 }
 
-# ---- bundle + server + tests: one Gradle run, the same tasks as CI's gradle-tasks ----------------
-# `verifyWebBundle` depends on jsBrowserDistribution and asserts index.html, chipbox.js and every
-# loader/WASM pair; installDist copies the same production bundle into the server distribution.
-# :apps:server:test is the health/scan-state mapping + loopback-bind tests (plain JVM). jsNodeTest
-# is the shared pure-logic suites (localStorage codecs, URL<->route mapping, model serialization);
+# ---- bundle + server + tests: one Gradle run, the same tasks as CI's main-push gradle-tasks ------
+# `verifyWebBundle` depends on jsBrowserDistribution and asserts index.html, chipbox.js, every
+# loader/WASM pair and a Skiko-free chipbox-worker.js; installDist copies the same production bundle
+# into the server distribution.
+# The server tests are plain JVM and covered by the default unit-test task, not repeated here.
+# jsNodeTest (every module in main-push CI; pull requests run only the modules with JS-only tests) is
+# the shared pure-logic suites
+# (localStorage codecs, URL<->route mapping, model serialization);
 # test compilation is disabled for modules whose jsNodeTest is skipped (settings.gradle.kts), so
 # this stays within the default Kotlin daemon instead of compiling unreachable Compose test code.
-run_gradle :apps:js:verifyWebBundle :apps:server:installDist :apps:server:test jsNodeTest \
+run_gradle :apps:js:verifyWebBundle :apps:server:installDist jsNodeTest \
   "${GRADLE_FLAGS[@]}" || exit 1
 scripts/ci/verify-web-bundle.sh || exit 1
 
 if [ "$MODE" != "image" ] && [ "$MODE" != "web-image" ]; then
-  echo "web verification passed (bundle + WASM pairs + installDist + server tests + jsNodeTest)"
+  echo "web verification passed (bundle + WASM pairs + installDist + jsNodeTest)"
   exit 0
 fi
 

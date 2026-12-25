@@ -1,39 +1,47 @@
 package net.sigmabeta.chipbox.uitest
 
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.gestures.BringIntoViewSpec
+import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ComposeTimeoutException
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
-import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isDisplayed
 import androidx.compose.ui.test.onChildren
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onParent
-import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
-import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.dp
 import dev.zacsweers.metrox.viewmodel.MetroViewModelFactory
-import kotlin.reflect.KClass
-import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
+import net.sigmabeta.chipbox.capabilities.AppCapabilities
 import net.sigmabeta.chipbox.common.appui.api.ChipboxAppUi
+import net.sigmabeta.chipbox.common.appui.api.toShellTarget
+import net.sigmabeta.chipbox.common.playerstatus.api.PLAYER_STATUS_TAG
 import net.sigmabeta.chipbox.common.ui.components.api.ProvideChipboxText
 import net.sigmabeta.chipbox.models.Artist
 import net.sigmabeta.chipbox.models.Game
@@ -47,14 +55,23 @@ import net.sigmabeta.chipbox.repository.RawTrack
 import net.sigmabeta.chipbox.scanner.fake.CountingScanner
 import net.sigmabeta.chipbox.scanner.state.ScannerEvent
 import net.sigmabeta.chipbox.scanner.state.ScannerState
-import net.sigmabeta.chipbox.uitest.harness.PhoneViewport
 import net.sigmabeta.chipbox.uitest.harness.createTestAppGraph
+import net.sigmabeta.chipbox.webroutes.ChipboxDeepLink
+import net.sigmabeta.chipbox.webroutes.ChipboxTarget
+import net.sigmabeta.chipbox.webroutes.RouteUrl
+import net.sigmabeta.chipbox.webroutes.allowsNavigation
 import net.sigmabeta.sage.components.ListModel
+import net.sigmabeta.sage.components.NameCaptionCheckboxListModel
 import net.sigmabeta.sage.logging.Hatchet
+import net.sigmabeta.sage.telemetry.ScreenViewRecorder
 import net.sigmabeta.sage.testing.uitest.SageUiTest
 import net.sigmabeta.sage.testing.uitest.UiTestConfig
 import net.sigmabeta.sage.testing.uitest.runSageUiTest
+import net.sigmabeta.sage.ui.SageComponentStringId
+import net.sigmabeta.sage.ui.tabshell.MutableShellDeepLinkSource
 import org.junit.Assume
+import kotlin.reflect.KClass
+import kotlin.time.TimeSource
 
 /**
  * Entry point for the Chipbox UI test DSL. Hosts the real `ChipboxAppUi` shell over the fake
@@ -80,16 +97,31 @@ import org.junit.Assume
  * Omitted or zero → no delay.
  */
 @OptIn(ExperimentalTestApi::class)
-fun runChipboxUiTest(block: ChipboxUiTest.() -> Unit) = runSageUiTest(
+fun runChipboxUiTest(
+    deepLink: String? = null,
+    block: ChipboxUiTest.() -> Unit,
+) = runSageUiTest(
     config = UiTestConfig.fromPlatform(propertyPrefix = "chipbox.uitest"),
-    create = ::ChipboxUiTest,
+    create = { ChipboxUiTest(it, deepLink) },
     block = block,
 )
 
+/** The tab labels (strings-appui.xml), shown on the bottom bar or the rail. */
+internal val TAB_LABELS = listOf("Home", "Library", "Search")
+
+/** Matches the navigation item (bottom bar or rail) for the tab labelled [label]. */
+internal fun tabNode(label: String): SemanticsMatcher =
+    hasText(label) and SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab)
+
 @OptIn(ExperimentalTestApi::class)
-class ChipboxUiTest internal constructor(compose: ComposeUiTest) : SageUiTest(compose) {
+class ChipboxUiTest internal constructor(
+    compose: ComposeUiTest,
+    initialDeepLink: String? = null,
+) : SageUiTest(compose) {
     private val graph = createTestAppGraph()
-    private val destinations = MutableSharedFlow<Any>(extraBufferCapacity = 1)
+    private val deepLinks = MutableShellDeepLinkSource(
+        initialDeepLink?.let { ChipboxDeepLink.targetFor(it)?.toShellTarget() },
+    )
     private val navigations = mutableListOf<Any>()
 
     init {
@@ -100,15 +132,27 @@ class ChipboxUiTest internal constructor(compose: ComposeUiTest) : SageUiTest(co
 
     override val viewModelFactory: MetroViewModelFactory get() = graph.metroViewModelFactory
 
+    /** The running Compose test, for device-only specs that measure the scene's semantics bounds. */
+    internal val composeTest: ComposeUiTest get() = compose
+
     /** The real shell, on the Home tab, over the test graph. */
+    @OptIn(ExperimentalFoundationApi::class)
     @Composable
     override fun Content() {
-        PhoneViewport(PhoneViewport.fromProperty()) {
-            ProvideChipboxText(stringProvider = graph.stringProvider) {
+        // A mouse click in the test scene focuses the clicked row; as the outgoing screen slides
+        // away, the row's changed bounds make its ContentInViewNode scroll the old screen, which
+        // collapses the shared top bar over the arriving screen. Bring-into-view scrolling is not
+        // part of what these specs exercise, so keep it from moving the content.
+        CompositionLocalProvider(LocalBringIntoViewSpec provides NoScrollBringIntoViewSpec) {
+            val showListItemOverlay by graph.listItemOverlayProvider.showListItemOverlayFlow.collectAsState()
+            ProvideChipboxText(
+                stringProvider = graph.stringProvider,
+                showListItemDebugOverlay = showListItemOverlay,
+            ) {
                 ChipboxAppUi(
                     onOpenUrl = {},
                     onCopyToClipboard = { _, _ -> },
-                    activeTabDestinations = destinations,
+                    deepLinks = deepLinks,
                     onNavigate = { navigations += it },
                 )
             }
@@ -198,6 +242,34 @@ class ChipboxUiTest internal constructor(compose: ComposeUiTest) : SageUiTest(co
     /** Whether the track with [id] is currently favorited — to assert a toggle took effect. */
     fun isTrackFavorited(id: Long): Boolean = runBlocking { graph.fakeFavoritesRepository.isTrackFavorite(id).first() }
 
+    /** The Settings → Privacy choice as the (fake) consent store holds it, re-read after the UI wrote it. */
+    fun storedTelemetryConsent(): Boolean = graph.fakeTelemetryConsent.stored
+
+    /**
+     * The destinations the shell has recorded a `screen_view` for, in order. Waits first, because a
+     * screen counts only once it has stayed on display for a moment.
+     */
+    fun recordedScreenViews(): List<Any> {
+        val asked = TimeSource.Monotonic.markNow()
+        compose.waitUntil(timeoutMillis = LOAD_TIMEOUT_MS) { asked.elapsedNow() >= SCREEN_SETTLED }
+        return graph.fakeTelemetry.screenViews
+    }
+
+    /**
+     * Asserts the captioned checkbox row reading [name] is shown [checked], by the state it
+     * announces to accessibility services (the row, not its inner checkbox, carries it).
+     */
+    fun assertCheckboxRow(name: String, checked: Boolean) {
+        revealItem<NameCaptionCheckboxListModel>(name)
+        val state = graph.stringProvider.getString(
+            if (checked) SageComponentStringId.ACCY_ST_DESC_CHECKED else SageComponentStringId.ACCY_ST_DESC_UNCHECKED,
+        )
+        val row = hasTestTag(NameCaptionCheckboxListModel::class.simpleName!!) and
+            (hasText(name) or hasAnyDescendant(hasText(name)))
+        compose.onNode(row)
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, state))
+    }
+
     /** Seed a playlist named [name] holding [trackIds] (in order) and return its id — for opening a
      *  playlist screen, or driving the "Add to Playlist" picker to a known target. */
     fun seedPlaylist(name: String, trackIds: List<Long> = emptyList()): Long =
@@ -263,11 +335,41 @@ class ChipboxUiTest internal constructor(compose: ComposeUiTest) : SageUiTest(co
         ).gameId
     }
 
-    /** Navigate to [destination] (a feature route key) inside the active tab, where the chrome is. */
+    /**
+     * Open [destination] (a feature route key) the way a running Android app receives a new launch
+     * link: when the route has a `chipbox://` link that [ChipboxDeepLink] accepts, build that real
+     * link text, decode it as the hosts do, and offer the shell target to the [deepLinks] source
+     * passed to [ChipboxAppUi].
+     *
+     * Destinations with no link on purpose — the admin and debug-only screens (`ManageLibrary`,
+     * `FolderPicker`, `RescanStatus`, `PlaybackStatus`, `CrashLog`, `ComponentLibrary`), the Error
+     * Log (whose web URL the native parser refuses), and picker-mode `Playlists` — are offered
+     * straight as their [ChipboxTarget.Deep] shell target through the same source: the same
+     * production entry point, only skipping the text form. The host's capability check still
+     * applies and fails clearly if it refuses.
+     */
     fun startAtScreen(destination: Any) {
-        destinations.tryEmit(destination)
+        val target = deepLinkFor(destination)?.let { ChipboxDeepLink.targetFor(it) }
+        if (target != null) {
+            deepLinks.offer(target.toShellTarget())
+        } else {
+            check(AppCapabilities.Default.allowsNavigation(destination)) {
+                "The host does not allow navigating to $destination"
+            }
+            deepLinks.offer(ChipboxTarget.Deep(destination).toShellTarget())
+        }
         compose.waitForIdle()
     }
+
+    /**
+     * The `chipbox://` link text for [destination], or null when the route has no link on purpose.
+     * [RouteUrl] encodes the path (and any query arguments); the scheme and authority mirror the
+     * browser path.
+     */
+    private fun deepLinkFor(destination: Any): String? =
+        RouteUrl.encode(ChipboxTarget.Deep(destination))?.let { path ->
+            "${ChipboxDeepLink.SCHEME}://${path.removePrefix("/")}"
+        }
 
     /**
      * Seed the fake director into a known playing state — [session], its current [track], and a
@@ -459,6 +561,83 @@ class ChipboxUiTest internal constructor(compose: ComposeUiTest) : SageUiTest(co
         compose.waitForIdle()
     }
 
+    /** Asserts the mini-player and every tab's navigation item (bottom bar or rail) are on screen. */
+    fun assertMiniPlayerAndTabsShown() {
+        compose.onNode(hasTestTag(PLAYER_STATUS_TAG)).assertIsDisplayed()
+        for (label in TAB_LABELS) {
+            compose.onNode(tabNode(label)).assertIsDisplayed()
+        }
+    }
+
+    /** Asserts the bottom bar / rail's tab labelled [label] is the selected one. */
+    fun assertTabSelected(label: String) {
+        compose.onNode(tabNode(label)).assertIsSelected()
+    }
+
+    /**
+     * Poll (pumping the clock) until the mini-player's card is on screen. Waiting for the track's
+     * title is not enough: the All Tracks row shows the same title, so that wait can end before
+     * the player status state has reached the UI and the card has composed and slid in.
+     */
+    fun waitForMiniPlayerShown() {
+        compose.waitUntil(timeoutMillis = LOAD_TIMEOUT_MS) {
+            // isDisplayed throws when no node matches; treat that as "not shown yet".
+            runCatching { compose.onNode(hasTestTag(PLAYER_STATUS_TAG)).isDisplayed() }.getOrDefault(false)
+        }
+    }
+
+    /**
+     * Clicks the node announced with the accessibility content description [description], e.g. a
+     * top-bar button.
+     */
+    fun clickContentDescription(description: String) {
+        pauseForObservation()
+        compose.onNode(hasContentDescription(description)).performClick()
+        compose.waitForIdle()
+    }
+
+    /** Asserts a node announced with the accessibility content description [description] is on screen. */
+    fun assertContentDescriptionShown(description: String) {
+        compose.onNode(hasContentDescription(description)).assertIsDisplayed()
+    }
+
+    /**
+     * Poll until the node carrying [tag] announces [description] — the same match
+     * [assertContentDescription] asserts. Waiting for the track title is not enough: the Home
+     * card and mini-player show the same title outside a screen that draws its own transport.
+     */
+    fun waitForContentDescription(tag: String, description: String) {
+        compose.waitUntil(timeoutMillis = LOAD_TIMEOUT_MS) {
+            compose.onAllNodes(hasTestTag(tag) and hasContentDescription(description))
+                .fetchSemanticsNodes().isNotEmpty()
+        }
+    }
+
+    /** Scrolls the outermost vertical list to its end, as a user flinging to the bottom would. */
+    fun scrollListToEnd() {
+        val list = compose.onAllNodes(VERTICAL_SCROLLER).onFirst()
+        repeat(MAX_SCROLL_TO_END_STEPS) {
+            val range = list.fetchSemanticsNode().config[SemanticsProperties.VerticalScrollAxisRange]
+            if (range.value() >= range.maxValue()) return
+            list.performSemanticsAction(SemanticsActions.ScrollBy) { scrollBy ->
+                val _ = scrollBy(0f, SCROLL_TO_END_STEP_PX)
+            }
+            compose.waitForIdle()
+        }
+        error("The list did not reach its end in $MAX_SCROLL_TO_END_STEPS steps")
+    }
+
+    /** Asserts the outermost vertical list's last visible row ends above the mini-player's card. */
+    fun assertListEndsAboveMiniPlayer() {
+        val miniPlayerTop = compose.onNode(hasTestTag(PLAYER_STATUS_TAG)).fetchSemanticsNode().boundsInRoot.top
+        val rows = compose.onAllNodes(VERTICAL_SCROLLER).onFirst().onChildren().fetchSemanticsNodes()
+        check(rows.isNotEmpty()) { "The list shows no rows" }
+        val lastBottom = rows.maxOf { it.boundsInRoot.bottom }
+        check(lastBottom <= miniPlayerTop) {
+            "The list's last row ends at $lastBottom px, below the mini-player's top at $miniPlayerTop px"
+        }
+    }
+
     /**
      * Scrolls the outermost vertical list until a node displaying [text] is on screen, whatever kind
      * of row it is. On a phone most of a detail screen is below the fold; prefer
@@ -549,27 +728,21 @@ class ChipboxUiTest internal constructor(compose: ComposeUiTest) : SageUiTest(co
     fun hasTag(tag: String): Boolean = compose.onAllNodes(hasTestTag(tag)).fetchSemanticsNodes().isNotEmpty()
 
     /**
-     * The width the app is laid out at: the `-Pchipbox.uitest.viewport` phone size when the desktop
-     * run was given one, else the live root's width (the whole desktop scene, or a device's window).
-     */
-    fun layoutWidthDp(): Dp = PhoneViewport.fromProperty()?.sizeDp?.width
-        ?: with(compose.density) { compose.onRoot().fetchSemanticsNode().size.width.toDp() }
-
-    /**
      * Whether Now Playing is in its wide two-panel layout (setlist pinned), decided by the layout
      * width rather than by probing for a control. Mirrors `WideLayoutBreakpoint` in `:features:now-playing:real`.
      */
-    fun isWideNowPlayingLayout(): Boolean = layoutWidthDp() > WIDE_NOW_PLAYING_BREAKPOINT
+    fun isWideNowPlayingLayout(): Boolean = layoutWidthDp > WIDE_NOW_PLAYING_BREAKPOINT_DP
 
     /** Skips the spec (JUnit assumption) unless Now Playing is in the wide layout. */
     fun assumeWideNowPlayingLayout() = Assume.assumeTrue(
-        "Needs the wide Now Playing layout (> $WIDE_NOW_PLAYING_BREAKPOINT); this run is ${layoutWidthDp()} wide",
+        "Needs the wide Now Playing layout (> $WIDE_NOW_PLAYING_BREAKPOINT_DP.dp); this run is $layoutWidthDp.dp wide",
         isWideNowPlayingLayout(),
     )
 
     /** Skips the spec (JUnit assumption) unless Now Playing is in the phone layout. */
     fun assumePhoneNowPlayingLayout() = Assume.assumeTrue(
-        "Needs the phone Now Playing layout (<= $WIDE_NOW_PLAYING_BREAKPOINT); this run is ${layoutWidthDp()} wide",
+        "Needs the phone Now Playing layout (<= $WIDE_NOW_PLAYING_BREAKPOINT_DP.dp); " +
+            "this run is $layoutWidthDp.dp wide",
         !isWideNowPlayingLayout(),
     )
 
@@ -666,11 +839,16 @@ class ChipboxUiTest internal constructor(compose: ComposeUiTest) : SageUiTest(co
         }
     }
 
+    private object NoScrollBringIntoViewSpec : BringIntoViewSpec {
+        override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float = 0f
+    }
+
     private companion object {
         const val LOAD_TIMEOUT_MS = 10_000L
+        val SCREEN_SETTLED = ScreenViewRecorder.SETTLE_TIME * 3
 
         // NowPlayingContent's wide-layout breakpoint (its `WideLayoutBreakpoint`, private to that module).
-        val WIDE_NOW_PLAYING_BREAKPOINT = 780.dp
+        const val WIDE_NOW_PLAYING_BREAKPOINT_DP = 780f
 
         /** Kept in sync with DRAG_HANDLE_DESCRIPTION in SAGE's DraggableListItem. */
         const val SETLIST_DRAG_HANDLE_DESCRIPTION = "Drag to reorder"
@@ -693,5 +871,9 @@ class ChipboxUiTest internal constructor(compose: ComposeUiTest) : SageUiTest(co
          *  scan-status card's 500ms `sample(REFRESH_MS)` window so the input is collected and a fresh
          *  card render is sampled before the next verb or assertion. */
         const val SCAN_SETTLE_MS = 1_000L
+
+        /** Far more than a screen per step, so each [scrollListToEnd] step moves as far as lazy layout allows. */
+        const val SCROLL_TO_END_STEP_PX = 100_000f
+        const val MAX_SCROLL_TO_END_STEPS = 50
     }
 }

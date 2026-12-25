@@ -22,11 +22,13 @@ kotlin {
                 implementation(projects.cbox.common.models.api)
                 implementation(projects.cbox.common.player.common.api)
                 implementation(projects.cbox.common.player.director.api)
+                implementation(projects.cbox.common.telemetry)
                 // Inline setlist mode resolves queue ids to Track metadata.
                 implementation(projects.cbox.common.repository.api)
                 implementation(projects.cbox.common.favorites.api)
 
                 implementation(libs.sage.common.appcomm)
+                implementation(libs.sage.common.coroutines)
                 implementation(libs.sage.common.freeform)
                 implementation(libs.sage.common.images)
                 implementation(libs.sage.common.ui.components)

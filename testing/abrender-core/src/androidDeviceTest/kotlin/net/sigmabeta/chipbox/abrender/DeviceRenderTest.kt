@@ -107,7 +107,7 @@ class DeviceRenderTest {
     }
 
     private companion object {
-        // The same shared root :benchmark uses; adb can create it and the app can read/write it
+        // The same shared root :device-bench uses; adb can create it and the app can read/write it
         // under All Files Access.
         const val SHARED_ROOT = "/sdcard/Music/chipbox-test/abrender"
         const val DEFAULT_SECONDS = 30

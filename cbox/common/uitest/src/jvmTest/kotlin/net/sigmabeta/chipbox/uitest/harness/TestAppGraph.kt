@@ -6,16 +6,18 @@ import dev.zacsweers.metro.Provides
 import dev.zacsweers.metro.SingleIn
 import dev.zacsweers.metro.createGraphFactory
 import dev.zacsweers.metrox.viewmodel.ViewModelGraph
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import net.sigmabeta.chipbox.capabilities.AppCapabilities
+import net.sigmabeta.chipbox.common.strings.real.generated.resources.Res
+import net.sigmabeta.chipbox.common.strings.real.generated.resources.allStringResources
 import net.sigmabeta.chipbox.contentsource.LibrarySource
 import net.sigmabeta.chipbox.contentsource.fake.FakeLibrarySource
-import net.sigmabeta.chipbox.crash.CrashReport
-import net.sigmabeta.chipbox.crash.CrashReportStore
 import net.sigmabeta.chipbox.debug.DebugSettingsManager
 import net.sigmabeta.chipbox.debug.ImageLoaderSource
 import net.sigmabeta.chipbox.debug.fake.FakeDebugSettingsManager
+import net.sigmabeta.chipbox.debug.real.migratedDebugSettingsManager
 import net.sigmabeta.chipbox.debuginfo.DebugInfoManager
 import net.sigmabeta.chipbox.debuginfo.fake.FakeDebugInfoManager
 import net.sigmabeta.chipbox.favorites.FavoritesRepository
@@ -25,10 +27,10 @@ import net.sigmabeta.chipbox.history.PlaybackHistoryRepository
 import net.sigmabeta.chipbox.history.fake.FakePlaybackHistoryRepository
 import net.sigmabeta.chipbox.notif.NotifManager
 import net.sigmabeta.chipbox.notif.fake.FakeNotifManager
-import net.sigmabeta.chipbox.playlists.PlaylistsRepository
-import net.sigmabeta.chipbox.playlists.fake.FakePlaylistsRepository
 import net.sigmabeta.chipbox.player.director.Director
 import net.sigmabeta.chipbox.player.director.fake.FakeDirector
+import net.sigmabeta.chipbox.playlists.PlaylistsRepository
+import net.sigmabeta.chipbox.playlists.fake.FakePlaylistsRepository
 import net.sigmabeta.chipbox.repository.Repository
 import net.sigmabeta.chipbox.repository.memory.MemoryRepository
 import net.sigmabeta.chipbox.repository.memory.RandomMemoryRepository
@@ -36,13 +38,28 @@ import net.sigmabeta.chipbox.scanner.Scanner
 import net.sigmabeta.chipbox.scanner.fake.CountingScanner
 import net.sigmabeta.chipbox.settings.ChipboxSettingsManager
 import net.sigmabeta.chipbox.settings.fake.FakeChipboxSettingsManager
-import net.sigmabeta.chipbox.strings.real.loadChipboxStrings
+import net.sigmabeta.chipbox.strings.api.chipboxStringIds
 import net.sigmabeta.sage.appinfo.AppInfo
+import net.sigmabeta.sage.coroutines.SageDispatchers
+import net.sigmabeta.sage.coroutines.appCoroutineScope
+import net.sigmabeta.sage.coroutines.jvm
+import net.sigmabeta.sage.crash.CrashReport
+import net.sigmabeta.sage.crash.CrashReportStore
+import net.sigmabeta.sage.debug.ListItemOverlayProvider
 import net.sigmabeta.sage.di.AppScope
 import net.sigmabeta.sage.logging.BasicHatchet
 import net.sigmabeta.sage.logging.Hatchet
+import net.sigmabeta.sage.settings.DebugSettingsManager as SageDebugSettingsManager
+import net.sigmabeta.sage.settings.GeneralSettingsManager
+import net.sigmabeta.sage.telemetry.ScreenViewRecorder
+import net.sigmabeta.sage.telemetry.Telemetry
+import net.sigmabeta.sage.telemetry.TelemetryConsent
+import net.sigmabeta.sage.testing.FakeStorage
+import net.sigmabeta.sage.testing.FakeTelemetry
+import net.sigmabeta.sage.testing.FakeTelemetryConsent
 import net.sigmabeta.sage.ui.MapStringProvider
 import net.sigmabeta.sage.ui.StringProvider
+import net.sigmabeta.sage.ui.strings.loadStringTable
 import net.sigmabeta.sage.viewmodel.factory.ViewModelFactoryBindings
 import okio.FileSystem
 import okio.Path.Companion.toPath
@@ -57,8 +74,8 @@ import okio.fakefilesystem.FakeFileSystem
  *    harness can `upsertGame(...)` before navigating).
  *  - [Director] → [FakeDirector] (records calls; real playback isn't needed to render/assert).
  *  - [StringProvider] → the real composeResources-backed [MapStringProvider] (preloaded via
- *    [loadChipboxStrings], so screens render actual text and tests can assert on it); [Hatchet] → a
- *    real [BasicHatchet] (prints to stdout).
+ *    SAGE's `loadStringTable`, so screens render actual text and tests can assert on it);
+ *    [Hatchet] → a real [BasicHatchet] (prints to stdout).
  *
  * Extends [ViewModelGraph] for the `metroViewModelFactory` accessor, and aggregates every
  * `@ContributesIntoMap` ViewModel + SAGE's `ViewModelFactoryBindings` (listed in
@@ -88,20 +105,46 @@ interface TestAppGraph : ViewModelGraph {
     /** The bound [NotifManager] as a [FakeNotifManager], so specs can seed in-app notifications. */
     val fakeNotifManager: FakeNotifManager
 
+    /** The bound [TelemetryConsent] as a [FakeTelemetryConsent], so specs can re-read the stored
+     *  Settings → Privacy choice after toggling it. */
+    val fakeTelemetryConsent: FakeTelemetryConsent
+
+    /** The bound [Telemetry] as a [FakeTelemetry]: records Events, sends nothing. */
+    val fakeTelemetry: FakeTelemetry
+
     /** The shared logger — screens log through it, and the harness reuses it to announce where it
      *  wrote failure artifacts. A real [BasicHatchet] (prints to stdout), not a no-op stub. */
     val hatchet: Hatchet
 
-    /** The real string provider, exposed so the shell can supply it as `LocalChipboxStringProvider`
+    /** The real string provider, exposed so the shell can install it as SAGE's `LocalSageStringProvider`
      *  (the same instance the screens' ViewModels resolve through DI). */
     val stringProvider: StringProvider
+
+    /** The fake settings storage shared by the SAGE settings managers, so specs can seed values. */
+    val storage: FakeStorage
+
+    /** Effective list-item debug overlay flag, handed to the renderer suite at the root. */
+    val listItemOverlayProvider: ListItemOverlayProvider
 
     // Default to a deterministic, pre-populated library so hosted tabs/lists have content out of
     // the box (seed 1234 → same 10 games / 50 tracks / 5 artists every run). Tests can still
     // `upsertGame(...)` extra fixtures on top via the `memoryRepository` accessor.
     @Provides
     @SingleIn(AppScope::class)
-    fun provideMemoryRepository(): MemoryRepository = RandomMemoryRepository()
+    fun provideMemoryRepository(dispatchers: SageDispatchers): MemoryRepository =
+        RandomMemoryRepository(dispatcher = dispatchers.disk)
+
+    // SAGE's JVM dispatcher set, as the desktop graph binds it (the Android device tree runs on the
+    // JVM family too), except `main`: the harness never calls Dispatchers.setMain, so a shared
+    // settings ViewModel posting actions/state to Dispatchers.Main would fail on the JVM test's absent
+    // Main dispatcher. Unconfined keeps the same immediate handling the UI harness expects.
+    @Provides
+    @SingleIn(AppScope::class)
+    fun provideDispatchers(): SageDispatchers = SageDispatchers.jvm().copy(main = Dispatchers.Unconfined)
+
+    @Provides
+    @SingleIn(AppScope::class)
+    fun provideAppScope(dispatchers: SageDispatchers): CoroutineScope = appCoroutineScope(dispatchers)
 
     @Provides
     @SingleIn(AppScope::class)
@@ -149,7 +192,15 @@ interface TestAppGraph : ViewModelGraph {
     // composeResource mid-render (which the old empty-string stub existed to avoid).
     @Provides
     @SingleIn(AppScope::class)
-    fun provideStringProvider(): StringProvider = runBlocking { MapStringProvider(loadChipboxStrings()) }
+    fun provideStringProvider(): StringProvider =
+        runBlocking {
+            MapStringProvider(
+                loadStringTable(
+                    chipboxStringIds,
+                    Res.allStringResources,
+                ),
+            )
+        }
 
     @Provides
     @SingleIn(AppScope::class)
@@ -158,6 +209,35 @@ interface TestAppGraph : ViewModelGraph {
     @Provides
     @SingleIn(AppScope::class)
     fun provideSettingsManager(): ChipboxSettingsManager = FakeChipboxSettingsManager()
+
+    @Provides
+    @SingleIn(AppScope::class)
+    fun provideStorage(): FakeStorage = FakeStorage()
+
+    @Provides
+    @SingleIn(AppScope::class)
+    fun provideGeneralSettingsManager(storage: FakeStorage): GeneralSettingsManager =
+        GeneralSettingsManager(storage)
+
+    @Provides
+    @SingleIn(AppScope::class)
+    fun provideSageDebugSettingsManager(
+        storage: FakeStorage,
+        capabilities: AppCapabilities,
+    ): SageDebugSettingsManager =
+        migratedDebugSettingsManager(storage, developerOptionsVisible = capabilities.showDebugSection)
+
+    @Provides
+    @SingleIn(AppScope::class)
+    fun provideListItemOverlayProvider(
+        debugSettingsManager: SageDebugSettingsManager,
+        coroutineScope: CoroutineScope,
+        dispatchers: SageDispatchers,
+    ): ListItemOverlayProvider = ListItemOverlayProvider(
+        debugSettingsManager = debugSettingsManager,
+        coroutineScope = coroutineScope,
+        dispatchers = dispatchers,
+    )
 
     @Provides
     @SingleIn(AppScope::class)
@@ -200,8 +280,28 @@ interface TestAppGraph : ViewModelGraph {
     // instead of fetching cover art through Coil. The shell reads this and provides LocalForceFakeImages.
     @Provides
     @SingleIn(AppScope::class)
-    fun provideDebugSettingsManager(): DebugSettingsManager =
+    fun provideChipboxDebugSettingsManager(): DebugSettingsManager =
         FakeDebugSettingsManager(initialImageLoaderSource = ImageLoaderSource.FAKE)
+
+    @Provides
+    @SingleIn(AppScope::class)
+    fun provideFakeTelemetryConsent(): FakeTelemetryConsent = FakeTelemetryConsent()
+
+    @Provides
+    @SingleIn(AppScope::class)
+    fun provideTelemetryConsent(fake: FakeTelemetryConsent): TelemetryConsent = fake
+
+    @Provides
+    @SingleIn(AppScope::class)
+    fun provideFakeTelemetry(): FakeTelemetry = FakeTelemetry()
+
+    @Provides
+    @SingleIn(AppScope::class)
+    fun provideTelemetry(fake: FakeTelemetry): Telemetry = fake
+
+    @Provides
+    fun provideScreenViewRecorder(telemetry: Telemetry, consent: TelemetryConsent): ScreenViewRecorder =
+        ScreenViewRecorder(telemetry, consent)
 
     @Provides
     @SingleIn(AppScope::class)

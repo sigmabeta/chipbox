@@ -3123,7 +3123,16 @@ struct render_priority
 static int __cdecl render_priority_compare(const void * a, const void * b) {
   struct render_priority *_a = (struct render_priority *) a;
   struct render_priority *_b = (struct render_priority *) b;
-  return _b->priority_level - _a->priority_level;
+  if (_a->priority_level != _b->priority_level) {
+    return _b->priority_level - _a->priority_level;
+  }
+  return _a->channel_number - _b->channel_number;
+}
+int EMU_CALL yam_render_priority_compare_for_test(sint32 a_channel, sint32 a_priority,
+                                                 sint32 b_channel, sint32 b_priority) {
+  struct render_priority a = { a_channel, a_priority };
+  struct render_priority b = { b_channel, b_priority };
+  return render_priority_compare(&a, &b);
 }
 static void render(struct YAM_STATE *state, uint32 odometer, uint32 samples) {
   uint32 i, j;

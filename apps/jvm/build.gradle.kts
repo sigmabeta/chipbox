@@ -8,11 +8,15 @@ plugins {
     alias(libs.plugins.metro)
     // Compose Multiplatform desktop. Two plugins are needed: the Kotlin Compose compiler
     // (shared with the Android UI) handles @Composable codegen, and the JetBrains Compose
-    // plugin provides the `compose.desktop.currentOs` dependency notation that resolves the
-    // per-OS Skia native artifact. Both must be applied here; only the compiler plugin will
+    // plugin provides `compose.desktop.application`. Both must be applied here; only the compiler plugin will
     // travel through the future sage.compose.kmp convention for shared UI modules.
     alias(libs.plugins.compose.compiler)
     alias(libs.plugins.compose.multiplatform)
+}
+
+sageJvm {
+    // Desktop only: the Compose Desktop app, which no Android module depends on.
+    androidApiCheck = false
 }
 
 // Host emulator native libs are built by the chipbox.native.host plugin (the shared cacheable
@@ -31,7 +35,7 @@ val nativeLibsDirFile: File = layout.buildDirectory.dir("jvm-native/libs").get()
 val nativeLibsTask = tasks.named("chipboxHostNativeLibs")
 
 // Expose the host-built native directory to sibling JVM consumers (the testing harnesses under
-// :testing: — abrender and perfbench) as a consumable configuration. They used to read
+// :testing: — abrender and host-bench) as a consumable configuration. They used to read
 // `project(":apps:jvm").layout` directly, which Isolated Projects forbids (a project accessing
 // another project's layout). The configuration carries the directory as an outgoing artifact with
 // `builtBy` its producing task; consumers select it by name via
@@ -46,8 +50,9 @@ artifacts.add(configurations.consumable("hostNativeLibsElements").name, nativeLi
 // Migrated off the Gradle `application` plugin (native-installers phase): that plugin and
 // compose.desktop.application both register a `run` task and can't coexist, so Compose now owns
 // packaging end to end. It provides `run` (still a JavaExec → `--args="gui"` works), a JRE-bundled
-// app image (`createDistributable`), and the native installers (`packageDeb` / `packageRpm`; Windows
-// .msi + macOS .dmg follow once their native builds exist).
+// app image (`createDistributable`), and the native installers (`packageDeb`, `packageRpm`,
+// `packageMsi`, `packageDmg`). Each has a release variant (`createReleaseDistributable`,
+// `packageReleaseDeb`, …) that shrinks the app with ProGuard first; those are what we publish.
 //
 // The emulator natives are staged into the per-OS appResources layout Compose expects: it flattens
 // `<root>/common` + `<root>/<os.id>` into the app's `resources` dir, which jpackage materializes at
@@ -70,6 +75,9 @@ sageDesktopApp {
     overrideEnvironmentPrefix.set("CHIPBOX_BUILD")
     overridePropertyPrefix.set("chipbox.build")
     fallbackBranch.set("desktop")
+    // TelemetryBuildConfig: where a published build sends Telemetry. Blank, and the app silent, unless
+    // the build was given SAGE_TELEMETRY_BUILD_URL and SAGE_TELEMETRY_BUILD_TOKEN.
+    telemetryEndpoint = true
 }
 
 val appResourcesRoot: Provider<Directory> = layout.buildDirectory.dir("jpackage-resources")
@@ -101,11 +109,11 @@ compose.desktop {
     application {
         mainClass = "net.sigmabeta.chipbox.jvm.MainKt"
         // jpackage lives in a full JDK; a dev machine's Gradle JDK may be a stripped JBR without it.
-        // Override locally with -Pchipbox.jvm.jpackageJdk=/path/to/jdk21. CI's Temurin 21 has jpackage,
+        // Override locally with -Pchipbox.jvm.jpackageJdk=/path/to/jdk25. CI's Temurin has jpackage,
         // so it leaves this unset and Compose uses the build JDK.
         providers.gradleProperty("chipbox.jvm.jpackageJdk").orNull?.let { javaHome = it }
         // Passed to the packaged jpackage launcher (--java-options); jpackage substitutes $APPDIR at
-        // launch. The plain `run` task below overrides these with absolute paths (no $APPDIR there).
+        // launch. `run` and `runRelease` below override these with absolute paths (no $APPDIR there).
         jvmArgs += listOf(
             "-Djava.library.path=\$APPDIR/resources",
             "-splash:\$APPDIR/resources/splash.png",
@@ -123,11 +131,10 @@ compose.desktop {
             // install beside the release instead of over it.
             packageName = if (sageAppVersion.nightly.get()) "chipbox-nightly" else "chipbox"
             // No packageVersion: sage.desktop.app sets it from the latest tag (a nightly's date).
-            // Bundle the full JDK runtime: the app pulls in modules (java.sql via sqlite, java.naming,
-            // java.desktop via Swing/AWT, the unix-socket transport) that module inference can miss
-            // and would surface only as runtime ClassNotFound. Trim later via suggestRuntimeModules.
-            includeAllModules = true
-            appResourcesRootDir.set(appResourcesRoot)
+            // No includeAllModules either: sage.desktop.app bundles every module the JDK can link.
+            // The staging task's own output, so Compose's prepareAppResources (which every app image and
+            // installer goes through, plain or release) runs the staging first: no task names to list.
+            appResourcesRootDir.set(layout.dir(stageAppResources.map { it.destinationDir }))
             windows {
                 // Stable UUID so future versions upgrade the install in place rather than stacking
                 // side-by-side. Start-menu shortcut + group; let the user pick the install dir.
@@ -153,15 +160,10 @@ compose.desktop {
     }
 }
 
-// Compose's prepareAppResources Sync reads appResourcesRootDir, so it must run after the staging
-// Copy; the app-image / installer tasks consume it transitively.
-tasks.matching {
-    it.name == "prepareAppResources" || it.name == "createDistributable" || it.name.startsWith("package")
-}.configureEach { dependsOn(stageAppResources) }
-
-// Compose's `run` is a JavaExec, like the old application-plugin run. Wire the in-place native dir +
-// splash with ABSOLUTE paths (the $APPDIR variants in app.jvmArgs are only valid once packaged).
-// Compose registers `run` lazily (afterEvaluate), so match it via a live configureEach rather than
+// Compose's `run`, and `runRelease` for the shrunk app, are JavaExecs, like the old application-plugin
+// run. Wire the in-place native dir + splash with ABSOLUTE paths (the $APPDIR variants in app.jvmArgs
+// are only valid once packaged).
+// Compose registers them lazily (afterEvaluate), so match them via a live configureEach rather than
 // tasks.named (which would resolve too early).
 //
 // The rewrite MUST run in doFirst (execution time), not at configuration time: Compose copies
@@ -169,27 +171,28 @@ tasks.matching {
 // AFTER this configureEach fires, so a configuration-time `jvmArgs = …` gets clobbered and the JVM
 // launches with the literal, unexpanded `$APPDIR/resources` on java.library.path — no emulator .so
 // resolves and every track fails to load. doFirst runs last, so its override wins.
-tasks.withType<JavaExec>().matching { it.name == "run" }.configureEach {
+tasks.withType<JavaExec>().matching { it.name == "run" || it.name == "runRelease" }.configureEach {
     dependsOn(stageAppResources)
     val nativeDir = nativeLibsDirFile.absolutePath
-    val splashPath = splashDebugFile.absolutePath
-    // Dev runs are debug (window title/icon + swapped colors + purple splash); packaged installers
-    // stay release (isDebug defaults false in JvmModules). -Dchipbox.debug=true opts this run in.
+    // `run` is debug (window title/icon + swapped colors + purple splash), which -Dchipbox.debug=true
+    // opts it into. `runRelease` stays release like the packaged installers (isDebug defaults false in
+    // JvmModules), so it shows what they ship.
+    val isDebugRun = name == "run"
+    val splashPath = (if (isDebugRun) splashDebugFile else splashReleaseFile).absolutePath
     doFirst {
         jvmArgs = jvmArgs.orEmpty()
             .filterNot { "java.library.path" in it || it.startsWith("-splash:") || "chipbox.debug" in it }
             .plus(
-                listOf(
+                listOfNotNull(
                     "-Djava.library.path=$nativeDir",
                     "-splash:$splashPath",
-                    "-Dchipbox.debug=true",
+                    "-Dchipbox.debug=true".takeIf { isDebugRun },
                 ),
             )
     }
 }
 
 dependencies {
-    implementation(projects.cbox.common.crash.real)
     implementation(projects.cbox.common.player.generator.real)
     // SynthGenerator (the "fake" generator) selected by the debug generator-source setting.
     implementation(projects.cbox.common.player.generator.fake)
@@ -206,15 +209,24 @@ dependencies {
     implementation(projects.cbox.common.contentsource.file.real)
     implementation(projects.cbox.common.strings.real)
     implementation(libs.sage.common.ui.strings)
+    implementation(libs.sage.common.ui.stringResources)
     implementation(projects.cbox.common.debug.api)
     implementation(projects.cbox.common.debug.real)
+    implementation(libs.sage.common.debug)
     implementation(projects.cbox.common.notif.di)
     implementation(projects.cbox.common.settings.api)
     implementation(projects.cbox.common.settings.real)
+    implementation(libs.sage.common.settings.general)
+    // Telemetry and crash reporting, minus the desktop's own parts (JvmTelemetryBindings).
+    implementation(projects.cbox.common.telemetry)
+    // The engine Telemetry is sent with.
+    implementation(libs.ktor.client.okhttp)
     // The JVM target now reuses the same `ChipboxAppUi` composable as Android — see
     // `cbox/android/appui/api` (now sage.kmp). `appui:api` already pulls in every feature
     // module via `api(...)`, so we don't list them individually here.
     implementation(projects.cbox.common.appui.api)
+    // Native launch-link parsing (chipbox:// and bare desktop arguments).
+    implementation(projects.cbox.common.webroutes)
     // Host capability policy bound to the desktop surface (full library + debug).
     implementation(projects.cbox.common.capabilities.api)
 
@@ -238,7 +250,7 @@ dependencies {
     // the graph; Main.kt restores on launch and snapshots on shutdown. Storage is sage's PropertiesFileStorage.
     implementation(projects.cbox.common.player.persistence.di)
     // SourceDataLineSpeaker (the JVM/desktop Speaker) now lives in the shared player:speaker:real
-    // module's jvmMain alongside the Android AudioTrack impl in androidMain.
+    // module's jvmMain alongside the Android (Oboe) impl in androidMain.
     implementation(projects.cbox.common.player.speaker.real)
     implementation(projects.cbox.common.player.speaker.api)
     // FileSpeaker / TextSpeaker selected by the debug speaker-source setting.
@@ -309,15 +321,13 @@ dependencies {
     implementation(libs.kotlinx.coroutines.swing)
 
     // Compose Multiplatform desktop. The platform-agnostic libs come from the catalog so
-    // shared UI modules (future sage.compose.kmp) pin the exact same versions; the per-OS
-    // Skia native is pulled via `compose.desktop.currentOs` from the JetBrains plugin
-    // extension applied above. Bootstrap inlines its Hello composable in DesktopMain.kt;
+    // shared UI modules (future sage.compose.kmp) pin the exact same versions; `ui`
+    // brings the Skia natives of every desktop OS, and packaging keeps those of the one it is for. Bootstrap inlines its Hello composable in DesktopMain.kt;
     // these deps will mostly move into shared modules in follow-up slices.
     implementation(libs.jetbrains.compose.runtime)
     implementation(libs.jetbrains.compose.foundation)
     implementation(libs.jetbrains.compose.material3)
     implementation(libs.jetbrains.compose.ui)
-    implementation(compose.desktop.currentOs)
 
     // Shared Chipbox color schemes + typography + ChipboxTheme — same palette / type structure
     // the Android UI uses via cbox/android/ui/theme/api. Transitively pulls
@@ -337,13 +347,11 @@ dependencies {
 
     // OS media-control integration (net.sigmabeta.chipbox.jvm.mediasession). dbus-java speaks the
     // session-bus MPRIS protocol the Linux desktop uses for media keys / the system media widget.
-    // Inline coordinates (not the catalog) because the version catalog lives in the `sage`
-    // submodule and this is a chipbox-only, desktop-only dependency — same pattern as the
-    // kotlinx-datetime deps in cbox/common/*. The native-unixsocket transport uses JDK 17's
-    // UnixDomainSocketAddress (no JNI). Other OSes have no backend yet, so neither artifact is
-    // touched outside Linux.
-    implementation("com.github.hypfvieh:dbus-java-core:5.0.0")
-    implementation("com.github.hypfvieh:dbus-java-transport-native-unixsocket:5.0.0")
+    // Versions come from the SAGE catalog aliases (sage/gradle/libs.versions.toml). The
+    // native-unixsocket transport uses JDK 17's UnixDomainSocketAddress (no JNI). Other OSes have
+    // no backend yet, so neither artifact is touched outside Linux.
+    implementation(libs.dbus.java.core)
+    implementation(libs.dbus.java.transport.native.unixsocket)
 
     // Unit tests for the media-session bridge (MprisState / MprisMediaControls). kotlin-test
     // resolves to its JUnit 4 variant via the junit4 dep below; the director fake feeds the
@@ -351,6 +359,7 @@ dependencies {
     // the action methods are exercised directly without a live bus.
     testImplementation(kotlin("test"))
     testImplementation(libs.junit4)
+    testImplementation(projects.cbox.common.telemetry.fake)
     testImplementation(libs.sage.testing.testSupport)
     // DesktopWindowTest drives the window-state helper with Compose's UI test rule on the desktop runtime.
     testImplementation(libs.jetbrains.compose.ui.test)

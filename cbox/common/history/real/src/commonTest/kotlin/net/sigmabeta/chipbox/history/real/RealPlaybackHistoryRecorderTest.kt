@@ -1,11 +1,13 @@
 package net.sigmabeta.chipbox.history.real
 
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
 import net.sigmabeta.chipbox.history.fake.FakePlaybackHistoryRepository
 import net.sigmabeta.chipbox.models.Artist
+import net.sigmabeta.chipbox.models.Game
 import net.sigmabeta.chipbox.models.Platform
 import net.sigmabeta.chipbox.models.Track
 import net.sigmabeta.chipbox.player.common.Session
@@ -13,9 +15,16 @@ import net.sigmabeta.chipbox.player.common.SessionType
 import net.sigmabeta.chipbox.player.director.ChipboxPlaybackState
 import net.sigmabeta.chipbox.player.director.PlayerState
 import net.sigmabeta.chipbox.player.director.fake.FakeDirector
+import net.sigmabeta.chipbox.repository.Repository
+import net.sigmabeta.chipbox.repository.fake.FakeRepository
+import net.sigmabeta.chipbox.telemetry.Pseudonyms
+import net.sigmabeta.chipbox.telemetry.TelemetryPlay
+import net.sigmabeta.sage.analytics.http.TelemetryValue
 import net.sigmabeta.sage.logging.BluntHatchet
+import net.sigmabeta.sage.testing.FakeTelemetry
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNull
 
 /**
  * Unit tests for [RealPlaybackHistoryRecorder]. A [FakeDirector] feeds the metadata / playback /
@@ -137,15 +146,199 @@ class RealPlaybackHistoryRecorderTest {
         recorder.release()
     }
 
+    // ---- Recorded play Events ----
+
+    @Test
+    fun `emits one play Event per recorded history row`() = runTest {
+        val director = FakeDirector()
+        val repo = FakePlaybackHistoryRepository()
+        val telemetry = FakeTelemetry()
+        val recorder = newRecorder(director, repo, telemetry)
+        recorder.observe()
+
+        director.emitSession(session())
+        director.emitMetadata(trackOf(9L))
+        director.emitPlayback(playback(PlayerState.PLAYING, positionMs = 5_000L))
+        director.emitPlayback(playback(PlayerState.PLAYING, positionMs = 10_000L))
+        director.emitPlayback(playback(PlayerState.PLAYING, positionMs = 15_000L))
+
+        assertEquals(1, repo.recordedPlays.size, "one history row")
+        assertEquals(1, telemetry.plays.size, "exactly one play Event for the one history row")
+        recorder.release()
+    }
+
+    @Test
+    fun `emits one play Event for each of two recorded tracks`() = runTest {
+        val director = FakeDirector()
+        val repo = FakePlaybackHistoryRepository()
+        val telemetry = FakeTelemetry()
+        val recorder = newRecorder(director, repo, telemetry)
+        recorder.observe()
+
+        director.emitSession(session())
+        director.emitMetadata(trackOf(9L))
+        director.emitPlayback(playback(PlayerState.PLAYING, positionMs = 11_000L))
+        director.emitSession(session(currentPosition = 1))
+        director.emitMetadata(trackOf(10L))
+        director.emitPlayback(playback(PlayerState.PLAYING, positionMs = 11_000L))
+
+        assertEquals(2, repo.recordedPlays.size, "two history rows")
+        assertEquals(
+            listOf(
+                Pseudonyms.track("", "Track 9", "OTHER"),
+                Pseudonyms.track("", "Track 10", "OTHER"),
+            ),
+            telemetry.plays.map { it.trackPseudonym },
+            "one play Event per row, in the order the rows were written",
+        )
+        recorder.release()
+    }
+
+    @Test
+    fun `emits no play Event when the play is skipped before ten seconds`() = runTest {
+        val director = FakeDirector()
+        val repo = FakePlaybackHistoryRepository()
+        val telemetry = FakeTelemetry()
+        val recorder = newRecorder(director, repo, telemetry)
+        recorder.observe()
+
+        director.emitSession(session())
+        director.emitMetadata(trackOf(9L, trackLengthMs = 60_000L))
+        director.emitPlayback(playback(PlayerState.PLAYING, positionMs = 3_000L))
+        director.emitSession(session(currentPosition = 1))
+        director.emitMetadata(trackOf(10L))
+        director.emitPlayback(playback(PlayerState.PLAYING, positionMs = 1_000L))
+
+        assertEquals(emptyList(), telemetry.plays, "a play that never became a Recorded play is not sent")
+        recorder.release()
+    }
+
+    @Test
+    fun `emits no play Event when recording history fails`() = runTest {
+        val director = FakeDirector()
+        val repo = FakePlaybackHistoryRepository().apply { recordFailure = IllegalStateException("disk full") }
+        val telemetry = FakeTelemetry()
+        val recorder = newRecorder(director, repo, telemetry)
+        recorder.observe()
+
+        director.emitSession(session())
+        director.emitMetadata(trackOf(9L))
+        director.emitPlayback(playback(PlayerState.PLAYING, positionMs = 10_000L))
+
+        assertEquals(emptyList(), repo.recordedPlays, "the history write failed")
+        assertEquals(emptyList(), telemetry.plays, "only a recorded play is sent")
+        recorder.release()
+    }
+
+    @Test
+    fun `play Event carries the pseudonyms, platform, extension and length`() = runTest {
+        val director = FakeDirector()
+        val repo = FakePlaybackHistoryRepository()
+        val telemetry = FakeTelemetry()
+        val recorder = newRecorder(director, repo, telemetry)
+        recorder.observe()
+
+        val track = trackOf(9L, trackLengthMs = 61_000L).copy(
+            game = gameOf(3L, "Super Metroid"),
+            gameId = 3L,
+            artists = listOf(artistOf(1L, "Hiro Kazuo"), artistOf(2L, "Kenji Yamamoto")),
+            platform = Platform.SNES,
+            extension = "SPC",
+        )
+        director.emitSession(session())
+        director.emitMetadata(track)
+        director.emitPlayback(playback(PlayerState.PLAYING, positionMs = 10_000L))
+
+        val play = telemetry.plays.single()
+        assertEquals(Pseudonyms.track("Super Metroid", "Track 9", "SNES"), play.trackPseudonym)
+        assertEquals(Pseudonyms.game("Super Metroid", "SNES"), play.gamePseudonym)
+        assertEquals(
+            setOf(Pseudonyms.artist("Hiro Kazuo"), Pseudonyms.artist("Kenji Yamamoto")),
+            play.artistPseudonyms.toSet(),
+        )
+        assertEquals("snes", play.trackPlatform)
+        assertEquals("spc", play.extension)
+        assertEquals(61_000L, play.lengthMs)
+        recorder.release()
+    }
+
+    @Test
+    fun `resolves an unhydrated game and artists through the library repository`() = runTest {
+        val director = FakeDirector()
+        val repo = FakePlaybackHistoryRepository()
+        val telemetry = FakeTelemetry()
+        val bare = trackOf(9L).copy(game = null, artists = null, gameId = 3L, platform = Platform.SNES)
+        val hydrated = bare.copy(
+            game = gameOf(3L, "Super Metroid"),
+            artists = listOf(artistOf(1L, "Hiro Kazuo")),
+        )
+        val recorder = newRecorder(director, repo, telemetry, library = FakeRepository(mapOf(9L to hydrated)))
+        recorder.observe()
+
+        director.emitSession(session())
+        director.emitMetadata(bare)
+        director.emitPlayback(playback(PlayerState.PLAYING, positionMs = 10_000L))
+
+        val play = telemetry.plays.single()
+        assertEquals(Pseudonyms.game("Super Metroid", "SNES"), play.gamePseudonym)
+        assertEquals(listOf(Pseudonyms.artist("Hiro Kazuo")), play.artistPseudonyms)
+        recorder.release()
+    }
+
+    @Test
+    fun `emits no game pseudonym and no artists when the game cannot be resolved`() = runTest {
+        val director = FakeDirector()
+        val repo = FakePlaybackHistoryRepository()
+        val telemetry = FakeTelemetry()
+        val bare = trackOf(9L).copy(game = null, artists = null, gameId = 3L, platform = Platform.SNES)
+        val recorder = newRecorder(director, repo, telemetry, library = FakeRepository(emptyMap()))
+        recorder.observe()
+
+        director.emitSession(session())
+        director.emitMetadata(bare)
+        director.emitPlayback(playback(PlayerState.PLAYING, positionMs = 10_000L))
+
+        val play = telemetry.plays.single()
+        assertNull(play.gamePseudonym)
+        assertEquals(emptyList(), play.artistPseudonyms)
+        recorder.release()
+    }
+
+    @Test
+    fun `emits no play Event when cancelled while the library lookup is pending`() = runTest {
+        val director = FakeDirector()
+        val repo = FakePlaybackHistoryRepository()
+        val telemetry = FakeTelemetry()
+        val suspendingLibrary = object : Repository by FakeRepository(emptyMap()) {
+            override suspend fun getTrack(id: Long, withGame: Boolean, withArtists: Boolean): Track? =
+                awaitCancellation()
+        }
+        val bare = trackOf(9L).copy(game = null, artists = null, gameId = 3L, platform = Platform.SNES)
+        val recorder = newRecorder(director, repo, telemetry, library = suspendingLibrary)
+        recorder.observe()
+
+        director.emitSession(session())
+        director.emitMetadata(bare)
+        director.emitPlayback(playback(PlayerState.PLAYING, positionMs = 10_000L))
+        recorder.release()
+
+        assertEquals(listOf(9L), repo.recordedPlays.map { it.id }, "the history row was written")
+        assertEquals(emptyList(), telemetry.plays, "a cancelled recorder sends nothing")
+    }
+
     // ---- helpers ----
 
     private fun TestScope.newRecorder(
         director: FakeDirector,
         repo: FakePlaybackHistoryRepository,
+        telemetry: FakeTelemetry = FakeTelemetry(),
+        library: Repository = FakeRepository(emptyMap()),
     ): RealPlaybackHistoryRecorder = RealPlaybackHistoryRecorder(
         director = director,
         repository = repo,
         hatchet = BluntHatchet(),
+        telemetry = telemetry,
+        library = library,
         dispatcher = UnconfinedTestDispatcher(testScheduler),
     )
 
@@ -177,11 +370,34 @@ class RealPlaybackHistoryRecorderTest {
         platform = Platform.OTHER,
     )
 
-    private fun artistOf(id: Long): Artist = Artist(
+    private fun gameOf(id: Long, title: String): Game = Game(
         id = id,
-        name = "Artist $id",
+        title = title,
+        photoUrl = null,
+        artists = null,
+        tracks = null,
+    )
+
+    private fun artistOf(id: Long, name: String = "Artist $id"): Artist = Artist(
+        id = id,
+        name = name,
         photoUrl = null,
         tracks = null,
         games = null,
     )
+
+    /** The play Events the fake recorded, in order. */
+    private val FakeTelemetry.plays: List<TelemetryPlay>
+        get() = calls.filterIsInstance<FakeTelemetry.Call.Recorded>().map { it.event }.map { event ->
+            assertEquals("play", event.name)
+            fun text(name: String) = (event.attributes[name] as TelemetryValue.Text?)?.value
+            TelemetryPlay(
+                trackPseudonym = checkNotNull(text("track_pseudonym")),
+                gamePseudonym = text("game_pseudonym"),
+                artistPseudonyms = text("artist_pseudonyms")?.split(",").orEmpty(),
+                trackPlatform = checkNotNull(text("track_platform")),
+                extension = checkNotNull(text("extension")),
+                lengthMs = (event.attributes.getValue("length_ms") as TelemetryValue.Integer).value,
+            )
+        }
 }

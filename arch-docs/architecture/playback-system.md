@@ -20,7 +20,7 @@ RealGenerator ── decode loop on IO ──► PcmTrackSource               �
 RealBufferManager ── bounded ShortArray pool (empty/full channels) ─┤
    ▼ AudioBuffer                                                     │
 BaseSpeaker consume loop ──► onAudioReceived()                      │
-   │  RealSpeaker: AudioTrack (Android) / SourceDataLine (JVM)      │
+   │  SAGE AudioOutput: Oboe (Android) / SourceDataLine (JVM)       │
    │  applies fade + loudness normalization                         │
    └────────────────── Speaker.events() ───────────────────────────┘
 ```
@@ -72,6 +72,28 @@ Each iteration emits a `GeneratorEvent`:
 - `Error(message)` — terminal (e.g. "cache writer fell behind reader" on heavy
   cores with a cold cache).
 
+**Shared silence rule**: `SilenceTracker` in `:cbox:common:player:common:api`
+defines that `STALL_TIMEOUT_MS` (5 s) of continuous digital silence means the
+track has no more audio. Before any audible frame the track fails with
+`NO_AUDIO_ERROR_MESSAGE` ("Track produced no audio within the first 5 seconds");
+after audio has started a silent run of 5 s ends the track after the last
+audible buffer (shorter gaps play as silence). `Ended.runStartFrame` is where
+the run began — just past the last audible frame — and the cache writer drops
+the whole held silent buffers, so up to one writer buffer (4096 frames, ~93 ms
+at 44.1 kHz) of the run stays. The tracker counts true continuous silence
+(including the silent edges of audible buffers), so its verdicts don't depend on
+buffer size or alignment.
+
+The app always plays through `RealPcmTrackSourceFactory` (`CachedFilePcmSource`
+or `CachingPcmSource`); there is no uncached playback path. So the **cache
+writer owns the rule**: it fails a no-audio track and seals the file after the
+last audible buffer, dropping the held trailing silent buffers. The **generator**
+only owns the leading trim/abort, which it re-checks on cached files (a no-op
+there, since the writer only keeps a leading run under 5 s); after audio starts
+it passes PCM through untouched.
+`UncachedPcmTrackSourceFactory` is host-bench-only; `host-bench cache --uncached`
+drains it exactly as the writer would, so both modes report the same errors.
+
 ## Emulators — `cbox/common/player/emulators` + `cbox/native/*`
 
 `Emulator` (abstract) defines `loadNativeLib`, `loadTrackInternal(path)`,
@@ -110,6 +132,13 @@ the emulator. It returns one of:
   during the write and used by the speaker to normalize.
 - `EmulatorPcmSource` — bare emulator, no caching/seeking.
 
+Where a miss renders is a seam: `CachingPcmSource` consumes a `CommittedRender`
+from a `LiveRenderLauncher`. The default renders in process; the web app's
+`WorkerRenderLauncher` renders in its emulator worker (`chipbox-worker.js`) and
+streams committed chunks back under a credit window, so the page's main thread
+only appends. Both apply the same commit rule, `RenderCommitGate` (silence end
+and loudness), per 4096-frame buffer, so they write identical files.
+
 `PcmTrackSource` interface: `sampleRate`, `totalFrames`, `cachedFrames`,
 `awaitingRender`, `loudnessLufs`/`truePeakDbtp`, `suspend readFrames(buffer): Int`,
 `suspend seek(frame)`, `isOver`, `getLastError()`.
@@ -137,10 +166,21 @@ calls it from `request` for play-starting requests before launching coroutine
 work; browser sinks create/resume their `AudioContext` there, device sinks
 no-op.
 
-Sinks (platform seam):
-- `RealSpeaker` (androidMain) — `AudioTrack`; re-inits on sample-rate change;
-  position from `playbackHeadPosition`.
-- a JVM `SourceDataLine` impl (jvmMain).
+The fade + gain stage is `VolumeProcessor`, which applies its smoothed gain
+through SAGE's `:common:audio:gain` `GainProcessor` (see `sage-integration.md`).
+
+Sinks (platform seam). The device sinks play through SAGE's `:common:audio:output-*`
+(`sage-integration.md`): `AudioOutputSpeaker` (`speaker/real`, shared JVM/Android)
+queues each processed buffer into a stereo PCM ring that the output's renderer
+drains, blocking the consume loop while the ring is full; it rebuilds the output
+on a sample-rate change, maps pause/resume to the output, flushes ring + output
+(+ resampler) on seek, and derives position from `framesPlayed` since the last
+buffer's track frame. A disconnect reopens the output; other output failures emit
+`SpeakerEvent.Error` and the next buffer builds a fresh one.
+- `RealSpeaker` (androidMain) — SAGE `AndroidAudioOutput` (Oboe, shared,
+  non-low-latency, stereo).
+- `SourceDataLineSpeaker` (jvmMain) — SAGE `DesktopAudioOutput` (`SourceDataLine`).
+- `WebAudioSpeaker` (apps/js) — chipbox's own `AudioWorklet` sink.
 - `FileSpeaker`/`TextSpeaker` fakes — WAV file / stdout level meter (headless).
 
 `SpeakerEvent`: `Buffering(positionMs)`, `Playing(positionMs)`,
@@ -161,7 +201,7 @@ and now-playing screens observe this. `ChipboxPlaybackState` carries
 |---|---|---|
 | RealDirector | `Default.limitedParallelism(1)` | single thread → lock-free `Model` |
 | Generator loop | IO | one loop coroutine; no concurrent `readFrames` |
-| Cache writer (CachingPcmSource) | IO | separate from the reader |
+| Cache writer (CachingPcmSource) | IO | separate from the reader; on web the render itself runs in the emulator worker |
 | BufferManager | caller's | atomic `Pool` swap; `@Volatile` |
 | Speaker consume loop | `Default` | one loop; no concurrent sink writes |
 
