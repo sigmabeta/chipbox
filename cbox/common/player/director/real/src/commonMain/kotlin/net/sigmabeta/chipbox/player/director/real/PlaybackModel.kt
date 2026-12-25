@@ -77,9 +77,11 @@ internal fun Model.audiblePosition(): Int? =
  *  it: for a failure that is about what is heard. */
 internal fun Model.backToAudible(): Model = copy(session = session?.copy(currentPosition = audiblePosition()))
 
-/** This model ended by a fatal [error]. Nothing is on its way or paused any more. */
+/** This model ended by a fatal [error]. Nothing is on its way or paused any more. A restored session
+ *  nothing was heard of keeps its place, also when the seek to it was already made. */
 internal fun Model.failed(error: PlaybackError): Model = copy(
     playback = playback.copy(state = PlayerState.ERROR, error = error),
+    pendingResumeMs = pendingResumeMs ?: unheardFromMs.takeIf { restored },
     startStage = StartStage.NONE,
     pausedForFocus = false,
 )

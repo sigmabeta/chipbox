@@ -326,10 +326,10 @@ internal class PlaybackReducer(private val hatchet: Hatchet) {
         }
     }
 
-    /** A track of a restored session failed before the session was played (see [Model.restored]): end
+    /** A track of a restored session failed before any of it was heard (see [Model.restored]): end
      *  in ERROR on the track the user left off at, for play to try again from the same offset. */
     private fun reduceRestoredError(m: Model, event: GeneratorEvent.Error): Pair<Model, List<Effect>> {
-        hatchet.e("Generator error before the restored session was played: ${event.message}.")
+        hatchet.e("Generator error before the restored session was heard: ${event.message}.")
         val error = PlaybackError(event.reason, event.message)
         // The track that failed may be the one after, rendered ahead.
         return m.backToAudible().failed(error).with(
@@ -376,10 +376,12 @@ internal class PlaybackReducer(private val hatchet: Hatchet) {
     }
 
     private fun reduceSpeakerPlaying(m: Model): Pair<Model, List<Effect>> = when {
-        // The current track is being heard, so the play head is its own from here on. While it is
-        // still loading, or paused, this is a straggler from the track before it.
-        m.unheardFromMs != null && m.startStage == StartStage.NONE && m.playback.state != PlayerState.PAUSED ->
-            reduceSpeakerPlaying(m.copy(unheardFromMs = null))
+        // The current track is being heard, so the play head is its own from here on, and a restored
+        // session is one like any other. While it is still loading, or paused, this is a straggler from
+        // the track before it.
+        (m.unheardFromMs != null || m.restored) &&
+            m.startStage == StartStage.NONE && m.playback.state != PlayerState.PAUSED ->
+            reduceSpeakerPlaying(m.copy(unheardFromMs = null, restored = false))
 
         // Audio is flowing again. Only BUFFERING needs flipping; ENDING rides out its tail, and
         // paused/stopped/idle/error have no consume loop so a Playing event there would be a

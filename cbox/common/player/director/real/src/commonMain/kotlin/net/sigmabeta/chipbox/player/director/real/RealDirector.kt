@@ -154,8 +154,9 @@ class RealDirector(
          *  means "loaded, paused, waiting for the user to press play", and the track loads into
          *  PAUSED. */
         val resumeWhenLoaded: Boolean = false,
-        /** Brought back from the last run and not played since. A track that fails to load must not
-         *  move it on: the user would lose the place they left off at without having heard a thing. */
+        /** Brought back from the last run and nothing of it heard since. A track that fails must not
+         *  move it on, even once play was pressed: the user would lose the place they left off at
+         *  without having heard a thing. */
         val restored: Boolean = false,
         /** The generator has the current track open: it has produced, or the speaker has played,
          *  some of it. Until then there is nothing to seek in, and a seek would be lost. */
@@ -835,7 +836,7 @@ class RealDirector(
     /** Leave PAUSED: on the user's play, or on focus coming back after a focus-loss pause. */
     private suspend fun resume() {
         val resumeMs = model.pendingResumeMs
-        val resumed = model.copy(pausedForFocus = false, restored = false)
+        val resumed = model.copy(pausedForFocus = false)
         when {
             // Rendering ahead while paused took the generator past the track the offset is in.
             // Before asking whether anything has loaded: that would be about the later track.
@@ -911,6 +912,7 @@ class RealDirector(
                 // An offset the failed load never got to still holds, and this is the play it waits for.
                 pendingResumeMs = offset,
                 resumeWhenLoaded = offset != null,
+                restored = model.restored,
             ),
         )
         // Usually stopped already; a restore still loading, or a failure still tearing down, isn't.

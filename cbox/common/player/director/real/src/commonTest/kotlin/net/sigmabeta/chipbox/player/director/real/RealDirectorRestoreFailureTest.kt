@@ -168,10 +168,93 @@ class RealDirectorRestoreFailureTest {
         persister.restore()
         harness.load(2L)
         harness.request(SessionRequest.Play)
+        harness.emit(SpeakerEvent.Playing(OFFSET_MS))
 
         harness.emit(GeneratorEvent.Error("emulator crashed"))
 
         assertEquals(listOf(3L), harness.activeTrackIds())
+        persister.release()
+        harness.release()
+    }
+
+    // ---- failing after play, but before anything is heard ----
+
+    @Test
+    fun `a restored track that keeps failing before it is heard keeps its place`() = runTest {
+        val harness = DirectorHarness(this)
+        val store = FakePlaybackSessionStore(SNAPSHOT)
+        val persister = harness.persister(store)
+        persister.restore()
+        harness.load(2L)
+
+        repeat(2) {
+            harness.request(SessionRequest.Play)
+            if (it > 0) harness.load(2L)
+            harness.emit(GeneratorEvent.Error("drive is asleep"))
+
+            assertEquals(PlayerState.ERROR, harness.state())
+            assertEquals(listOf(2L), harness.activeTrackIds())
+            assertEquals(OFFSET_MS, harness.playback().position)
+            assertEquals(SNAPSHOT, store.stored)
+        }
+
+        assertEquals(listOf(OFFSET_MS, OFFSET_MS), harness.generator.seekCalls)
+        assertEquals(listOf(2L, 2L), harness.generator.startTrackCalls)
+        persister.release()
+        harness.release()
+    }
+
+    @Test
+    fun `a restored track that fails to load a second time still keeps its place`() = runTest {
+        val harness = DirectorHarness(this)
+        val store = FakePlaybackSessionStore(SNAPSHOT)
+        val persister = harness.persister(store)
+        persister.restore()
+        harness.emit(GeneratorEvent.Loading(2L))
+        harness.emit(GeneratorEvent.Error("drive is asleep"))
+
+        harness.request(SessionRequest.Play)
+        harness.emit(GeneratorEvent.Loading(2L))
+        harness.emit(GeneratorEvent.Error("drive is asleep"))
+
+        assertEquals(PlayerState.ERROR, harness.state())
+        assertEquals(listOf(2L, 2L), harness.generator.startTrackCalls)
+        assertEquals(OFFSET_MS, harness.playback().position)
+        assertEquals(SNAPSHOT, store.stored)
+        persister.release()
+        harness.release()
+    }
+
+    @Test
+    fun `the output failing on the first play of a restored track keeps the offset`() = runTest {
+        val harness = DirectorHarness(this)
+        val persister = harness.persister(FakePlaybackSessionStore(SNAPSHOT))
+        persister.restore()
+        harness.load(2L)
+        harness.request(SessionRequest.Play)
+
+        harness.emit(SpeakerEvent.Error("audio output couldn't start"))
+        assertEquals(OFFSET_MS, harness.playback().position)
+        harness.request(SessionRequest.Play)
+        harness.load(2L)
+
+        assertEquals(listOf(OFFSET_MS, OFFSET_MS), harness.generator.seekCalls)
+        persister.release()
+        harness.release()
+    }
+
+    @Test
+    fun `a track picked in a restored session moves on when it fails`() = runTest {
+        val harness = DirectorHarness(this)
+        val persister = harness.persister(FakePlaybackSessionStore(SNAPSHOT))
+        persister.restore()
+        harness.load(2L)
+
+        harness.request(SessionRequest.PlayPosition(2))
+        harness.emit(GeneratorEvent.Loading(3L))
+        harness.emit(GeneratorEvent.Error("drive is asleep"))
+
+        assertEquals(listOf(4L), harness.activeTrackIds())
         persister.release()
         harness.release()
     }
