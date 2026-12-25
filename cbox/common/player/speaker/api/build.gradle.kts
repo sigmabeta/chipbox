@@ -20,5 +20,12 @@ kotlin {
                 api(libs.sage.common.logging)
             }
         }
+
+        named("commonTest") {
+            dependencies {
+                // BaseSpeakerSampleRateTest runs the consume loop over the real buffer queue.
+                implementation(projects.cbox.common.player.buffer.real)
+            }
+        }
     }
 }

@@ -1,6 +1,6 @@
 # `:cbox:common:player:buffer:real`
 
-> `RealBufferManager` — a bounded, swappable two-channel pool backing the pipeline's buffer queue.
+> `RealBufferManager` — a bounded buffer queue with a pool of arrays that is replaced when the sample rate changes.
 
 The `:real` implementation of `:cbox:common:player:buffer:api`. A single
 `RealBufferManager` implements `ProducerBufferManager`, `ConsumerBufferManager`
@@ -12,22 +12,29 @@ for the interfaces; this module is the production binding, injected via
 
 | File | What it is |
 | --- | --- |
-| `RealBufferManager.kt` | The buffer manager. Holds a swappable `Pool` of two channels — `empty: Channel<ShortArray>` (producer borrows zeroed arrays) and `full: Channel<AudioBuffer>` (consumer drains envelopes). `setSampleRate` atomically rebuilds the pool sized to `BUFFER_LENGTH_MILLIS` (500 ms) of audio in `BUFFER_SIZE_BYTES_DEFAULT` (8192-byte) chunks. |
+| `RealBufferManager.kt` | The buffer manager. Holds one queue, `full: Channel<AudioBuffer>` (the consumer takes envelopes), and a `Pool` for the current sample rate with `empty: Channel<ShortArray>` (the producer borrows zeroed arrays). `setSampleRate` replaces the pool with one sized to `BUFFER_LENGTH_MILLIS` (500 ms) of audio in `BUFFER_SIZE_BYTES_DEFAULT` (8192-byte) chunks. |
 
 Implementation notes worth knowing before touching it:
 
-- **Atomic pool swap.** The pool is a `MutableStateFlow<Pool?>`, so the `empty`/`full`
-  pair is always published as one unit (no half-swapped pool) and a consumer parked
-  on a null pool can *suspend* until `setSampleRate` rebuilds one instead of throwing.
-- **Channel close as a wake signal.** `setSampleRate`/`reset` close the old channels
-  *after* publishing the new pool; consumers wake on `ClosedReceiveChannelException`
-  and re-read the new pool.
-- **`reset()`** drops the pool and forgets the rate so the next `setSampleRate`
-  rebuilds unconditionally — needed because the manager is a process singleton and a
+- **One queue for every rate.** Only the empty arrays belong to a sample rate. What was queued
+  before a `setSampleRate` is the end of the previous track, and is played before anything of
+  the new rate. A consumer parked in `waitForNextAudioBuffer` stays parked through a `reset()`
+  or a rate change, until the next buffer comes.
+- **The queue is bounded too** (`MAX_QUEUED_BUFFERS`), since tracks shorter than a pool whose
+  rates alternate never run out of empty arrays.
+- **A cancelled hand-over loses no array.** A pause can cancel the consumer when it has been
+  handed a buffer but hasn't run yet. The queue then gives the array back to its pool
+  (`onUndeliveredElement`); the same goes for a producer cancelled while it waits to send.
+- **`reset()`** discards the pool and everything queued, so the next `setSampleRate` rebuilds
+  unconditionally — needed because the manager is a process singleton and a
   surviving-process cold start can otherwise leave a stale, drained pool.
-- **`drain()`** must never suspend (it runs in the seek path): it snapshots one pool
-  generation and uses non-blocking `trySend`, letting orphaned arrays fall to GC.
-- `RealBufferManagerTest.kt` (`commonTest`) covers the pooling/swap/drain behaviour.
+- **A pool takes back only its own arrays**, and never suspends to do it. An array of an
+  earlier rate falls to GC: in the new pool it would be one too many, and the last array to
+  come back would then park the consume loop.
+- **`drain()`** must never suspend (it runs in the seek path). It discards what is queued at
+  any rate, also while `setSampleRate` runs.
+- `RealBufferManagerTest.kt` (`commonTest`) covers the pooling, rate changes, drain and reset,
+  and `RealBufferManagerThreadsTest.kt` (`jvmTest`) a producer and a consumer on their own threads.
 
 ## Why depend on this module
 
@@ -53,5 +60,5 @@ In production this construction and the multi-interface binding happen in
 
 - **Plugin:** `sage.kmp` + `sage.kmp.js` + `chipbox.kmp.test`
 - **Targets:** Android + JVM; JS (Node) when built with `-Psage.js`
-- **Source set:** `commonMain` (+ `commonTest`)
+- **Source set:** `commonMain` (+ `commonTest`, `jvmTest`)
 - **SAGE/module dependencies:** `:cbox:common:player:buffer:api` (`api`), `:cbox:common:player:common:api`, `sage.common.logging`

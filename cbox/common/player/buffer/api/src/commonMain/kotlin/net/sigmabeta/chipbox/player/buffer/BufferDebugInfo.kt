@@ -8,7 +8,8 @@ data class BufferDebugInfo(
     val sampleRate: Int? = null,
     /** Pool depth — how many buffers exist for the current sample rate. */
     val capacity: Int = 0,
-    /** Filled buffers waiting for the consumer (producer is ahead by this many). */
+    /** Filled buffers waiting for the consumer (producer is ahead by this many). Can be more than
+     *  [capacity] after a rate change, while the end of the previous track is still queued. */
     val fullBuffersQueued: Int = 0,
     /** Empty arrays the producer can borrow. */
     val emptyArraysAvailable: Int = 0,

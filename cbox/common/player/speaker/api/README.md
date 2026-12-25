@@ -61,4 +61,4 @@ class MySpeaker(/* deps */) : BaseSpeaker(/* bufferManager, hatchet */) {
 - **Plugin:** `sage.kmp` + `sage.kmp.js` + `chipbox.kmp.test` (the init reducer's `commonTest` runs on JVM and under `jsNodeTest`)
 - **Targets:** Android + JVM; JS (Node) when built with `-Psage.js`
 - **Source set:** `commonMain` (+ `commonTest`)
-- **SAGE/module dependencies:** `:cbox:common:player:common:api`, `:cbox:common:player:resampler:api`, `:cbox:common:player:buffer:api`, `kotlinx.coroutines.core`, `sage.common.logging` (all `api`)
+- **SAGE/module dependencies:** `:cbox:common:player:common:api`, `:cbox:common:player:resampler:api`, `:cbox:common:player:buffer:api`, `kotlinx.coroutines.core`, `sage.common.logging` (all `api`); `commonTest` also uses `:cbox:common:player:buffer:real`
