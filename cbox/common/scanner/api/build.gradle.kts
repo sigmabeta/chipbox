@@ -14,7 +14,6 @@ kotlin {
                 api(projects.cbox.common.models.api)
                 api(libs.kotlinx.coroutines.core)
 
-                implementation(projects.cbox.common.utils.api)
                 implementation(libs.sage.common.logging)
             }
         }

@@ -4,7 +4,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import dev.zacsweers.metrox.viewmodel.metroViewModel
 import net.sigmabeta.chipbox.appcomm.ChipboxEvent
-import net.sigmabeta.chipbox.common.ui.list.api.ChipboxListEntry
 import net.sigmabeta.chipbox.features.folderpicker.FolderPicker
 import net.sigmabeta.sage.appcomm.SageEvent
 
@@ -22,11 +21,8 @@ actual fun SettingsRoute(
     val viewModel: SettingsViewModel = metroViewModel()
 
     val routedOnEvent: (SageEvent) -> Unit = { event ->
-        when (event) {
-            ChipboxEvent.PickFolder -> onEvent(ChipboxEvent.NavigateTo(FolderPicker))
-            else -> onEvent(event)
-        }
+        routeSettingsEvent(event, onEvent, pickFolderDestination = FolderPicker)
     }
 
-    ChipboxListEntry(viewModel, routedOnEvent, modifier)
+    SageSettingsEntry(viewModel, routedOnEvent, modifier)
 }

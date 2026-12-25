@@ -7,8 +7,9 @@ name: Build the distributions
 #
 # The installers are renamed from what the tools write because jpackage names them by the numeric
 # package version (`chipbox_1.2.3-1_amd64.deb`), not by the build's identity. The APKs keep
-# `collectReleaseApks`' names, `chipbox-<versionName>-<abi>.apk`: that name already carries the
-# identity, which is the tag in a release and the date in a nightly.
+# `collectReleaseApks`' names, `chipbox-<versionName>-<abi>.apk` (`chipbox-nightly-<date>-<abi>.apk`
+# for a nightly): that name already carries the identity, which is the tag in a release and
+# `nightly-<date>` in a nightly.
 #
 # The versioning switch comes from `mode`, not from the caller's env: a called workflow does not
 # inherit it. `SAGE_RELEASE` is on only when it is exactly `true`, and a blank `SAGE_NIGHTLY_DATE`
@@ -27,6 +28,10 @@ on:
         required: true
       ref:
         description: The commit or ref to build. Empty builds the caller's own.
+        type: string
+        default: ''
+      telemetry-url:
+        description: The Telemetry collector's logs URL (the caller's `vars.TELEMETRY_URL`). Empty builds apps that send nothing.
         type: string
         default: ''
     secrets:
@@ -48,6 +53,9 @@ on:
       cache-encryption-key:
         description: Encrypts the carried configuration-cache entry; empty keeps today's behaviour.
         required: false
+      telemetry-token:
+        description: The Telemetry collector's write token. Empty builds apps that send nothing.
+        required: false
 
 env:
   SAGE_RELEASE: ${{ inputs.mode == 'release' && 'true' || '' }}
@@ -68,7 +76,7 @@ jobs:
       CHIPBOX_KEYSTORE_PASSWORD: ${{ secrets.keystore-password }}
       CHIPBOX_KEY_PASSWORD: ${{ secrets.key-password }}
     steps:
-      - uses: sigmabeta/sage/.github/actions/setup@v14
+      - uses: sigmabeta/sage/.github/actions/setup@v15
         with:
           ref: ${{ inputs.ref }}
           cache-url: ${{ vars.GRADLE_CACHE_URL }}
@@ -80,8 +88,14 @@ jobs:
       # or nightly build without the signing key fails the build's signing check, so this never ships
       # a development-signed APK.
       - name: Assemble and name the release APKs (split, by version + ABI)
+        # Telemetry endpoint and write token, baked into the app at build time (see PRIVACY.md). Only the
+        # steps that build what people install get them; PR CI builds apps that send nothing. The token
+        # is a secret, so Actions masks it in the logs.
+        env:
+          SAGE_TELEMETRY_BUILD_URL: ${{ inputs.telemetry-url }}
+          SAGE_TELEMETRY_BUILD_TOKEN: ${{ secrets.telemetry-token }}
         run: ./gradlew :apps:android:collectReleaseApks -PdisablePreDex --build-cache --no-daemon --max-workers=4
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: ${{ inputs.mode }}-android
           # APKs (zip-based) are already compressed.
@@ -93,7 +107,7 @@ jobs:
   desktop-linux:
     runs-on: ubuntu-latest
     steps:
-      - uses: sigmabeta/sage/.github/actions/setup@v14
+      - uses: sigmabeta/sage/.github/actions/setup@v15
         with:
           ref: ${{ inputs.ref }}
           android-native: 'false'
@@ -102,11 +116,14 @@ jobs:
           cache-password: ${{ secrets.cache-password }}
           cache-encryption-key: ${{ secrets.cache-encryption-key }}
       # build-essential: host emulator natives. fakeroot + binutils: jpackage's .deb step. rpm:
-      # jpackage's .rpm step (rpmbuild). Temurin 21 ships jpackage itself.
+      # jpackage's .rpm step (rpmbuild). Temurin ships jpackage itself.
       - name: Install toolchains (native build + jpackage deb/rpm)
         run: sudo apt-get update && sudo apt-get install -y build-essential fakeroot binutils rpm
       - name: Build Linux installers (.deb / .rpm)
-        run: ./gradlew :apps:jvm:packageDeb :apps:jvm:packageRpm --build-cache --no-daemon --max-workers=4
+        env:
+          SAGE_TELEMETRY_BUILD_URL: ${{ inputs.telemetry-url }}
+          SAGE_TELEMETRY_BUILD_TOKEN: ${{ secrets.telemetry-token }}
+        run: ./gradlew :apps:jvm:packageReleaseDeb :apps:jvm:packageReleaseRpm --build-cache --no-daemon --max-workers=4
       # jpackage writes its real error to a log file, not stdout — surface it so a failure is diagnosable.
       - name: Show jpackage logs on failure
         if: failure()
@@ -118,17 +135,17 @@ jobs:
       # non-numeric version), so the full name only lives in the filename.
       - name: Label the installers with the build's name
         run: |
-          d=apps/jvm/build/compose/binaries/main
+          d=apps/jvm/build/compose/binaries/main-release
           mv "$d"/deb/*.deb "$d/deb/${DIST_NAME}-amd64.deb"
           mv "$d"/rpm/*.rpm "$d/rpm/${DIST_NAME}-x86_64.rpm"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: ${{ inputs.mode }}-linux
           # Installers are already compressed — skip artifact re-compression.
           compression-level: 0
           path: |
-            apps/jvm/build/compose/binaries/main/deb/*.deb
-            apps/jvm/build/compose/binaries/main/rpm/*.rpm
+            apps/jvm/build/compose/binaries/main-release/deb/*.deb
+            apps/jvm/build/compose/binaries/main-release/rpm/*.rpm
 
   # Windows .msi is built in two stages because jpackage can't cross-compile but doesn't compile native
   # code either — it only assembles. So we cross-compile the emulator .dll on ubuntu (the proven MinGW
@@ -137,7 +154,7 @@ jobs:
   windows-natives:
     runs-on: ubuntu-latest
     steps:
-      - uses: sigmabeta/sage/.github/actions/setup@v14
+      - uses: sigmabeta/sage/.github/actions/setup@v15
         with:
           ref: ${{ inputs.ref }}
           android-native: 'false'
@@ -159,12 +176,12 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ~/win-jdk
-          key: win-jdk-temurin-21-v1
+          key: win-jdk-temurin-25-v1
       - name: Fetch Windows JDK
         if: steps.winjdk.outputs.cache-hit != 'true'
         run: |
           mkdir -p "$HOME/win-jdk"
-          curl -fsSL -o /tmp/winjdk.zip "https://api.adoptium.net/v3/binary/latest/21/ga/windows/x64/jdk/hotspot/normal/eclipse?project=jdk"
+          curl -fsSL -o /tmp/winjdk.zip "https://api.adoptium.net/v3/binary/latest/25/ga/windows/x64/jdk/hotspot/normal/eclipse?project=jdk"
           unzip -q /tmp/winjdk.zip -d "$HOME/win-jdk"
       # Bound native parallelism (mGBA alone is ~150 files); an unbounded make -j OOM-kills the runner.
       - name: Cross-compile Windows emulator natives (.dll)
@@ -174,7 +191,7 @@ jobs:
             -Pchipbox.jvm.nativeTarget=windows-x64 \
             -Pchipbox.jvm.nativeJdk="$WIN_JDK_HOME" \
             -Pchipbox.native.maxParallel=2
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: windows-natives
           path: apps/jvm/build/jvm-native/libs/*.dll
@@ -183,7 +200,7 @@ jobs:
     needs: windows-natives
     runs-on: windows-latest
     steps:
-      - uses: sigmabeta/sage/.github/actions/setup@v14
+      - uses: sigmabeta/sage/.github/actions/setup@v15
         with:
           ref: ${{ inputs.ref }}
           android-native: 'false'
@@ -237,8 +254,11 @@ jobs:
       # skipped via prebuiltNativeDir; this only satisfies the plugin apply.
       - name: Build Windows installer (.msi)
         shell: bash
+        env:
+          SAGE_TELEMETRY_BUILD_URL: ${{ inputs.telemetry-url }}
+          SAGE_TELEMETRY_BUILD_TOKEN: ${{ secrets.telemetry-token }}
         run: |
-          ./gradlew :apps:jvm:packageMsi \
+          ./gradlew :apps:jvm:packageReleaseMsi \
             -Pchipbox.jvm.prebuiltNativeDir=prebuilt-natives \
             -Pchipbox.jvm.nativeTarget=windows-x64 \
             -Pchipbox.jvm.nativeJdk="$JAVA_HOME" \
@@ -255,13 +275,13 @@ jobs:
       - name: Label the installer with the build's name
         shell: bash
         run: |
-          d=apps/jvm/build/compose/binaries/main/msi
+          d=apps/jvm/build/compose/binaries/main-release/msi
           mv "$d"/*.msi "$d/${DIST_NAME}-x64.msi"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: ${{ inputs.mode }}-windows
           compression-level: 0 # .msi is already compressed
-          path: apps/jvm/build/compose/binaries/main/msi/*.msi
+          path: apps/jvm/build/compose/binaries/main-release/msi/*.msi
 
   # macOS .dmg. Unlike Windows, this builds natively on macos-latest: the emulator cores compile to
   # .dylib with the runner's clang, and jpackage packages the .dmg. macos-latest is Apple Silicon, so
@@ -269,7 +289,7 @@ jobs:
   desktop-macos:
     runs-on: macos-latest
     steps:
-      - uses: sigmabeta/sage/.github/actions/setup@v14
+      - uses: sigmabeta/sage/.github/actions/setup@v15
         with:
           ref: ${{ inputs.ref }}
           android-native: 'false'
@@ -283,7 +303,10 @@ jobs:
       # resolveNativeHostTarget defaults to MACOS on this runner and the native JDK (darwin JNI headers)
       # is the runner's own, so no -Pchipbox.jvm.nativeTarget / nativeJdk needed.
       - name: Build macOS installer (.dmg)
-        run: ./gradlew :apps:jvm:packageDmg --build-cache --no-daemon --max-workers=4
+        env:
+          SAGE_TELEMETRY_BUILD_URL: ${{ inputs.telemetry-url }}
+          SAGE_TELEMETRY_BUILD_TOKEN: ${{ secrets.telemetry-token }}
+        run: ./gradlew :apps:jvm:packageReleaseDmg --build-cache --no-daemon --max-workers=4
       # jpackage writes its real error to a log file, not stdout — surface it so a failure is diagnosable.
       - name: Show jpackage logs on failure
         if: failure()
@@ -293,10 +316,10 @@ jobs:
       # jpackage names the .dmg by the numeric package version; relabel with the build's identity.
       - name: Label the installer with the build's name
         run: |
-          d=apps/jvm/build/compose/binaries/main/dmg
+          d=apps/jvm/build/compose/binaries/main-release/dmg
           mv "$d"/*.dmg "$d/${DIST_NAME}-arm64.dmg"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: ${{ inputs.mode }}-macos
           compression-level: 0 # .dmg is already compressed
-          path: apps/jvm/build/compose/binaries/main/dmg/*.dmg
+          path: apps/jvm/build/compose/binaries/main-release/dmg/*.dmg

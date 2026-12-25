@@ -250,6 +250,6 @@ class PlayerStatusViewModelTest {
         generatorProducedMs = 0L,
         playbackSpeed = 1.0f,
         skipForwardAllowed = false,
-        errorMessage = null,
+        error = null,
     )
 }

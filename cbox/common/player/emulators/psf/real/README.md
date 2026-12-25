@@ -11,7 +11,7 @@ matching `:native` companion.
 
 | File | What it is |
 | --- | --- |
-| `PsfEmulator.kt` | `object PsfEmulator : Emulator()`. Loads `libslopsf` via `System.loadLibrary("slopsf")`; declares extensions `psf` / `minipsf` / `psf2` / `minipsf2`. Overrides `getDiagnostics` (`external`) to surface non-fatal IOP HLE warnings from PSF2; load/generate/teardown/error/sample-rate are `external` JNI calls. |
+| `PsfEmulator.kt` | `object PsfEmulator : Emulator()`. Loads `libslopsf` via `System.loadLibrary("slopsf")`; declares extensions `psf` / `minipsf` / `psf2` / `minipsf2`. Sets `renderVersion = 2` for the halted-core frame-count fix; keep it in step with the JS `WasmPsfEmulator`, which runs the same `Psf.cpp`. Overrides `getDiagnostics` (`external`) to surface non-fatal IOP HLE warnings from PSF2; load/generate/teardown/error/sample-rate are `external` JNI calls. |
 
 ## Why depend on this module
 

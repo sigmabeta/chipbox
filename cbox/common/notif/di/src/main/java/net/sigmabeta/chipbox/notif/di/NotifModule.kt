@@ -10,6 +10,7 @@ import net.sigmabeta.chipbox.notif.ScanFailureNotifRecorder
 import net.sigmabeta.chipbox.notif.real.chipboxNotifManager
 import net.sigmabeta.chipbox.notif.real.RealScanFailureNotifRecorder
 import net.sigmabeta.chipbox.scanner.Scanner
+import net.sigmabeta.sage.coroutines.SageDispatchers
 import net.sigmabeta.sage.di.AppScope
 import net.sigmabeta.sage.logging.Hatchet
 import net.sigmabeta.sage.storage.common.Storage
@@ -33,10 +34,12 @@ object NotifModule {
         notifManager: NotifManager,
         stringProvider: StringProvider,
         hatchet: Hatchet,
+        dispatchers: SageDispatchers,
     ): ScanFailureNotifRecorder = RealScanFailureNotifRecorder(
         scanner = scanner,
         notifManager = notifManager,
         stringProvider = stringProvider,
         hatchet = hatchet,
+        dispatcher = dispatchers.computation,
     )
 }

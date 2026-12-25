@@ -23,7 +23,7 @@ kotlin {
                 // itself arrives transitively through composables -> common.ui.components.
                 implementation(libs.sage.common.ui.iconsReal)
 
-                // ProvideChipboxText installs LocalChipboxStringProvider alongside the SAGE locals.
+                // playPauseContentDescription resolves ChipboxStringId through SAGE's .text helper.
                 implementation(projects.cbox.common.strings.api)
             }
         }

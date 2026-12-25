@@ -1,5 +1,6 @@
 package net.sigmabeta.chipbox.uitest
 
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -18,7 +19,7 @@ import kotlin.test.assertNotEquals
 class RandomMemoryRepositoryTest {
     @Test
     fun defaultsProduceRequestedCounts() = runBlocking {
-        val repo = RandomMemoryRepository()
+        val repo = RandomMemoryRepository(dispatcher = Dispatchers.IO)
 
         assertEquals(RandomMemoryRepository.DEFAULT_GAMES, gameTitles(repo).size)
         assertEquals(RandomMemoryRepository.DEFAULT_ARTISTS, artistCount(repo))
@@ -27,16 +28,16 @@ class RandomMemoryRepositoryTest {
 
     @Test
     fun sameSeedProducesIdenticalLibrary() = runBlocking {
-        val first = gameTitles(RandomMemoryRepository(seed = 99))
-        val second = gameTitles(RandomMemoryRepository(seed = 99))
+        val first = gameTitles(RandomMemoryRepository(seed = 99, dispatcher = Dispatchers.IO))
+        val second = gameTitles(RandomMemoryRepository(seed = 99, dispatcher = Dispatchers.IO))
 
         assertEquals(first, second)
     }
 
     @Test
     fun differentSeedProducesDifferentLibrary() = runBlocking {
-        val a = gameTitles(RandomMemoryRepository(seed = 1))
-        val b = gameTitles(RandomMemoryRepository(seed = 2))
+        val a = gameTitles(RandomMemoryRepository(seed = 1, dispatcher = Dispatchers.IO))
+        val b = gameTitles(RandomMemoryRepository(seed = 2, dispatcher = Dispatchers.IO))
 
         assertNotEquals(a, b)
     }

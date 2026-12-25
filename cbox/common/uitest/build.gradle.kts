@@ -22,6 +22,8 @@ plugins {
 val harnessDependencies: KotlinDependencyHandler.() -> Unit = {
     implementation(projects.cbox.common.appui.api)
     implementation(projects.cbox.common.capabilities.api)
+    implementation(projects.cbox.common.webroutes)
+    implementation(libs.sage.common.ui.tabShell)
     implementation(projects.features.gameDetail.real)
     implementation(projects.features.gameDetail.api)
     implementation(projects.features.artistDetail.api)
@@ -49,9 +51,15 @@ val harnessDependencies: KotlinDependencyHandler.() -> Unit = {
     implementation(projects.cbox.common.scanner.fake)
     implementation(projects.cbox.common.debug.api)
     implementation(projects.cbox.common.debug.fake)
+    implementation(projects.cbox.common.debug.real)
+    implementation(libs.sage.common.debug)
+    implementation(libs.sage.common.settings.general)
+    implementation(libs.sage.testing.testSupport)
     implementation(projects.cbox.common.debugInfo.api)
     implementation(projects.cbox.common.debugInfo.fake)
-    implementation(projects.cbox.common.crash.api)
+    implementation(libs.sage.common.crash)
+    // Telemetry fakes: the shell records screen_views and Settings reads/writes the consent setting.
+    implementation(projects.cbox.common.telemetry)
     implementation(libs.okio.fakefilesystem)
     implementation(projects.cbox.common.models.api)
     implementation(projects.cbox.common.ui.list.api)
@@ -61,15 +69,17 @@ val harnessDependencies: KotlinDependencyHandler.() -> Unit = {
     implementation(projects.cbox.common.appcomm.api)
     implementation(projects.cbox.common.strings.api)
     // Real string provider (composeResources-backed) so screens render actual text — section headers
-    // ("Songs"/"Artists"/"Games") are asserted on. Preloaded via loadChipboxStrings(), so no
+    // ("Songs"/"Artists"/"Games") are asserted on. Preloaded via SAGE's loadStringTable, so no
     // in-composition resource reads (the reason the old stub existed).
     implementation(projects.cbox.common.strings.real)
     implementation(libs.sage.testing.uitestHarness)
     implementation(libs.sage.common.di)
+    implementation(libs.sage.common.coroutines)
     implementation(libs.sage.common.viewmodel.factory)
     implementation(libs.sage.common.logging)
     implementation(libs.sage.common.appinfo)
     implementation(libs.sage.common.ui.strings)
+    implementation(libs.sage.common.ui.stringResources)
     implementation(libs.sage.common.ui.perfCompose)
     implementation(libs.metrox.viewmodel)
     implementation(libs.metrox.viewmodel.compose)
@@ -83,14 +93,6 @@ sageComposeUiTest {
     propertyPrefix("chipbox.uitest")
 }
 
-// `-Pchipbox.uitest.viewport=1080x2400@2.625` runs the desktop specs at a phone's layout size (see
-// harness/PhoneViewport.kt). Unset, they use the whole desktop scene.
-providers.gradleProperty("chipbox.uitest.viewport").orNull?.let { viewport ->
-    tasks.withType<Test>().named { it == "jvmTest" }.configureEach {
-        systemProperty("chipbox.uitest.viewport", viewport)
-    }
-}
-
 kotlin {
     android {
         namespace = "net.sigmabeta.chipbox.uitest"
@@ -102,7 +104,14 @@ kotlin {
         }
 
         named("androidDeviceTest") {
-            dependencies { harnessDependencies() }
+            dependencies {
+                harnessDependencies()
+                // Drives the system permission UI the folder picker's prompt opens on a device.
+                implementation(libs.androidx.test.uiautomator)
+                // Edge-to-edge window setup and root-window IME insets for the device IME spec.
+                implementation(libs.androidx.activity.compose)
+                implementation(libs.androidx.core.ktx)
+            }
         }
     }
 }

@@ -64,6 +64,7 @@ acceptance checklist.
     without emsdk.
   - Verify the artifact: `./gradlew :apps:js:verifyWebBundle -Psage.js=true ...`
     (builds the production distribution, then asserts `index.html`, `chipbox.js`,
+    `build-info.js`, `telemetry-config.js`, `chipbox-worker.js` without Skiko,
     and all nine `.js` + `.wasm` pairs), or run the standalone script CI/Docker
     use: `scripts/ci/verify-web-bundle.sh [bundle-dir]`.
   - Emulators covered: gme, vgm, ssf, usf, psf, ncsf, 2sf, vgmstream, gba. WASM
@@ -71,9 +72,10 @@ acceptance checklist.
 
 ## Entry point
 
-`JsMain.kt`'s `main()` builds a SAGE `ConsoleHatchet` + Coil image loader, then in a
+`JsMain.kt`'s `main()` builds a SAGE `ConsoleHatchet`, then in a
 `MainScope().launch` preloads i18n strings (suspend), builds the
-`WebChipboxGraph`, installs the browser `WebMediaSession`, starts playback-history
+`WebChipboxGraph`, starts this page load's Telemetry (`telemetryReporter.start()`), installs
+the Coil image loader with the graph's `Analytics`, installs the browser `WebMediaSession`, starts playback-history
 recording, restores the saved playback session (paused) and registers the
 page-teardown flush, wires Escape→back and arrow-key→focus handling, creates the
 `chipboxBrowserNavigation` bridge (`pushState`/`popstate` ↔ Voyager routes, SAGE's `BrowserHistoryBridge`),
@@ -87,7 +89,16 @@ removes the `index.html` splash, and mounts `ChipboxAppUi` in a
   `StringProvider`; exposes `appInfo` + `appCapabilities` to the entry point),
   `di/WebModules.kt` (binds real localStorage settings/favorites/playlists/
   history/session, the real playback chain, a web `AppInfo` generated from git,
-  and the web `AppCapabilities`). The graph lists SAGE's `ViewModelFactoryBindings`, `AppScopeBindings` and `AllDefaultDispatcherBindings` containers.
+  and the web `AppCapabilities`). The graph lists SAGE's `ViewModelFactoryBindings`, `AppScopeBindings` and `AllDefaultDispatcherBindings` containers, and its `TelemetryBindings` and `StoredTelemetryConsentBindings`.
+- **Telemetry:** `di/WebTelemetryBindings.kt` provides the browser's half of
+  [`:cbox:common:telemetry`](../../cbox/common/telemetry/README.md): the Ktor JS engine, SAGE's
+  browser endpoint and device facts, and a queue in memory, so unsent Events do not survive a
+  reload. The endpoint and write token come from `telemetry-config.js`, which SAGE's plugin
+  (`telemetryEndpoint = true`) generates from `SAGE_TELEMETRY_BUILD_URL` /
+  `SAGE_TELEMETRY_BUILD_TOKEN` (the Dockerfile takes them as build args) into both distributions,
+  and which `index.html` loads before `chipbox.js`. Without them it sets blank values and the app
+  sends nothing. `verifyWebBundle` and `scripts/ci/verify-web-bundle.sh` require the file.
+  See `PRIVACY.md`.
 - **Inert admin bindings:** `inert/NoopScanner.kt` + `inert/EmptyLibrarySource.kt`.
   The shared view models still take a `Scanner`/`LibrarySource`, but on web the
   server owns the library: these report idle/empty and never scan or persist a
@@ -108,11 +119,12 @@ removes the `index.html` splash, and mounts `ChipboxAppUi` in a
   `AppInfo` with `isDebug = false`; `JsMain` logs the version/commit at startup.
   The release `index.html` title/splash are used (no "Debug" title or splash).
 - **Data / platform services:** `repository/RemoteRepository.kt` (Ktor JS client
-  → chipbox-server JSON API; list reads paint partial data immediately and
-  re-read once the startup scan finishes, bounded by the shared `ScanRetryPolicy`;
-  non-2xx and non-JSON responses are
-  classified by the shared `apiErrorMessage`, so a JSON 404 or an HTML page
-  becomes a real error message instead of a deserialization failure),
+  → chipbox-server JSON API; `getAllTrackIds` reads the compact `/api/tracks/ids`
+  array with an optional `minLengthMs`; list reads paint partial data immediately
+  and re-read once the startup scan finishes, bounded by the shared
+  `ScanRetryPolicy`; non-2xx and non-JSON responses are classified by the shared
+  `apiErrorMessage`, so a JSON 404 or an HTML page becomes a real error message
+  instead of a deserialization failure),
   `contentsource/HttpContentSource.kt`,
   (settings use sage's `LocalStorageStorage` over `window.localStorage`, bound in `WebSettingsModule`),
   `cbox/common/browserstate` (versioned favorites/playlists, bounded play
@@ -122,7 +134,13 @@ removes the `index.html` splash, and mounts `ChipboxAppUi` in a
   `image/WebImageLoader.kt`, `speaker/WebAudioSpeaker.kt`.
   - `WebAudioSpeaker` implements `Speaker.prepareForPlayback()`, called
     synchronously from `RealDirector.request` for Start/Play/PlayPosition, to
-    create and resume the `AudioContext` inside the user gesture (Safari). Its
+    create and resume the `AudioContext` inside the user gesture (Safari). The
+    first `new AudioContext()` in a browser process is a ~50 ms main-thread
+    task, so the speaker prewarms it: once the browser lets the page start
+    audio (sticky user activation, or Firefox's `getAutoplayPolicy`), it creates
+    the context while the page is idle and suspends it, and the first play only
+    resumes it. Before that nothing is created early (Chrome would warn in the
+    console), and a play that comes first creates it in its gesture as before. Its
     worklet lifecycle is the shared pure `AudioInitState` reducer
     (`Idle → Preparing → Ready`/`Failed`, one retry, 4 s per attempt); the
     consume loop waits for it via `BaseSpeaker.awaitSinkReady()` before
@@ -157,17 +175,50 @@ removes the `index.html` splash, and mounts `ChipboxAppUi` in a
   `pagehide` / `visibilitychange=hidden` / `beforeunload` as a **non-teardown**
   save. `pageshow` calls `resumeAfterTeardown()` so a page restored from the
   back-forward cache still clears on a real Stop.
-- **WASM emulators:** `emulators/Wasm*Emulator.kt` (one `Emulator` subclass per
-  format) over `wasm/*Wasm.kt` + `*WasmCore.kt` module loaders, plus
-  `wasm/WasmModuleLoader.kt` and `wasm/MemfsMirror.kt`. Modules load on first use.
-  The loader checks the injected factory global is a function, wraps the call,
+- **WASM emulators:** the `Wasm*Emulator` classes, their `*Wasm.kt` / `*WasmCore.kt`
+  bindings, `WasmModuleLoader.kt` and `MemfsMirror.kt` live in
+  [`:cbox:web:emulators`](../../cbox/web/emulators/README.md) (same packages), shared
+  with the emulator worker; `WebModules` binds them. The page uses them to pick a
+  track's core but renders nothing with them: a cache miss renders in the emulator
+  worker (below). The main-thread loader (an injected `<script>`) is still there
+  for any page-side load; it
+  checks the injected factory global is a function, wraps the call,
   bounds the script + module settle with a 10 s timeout, removes the `<script>`,
   evicts failed `pendingLoads` entries (so a retry works without a reload), and
   throws the shared `WasmLoadFailure` message (URL + "bundle may lack WASM").
   Each emulator also clears its failed `loadInProgress` deferred.
   `WasmVgmstreamEmulator` is the exception whose extension list only exists after
   its module loads: it overrides `Emulator.supportsExtension` to load first, and
-  is registered last so shared extensions never pay that load.
+  is registered last so shared extensions never pay that load. The app's instance
+  (`WebModules`) gets an extension source instead, `worker/workerExtensions`,
+  which asks the emulator worker, so the page never loads vgmstream.
+- **Worker renders:** `worker/EmulatorWorkerClient` starts `chipbox-worker.js` on
+  first use (ping/pong within 10 s) and routes its replies. A render whose chunks
+  skip a `seq`, or whose message does not decode, fails on its own. A worker that
+  errors, reports `worker-error`, misses a request's timeout or leaves a liveness
+  ping unanswered for 4 s while a render is in flight (`WorkerLiveness`) is
+  terminated: everything pending fails and the next use starts a fresh one. `WorkerRenderLauncher`
+  (in `:cbox:web:emulators`, as the client is) is the
+  `LiveRenderLauncher` `WebModules` gives `RealGenerator`: `prepare` loads the
+  core in the worker, `startInMemory` transfers the track's files straight from
+  the bytes the factory fetched (nothing is staged on the page, and each chain
+  file is fetched once per selection) and opens a worker render, and `WorkerCommittedRender` hands each
+  committed chunk to the cache writer and returns one credit for it
+  (65536-frame chunks, a 2-chunk window). It logs `Worker render N (<title>): K
+  chunk(s); main-thread handling per chunk max X ms, total Y ms.` A lost worker
+  or a crashed render surfaces as `Writer crash: …`; there is no main-thread
+  fallback.
+- **Emulator worker bundle:** `chipbox-worker.js`, built by
+  [`:apps:js-worker`](../js-worker/README.md), joins `jsBrowserDistribution`
+  (production bundle), `jsBrowserDevelopmentExecutableDistribution` (development
+  bundle) and the dev server, so `apps/server` serves it at `/chipbox-worker.js`.
+  It is resolved as a variant of `:apps:js-worker` (the resolvable
+  `productionEmulatorWorkerBundle` / `developmentEmulatorWorkerBundle`
+  configurations), not by task or path, and added at the distribution `Sync`, so
+  the compile and webpack tasks stay cacheable. `scripts/ci/web-worker-smoke.mjs`
+  is a manual check (not wired into CI): run by hand against a built server
+  distribution, it plays a track through the app in headless Chrome and asserts
+  the worker rendered it and the page loaded no core module.
 - **Resources:** `resources/index.html` (splash + mount point, `<base href="/">`
   so deep links resolve assets at the site root),
   `resources/wasm/chipbox-audio-worklet.js`; `wasm-emulators.txt` (the nine WASM
@@ -197,7 +248,8 @@ removes the `index.html` splash, and mounts `ChipboxAppUi` in a
   `player` chain (director/generator/buffer/cache/resampler/speaker — `.real` +
   `.fake` mix), `scanner` (API only; bound to the inert `NoopScanner`),
   `settings`/`debug`/`debugInfo`, `models`,
-  `ui.*`; every `features/*` `:real` with a non-assisted VM; `sage.common.*`
+  `ui.*`; `cbox/web/emulators` (the WASM emulators and loader); every
+  `features/*` `:real` with a non-assisted VM; `sage.common.*`
   (di, logging, appinfo, freeform, list, storage, ui); Ktor JS client, Coil
   (ktor3), kotlinx serialization/coroutines, okio (+ FakeFileSystem),
   `metrox.viewmodel`, JetBrains Compose runtime/foundation/material3/ui.

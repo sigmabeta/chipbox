@@ -17,7 +17,7 @@ import org.jetbrains.kotlin.gradle.dsl.KotlinMultiplatformExtension
  *         id("chipbox.kmp.test")
  *     }
  *
- * Per-module test deps (fakes, okio-fakefilesystem, datetime pin, etc.) still live in each
+ * Per-module test deps (fakes, okio-fakefilesystem, etc.) still live in each
  * module's own `commonTest` dependencies block.
  *
  * This plugin assumes the underlying multiplatform extension exists — apply it after the KMP

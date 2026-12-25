@@ -3,11 +3,11 @@
 # web-image-smoke.sh — verify a built chipbox-server image without a registry.
 #
 # Two modes:
-#   full      start the container, wait for /api/health, fetch the SPA + every WASM loader/WASM
-#             pair, and inspect the server jar.
+#   full      start the container, wait for /api/health, fetch the SPA, the emulator worker bundle
+#             and every WASM loader/WASM pair, and inspect the server jar.
 #   contents  do not run the container (no QEMU needed): `docker create` + `docker cp` the server
-#             distribution out of the image and check that the server jar carries all nine emulator
-#             pairs. This is how the release job proves the arm64 image's contents on an amd64 runner.
+#             distribution out of the image and check that the server jar carries the worker bundle
+#             and all nine emulator pairs. This is how the release job proves the arm64 image's contents on an amd64 runner.
 #
 # The manifest (apps/js/wasm-emulators.txt) is the single source of truth for the nine pairs, so a
 # new emulator cannot be added to the bundle without this check following it.
@@ -109,6 +109,8 @@ unzip -l "$jar" >"$jar_listing" || fail "cannot list $jar"
 grep -q 'static/index.html' "$jar_listing" || fail "server jar is missing static/index.html"
 grep -q 'static/chipbox.js' "$jar_listing" || fail "server jar is missing static/chipbox.js"
 grep -q 'static/build-info.js' "$jar_listing" || fail "server jar is missing static/build-info.js"
+grep -q 'static/chipbox-worker.js' "$jar_listing" \
+  || fail "server jar is missing static/chipbox-worker.js (the emulator worker bundle)"
 
 emulator_count=0
 while IFS='|' read -r dir output display; do
@@ -125,7 +127,7 @@ while IFS='|' read -r dir output display; do
 done <"$MANIFEST"
 [ "$emulator_count" -eq 9 ] || fail "expected 9 emulators in $MANIFEST, found $emulator_count"
 
-echo "Image contents OK: $IMAGE ($image_arch, 9 WASM loader/WASM pairs)"
+echo "Image contents OK: $IMAGE ($image_arch, chipbox-worker.js, 9 WASM loader/WASM pairs)"
 if [ "$MODE" = "contents" ]; then
   SMOKE_OK=1
   exit 0
@@ -166,6 +168,7 @@ esac
 curl -fsS -o /dev/null "http://127.0.0.1:$PORT/" || fail "/ did not serve index.html"
 curl -fsS -o /dev/null "http://127.0.0.1:$PORT/chipbox.js" || fail "/chipbox.js missing"
 curl -fsS -o /dev/null "http://127.0.0.1:$PORT/build-info.js" || fail "/build-info.js missing"
+curl -fsS -o /dev/null "http://127.0.0.1:$PORT/chipbox-worker.js" || fail "/chipbox-worker.js missing"
 
 while IFS='|' read -r dir output display; do
   dir="$(echo "$dir" | xargs)"

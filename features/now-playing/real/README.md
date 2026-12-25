@@ -25,6 +25,8 @@ session/setlist/error flows and favorite state, translates `NowPlayingAction`s
 into `SessionRequest`s, owns the error-log / context-menu auto-dismiss timers,
 resolves setlist slot ids to `Track` metadata, and suggests a playlist name when
 capturing the current setlist. Navigates away when playback goes `IDLE`/`STOPPED`.
+Toggling the track's favorite reports `favorite_toggled` with `kind=track` once the
+write succeeded.
 
 **Composables** — `NowPlayingRoute.kt` (the `@Composable` entry point registered
 in `ChipboxScreens.kt`; hides the host top bar + mini-player); `NowPlayingContent.kt`
@@ -71,6 +73,7 @@ from the emitted `NowPlayingModel` and forwards UI `NowPlayingAction`s back to i
   modules of `game-detail`, `games-for-platform`, `artist-detail`, `playlists`;
   `cbox/common` `ui.freeform.api`, `ui.components.api`, `appcomm.api`,
   `strings.api`, `models.api`, `player.common.api`, `player.director.api`,
-  `repository.api`, `favorites.api`; sage `appcomm`, `freeform`, `images`,
-  `ui.components`, `ui.strings`, `ui.iconsReal`, and the `reorderable` library.
-  Tests use the `player.director`, `repository`, and `favorites` `:fake`s.
+  `repository.api`, `favorites.api`, `telemetry` (the `favorite_toggled`
+  Event); sage `appcomm`, `freeform`, `images`, `ui.components`, `ui.strings`,
+  `ui.iconsReal`, and the `reorderable` library.
+  Tests use the `player.director`, `repository` and `favorites` `:fake`s, and SAGE's `FakeTelemetry`.

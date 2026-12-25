@@ -6,6 +6,7 @@ import net.sigmabeta.chipbox.contentsource.ContentSourceRegistry
 import net.sigmabeta.chipbox.models.ChainFile
 import net.sigmabeta.chipbox.models.Platform
 import net.sigmabeta.chipbox.models.Track
+import kotlin.random.Random
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotEquals
@@ -38,6 +39,26 @@ class PcmCacheHasherTest {
         // reference value so the algorithm itself can't be silently swapped to a different hash.
         val hash = hasher.hash(track(chainFiles = emptyList()), mainBytes = ByteArray(0))
         assertEquals("cbf29ce484222325", hash)
+    }
+
+    @Test
+    fun `known inputs produce the published FNV-1a 64-bit values`() = runTest {
+        // Reference vectors for FNV-1a 64; each platform's fold (the browser's avoids Long
+        // arithmetic) must reproduce them.
+        val vectors = mapOf("a" to "af63dc4c8601ec8c", "foobar" to "85944171f73967e8")
+        for ((input, expected) in vectors) {
+            assertEquals(expected, hasher.hash(track(chainFiles = emptyList()), input.encodeToByteArray()), input)
+        }
+    }
+
+    @Test
+    fun `the platform fold matches the 64-bit reference over every byte value`() {
+        val random = Random(SEED)
+        repeat(FOLD_ROUNDS) {
+            val seed = random.nextLong()
+            val bytes = random.nextBytes(random.nextInt(0, FOLD_MAX_BYTES)) + ByteArray(256) { it.toByte() }
+            assertEquals(fnv1a64FoldPortable(seed, bytes), fnv1a64Fold(seed, bytes))
+        }
     }
 
     @Test
@@ -126,6 +147,12 @@ class PcmCacheHasherTest {
     )
 
     /** Minimal in-memory [ContentSource] that returns fixed bytes per identifier — no I/O. */
+    private companion object {
+        const val SEED = 7
+        const val FOLD_ROUNDS = 200
+        const val FOLD_MAX_BYTES = 512
+    }
+
     private class FakeSource(
         override val sourceId: String,
         private val bytesByPath: Map<String, ByteArray>,

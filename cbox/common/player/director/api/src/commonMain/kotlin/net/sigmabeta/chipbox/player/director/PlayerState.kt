@@ -28,6 +28,6 @@ enum class PlayerState {
     /** Speaker is still draining buffered audio for the final track in the setlist. */
     ENDING,
 
-    /** Something went wrong. See [ChipboxPlaybackState.errorMessage]. */
+    /** Something went wrong. See [ChipboxPlaybackState.error]. */
     ERROR
 }

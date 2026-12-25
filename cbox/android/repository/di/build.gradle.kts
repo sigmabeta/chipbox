@@ -17,4 +17,5 @@ dependencies {
     // Memory + Random repositories and the debug setting that selects between them and the DB.
     implementation(projects.cbox.common.repository.fake)
     implementation(projects.cbox.common.debug.api)
+    implementation(libs.sage.common.coroutines)
 }

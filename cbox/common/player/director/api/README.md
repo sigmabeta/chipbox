@@ -15,9 +15,10 @@ implementation lives in `:cbox:common:player:director:real`, is wired via
 | --- | --- |
 | `Director.kt` | The interface. One imperative entry point `request(SessionRequest)`, plus five hot `SharedFlow`s: `metadataState()` (current `Track?`), `playbackState()` (`ChipboxPlaybackState`), `sessionState()` (`Session?`), `setlistState()` (`List<SetlistEntry>`), `errorEvents()` (`PlayerErrorEvent`). |
 | `SessionRequest.kt` | Sealed interface reifying every control the app can submit — session lifecycle (`Start`, `StartSetlist`, `Restore`), transport (`Play`/`Pause`/`Stop`/`Seek`/`SkipForward`/`SkipBack`/`PlayPosition`), queue edits (`Reorder`, `RemoveTrack`), modes (`SetShuffled`, `SetRepeatMode`), audio focus (`PauseTemporarily`, `Duck`, `ResumeFocus`), and `SetVolume`. |
-| `ChipboxPlaybackState.kt` | Reduced playback snapshot: `state`, `position`, `generatorProducedMs`, `cachedMs`, `playbackSpeed`, `skipForwardAllowed`, `errorMessage`. |
+| `ChipboxPlaybackState.kt` | Reduced playback snapshot: `state`, `position`, `generatorProducedMs`, `cachedMs`, `playbackSpeed`, `skipForwardAllowed`, `error` (a `PlaybackError` while `ERROR`). |
 | `PlayerState.kt` | Lifecycle enum: `IDLE`, `STOPPED`, `BUFFERING`, `PLAYING`, `PAUSED`, `ENDING`, `ERROR`. |
-| `PlayerErrorEvent.kt` | A human-readable `message` paired with the `Track?` the error is attributed to. |
+| `PlayerErrorEvent.kt` | A `PlaybackError` paired with the `Track?` the error is attributed to. |
+| `PlaybackErrorStrings.kt` | `playbackErrorStringId(reason)`: the `ChipboxStringId` every surface uses to show a `PlaybackErrorReason`. Show that text, never the error's `detail`. |
 | `SetlistEntry.kt` | One play-queue slot: a stable `slotId` (survives reorder/removal, distinguishes duplicate `trackId`s) plus an `active` flag for the playing slot. |
 
 ## Why depend on this module
@@ -48,4 +49,4 @@ class NowPlayingViewModel(private val director: Director) {
 - **Plugin:** `sage.kmp` + `sage.kmp.js`
 - **Targets:** Android + JVM; JS (Node) when built with `-Psage.js`
 - **Source set:** `commonMain`
-- **SAGE/module dependencies:** `:cbox:common:models:api`, `:cbox:common:player:common:api`, `kotlinx.coroutines.core` (all `api`)
+- **SAGE/module dependencies:** `:cbox:common:models:api`, `:cbox:common:player:common:api`, `:cbox:common:strings:api`, `kotlinx.coroutines.core` (all `api`)

@@ -1,10 +1,11 @@
 package net.sigmabeta.chipbox.player.director
 
 import net.sigmabeta.chipbox.models.Track
+import net.sigmabeta.chipbox.player.common.PlaybackError
 
 /**
- * A human-readable error emitted by [Director.errorEvents], paired with the track the error is
- * attributed to.
+ * A playback error emitted by [Director.errorEvents], paired with the track the error is
+ * attributed to. Show [error]'s reason through [playbackErrorStringId]; its detail is diagnostic.
  *
  * The director resolves [track] at emit time from its own notion of "what's loading or playing"
  * (the setlist position the user just advanced to), so consumers get the right attribution even
@@ -17,6 +18,6 @@ import net.sigmabeta.chipbox.models.Track
  * track prefix in that case.
  */
 data class PlayerErrorEvent(
-    val message: String,
+    val error: PlaybackError,
     val track: Track?,
 )

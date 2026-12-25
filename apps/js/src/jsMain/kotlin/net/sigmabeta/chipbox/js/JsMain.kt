@@ -5,6 +5,8 @@ package net.sigmabeta.chipbox.js
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.input.key.Key
@@ -20,45 +22,33 @@ import dev.zacsweers.metro.createGraphFactory
 import dev.zacsweers.metrox.viewmodel.LocalMetroViewModelFactory
 import kotlinx.browser.document
 import kotlinx.browser.window
-import net.sigmabeta.chipbox.js.image.buildWebImageLoader
-import net.sigmabeta.chipbox.js.mediasession.WebMediaSession
-import net.sigmabeta.chipbox.js.repository.RemoteRepository
 import kotlinx.coroutines.MainScope
-import kotlinx.coroutines.launch
-import net.sigmabeta.chipbox.common.appui.api.ChipboxAppUi
-import net.sigmabeta.chipbox.common.appui.api.chipboxBrowserNavigation
-import net.sigmabeta.chipbox.js.di.WebChipboxGraph
-import net.sigmabeta.chipbox.js.emulators.WasmGbaEmulator
-import net.sigmabeta.chipbox.js.emulators.WasmGmeEmulator
-import net.sigmabeta.chipbox.js.emulators.WasmNcsfEmulator
-import net.sigmabeta.chipbox.js.emulators.WasmPsfEmulator
-import net.sigmabeta.chipbox.js.emulators.WasmSsfEmulator
-import net.sigmabeta.chipbox.js.emulators.WasmTwosfEmulator
-import net.sigmabeta.chipbox.js.emulators.WasmUsfEmulator
-import net.sigmabeta.chipbox.js.emulators.WasmVgmEmulator
-import net.sigmabeta.chipbox.js.emulators.WasmVgmstreamEmulator
-import net.sigmabeta.chipbox.js.wasm.loadChipboxGba
-import net.sigmabeta.chipbox.js.wasm.loadChipboxGme
-import net.sigmabeta.chipbox.js.wasm.loadChipboxNcsf
-import net.sigmabeta.chipbox.js.wasm.loadChipboxPsf
-import net.sigmabeta.chipbox.js.wasm.loadChipboxSsf
-import net.sigmabeta.chipbox.js.wasm.loadChipboxTwosf
-import net.sigmabeta.chipbox.js.wasm.loadChipboxUsf
-import net.sigmabeta.chipbox.js.wasm.loadChipboxVgm
-import net.sigmabeta.chipbox.js.wasm.loadChipboxVgmstream
-import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitAll
-import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.merge
-import net.sigmabeta.chipbox.player.persistence.PlaybackSessionPersister
+import kotlinx.coroutines.launch
+import net.sigmabeta.chipbox.common.appui.api.ChipboxAppUi
+import net.sigmabeta.chipbox.common.appui.api.chipboxBrowserNavigation
+import net.sigmabeta.chipbox.common.strings.real.generated.resources.Res
+import net.sigmabeta.chipbox.common.strings.real.generated.resources.allStringResources
 import net.sigmabeta.chipbox.common.ui.components.api.ProvideChipboxText
-import net.sigmabeta.chipbox.strings.real.loadChipboxStrings
-import net.sigmabeta.sage.analytics.NoopAnalytics
+import net.sigmabeta.chipbox.js.di.WebChipboxGraph
+import net.sigmabeta.chipbox.js.image.buildWebImageLoader
+import net.sigmabeta.chipbox.js.mediasession.WebMediaSession
+import net.sigmabeta.chipbox.js.repository.RemoteRepository
+import net.sigmabeta.chipbox.player.director.playbackErrorStringId
+import net.sigmabeta.chipbox.player.persistence.PlaybackSessionPersister
+import net.sigmabeta.chipbox.strings.api.chipboxStringIds
+import net.sigmabeta.sage.appinfo.isDevelopmentBuild
 import net.sigmabeta.sage.logging.ConsoleHatchet
+import net.sigmabeta.sage.telemetry.PendingCrashes
+import net.sigmabeta.sage.telemetry.TelemetryErrorForwarder
+import net.sigmabeta.sage.telemetry.TelemetryHatchet
+import net.sigmabeta.sage.telemetry.installBrowserCrashListeners
 import net.sigmabeta.sage.ui.MapStringProvider
 import net.sigmabeta.sage.ui.perf.LocalLogger
+import net.sigmabeta.sage.ui.perf.isPerfMeasurementEnabled
+import net.sigmabeta.sage.ui.strings.loadStringTable
 import net.sigmabeta.sage.webshell.WindowHistory
 import net.sigmabeta.sage.webshell.installEscapeListener
 import net.sigmabeta.sage.webshell.removeSplashElement
@@ -67,7 +57,7 @@ import net.sigmabeta.sage.webshell.removeSplashElement
  * Browser entry point. Mirrors `apps/jvm`'s `runDesktop` and `apps/android`'s `MainActivity.onCreate`
  * — load i18n strings, build the Metro graph, mount [ChipboxAppUi] with platform callbacks.
  *
- * Strings are preloaded inside [MainScope.launch] because `loadChipboxStrings()` is suspend
+ * Strings are preloaded inside [MainScope.launch] because SAGE's `loadStringTable` is suspend
  * (Compose's `getString` is suspend on the multiplatform side). The splash element in `index.html`
  * is removed right before [ComposeViewport] takes over so the user sees a transient "Loading…"
  * rather than a blank black page during the ~10-200ms preload.
@@ -84,33 +74,54 @@ import net.sigmabeta.sage.webshell.removeSplashElement
  *    source of truth (see [chipboxBrowserNavigation]).
  */
 fun main() {
-    val hatchet = ConsoleHatchet(tag = "Chipbox")
-    // Install Coil's image loader before any Composable touches `LocalAsyncImagePainter` /
-    // `rememberAsyncImagePainter`. Without this, JS has no http(s) fetcher and a Mapper to
-    // rewrite the scanner's host-side photoUrl paths into `/api/files/by-path` URLs, so every
-    // `GridImage` renders its error state.
-    val analytics = NoopAnalytics(hatchet)
+    // Errors logged to the console also become Telemetry error Events once the graph attaches the
+    // app's telemetry below (once per operation, 20 per Session).
+    val errorForwarder = TelemetryErrorForwarder()
+    val hatchet = TelemetryHatchet(ConsoleHatchet(tag = "Chipbox"), errorForwarder)
+    // Uncaught errors and unhandled rejections are crash Events, sent at once. Listening starts
+    // before anything else; the first few are held until the graph exists.
+    val crashes = PendingCrashes()
+    installBrowserCrashListeners(crashes, hatchet)
     // Reuse the same baseUrl logic RemoteRepository + HttpContentSource use — handles the
     // webpack-devserver-on-:8081 → API-on-:8080 swap so images load in dev too.
     val apiBaseUrl = RemoteRepository.resolveBaseUrl()
-    SingletonImageLoader.setSafe { context: PlatformContext ->
-        buildWebImageLoader(
-            context = context,
-            baseUrl = apiBaseUrl,
-            hatchet = hatchet,
-            analytics = analytics,
-        )
-    }
     MainScope().launch {
-        // Each WasmXxxEmulator lazy-loads its WASM module on first use via
-        // `Emulator.ensureNativeLibReady()` — the factory awaits it before the source is
-        // constructed. Page-load no longer pulls down all ~4 MB of WASM up front.
+        // Cache misses render in the emulator worker, which loads the core's WASM module there
+        // on first use (`WorkerRenderLauncher.prepare`). Selection also asks the worker for
+        // vgmstream's extensions, so the page itself never fetches a core module.
 
-        val stringProvider = MapStringProvider(loadChipboxStrings())
+        val stringProvider = MapStringProvider(
+            loadStringTable(
+                chipboxStringIds,
+                Res.allStringResources,
+            ),
+        )
         val graph = createGraphFactory<WebChipboxGraph.Factory>().create(
             hatchet = hatchet,
             stringProvider = stringProvider,
         )
+        // Telemetry for this launch, as early as the graph allows (the reporter is a graph binding):
+        // app_open (only with consent) once the Install id and the consent setting are read from
+        // localStorage; a no-op when telemetry-config.js carries no endpoint.
+        graph.telemetryReporter.start()
+        errorForwarder.attach(graph.telemetryReporter.telemetry)
+        graph.appScope.launch { crashes.attach(graph.telemetryReporter.telemetry, graph.telemetryConsent) }
+        // As on Android, only a development build times its composables: a slow one is logged as an
+        // error, which Telemetry would count. The version says which it is, because `AppInfo.isDebug` is
+        // false in every web build (see `WebAppInfoModule`).
+        isPerfMeasurementEnabled = isDevelopmentBuild(WebBuildInfo.VERSION_NAME)
+        // Install Coil's image loader before any Composable touches `LocalAsyncImagePainter` /
+        // `rememberAsyncImagePainter`. Without this, JS has no http(s) fetcher and no Mapper to
+        // prefix the server's relative photoUrl paths (`/api/games/{id}/cover`,
+        // `/api/artists/{id}/photo`) with the API base URL, so every `GridImage` renders its error
+        // state. Nothing is composed before this point.
+        SingletonImageLoader.setSafe { context: PlatformContext ->
+            buildWebImageLoader(
+                context = context,
+                baseUrl = apiBaseUrl,
+                hatchet = hatchet,
+            )
+        }
         // Make the shipped build identity visible in the console alongside errors. This is the
         // version Settings > About shows; the commit distinguishes locally rebuilt bundles.
         hatchet.i(
@@ -153,7 +164,11 @@ fun main() {
         removeSplashElement()
 
         ComposeViewport(document.body!!) {
-            ProvideChipboxText(stringProvider = graph.stringProvider) {
+            val showListItemOverlay by graph.listItemOverlayProvider.showListItemOverlayFlow.collectAsState()
+            ProvideChipboxText(
+                stringProvider = graph.stringProvider,
+                showListItemDebugOverlay = showListItemOverlay,
+            ) {
                 CompositionLocalProvider(
                     LocalMetroViewModelFactory provides graph.metroViewModelFactory,
                     LocalLogger provides graph.hatchet,
@@ -194,9 +209,12 @@ fun main() {
                             messages = merge(
                                 graph.browserStateEvents.userMessages,
                                 graph.director.errorEvents().map { event ->
+                                    val message = graph.stringProvider.getString(
+                                        playbackErrorStringId(event.error.reason),
+                                    )
                                     event.track?.title?.takeIf { it.isNotBlank() }?.let { title ->
-                                        "$title: ${event.message}"
-                                    } ?: event.message
+                                        "$title: $message"
+                                    } ?: message
                                 },
                             ),
                             // URL mirroring + browser Back/Forward/deep links (ADR-0003).

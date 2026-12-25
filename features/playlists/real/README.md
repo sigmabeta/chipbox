@@ -13,7 +13,7 @@ The `:real` half of the `playlists` feature — the actual screen. It supplies a
 
 | File | What it is |
 | --- | --- |
-| `PlaylistsViewModel.kt` | `ChipboxListViewModel<PlaylistsState>` wired with Metro (`@AssistedInject` + `@ContributesIntoMap(AppScope::class)` factory). Collects `PlaylistsRepository.playlists()`; routes clicks to `PlaylistDetail` (browse) or appends tracks and navigates back (picker); creates playlists with a unique-default-name fallback (`uniqueDefaultName`). |
+| `PlaylistsViewModel.kt` | `ChipboxListViewModel<PlaylistsState>` wired with Metro (`@AssistedInject` + `@ContributesIntoMap(AppScope::class)` factory). Collects `PlaylistsRepository.playlists()`; routes clicks to `PlaylistDetail` (browse) or appends tracks and navigates back (picker); creates playlists with a unique-default-name fallback (`uniqueDefaultName`). Reports `playlist_created` once a create succeeded, and `playlist_tracks_added` when tracks go into an existing playlist; a create that also adds tracks reports only the create. |
 | `PlaylistsRoute.kt` | `@Composable PlaylistsRoute(pendingTrackIds, suggestedName, onEvent, modifier)` — resolves the assisted VM via `assistedMetroViewModel` and renders it through `ChipboxListEntry`. |
 
 ## Why depend on this module
@@ -49,4 +49,5 @@ playlist and opens its `PlaylistDetail`.
 - **SAGE/module dependencies:** `:features:playlists:api` (`api`),
   `:cbox:common:ui:list:api`, `:cbox:common:appcomm:api`, `:cbox:common:strings:api`,
   `:cbox:common:models:api`, `:cbox:common:playlists:api`,
-  `:features:playlist-detail:api`; test: `:cbox:common:playlists:fake`
+  `:cbox:common:telemetry`; `:features:playlist-detail:api`; tests:
+  `:cbox:common:playlists:fake`

@@ -6,6 +6,8 @@ import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
 import net.sigmabeta.chipbox.models.Platform
 import net.sigmabeta.chipbox.models.Track
+import net.sigmabeta.chipbox.player.common.PlaybackError
+import net.sigmabeta.chipbox.player.common.PlaybackErrorReason
 import net.sigmabeta.chipbox.player.common.RepeatMode
 import net.sigmabeta.chipbox.player.common.Session
 import net.sigmabeta.chipbox.player.common.SessionType
@@ -113,7 +115,7 @@ class RealDirectorReducerTest {
         assertEquals(
             listOf(
                 RealDirector.Effect.CancelWatchdog,
-                RealDirector.Effect.PublishError("boom", 1L),
+                RealDirector.Effect.PublishError(PlaybackError(PlaybackErrorReason.TRACK_FAILED, "boom"), 1L),
                 RealDirector.Effect.StopGenerator,
                 RealDirector.Effect.StartTrack(2L),
                 RealDirector.Effect.SwitchSpeaker(2L),
@@ -132,11 +134,11 @@ class RealDirectorReducerTest {
         val (next, effects) = director.reduce(model, GeneratorEvent.Error("boom"))
 
         assertEquals(PlayerState.ERROR, next.playback.state)
-        assertEquals("boom", next.playback.errorMessage)
+        assertEquals(PlaybackError(PlaybackErrorReason.TRACK_FAILED, "boom"), next.playback.error)
         assertEquals(
             listOf(
                 RealDirector.Effect.CancelWatchdog,
-                RealDirector.Effect.PublishError("boom", 1L),
+                RealDirector.Effect.PublishError(PlaybackError(PlaybackErrorReason.TRACK_FAILED, "boom"), 1L),
                 RealDirector.Effect.StopSpeaker,
                 RealDirector.Effect.StopGenerator,
             ),
@@ -256,6 +258,8 @@ class RealDirectorReducerTest {
             settingsManager = FakeChipboxSettingsManager(),
             hatchet = BluntHatchet(),
             dispatcher = UnconfinedTestDispatcher(testScheduler),
+            // The stall watchdog reads its deadline on the virtual clock its delays run on.
+            stallClockMs = { testScheduler.currentTime },
         )
     }
 

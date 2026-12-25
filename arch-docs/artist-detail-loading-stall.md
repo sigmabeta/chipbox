@@ -15,7 +15,7 @@ The "no loading state" part of the report was a perception of the freeze, not a
 data-flow bug:
 
 1. `setupFlowWithId` emits `onStart { emit(Data.Loading) }` and the whole chain
-   (including `onStart`) is moved to `ioDispatcher` via `flowOn`.
+   (including `onStart`) is moved to the injected disk dispatcher via `flowOn`.
    `cbox/common/repository/real/.../DatabaseRepository.kt`.
 2. `ArtistDetailViewModel.init` collects that flow on `viewModelScope` (Main) and
    fans `Data.Loading` to `LCE.Loading` on all three slots.

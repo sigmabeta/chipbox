@@ -2,7 +2,9 @@ package net.sigmabeta.chipbox.player.generator
 
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import net.sigmabeta.chipbox.contentsource.ContentSource
@@ -67,6 +69,46 @@ class BaseGeneratorRenderAheadFillTest {
         }
         generator.release()
     }
+
+    @Test
+    fun `a render-ahead stall while trimming a silent first buffer waits for the audible tail`() =
+        runTest {
+            val dispatcher = StandardTestDispatcher(testScheduler)
+            val bufferManager = RecordingBufferManager()
+            val events = mutableListOf<GeneratorEvent>()
+            val generator = TestGenerator(
+                repository = FakeRepository(mapOf(TRACK_ID to trackOf(TRACK_ID))),
+                contentSourceRegistry = ContentSourceRegistry(setOf(EmptyContentSource())),
+                bufferManager = bufferManager,
+                pcmSourceFactory = SingleSourceFactory(LeadingSilenceRenderAheadSource()),
+                dispatcher = dispatcher,
+            )
+            val collector = backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+                generator.events().collect { events += it }
+            }
+            try {
+                generator.startTrack(TRACK_ID)
+                advanceUntilIdle()
+            } finally {
+                collector.cancel()
+                generator.release()
+            }
+
+            assertEquals(
+                emptyList(),
+                events.filterIsInstance<GeneratorEvent.Error>().map { it.message },
+                "the render-ahead stall after a whole silent buffer must not be surfaced as an error",
+            )
+            val first = bufferManager.sent.firstOrNull()
+            requireNotNull(first) { "the generator should have emitted the audible buffer" }
+            for (i in first.indices) {
+                assertEquals(
+                    PATTERN,
+                    first[i],
+                    "buffer sample $i should be the audible audio that arrived after the stall",
+                )
+            }
+        }
 
     private class TestGenerator(
         repository: Repository,
@@ -137,6 +179,60 @@ class BaseGeneratorRenderAheadFillTest {
         private fun write(buffer: ShortArray, frames: Int) {
             for (i in 0 until frames * SHORTS_PER_FRAME) buffer[i] = PATTERN
         }
+    }
+
+    /**
+     * Emits one full buffer of leading silence, then reports a render stall (0 frames with
+     * [awaitingRender]) — the cache writer has written the held zeros but not yet appended the
+     * audible audio — then delivers one all-[PATTERN] audible buffer and ends. This models
+     * `trimLeadingSilence` reading directly while in its whole-buffer-silent branch.
+     */
+    private class LeadingSilenceRenderAheadSource : PcmTrackSource {
+        override val sampleRate = SAMPLE_RATE
+        override val totalFrames: Long? = null
+        override val loudnessLufs = Double.NaN
+        override val truePeakDbtp = Double.NEGATIVE_INFINITY
+
+        private var step = 0
+        private var endReached = false
+        private var awaiting = false
+
+        override val isOver: Boolean get() = endReached
+        override val awaitingRender: Boolean get() = awaiting
+
+        override suspend fun readFrames(buffer: ShortArray): Int {
+            if (endReached) return 0
+            val capacityFrames = buffer.size / SHORTS_PER_FRAME
+            return when (step) {
+                0 -> {
+                    step++
+                    val frames = minOf(capacityFrames, FULL_FRAMES)
+                    buffer.fill(0, 0, frames * SHORTS_PER_FRAME)
+                    frames
+                }
+
+                1 -> {
+                    step++
+                    awaiting = true
+                    0
+                }
+
+                else -> {
+                    step++
+                    awaiting = false
+                    endReached = true
+                    val frames = minOf(capacityFrames, FULL_FRAMES)
+                    for (i in 0 until frames * SHORTS_PER_FRAME) buffer[i] = PATTERN
+                    frames
+                }
+            }
+        }
+
+        override suspend fun seek(framePosition: Long) = Unit
+
+        override fun getLastError(): String? = null
+
+        override suspend fun close() = Unit
     }
 
     private class RecordingBufferManager : ProducerBufferManager {

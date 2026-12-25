@@ -2,7 +2,7 @@ import net.sigmabeta.sage.plugins.versioning.VersioningMode
 import net.sigmabeta.sage.plugins.versioning.versioningMode
 
 plugins {
-    // AGP application + Compose, SDK levels, Java/Kotlin 17, detekt + ktlint (root configs, per-module
+    // AGP application + Compose, SDK levels, Java/Kotlin 25, detekt + ktlint (root configs, per-module
     // baseline) and `<variant>PrintTestApk`. It also versions release builds from the strict X.Y.Z tag
     // (SAGE's standard layout, name "<tag>.<commits>") in a release build and from SAGE_NIGHTLY_DATE
     // in a nightly; every other build is versionCode 1 / "0.0.0-dev".
@@ -12,8 +12,6 @@ plugins {
     // it must be signed, and a nightly is a separate app with its own launcher label.
     alias(libs.plugins.sage.app.versioning)
     alias(libs.plugins.metro)
-    // Build identity (branch, commit time) resolved at execution time into a generated asset.
-    id("chipbox.build.identity")
 }
 
 /** The build's versioning mode: a release, a nightly, or a dev build. */
@@ -29,6 +27,21 @@ metro {
     interop {
         includeDagger()
     }
+}
+
+// Build identity as an asset, `build-info.properties`, which SAGE's `readAppInfo` reads: the branch
+// (short commit on a detached HEAD, "unknown" without git) and the commit time. SAGE resolves both when
+// the task runs and never compiles them in, so a new commit keeps the configuration cache and the Kotlin
+// compile, R8 and lint. `CHIPBOX_BUILD_BRANCH` / `_TIME_MS`, else `-Pchipbox.build.branch` / `.timeMs`,
+// override git; the desktop and web apps use the same names.
+sageAndroidApp {
+    buildInfoAsset = true
+    overrideEnvironmentPrefix = "CHIPBOX_BUILD"
+    overridePropertyPrefix = "chipbox.build"
+    // Packages telemetry.properties: where a published release sends Telemetry. Blank, and the app
+    // silent, in every other build type and unless the build was given SAGE_TELEMETRY_BUILD_URL and
+    // SAGE_TELEMETRY_BUILD_TOKEN.
+    telemetryEndpoint = true
 }
 
 android {
@@ -84,16 +97,12 @@ android {
             applicationIdSuffix = ".debug"
         }
         getByName("release") {
-            // R8 shrink + optimize + obfuscate, plus resource shrinking. What must survive is in
-            // proguard-rules.pro (each rule explains itself); the optimize defaults already pin
-            // native-method classes/names for the JNI emulators. CI publishes the resulting
-            // mapping.txt with the release (SAGE's collectReleaseApks task); see sage/docs/app-versioning.md.
-            isMinifyEnabled = true
-            isShrinkResources = true
-            proguardFiles(
-                getDefaultProguardFile("proguard-android-optimize.txt"),
-                "proguard-rules.pro",
-            )
+            // `sage.android.app` minifies and resource-shrinks `release` with R8 by default, with
+            // `proguard-android-optimize.txt`, this module's proguard-rules.pro and SAGE's shared rules.
+            // The optimize defaults already pin native-method classes/names for the JNI emulators, and
+            // what must survive is in proguard-rules.pro (each rule explains itself). CI publishes the
+            // resulting mapping.txt with the release (SAGE's collectReleaseApks task); see
+            // sage/docs/app-versioning.md.
             // Release-signed with chipbox.jks when the CHIPBOX_* env vars are present (CI). A dev build
             // falls back to debug signing; a release or nightly build without them never gets this far,
             // because checkReleaseSigningForRelease fails preReleaseBuild. isNullOrBlank (not != null) to
@@ -118,10 +127,13 @@ android {
     // No BuildConfig: AGP writes the release versionName/versionCode into it, which change with every
     // commit, so the Kotlin compile, R8 and lint-vital would rerun per commit. Build-type constants
     // (DEBUG, BENCHMARK) live in src/<buildType>/kotlin/.../BuildFlags.kt; the version is read from
-    // PackageManager and the build identity from the generated asset below (see AndroidBuildInfo).
+    // PackageManager and the build identity from the `build-info.properties` asset (see sageAndroidApp above).
     buildFeatures {
         buildConfig = false
     }
+
+    // The graph's host tests run the real logger and device facts over Android's stubs.
+    testOptions.unitTests.isReturnDefaultValues = true
 
     lint {
         // Library folders are read by raw path, so the app asks for All Files Access by design (see
@@ -198,33 +210,17 @@ abstract class CheckReleaseSigning : DefaultTask() {
     }
 }
 
-// Build identity as an asset, `build-info.properties` (see AndroidBuildInfo): the branch (short
-// commit on a detached HEAD, "unknown" without `.git`) and the commit time. The values resolve when
-// the task runs, not while Gradle configures, so a new commit keeps the configuration cache, and
-// assets never reach compilation, so the Kotlin compile, R8 and lint stay cacheable across commits.
-// `-Pchipbox.build.branch` / `CHIPBOX_BUILD_BRANCH` (and `.timeMs` / `_TIME_MS`) override `.git`.
-androidComponents {
-    onVariants { variant ->
-        val writeBuildInfo = tasks.register<WriteBuildInfo>(
-            "write${variant.name.replaceFirstChar(Char::uppercaseChar)}BuildInfo",
-        ) {
-            fileName = "build-info.properties"
-            entries.put("branch", buildIdentity.branch())
-            entries.put("commitTimeMs", buildIdentity.commitTimeMs())
-        }
-        variant.sources.assets?.addGeneratedSourceDirectory(writeBuildInfo, WriteBuildInfo::outputDirectory)
-    }
-}
-
 dependencies {
     implementation(projects.cbox.common.appui.api)
     // Host capability policy bound to the Android surface (full library + debug).
     implementation(projects.cbox.common.capabilities.api)
+    // Native launch-link parsing (chipbox://) shared with the desktop host.
+    implementation(projects.cbox.common.webroutes)
     // Pure contract module — used only for the fixed device-benchmark layout
     // (DeviceBenchmarkLayout) the `benchmark`-variant seed rebases onto.
-    implementation(projects.testing.perfbenchCore)
-    implementation(projects.cbox.common.crash.real)
+    implementation(projects.testing.benchResults)
     implementation(projects.cbox.common.strings.real)
+    implementation(libs.sage.common.ui.stringResources)
     implementation(projects.cbox.android.artworkprovider.api)
     implementation(projects.cbox.common.database.real)
     implementation(projects.cbox.android.database.di)
@@ -252,10 +248,15 @@ dependencies {
     implementation(projects.cbox.android.storage.api)
     implementation(projects.cbox.common.debug.di)
     implementation(projects.cbox.common.debugInfo.di)
+    implementation(libs.sage.common.debug)
     implementation(libs.sage.common.di)
     implementation(libs.sage.common.viewmodel.factory)
     implementation(projects.cbox.common.notif.di)
     implementation(projects.cbox.common.settings.di)
+    // Telemetry and crash reporting, minus Android's own parts (AndroidTelemetryBindings).
+    implementation(projects.cbox.common.telemetry)
+    // The engine Telemetry is sent with.
+    implementation(libs.ktor.client.okhttp)
     implementation(projects.features.settings.api)
     implementation(projects.features.settings.real)
 
@@ -290,6 +291,7 @@ dependencies {
     implementation(libs.metrox.viewmodel.compose)
 
     testImplementation(libs.kotlin.test.junit)
+    testImplementation(projects.cbox.common.telemetry.fake)
 }
 
 // One-shot dependency warm-up for CI's `setup` job (moved here from the root build for Isolated

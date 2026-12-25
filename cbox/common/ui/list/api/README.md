@@ -65,4 +65,4 @@ fun LibraryRoute(onEvent: (SageEvent) -> Unit, modifier: Modifier = Modifier) {
 - **Plugin:** `sage.kmp` + `sage.kmp.js` + `sage.compose.kmp`
 - **Targets:** Android + JVM; JS (Node) when built with `-Psage.js`
 - **Source set:** `commonMain`
-- **SAGE/module dependencies:** SAGE `common.list`, `common.appcomm`, `common.ui.strings`, `common.ui.components`, `common.logging`, `common.ui.listScreens` (impl); `common.ui.voyager` (impl, `ScreenLifecycleEffect`); `androidx.lifecycle.viewmodel`. Project: `:cbox:common:appcomm:api` (api), `:cbox:common:ui:chrome:api`, `:cbox:common:ui:components:api` (impl).
+- **SAGE/module dependencies:** SAGE `common.list`, `common.appcomm`, `common.ui.strings`, `common.ui.components`, `common.logging`, `common.ui.listScreens`, `common.ui.navScaffold` (impl, `SCREEN_SIDE_MARGIN`); `common.ui.voyager` (impl, `ScreenLifecycleEffect`); `androidx.lifecycle.viewmodel`. Project: `:cbox:common:appcomm:api` (api), `:cbox:common:ui:chrome:api`, `:cbox:common:ui:components:api` (impl).

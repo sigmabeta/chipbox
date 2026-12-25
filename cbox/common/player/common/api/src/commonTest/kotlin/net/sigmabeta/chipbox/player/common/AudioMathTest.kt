@@ -67,12 +67,4 @@ class AudioMathTest {
         buffer.clear()
         assertTrue(buffer.all { it == 0.toShort() })
     }
-
-    @Test
-    fun `toShortValue truncates the Double down to a Short`() {
-        // Cast path is Double -> Int -> Short, so values above Short.MAX_VALUE wrap rather than
-        // saturate — locking this in so any future "clamp" change is intentional.
-        assertEquals(123.toShort(), 123.7.toShortValue())
-        assertEquals((-123).toShort(), (-123.9).toShortValue())
-    }
 }

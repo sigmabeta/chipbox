@@ -1,0 +1,578 @@
+#!/usr/bin/env node
+//
+// web-worker-smoke.mjs — prove the emulator worker bundle runs in a real browser.
+//
+// Starts a built chipbox-server distribution on a loopback port over a temporary one-file library,
+// opens the app's track list in headless Chrome and checks the page loads with no console errors.
+// It then plays the track through the app, by clicking its row, and asserts from the app's console
+// that the emulator worker rendered it: the worker started, the cache missed, a worker render
+// delivered chunks, the cache write completed, and the page never loaded a core module on its main
+// thread. Then, from the page, it creates its own `new Worker("/chipbox-worker.js")` and asserts (a
+// console error or uncaught exception at any point, during load, playback or the probes, fails the
+// run):
+//
+//   ping          -> pong from chipbox-worker.js
+//   load-core gme -> core-loaded
+//   render-probe  -> non-silent PCM at a plausible sample rate, for the file given
+//
+// and that the app's render matches the probe: before the app starts, the page's `Worker` is wrapped
+// so every `render-chunk` the app's worker sends is copied as the page receives it. The chunks must
+// arrive in `seq` order with no gap, and the stream the page appends to the cache file (each chunk's
+// zero frames, then its PCM) must equal the probe's PCM sample for sample over the probe's frames.
+// (That the page's append turns those chunks into the same cache file as an in-process render is
+// `WorkerRenderParityTest`'s job.) Pick a file whose audio starts at once: a held near-silent
+// opening is written as exact zeros, which the raw probe does not do.
+//
+// It also reports, without asserting, whether the GBA core loads in the worker and on the main
+// thread (its loader is a pthreads build with a shared WebAssembly.Memory), and the page's
+// cross-origin isolation. For a GBA file (`--file x.minigsf --sibling y.gsflib`) it also renders
+// it on the main thread, through the module's own exports, as the app's loader would load it.
+//
+// Usage:
+//   CHROME_BIN=/path/to/chrome node scripts/ci/web-worker-smoke.mjs \
+//     --dist apps/server/build/install/chipbox-server --file <track.spc|.nsf|...> \
+//     [--sibling <lib file>]... [--core gme] [--track 0] [--frames 88200] [--timeout-ms 90000] \
+//     [--play-timeout-ms 120000]
+//
+// Zero npm dependencies: Node's own fetch and WebSocket drive the Chrome DevTools Protocol. The
+// server and Chrome run in their own process groups and are killed on every exit path; the
+// temporary library, work and profile directories are removed.
+//
+// Exit codes: 0 = every assertion passed, 1 = an assertion failed, 2 = bad usage or setup.
+
+import { spawn } from 'node:child_process';
+import { copyFileSync, existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { createServer } from 'node:net';
+import { tmpdir } from 'node:os';
+import { basename, extname, join, resolve } from 'node:path';
+
+const CORE_BY_EXTENSION = {
+  spc: 'gme', nsf: 'gme', nsfe: 'gme', gbs: 'gme', vgm: 'vgm', vgz: 'vgm', gsf: 'gba', minigsf: 'gba',
+};
+const MIN_PEAK = 64; // A 16-bit render whose loudest sample is below this is treated as silence.
+// The app's track list at the fixed 1280x800 viewport: the first row's centre (see
+// scripts/benchmark/web-scroll/main.mjs for the same geometry).
+const VIEWPORT = { width: 1280, height: 800 };
+const FIRST_ROW = { x: 640, y: 132 + 56 / 2 };
+// The page-side factory globals the app's main-thread module loader would define.
+const CORE_FACTORY_GLOBALS = ['chipboxGme', 'chipboxVgm', 'chipboxSsf', 'chipboxUsf', 'chipboxPsf', 'chipboxNcsf',
+  'chipboxTwosf', 'chipboxVgmstream', 'chipboxGba'];
+
+function usage(message) {
+  if (message) console.error(`error: ${message}`);
+  console.error('usage: CHROME_BIN=<chrome> web-worker-smoke.mjs --dist <server install dir> --file <track> ' +
+    '[--sibling <file>]... [--core <name>] [--track N] [--frames N] [--timeout-ms N] [--play-timeout-ms N]');
+  process.exit(2);
+}
+
+function parseArgs(argv) {
+  const options = { track: 0, frames: 88200, timeoutMs: 90000, playTimeoutMs: 120000, siblings: [] };
+  for (let i = 0; i < argv.length; i += 1) {
+    const flag = argv[i];
+    const value = argv[i + 1];
+    if (value === undefined) usage(`${flag} needs a value`);
+    i += 1;
+    switch (flag) {
+      case '--dist': options.dist = resolve(value); break;
+      case '--file': options.file = resolve(value); break;
+      case '--sibling': options.siblings.push(resolve(value)); break;
+      case '--core': options.core = value; break;
+      case '--track': options.track = Number(value); break;
+      case '--frames': options.frames = Number(value); break;
+      case '--timeout-ms': options.timeoutMs = Number(value); break;
+      case '--play-timeout-ms': options.playTimeoutMs = Number(value); break;
+      default: usage(`unknown flag ${flag}`);
+    }
+  }
+  if (!options.dist) usage('--dist is required');
+  if (!options.file) usage('--file is required');
+  if (!existsSync(join(options.dist, 'bin', 'chipbox-server'))) usage(`no bin/chipbox-server under ${options.dist}`);
+  for (const file of [options.file, ...options.siblings]) if (!existsSync(file)) usage(`no such file: ${file}`);
+  options.extension = extname(options.file).slice(1).toLowerCase();
+  options.core = options.core ?? CORE_BY_EXTENSION[options.extension];
+  if (!options.core) usage(`no default core for .${options.extension}; pass --core`);
+  options.chrome = process.env.CHROME_BIN;
+  if (!options.chrome || !existsSync(options.chrome)) usage('CHROME_BIN must name a Chrome executable');
+  return options;
+}
+
+const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
+
+function freePort() {
+  return new Promise((done, fail) => {
+    const server = createServer();
+    server.once('error', fail);
+    server.listen(0, '127.0.0.1', () => {
+      const { port } = server.address();
+      server.close(() => done(port));
+    });
+  });
+}
+
+/** Processes and directories to clean up on every exit path. */
+const children = [];
+const directories = [];
+let cleanedUp = false;
+
+function cleanup() {
+  if (cleanedUp) return;
+  cleanedUp = true;
+  for (const child of children) {
+    if (child.exitCode !== null || child.signalCode !== null) continue;
+    try { process.kill(-child.pid, 'SIGKILL'); } catch { /* already gone */ }
+  }
+  for (const directory of directories) rmSync(directory, { recursive: true, force: true });
+}
+process.on('exit', cleanup);
+for (const signal of ['SIGINT', 'SIGTERM']) process.on(signal, () => { cleanup(); process.exit(130); });
+
+function start(command, args, env) {
+  const child = spawn(command, args, { env, detached: true, stdio: ['ignore', 'pipe', 'pipe'] });
+  children.push(child);
+  return child;
+}
+
+async function startServer(options, port) {
+  const library = mkdtempSync(join(tmpdir(), 'chipbox-worker-smoke-library-'));
+  const work = mkdtempSync(join(tmpdir(), 'chipbox-worker-smoke-work-'));
+  directories.push(library, work);
+  for (const file of [options.file, ...options.siblings]) copyFileSync(file, join(library, basename(file)));
+  const server = start(join(options.dist, 'bin', 'chipbox-server'), [], {
+    ...process.env,
+    CHIPBOX_LIBRARY_DIR: library,
+    CHIPBOX_WORK_DIR: work,
+    CHIPBOX_PORT: String(port),
+    CHIPBOX_BIND_HOST: '127.0.0.1',
+  });
+  let log = '';
+  server.stdout.on('data', (chunk) => { log += chunk; });
+  server.stderr.on('data', (chunk) => { log += chunk; });
+  const deadline = Date.now() + 60000;
+  while (Date.now() < deadline) {
+    if (server.exitCode !== null) throw new Error(`server exited with ${server.exitCode}:\n${log}`);
+    try {
+      const response = await fetch(`http://127.0.0.1:${port}/api/health`);
+      if (response.ok && (await response.text()).includes('"ok":true')) return;
+    } catch { /* not listening yet */ }
+    await sleep(250);
+  }
+  throw new Error(`server never became healthy:\n${log}`);
+}
+
+async function startChrome(options) {
+  const profile = mkdtempSync(join(tmpdir(), 'chipbox-worker-smoke-chrome-'));
+  directories.push(profile);
+  const chrome = start(options.chrome, [
+    '--headless',
+    '--remote-debugging-port=0',
+    `--user-data-dir=${profile}`,
+    '--no-first-run',
+    '--no-default-browser-check',
+    '--use-angle=swiftshader',
+    '--enable-unsafe-swiftshader',
+    'about:blank',
+  ], process.env);
+  return new Promise((done, fail) => {
+    let output = '';
+    const timer = setTimeout(() => fail(new Error(`Chrome printed no DevTools URL:\n${output}`)), 30000);
+    chrome.stderr.on('data', (chunk) => {
+      output += chunk;
+      const match = output.match(/DevTools listening on (ws:\/\/\S+)/);
+      if (match) { clearTimeout(timer); done(match[1]); }
+    });
+    chrome.once('exit', (code) => fail(new Error(`Chrome exited with ${code}:\n${output}`)));
+  });
+}
+
+/** A minimal Chrome DevTools Protocol client over one browser WebSocket, with flat sessions. */
+class Cdp {
+  constructor(url) {
+    this.socket = new WebSocket(url);
+    this.nextId = 1;
+    this.pending = new Map();
+    this.listeners = [];
+    this.socket.addEventListener('message', (event) => {
+      const message = JSON.parse(event.data);
+      if (message.id && this.pending.has(message.id)) {
+        const { done, fail } = this.pending.get(message.id);
+        this.pending.delete(message.id);
+        if (message.error) fail(new Error(`${message.error.message} (${message.error.code})`));
+        else done(message.result);
+      } else if (message.method) {
+        for (const listener of this.listeners) listener(message);
+      }
+    });
+  }
+
+  open() {
+    return new Promise((done, fail) => {
+      this.socket.addEventListener('open', done, { once: true });
+      this.socket.addEventListener('error', () => fail(new Error('DevTools WebSocket failed')), { once: true });
+    });
+  }
+
+  send(method, params = {}, sessionId = undefined) {
+    const id = this.nextId++;
+    this.socket.send(JSON.stringify({ id, method, params, sessionId }));
+    return new Promise((done, fail) => this.pending.set(id, { done, fail }));
+  }
+
+  on(listener) { this.listeners.push(listener); }
+
+  close() { this.socket.close(); }
+}
+
+/**
+ * Installed before the app's scripts: wraps `Worker` so each `render-chunk` the app's worker sends
+ * is copied (its PCM is transferred to, and then owned by, the app) into `self.__smokeChunks`.
+ */
+function tapWorkerChunks() {
+  const Native = self.Worker;
+  const chunks = [];
+  self.__smokeChunks = chunks;
+  self.Worker = class extends Native {
+    constructor(url, options) {
+      super(url, options);
+      this.addEventListener('message', (event) => {
+        const data = event.data;
+        if (data && data.type === 'render-chunk') {
+          chunks.push({ render: data.render, seq: data.seq, zeros: data.zeroFramesBefore, frames: data.frames,
+            pcm: new Int16Array(data.pcm).slice() });
+        }
+      });
+    }
+  };
+}
+
+/** Runs in the page: creates the worker and drives the protocol. Returns a plain report. */
+async function pageProbe({ fileBase64, siblingFiles, core, extension, track, frames }) {
+  const report = { crossOriginIsolated: self.crossOriginIsolated, sharedArrayBuffer: typeof SharedArrayBuffer };
+  const decode = (base64) => Uint8Array.from(atob(base64), (c) => c.charCodeAt(0)).buffer;
+  const bytes = decode(fileBase64);
+  const siblings = siblingFiles.map(({ name, base64 }) => ({ name, bytes: decode(base64) }));
+  const started = performance.now();
+  const worker = new Worker('/chipbox-worker.js');
+  let workerError = null;
+  worker.addEventListener('error', (event) => { workerError = event.message || 'worker error event'; });
+  const waiting = new Map();
+  worker.addEventListener('message', (event) => {
+    const reply = waiting.get(event.data.id);
+    if (reply) { waiting.delete(event.data.id); reply(event.data); }
+  });
+  let nextId = 1;
+  const ask = (message, transfer = [], timeoutMs = 30000) => new Promise((done) => {
+    const id = nextId++;
+    const timer = setTimeout(() => {
+      waiting.delete(id);
+      done({ type: 'timeout', request: message.type, message: workerError ?? `no reply in ${timeoutMs} ms` });
+    }, timeoutMs);
+    waiting.set(id, (data) => { clearTimeout(timer); done(data); });
+    worker.postMessage({ ...message, id }, transfer);
+  });
+
+  report.pong = await ask({ type: 'ping' });
+  report.msToPong = performance.now() - started;
+  report.loadCore = await ask({ type: 'load-core', core });
+  report.msToLoadCore = performance.now() - started;
+
+  const pcmStats = (pcm) => {
+    let peak = 0;
+    let sumSquares = 0;
+    for (const sample of pcm) {
+      peak = Math.max(peak, Math.abs(sample));
+      sumSquares += sample * sample;
+    }
+    return { peak, rms: pcm.length ? Math.sqrt(sumSquares / pcm.length) : 0 };
+  };
+  const renderStarted = performance.now();
+  const rendered = await ask(
+    { type: 'render-probe', core, extension, track, bytes, frames, siblings },
+    [bytes, ...siblings.map((sibling) => sibling.bytes)],
+    60000,
+  );
+  report.renderMs = performance.now() - renderStarted;
+  report.bytesTransferred = bytes.byteLength === 0;
+  if (rendered.type === 'rendered') {
+    const probePcm = new Int16Array(rendered.pcm);
+    report.render = {
+      type: rendered.type,
+      sampleRate: rendered.sampleRate,
+      frames: rendered.frames,
+      pcmBytes: rendered.pcm.byteLength,
+      ...pcmStats(probePcm),
+    };
+    report.appVsProbe = compareAppRender(self.__smokeChunks ?? [], probePcm);
+  } else {
+    report.render = rendered;
+  }
+
+  const gbaStarted = performance.now();
+  report.workerGba = await ask({ type: 'load-core', core: 'gba' }, [], 20000);
+  report.workerGbaMs = performance.now() - gbaStarted;
+  report.workerError = workerError;
+  worker.terminate();
+
+  // The main thread loads modules the way the app's loader does: a <script>, then the factory.
+  try {
+    await new Promise((done, fail) => {
+      const script = document.createElement('script');
+      script.src = '/wasm/chipbox_gba.js';
+      script.onload = done;
+      script.onerror = () => fail(new Error('script error event'));
+      document.head.appendChild(script);
+    });
+    const module = await Promise.race([
+      self.chipboxGba(),
+      new Promise((_, fail) => setTimeout(() => fail(new Error('no module in 20000 ms')), 20000)),
+    ]);
+    report.mainThreadGba = { ok: true, hasCoreExports: typeof module._malloc === 'function' };
+    if (core === 'gba') {
+      // Render the same files on the main thread the way GbaWasmCore does: stage them in MEMFS,
+      // load the main file, play frames.
+      const dir = '/probe-main';
+      module.FS.mkdirTree(dir);
+      module.FS.writeFile(`${dir}/main.${extension}`, new Uint8Array(decode(fileBase64)));
+      for (const { name, base64 } of siblingFiles) module.FS.writeFile(`${dir}/${name}`, new Uint8Array(decode(base64)));
+      const path = `${dir}/main.${extension}`;
+      const pathBytes = module.lengthBytesUTF8(path) + 1;
+      const pathPtr = module._malloc(pathBytes);
+      module.stringToUTF8(path, pathPtr, pathBytes);
+      const rc = module._chipbox_gba_load_file(pathPtr);
+      module._free(pathPtr);
+      if (rc !== 0) {
+        report.mainThreadGba.render = { ok: false, error: module.UTF8ToString(module._chipbox_gba_last_error()) };
+      } else {
+        const chunk = 4096;
+        const out = module._malloc(chunk * 4);
+        const pcm = new Int16Array(frames * 2);
+        let produced = 0;
+        while (produced < frames) {
+          const got = module._chipbox_gba_play(out, Math.min(chunk, frames - produced));
+          if (got <= 0) break;
+          pcm.set(new Int16Array(module.HEAP16.buffer, out, got * 2), produced * 2);
+          produced += got;
+        }
+        module._free(out);
+        report.mainThreadGba.render = {
+          ok: produced > 0,
+          frames: produced,
+          sampleRate: module._chipbox_gba_sample_rate(),
+          ...pcmStats(pcm.subarray(0, produced * 2)),
+        };
+        module._chipbox_gba_teardown();
+      }
+    }
+  } catch (error) {
+    report.mainThreadGba = { ok: false, error: String(error && (error.message || error)) };
+  }
+  return report;
+}
+
+/** Runs in the page: the app's first worker render, as appended, against the probe's PCM. */
+function compareAppRender(allChunks, probePcm) {
+  if (!allChunks.length) return { ok: false, reason: 'the app sent no render-chunk' };
+  const render = Math.min(...allChunks.map((chunk) => chunk.render));
+  const chunks = allChunks.filter((chunk) => chunk.render === render);
+  const seqs = chunks.map((chunk) => chunk.seq);
+  if (seqs.some((seq, index) => seq !== index)) return { ok: false, reason: `chunk seqs out of order: ${seqs.join(',')}` };
+  const appFrames = chunks.reduce((sum, chunk) => sum + chunk.zeros + chunk.frames, 0);
+  const compared = Math.min(appFrames, probePcm.length / 2);
+  // The appended stream, as far as the probe goes: each chunk's zero frames, then its PCM.
+  const app = new Int16Array(compared * 2);
+  let at = 0;
+  for (const chunk of chunks) {
+    if (at >= app.length) break;
+    at += Math.min(chunk.zeros * 2, app.length - at);
+    const take = Math.min(chunk.pcm.length, app.length - at);
+    app.set(chunk.pcm.subarray(0, take), at);
+    at += take;
+  }
+  let firstMismatch = -1;
+  let mismatches = 0;
+  for (let i = 0; i < app.length; i++) {
+    if (app[i] !== probePcm[i]) {
+      if (firstMismatch < 0) firstMismatch = i;
+      mismatches++;
+    }
+  }
+  return {
+    ok: compared > 0 && compared === probePcm.length / 2 && mismatches === 0,
+    render,
+    chunks: chunks.length,
+    appFrames,
+    comparedFrames: compared,
+    mismatchedSamples: mismatches,
+    firstMismatchFrame: firstMismatch < 0 ? null : Math.floor(firstMismatch / 2),
+  };
+}
+
+async function main() {
+  const options = parseArgs(process.argv.slice(2));
+  const port = await freePort();
+  const origin = `http://127.0.0.1:${port}`;
+  console.log(`server: ${options.dist} on ${origin}`);
+  await startServer(options, port);
+
+  const browserUrl = await startChrome(options);
+  const cdp = new Cdp(browserUrl);
+  await cdp.open();
+  const { targetId } = await cdp.send('Target.createTarget', { url: 'about:blank' });
+  const { sessionId } = await cdp.send('Target.attachToTarget', { targetId, flatten: true });
+
+  const pageErrors = [];
+  const consoleLines = [];
+  cdp.on((message) => {
+    if (message.sessionId !== sessionId) return;
+    if (message.method === 'Runtime.consoleAPICalled') {
+      consoleLines.push(message.params.args.map((arg) => arg.value ?? arg.description).join(' '));
+    }
+    if (message.method === 'Runtime.exceptionThrown') {
+      const details = message.params.exceptionDetails;
+      pageErrors.push(`exception: ${details.exception?.description ?? details.text}`);
+    } else if (message.method === 'Runtime.consoleAPICalled' && message.params.type === 'error') {
+      pageErrors.push(`console.error: ${message.params.args.map((arg) => arg.value ?? arg.description).join(' ')}`);
+    } else if (message.method === 'Log.entryAdded' && message.params.entry.level === 'error') {
+      pageErrors.push(`log: ${message.params.entry.text} ${message.params.entry.url ?? ''}`.trim());
+    }
+  });
+  await cdp.send('Runtime.enable', {}, sessionId);
+  await cdp.send('Log.enable', {}, sessionId);
+  await cdp.send('Page.enable', {}, sessionId);
+  await cdp.send('Page.addScriptToEvaluateOnNewDocument', { source: `(${tapWorkerChunks.toString()})()` }, sessionId);
+  await cdp.send('Emulation.setDeviceMetricsOverride',
+    { ...VIEWPORT, deviceScaleFactor: 1, mobile: false }, sessionId);
+
+  const evaluate = async (expression, awaitPromise = false) => {
+    const { result, exceptionDetails } = await cdp.send(
+      'Runtime.evaluate', { expression, awaitPromise, returnByValue: true }, sessionId);
+    if (exceptionDetails) throw new Error(exceptionDetails.exception?.description ?? exceptionDetails.text);
+    return result.value;
+  };
+
+  const navigated = performance.now();
+  await cdp.send('Page.navigate', { url: `${origin}/library/tracks` }, sessionId);
+  const deadline = Date.now() + options.timeoutMs;
+  let mounted = false;
+  while (Date.now() < deadline) {
+    mounted = await evaluate("document.readyState === 'complete' && !document.getElementById('splash')")
+      .catch(() => false);
+    if (mounted) break;
+    await sleep(250);
+  }
+  const msToMount = performance.now() - navigated;
+  // Let the first frames and the startup requests settle before reading the console.
+  await sleep(3000);
+  const pageErrorsAtLoad = [...pageErrors];
+
+  // Play the track through the app: click its row, then follow the app's own log lines.
+  const play = { clicked: false };
+  if (mounted) {
+    const playStarted = Date.now();
+    for (const type of ['mousePressed', 'mouseReleased']) {
+      await cdp.send('Input.dispatchMouseEvent',
+        { type, x: FIRST_ROW.x, y: FIRST_ROW.y, button: 'left', clickCount: 1 }, sessionId);
+    }
+    play.clicked = true;
+    const find = (pattern) => consoleLines.find((line) => pattern.test(line));
+    while (Date.now() - playStarted < options.playTimeoutMs) {
+      if (find(/Cache write complete for /) && find(/Worker render \d+ \(/)) break;
+      if (find(/Worker render \d+ .*failed|emulator worker (failed|stopped|did not)/i)) break;
+      if (pageErrors.length > pageErrorsAtLoad.length) break;
+      await sleep(250);
+    }
+    play.ms = Date.now() - playStarted;
+    play.workerStarted = find(/Emulator worker started/);
+    play.cacheMiss = find(/Cache miss for /);
+    play.workerRender = find(/Worker render \d+ \(/);
+    play.writeComplete = find(/Cache write complete for /);
+    play.chunks = Number(play.workerRender?.match(/: (\d+) chunk\(s\)/)?.[1] ?? 0);
+    play.pageCoreGlobals = await evaluate(
+      `${JSON.stringify(CORE_FACTORY_GLOBALS)}.filter((name) => typeof self[name] !== 'undefined')`);
+  }
+
+  const report = await evaluate(`${compareAppRender.toString()}; (${pageProbe.toString()})(${JSON.stringify({
+    fileBase64: readFileSync(options.file).toString('base64'),
+    siblingFiles: options.siblings.map((file) => ({ name: basename(file), base64: readFileSync(file).toString('base64') })),
+    core: options.core,
+    extension: options.extension,
+    track: options.track,
+    frames: options.frames,
+  })})`, true);
+  cdp.close();
+
+  console.log(`page mounted: ${mounted} in ${msToMount.toFixed(0)} ms`);
+  console.log(JSON.stringify(report, null, 2));
+
+  const failures = [];
+  if (!mounted) failures.push('the app never removed its splash (did not mount)');
+  if (mounted) {
+    if (!play.workerStarted) failures.push('playing the track never started the emulator worker');
+    if (!play.cacheMiss) failures.push('playing the track never reached a cache miss (did the click start playback?)');
+    if (!play.workerRender || play.chunks <= 0) {
+      failures.push(`no worker render delivered chunks: ${play.workerRender ?? 'no "Worker render" line'}`);
+    }
+    if (!play.writeComplete) failures.push(`the cache write did not complete within ${options.playTimeoutMs} ms`);
+    if (play.pageCoreGlobals?.length) {
+      failures.push(`the page loaded core modules on its main thread: ${play.pageCoreGlobals.join(', ')}`);
+    }
+  }
+  if (pageErrorsAtLoad.length) failures.push(`page console errors at load:\n    ${pageErrorsAtLoad.join('\n    ')}`);
+  if (report.pong?.type !== 'pong' || report.pong.bundle !== 'chipbox-worker.js') {
+    failures.push(`ping: expected pong from chipbox-worker.js, got ${JSON.stringify(report.pong)}`);
+  }
+  if (report.loadCore?.type !== 'core-loaded') {
+    failures.push(`load-core ${options.core}: ${JSON.stringify(report.loadCore)}`);
+  }
+  const render = report.render ?? {};
+  if (render.type !== 'rendered') {
+    failures.push(`render-probe: ${JSON.stringify(render)}`);
+  } else {
+    if (render.sampleRate < 8000 || render.sampleRate > 192000) failures.push(`implausible sample rate ${render.sampleRate}`);
+    if (render.frames <= 0) failures.push('render-probe returned no frames');
+    if (render.peak < MIN_PEAK) failures.push(`render-probe PCM is silent (peak ${render.peak})`);
+  }
+  if (!report.bytesTransferred) failures.push('the request bytes were copied, not transferred');
+  if (mounted && render.type === 'rendered' && !report.appVsProbe?.ok) {
+    failures.push(`the app's worker render does not match render-probe: ${JSON.stringify(report.appVsProbe)}`);
+  }
+
+  console.log('');
+  console.log(`app playback: worker ${play.workerStarted ? 'started' : 'NOT started'}; ` +
+    `${play.cacheMiss ?? 'no cache miss'}; ${play.workerRender ?? 'no worker render'}; ` +
+    `${play.writeComplete ?? 'no completed cache write'}; main-thread core modules: ` +
+    `${play.pageCoreGlobals?.length ? play.pageCoreGlobals.join(', ') : 'none'} (${play.ms} ms)`);
+  console.log(`pong: ${report.pong?.type === 'pong' ? 'ok' : 'FAILED'} (${report.msToPong.toFixed(1)} ms after new Worker)`);
+  console.log(`load-core ${options.core}: ${report.loadCore?.type === 'core-loaded' ? 'ok' : 'FAILED'} ` +
+    `(${report.msToLoadCore.toFixed(1)} ms after new Worker)`);
+  if (render.type === 'rendered') {
+    console.log(`render-probe: ${render.frames} frames at ${render.sampleRate} Hz, peak ${render.peak}, ` +
+      `rms ${render.rms.toFixed(1)} in ${report.renderMs.toFixed(1)} ms`);
+    const match = report.appVsProbe ?? {};
+    console.log(`app render vs render-probe: ${match.ok ? 'identical' : 'DIFFERENT'} over ${match.comparedFrames} ` +
+      `frames (render ${match.render}, ${match.chunks} chunk(s), ${match.appFrames} frames appended` +
+      `${match.mismatchedSamples ? `, ${match.mismatchedSamples} samples differ from frame ${match.firstMismatchFrame}` : ''}` +
+      `${match.reason ? `: ${match.reason}` : ''})`);
+  }
+  console.log(`gba in worker: ${report.workerGba?.type === 'core-loaded' ? 'loads' : 'does not load'} ` +
+    `(${JSON.stringify(report.workerGba)})`);
+  console.log(`gba on main thread: ${report.mainThreadGba.ok ? 'loads' : 'does not load'} ` +
+    `(${JSON.stringify(report.mainThreadGba)})`);
+  const pageErrorsAfterLoad = pageErrors.slice(pageErrorsAtLoad.length);
+  console.log(`page console errors after load: ${pageErrorsAfterLoad.length}`);
+  for (const error of pageErrorsAfterLoad) console.log(`    ${error}`);
+  if (pageErrorsAfterLoad.length) {
+    failures.push(`page console errors after load:\n    ${pageErrorsAfterLoad.join('\n    ')}`);
+  }
+
+  if (failures.length) {
+    console.error(`\nFAILED:\n  ${failures.join('\n  ')}`);
+    return 1;
+  }
+  console.log('\nOK: the page loads cleanly, the app renders the track in the emulator worker, its render matches ' +
+    'render-probe, and the worker answers ping, load-core and render-probe.');
+  return 0;
+}
+
+main()
+  .then((code) => { cleanup(); process.exit(code); })
+  .catch((error) => { console.error(error.stack ?? String(error)); cleanup(); process.exit(1); });

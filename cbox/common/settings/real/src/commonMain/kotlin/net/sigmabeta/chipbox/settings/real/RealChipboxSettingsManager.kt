@@ -3,7 +3,6 @@ package net.sigmabeta.chipbox.settings.real
 import kotlinx.coroutines.flow.Flow
 import net.sigmabeta.chipbox.settings.ChipboxSettingsManager
 import net.sigmabeta.chipbox.settings.ResamplerMode
-import net.sigmabeta.sage.settings.ThemeMode
 import net.sigmabeta.sage.storage.common.Storage
 import net.sigmabeta.sage.storage.common.booleanFlow
 import net.sigmabeta.sage.storage.common.enumFlow
@@ -16,10 +15,6 @@ class RealChipboxSettingsManager(private val storage: Storage) : ChipboxSettings
 
     override fun getPlainFont(): Flow<String?> = storage.savedStringFlow(KEY_PLAIN_FONT)
     override fun setPlainFont(fontName: String) = storage.saveString(KEY_PLAIN_FONT, fontName)
-
-    override fun getThemeMode(): Flow<ThemeMode> = storage.enumFlow(KEY_THEME_MODE, ThemeMode.DEFAULT)
-
-    override fun setThemeMode(mode: ThemeMode) = storage.saveEnum(KEY_THEME_MODE, mode)
 
     override fun getResamplerMode(): Flow<ResamplerMode> = storage.enumFlow(KEY_RESAMPLER_MODE, ResamplerMode.DEFAULT)
 
@@ -49,10 +44,15 @@ class RealChipboxSettingsManager(private val storage: Storage) : ChipboxSettings
     companion object {
         const val KEY_BRAND_FONT = "setting.font.brand"
         const val KEY_PLAIN_FONT = "setting.font.plain"
-        const val KEY_THEME_MODE = "setting.theme.mode"
         const val KEY_RESAMPLER_MODE = "setting.audio.resampler"
         const val KEY_SHUFFLE_SKIP_SHORT = "setting.shuffle.skip_short_tracks"
         const val KEY_VOLUME_NORMALIZATION = "setting.audio.volume_normalization"
         const val KEY_FADE_IN = "setting.audio.fade_in"
+
+        /**
+         * Where Chipbox stored the theme (`LIGHT`, `DARK` or `SYSTEM`) before SAGE owned that setting.
+         * Every app passes it to SAGE's `migratedGeneralSettingsManager`, so users keep their theme.
+         */
+        const val KEY_LEGACY_THEME_MODE = "setting.theme.mode"
     }
 }

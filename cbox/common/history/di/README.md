@@ -14,7 +14,7 @@ mirroring how `ChipboxDatabase` is provided.
 
 | File | What it is |
 | --- | --- |
-| `HistoryModule.kt` | `@BindingContainer @ContributesTo(AppScope::class)`. Provides `PlaybackHistoryRepository` (REAL `RealPlaybackHistoryRepository` vs FAKE `FakePlaybackHistoryRepository`, chosen once at graph build from `DebugSettingsManager.getHistorySource()`) and `PlaybackHistoryRecorder` (`RealPlaybackHistoryRecorder`), both `@SingleIn(AppScope::class)`. |
+| `HistoryModule.kt` | `@BindingContainer @ContributesTo(AppScope::class)`. Provides `PlaybackHistoryRepository` (REAL `RealPlaybackHistoryRepository` vs FAKE `FakePlaybackHistoryRepository`, chosen once at graph build from `DebugSettingsManager.getHistorySource()`) and `PlaybackHistoryRecorder` (`RealPlaybackHistoryRecorder` over the director, the graph's `Repository` for a play's game / artists, and its `Telemetry` for the play Event), both `@SingleIn(AppScope::class)`. |
 
 ## Why depend on this module
 
@@ -35,4 +35,4 @@ picks between them at graph build (applied on the next launch).
 - **Plugin:** `sage.jvm` + `sage.di`
 - **Targets:** JVM (the DI wiring is plain JVM; the bound impls are KMP)
 - **Source set:** `src/main/java`
-- **SAGE/module dependencies:** `:cbox:common:history:api`, `:cbox:common:history:real`, `:cbox:common:history:fake`, `:cbox:common:debug:api`, `:cbox:common:player:director:api`, `kotlinx-coroutines-core`, `sage.common.logging`
+- **SAGE/module dependencies:** `:cbox:common:history:api`, `:cbox:common:history:real`, `:cbox:common:history:fake`, `:cbox:common:debug:api`, `:cbox:common:player:director:api`, `:cbox:common:repository:api`, `:cbox:common:telemetry`, `kotlinx-coroutines-core`, `sage.common.logging`

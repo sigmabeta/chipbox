@@ -25,10 +25,9 @@ import net.sigmabeta.chipbox.capabilities.AppCapabilities
 import net.sigmabeta.chipbox.contentsource.ContentSource
 import net.sigmabeta.chipbox.contentsource.ContentSourceRegistry
 import net.sigmabeta.chipbox.contentsource.LibrarySource
-import net.sigmabeta.chipbox.crash.CrashReport
-import net.sigmabeta.chipbox.crash.CrashReportStore
 import net.sigmabeta.chipbox.debug.DebugSettingsManager
 import net.sigmabeta.chipbox.debug.real.RealDebugSettingsManager
+import net.sigmabeta.chipbox.debug.real.migratedDebugSettingsManager
 import net.sigmabeta.chipbox.debuginfo.DebugInfoManager
 import net.sigmabeta.chipbox.debuginfo.real.RealDebugInfoManager
 import net.sigmabeta.chipbox.favorites.FavoritesRepository
@@ -39,6 +38,7 @@ import net.sigmabeta.chipbox.history.PlaybackHistoryRepository
 import net.sigmabeta.chipbox.history.real.RealPlaybackHistoryRecorder
 import net.sigmabeta.chipbox.js.WebBuildInfo
 import net.sigmabeta.chipbox.js.contentsource.HttpContentSource
+import net.sigmabeta.chipbox.js.emulators.WasmCores
 import net.sigmabeta.chipbox.js.emulators.WasmGbaEmulator
 import net.sigmabeta.chipbox.js.emulators.WasmGmeEmulator
 import net.sigmabeta.chipbox.js.emulators.WasmNcsfEmulator
@@ -50,17 +50,22 @@ import net.sigmabeta.chipbox.js.emulators.WasmVgmEmulator
 import net.sigmabeta.chipbox.js.emulators.WasmVgmstreamEmulator
 import net.sigmabeta.chipbox.js.inert.EmptyLibrarySource
 import net.sigmabeta.chipbox.js.inert.NoopScanner
+import net.sigmabeta.chipbox.js.repository.RemoteRepository
+import net.sigmabeta.chipbox.js.speaker.WebAudioSpeaker
+import net.sigmabeta.chipbox.js.worker.EmulatorWorkerClient
+import net.sigmabeta.chipbox.js.worker.WorkerRenderLauncher
+import net.sigmabeta.chipbox.js.worker.workerExtensions
 import net.sigmabeta.chipbox.notif.NotifManager
 import net.sigmabeta.chipbox.notif.ScanFailureNotifRecorder
 import net.sigmabeta.chipbox.notif.real.InsecureOriginNotifRecorder
 import net.sigmabeta.chipbox.notif.real.RealScanFailureNotifRecorder
 import net.sigmabeta.chipbox.notif.real.chipboxNotifManager
-import net.sigmabeta.chipbox.js.repository.RemoteRepository
-import net.sigmabeta.chipbox.js.speaker.WebAudioSpeaker
 import net.sigmabeta.chipbox.player.buffer.BufferDebugSource
 import net.sigmabeta.chipbox.player.buffer.ConsumerBufferManager
 import net.sigmabeta.chipbox.player.buffer.ProducerBufferManager
 import net.sigmabeta.chipbox.player.buffer.real.RealBufferManager
+import net.sigmabeta.chipbox.player.cache.real.MemoryFileSystem
+import net.sigmabeta.chipbox.player.cache.real.PathRoutingFileSystem
 import net.sigmabeta.chipbox.player.director.Director
 import net.sigmabeta.chipbox.player.director.real.RealDirector
 import net.sigmabeta.chipbox.player.emulators.Emulator
@@ -82,14 +87,23 @@ import net.sigmabeta.chipbox.settings.ChipboxSettingsManager
 import net.sigmabeta.chipbox.settings.ResamplerMode
 import net.sigmabeta.chipbox.settings.real.RealChipboxSettingsManager
 import net.sigmabeta.sage.appinfo.AppInfo
+import net.sigmabeta.sage.coroutines.SageDispatchers
+import net.sigmabeta.sage.crash.CrashReport
+import net.sigmabeta.sage.crash.CrashReportStore
+import net.sigmabeta.sage.debug.ListItemOverlayProvider
 import net.sigmabeta.sage.di.AppScope
 import net.sigmabeta.sage.logging.Hatchet
+import net.sigmabeta.sage.settings.DebugSettingsManager as SageDebugSettingsManager
+import net.sigmabeta.sage.settings.GeneralSettingsManager
+import net.sigmabeta.sage.settings.migratedGeneralSettingsManager
 import net.sigmabeta.sage.storage.common.LocalStorageStorage
 import net.sigmabeta.sage.storage.common.Storage
+import net.sigmabeta.sage.telemetry.Telemetry
 import net.sigmabeta.sage.ui.StringProvider
 import okio.FileSystem
 import okio.Path.Companion.toPath
 import okio.fakefilesystem.FakeFileSystem
+import kotlin.js.Date
 
 /**
  * Binding containers for the JS/browser target. The JS twin of `JvmModules.kt`:
@@ -103,8 +117,9 @@ import okio.fakefilesystem.FakeFileSystem
  * - **Generator / Speaker / Director** — *real*. `RealGenerator` drives the nine WASM emulators
  *   ([WasmGmeEmulator], [WasmPsfEmulator], [WasmSsfEmulator], [WasmUsfEmulator], [WasmNcsfEmulator],
  *   [WasmTwosfEmulator], [WasmVgmEmulator], [WasmGbaEmulator], [WasmVgmstreamEmulator]) through the
- *   standard `RealPcmTrackSourceFactory` chain. Bytes round-trip through `FakeFileSystem` for
- *   staging — the emulator subclass reads the staged path back out into the WASM heap.
+ *   standard `RealPcmTrackSourceFactory` chain. A cache miss renders in the emulator worker
+ *   ([WorkerRenderLauncher]): the track's files go to the worker as the bytes the page fetched (not
+ *   staged in `FakeFileSystem`), and the page appends the committed PCM the worker sends back.
  *   `WebAudioSpeaker` pumps PCM to an AudioWorkletNode. `RealDirector` orchestrates the lot.
  * - **Scanner** — [NoopScanner] (inert; scans run on the server, not in the browser).
  * - **Settings / DebugSettings / DebugInfo** — real localStorage-backed managers + the real
@@ -195,35 +210,54 @@ object WebBufferModule {
 @ContributesTo(AppScope::class)
 object WebEmulatorsModule {
     // Each chiptune emulator is one WASM module + one Emulator subclass; the List<Emulator>
-    // shape mirrors the JVM EmulatorProvider, so new ports just append here. JsMain's
-    // pre-startup `loadChipboxXxx()` resolves each module before the chain hands an Emulator
-    // its first track.
+    // shape mirrors the JVM EmulatorProvider, so new ports just append here. Cores load inside
+    // the emulator worker on first use (WorkerRenderLauncher.prepare), and selection asks the
+    // worker for vgmstream's extensions, so the page never loads a core module.
     @Provides @SingleIn(AppScope::class)
-    fun provideWasmGmeEmulator(fileSystem: FileSystem): WasmGmeEmulator = WasmGmeEmulator(fileSystem)
+    fun provideWasmGmeEmulator(fileSystem: FileSystem, dispatchers: SageDispatchers): WasmGmeEmulator =
+        WasmGmeEmulator(fileSystem, dispatchers.computation)
 
     @Provides @SingleIn(AppScope::class)
-    fun provideWasmVgmEmulator(fileSystem: FileSystem): WasmVgmEmulator = WasmVgmEmulator(fileSystem)
+    fun provideWasmVgmEmulator(fileSystem: FileSystem, dispatchers: SageDispatchers): WasmVgmEmulator =
+        WasmVgmEmulator(fileSystem, dispatchers.computation)
 
     @Provides @SingleIn(AppScope::class)
-    fun provideWasmSsfEmulator(fileSystem: FileSystem): WasmSsfEmulator = WasmSsfEmulator(fileSystem)
+    fun provideWasmSsfEmulator(fileSystem: FileSystem, dispatchers: SageDispatchers): WasmSsfEmulator =
+        WasmSsfEmulator(fileSystem, dispatchers.computation)
 
     @Provides @SingleIn(AppScope::class)
-    fun provideWasmUsfEmulator(fileSystem: FileSystem): WasmUsfEmulator = WasmUsfEmulator(fileSystem)
+    fun provideWasmUsfEmulator(fileSystem: FileSystem, dispatchers: SageDispatchers): WasmUsfEmulator =
+        WasmUsfEmulator(fileSystem, dispatchers.computation)
 
     @Provides @SingleIn(AppScope::class)
-    fun provideWasmPsfEmulator(fileSystem: FileSystem): WasmPsfEmulator = WasmPsfEmulator(fileSystem)
+    fun provideWasmPsfEmulator(fileSystem: FileSystem, dispatchers: SageDispatchers): WasmPsfEmulator =
+        WasmPsfEmulator(fileSystem, dispatchers.computation)
 
     @Provides @SingleIn(AppScope::class)
-    fun provideWasmNcsfEmulator(fileSystem: FileSystem): WasmNcsfEmulator = WasmNcsfEmulator(fileSystem)
+    fun provideWasmNcsfEmulator(fileSystem: FileSystem, dispatchers: SageDispatchers): WasmNcsfEmulator =
+        WasmNcsfEmulator(fileSystem, dispatchers.computation)
 
     @Provides @SingleIn(AppScope::class)
-    fun provideWasmTwosfEmulator(fileSystem: FileSystem): WasmTwosfEmulator = WasmTwosfEmulator(fileSystem)
+    fun provideWasmTwosfEmulator(fileSystem: FileSystem, dispatchers: SageDispatchers): WasmTwosfEmulator =
+        WasmTwosfEmulator(fileSystem, dispatchers.computation)
 
     @Provides @SingleIn(AppScope::class)
-    fun provideWasmVgmstreamEmulator(fileSystem: FileSystem): WasmVgmstreamEmulator = WasmVgmstreamEmulator(fileSystem)
+    fun provideWasmVgmstreamEmulator(
+        fileSystem: FileSystem,
+        workerClient: EmulatorWorkerClient,
+        dispatchers: SageDispatchers,
+    ): WasmVgmstreamEmulator =
+        // Selection asks the worker for vgmstream's extensions, so the page never loads the
+        // vgmstream module: renders run in the worker and cache hits need no emulator.
+        WasmVgmstreamEmulator(
+            fileSystem,
+            dispatchers.computation,
+            extensionSource = { workerExtensions(workerClient, WasmCores.VGMSTREAM) },
+        )
 
     @Provides @SingleIn(AppScope::class)
-    fun provideWasmGbaEmulator(fileSystem: FileSystem): WasmGbaEmulator = WasmGbaEmulator(fileSystem)
+    fun provideWasmGbaEmulator(fileSystem: FileSystem, dispatchers: SageDispatchers): WasmGbaEmulator =
+        WasmGbaEmulator(fileSystem, dispatchers.computation)
 
     @Provides @SingleIn(AppScope::class)
     fun provideEmulators(
@@ -244,9 +278,18 @@ object WebEmulatorsModule {
 object WebGeneratorModule {
     // Reuses [RealGenerator] verbatim (same as JVM + Android). The cache layer enables seek
     // (live emulators can't fast-forward; the cache holds rendered PCM the speaker can rewind
-    // into) and idempotent re-plays. Both `stagingDir` and `pcmCacheDir` are paths into the
-    // `FakeFileSystem` from `WebFileSystemModule` — in-memory, doesn't persist across reloads,
-    // which is fine: every browser session restages and re-renders.
+    // into) and idempotent re-plays. `pcmCacheDir` is routed to a `MemoryFileSystem`, whose files
+    // grow in place (FakeFileSystem rebuilds a file on every write, so appending a long render
+    // there costs the main thread work and garbage that grow with the file); the cache is in
+    // memory and does not persist across reloads, so every browser session re-renders.
+    //
+    // A cache miss renders in the emulator worker (`chipbox-worker.js`), not on the page's main
+    // thread: [WorkerRenderLauncher] loads the core there, hands it the track's files in memory
+    // (`takesTrackInMemory`, so `stagingDir` is never written on the page) and appends the
+    // committed PCM it sends back. Cache hits never reach the worker.
+    @Provides @SingleIn(AppScope::class)
+    fun provideEmulatorWorkerClient(hatchet: Hatchet): EmulatorWorkerClient = EmulatorWorkerClient(hatchet)
+
     @Provides @SingleIn(AppScope::class)
     fun provideRealGenerator(
         repository: Repository,
@@ -255,13 +298,19 @@ object WebGeneratorModule {
         emulators: List<Emulator>,
         fileSystem: FileSystem,
         hatchet: Hatchet,
+        workerClient: EmulatorWorkerClient,
+        dispatchers: SageDispatchers,
     ): RealGenerator {
-        // Paths are arbitrary keys into the FakeFS map but must be valid POSIX paths and the
-        // parents must exist (FakeFS doesn't auto-mkdir at write time).
+        // Paths are arbitrary keys into the FakeFS map but must be valid POSIX paths. RealGenerator
+        // still requires stagingDir, but the worker launcher takes tracks in memory, so nothing
+        // writes it on the page.
         val stagingDir = "/chipbox/staging".toPath()
         val pcmCacheDir = "/chipbox/pcm-cache".toPath()
-        fileSystem.createDirectories(stagingDir)
-        fileSystem.createDirectories(pcmCacheDir)
+        val playerFileSystem = PathRoutingFileSystem(
+            root = pcmCacheDir,
+            inside = MemoryFileSystem { Date.now().toLong() },
+            outside = fileSystem,
+        )
         return RealGenerator(
             repository = repository,
             contentSourceRegistry = contentSources,
@@ -269,8 +318,10 @@ object WebGeneratorModule {
             emulators = emulators,
             stagingDir = stagingDir,
             pcmCacheDir = pcmCacheDir,
-            fileSystem = fileSystem,
+            fileSystem = playerFileSystem,
             hatchet = hatchet,
+            dispatcher = dispatchers.disk,
+            renderLauncher = WorkerRenderLauncher(workerClient, hatchet),
         )
     }
 
@@ -286,7 +337,8 @@ object WebSpeakerModule {
         bufferManager: ConsumerBufferManager,
         hatchet: Hatchet,
         resamplers: Map<ResamplerMode, Resampler>,
-    ): WebAudioSpeaker = WebAudioSpeaker(bufferManager, hatchet, resamplerFor(resamplers))
+        dispatchers: SageDispatchers,
+    ): WebAudioSpeaker = WebAudioSpeaker(bufferManager, hatchet, resamplerFor(resamplers), dispatchers)
 
     /**
      * The single-technique resampler the worklet should use, resolved once from the saved setting
@@ -325,6 +377,7 @@ object WebDirectorModule {
         favoritesRepository: FavoritesRepository,
         settingsManager: ChipboxSettingsManager,
         hatchet: Hatchet,
+        dispatchers: SageDispatchers,
     ): Director = RealDirector(
         generator,
         speaker,
@@ -333,6 +386,8 @@ object WebDirectorModule {
         favoritesRepository,
         settingsManager,
         hatchet,
+        // One event at a time: the director's model is unguarded and relies on a single thread.
+        dispatchers.computation.limitedParallelism(1),
     )
 }
 
@@ -378,7 +433,7 @@ object WebFolderPickerModule {
 object WebScannerModule {
     // Scans happen on the server, so the graph gets an inert scanner rather than a test fake.
     @Provides @SingleIn(AppScope::class)
-    fun provideScanner(): Scanner = NoopScanner()
+    fun provideScanner(dispatchers: SageDispatchers): Scanner = NoopScanner(dispatchers.disk)
 }
 
 @BindingContainer
@@ -417,7 +472,17 @@ object WebHistoryModule {
         director: Director,
         repository: PlaybackHistoryRepository,
         hatchet: Hatchet,
-    ): PlaybackHistoryRecorder = RealPlaybackHistoryRecorder(director, repository, hatchet)
+        telemetry: Telemetry,
+        library: Repository,
+        dispatchers: SageDispatchers,
+    ): PlaybackHistoryRecorder = RealPlaybackHistoryRecorder(
+        director = director,
+        repository = repository,
+        hatchet = hatchet,
+        telemetry = telemetry,
+        library = library,
+        dispatcher = dispatchers.computation,
+    )
 }
 
 @BindingContainer
@@ -443,10 +508,12 @@ object WebPlaybackSessionModule {
         store: PlaybackSessionStore,
         repository: Repository,
         hatchet: Hatchet,
+        dispatchers: SageDispatchers,
     ): PlaybackSessionPersister = RealPlaybackSessionPersister(
         director = director,
         store = store,
         hatchet = hatchet,
+        dispatcher = dispatchers.computation,
         filter = SessionSnapshotFilter { snapshot ->
             val known = repository.knownTrackIds(snapshot.referencedTrackIds())
                 ?: return@SessionSnapshotFilter snapshot
@@ -518,8 +585,32 @@ object WebSettingsModule {
         RealChipboxSettingsManager(storage)
 
     @Provides @SingleIn(AppScope::class)
-    fun provideDebugSettingsManager(storage: Storage): DebugSettingsManager =
+    fun provideGeneralSettingsManager(storage: Storage): GeneralSettingsManager =
+        migratedGeneralSettingsManager(storage, RealChipboxSettingsManager.KEY_LEGACY_THEME_MODE)
+
+    @Provides @SingleIn(AppScope::class)
+    fun provideChipboxDebugSettingsManager(storage: Storage): DebugSettingsManager =
         RealDebugSettingsManager(storage)
+
+    // Developer options follow the host capabilities (the browser hides the debug section), so
+    // they always read off there; the legacy migration still runs exactly once.
+    @Provides @SingleIn(AppScope::class)
+    fun provideSageDebugSettingsManager(
+        storage: Storage,
+        capabilities: AppCapabilities,
+    ): SageDebugSettingsManager =
+        migratedDebugSettingsManager(storage, developerOptionsVisible = capabilities.showDebugSection)
+
+    @Provides @SingleIn(AppScope::class)
+    fun provideListItemOverlayProvider(
+        debugSettingsManager: SageDebugSettingsManager,
+        coroutineScope: CoroutineScope,
+        dispatchers: SageDispatchers,
+    ): ListItemOverlayProvider = ListItemOverlayProvider(
+        debugSettingsManager = debugSettingsManager,
+        coroutineScope = coroutineScope,
+        dispatchers = dispatchers,
+    )
 
     // The real store reads crash files off disk (jvmShared, no JS variant). The browser has no such
     // sink, so the crash-log screen sees an always-empty store rather than dragging in file I/O.
@@ -549,11 +640,13 @@ object WebNotifModule {
         notifManager: NotifManager,
         stringProvider: StringProvider,
         hatchet: Hatchet,
+        dispatchers: SageDispatchers,
     ): ScanFailureNotifRecorder = RealScanFailureNotifRecorder(
         scanner = scanner,
         notifManager = notifManager,
         stringProvider = stringProvider,
         hatchet = hatchet,
+        dispatcher = dispatchers.computation,
     )
 
     @Provides @SingleIn(AppScope::class)
@@ -573,11 +666,11 @@ object WebNotifModule {
 @BindingContainer
 @ContributesTo(AppScope::class)
 object WebFileSystemModule {
-    // FolderPicker's OkioFolderLister AND the player chain (RealGenerator's input staging,
-    // PcmCache) both inject FileSystem. There's no real filesystem in the browser — FakeFileSystem
-    // serves as an in-memory shim so the okio-based staging code works unchanged. Single
-    // singleton so staging writes from RealGenerator and reads from WasmGmeEmulator hit the
-    // same FS instance.
+    // FolderPicker's OkioFolderLister, the emulator constructors and the player chain's
+    // PathRoutingFileSystem (outside the PCM cache) inject FileSystem. There's no real filesystem
+    // in the browser — FakeFileSystem serves as an in-memory shim so the okio-based code works
+    // unchanged. Single singleton so every page-side user hits the same FS instance; cache misses
+    // render in the emulator worker, which stages the track in its own in-memory filesystem.
     //
     // Every "concurrent access" flag is enabled so `CachingPcmSource`'s render-ahead pattern
     // works the same way it does against a real filesystem:

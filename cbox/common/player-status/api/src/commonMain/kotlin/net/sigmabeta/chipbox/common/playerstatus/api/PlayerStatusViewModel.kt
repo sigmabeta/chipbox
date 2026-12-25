@@ -64,8 +64,9 @@ class PlayerStatusViewModel(
         when (action) {
             PlayerStatusAction.PlayPauseClicked -> togglePlayPause()
 
-            // Navigating to Now Playing is the host's job (it pushes onto the active tab's
-            // navigator via the onClick callback in ChipboxNavHost); here we only log it.
+            // Navigating to Now Playing is the host's job (ChipboxShell's MiniPlayer pushes
+            // NowPlayingScreen onto the active tab's navigator via PlayerStatus's onClick); here
+            // we only log it.
             PlayerStatusAction.CardClicked -> Unit
 
             else -> Unit

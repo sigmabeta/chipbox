@@ -177,6 +177,34 @@ class MemoryRepositoryTest {
         assertEquals(Data.Empty, repo.getAllTracks().first { it !is Data.Loading })
     }
 
+    @Test
+    fun `getAllTrackIds matches getAllTracks order and applies the minimum length`() = runTest {
+        val repo = MemoryRepository(UnconfinedTestDispatcher(testScheduler))
+        repo.upsertGame(
+            rawGame(
+                "Game",
+                listOf(
+                    rawTrack("bravo", length = 20_000L),
+                    rawTrack("Alpha", length = 10_000L),
+                    rawTrack("charlie", length = 9_999L),
+                    rawTrack("Bravo", length = 5_000L),
+                ),
+            ),
+        )
+        val allTracks = (repo.getAllTracks().first { it !is Data.Loading } as Data.Succeeded).data
+        val allIds = (repo.getAllTrackIds().first { it !is Data.Loading } as Data.Succeeded).data
+        val longIds = (repo.getAllTrackIds(10_000L).first { it !is Data.Loading } as Data.Succeeded).data
+
+        assertEquals(allTracks.map { it.id }, allIds)
+        assertEquals(allTracks.filter { it.trackLengthMs >= 10_000L }.map { it.id }, longIds)
+    }
+
+    @Test
+    fun `getAllTrackIds reports Empty when no upsert has happened`() = runTest {
+        val repo = MemoryRepository(UnconfinedTestDispatcher(testScheduler))
+        assertEquals(Data.Empty, repo.getAllTrackIds().first { it !is Data.Loading })
+    }
+
     private fun rawGame(title: String, tracks: List<RawTrack>): RawGame = RawGame(
         title = title,
         photoUrl = null,
@@ -185,13 +213,17 @@ class MemoryRepositoryTest {
         tracks = tracks,
     )
 
-    private fun rawTrack(title: String, artist: String = "Unknown"): RawTrack = RawTrack(
+    private fun rawTrack(
+        title: String,
+        artist: String = "Unknown",
+        length: Long = 60_000L,
+    ): RawTrack = RawTrack(
         path = "/library/$title.psf",
         source = "test",
         title = title,
         artist = artist,
         game = "Game",
-        length = 60_000L,
+        length = length,
         trackNumber = 0,
         fadeLengthMs = 0L,
     )

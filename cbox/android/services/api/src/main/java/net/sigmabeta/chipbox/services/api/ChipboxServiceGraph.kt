@@ -4,6 +4,7 @@ import net.sigmabeta.chipbox.history.PlaybackHistoryRecorder
 import net.sigmabeta.chipbox.player.director.Director
 import net.sigmabeta.chipbox.player.persistence.PlaybackSessionPersister
 import net.sigmabeta.sage.logging.Hatchet
+import net.sigmabeta.sage.ui.StringProvider
 
 /**
  * Narrow interface that the app's [android.app.Application] implements so
@@ -21,4 +22,5 @@ interface ChipboxServiceGraph {
     fun hatchet(): Hatchet
     fun playbackSessionPersister(): PlaybackSessionPersister
     fun playbackHistoryRecorder(): PlaybackHistoryRecorder
+    fun stringProvider(): StringProvider
 }

@@ -37,7 +37,9 @@ jobs:
     with:
       mode: release
       version: ${{ github.ref_name }}
+      telemetry-url: ${{ vars.TELEMETRY_URL }}
     secrets:
+      telemetry-token: ${{ secrets.TELEMETRY_TOKEN }}
       key-alias: ${{ secrets.CHIPBOX_KEY_ALIAS }}
       keystore-password: ${{ secrets.CHIPBOX_KEYSTORE_PASSWORD }}
       key-password: ${{ secrets.CHIPBOX_KEY_PASSWORD }}
@@ -62,7 +64,7 @@ jobs:
       # printAppVersion. No Android SDK and no LFS: nothing here builds Android or reads goldens. No
       # cache credentials either: this job consumes no secrets (verify-docker-release.sh), and one
       # configuration-only Gradle run only reads the cache, which is anonymous.
-      - uses: sigmabeta/sage/.github/actions/setup@v14
+      - uses: sigmabeta/sage/.github/actions/setup@v15
         with:
           android-packages: ''
           lfs: 'false'
@@ -114,6 +116,8 @@ jobs:
             CHIPBOX_BUILD_COMMIT=${{ steps.buildinfo.outputs.commit }}
             CHIPBOX_BUILD_BRANCH=${{ steps.buildinfo.outputs.branch }}
             CHIPBOX_BUILD_TIME_MS=${{ steps.buildinfo.outputs.time_ms }}
+            SAGE_TELEMETRY_BUILD_URL=${{ vars.TELEMETRY_URL }}
+            SAGE_TELEMETRY_BUILD_TOKEN=${{ secrets.TELEMETRY_TOKEN }}
           # One cache scope for the shared multi-platform build. The CI web job builds only the
           # `smoke` target from a host-built distribution, so it has no build-stage layers to share.
           cache-from: type=gha,scope=web-multiarch
@@ -141,6 +145,8 @@ jobs:
             CHIPBOX_BUILD_COMMIT=${{ steps.buildinfo.outputs.commit }}
             CHIPBOX_BUILD_BRANCH=${{ steps.buildinfo.outputs.branch }}
             CHIPBOX_BUILD_TIME_MS=${{ steps.buildinfo.outputs.time_ms }}
+            SAGE_TELEMETRY_BUILD_URL=${{ vars.TELEMETRY_URL }}
+            SAGE_TELEMETRY_BUILD_TOKEN=${{ secrets.TELEMETRY_TOKEN }}
           cache-from: type=gha,scope=web-multiarch
       - name: Smoke the amd64 image (health, SPA, nine WASM pairs)
         run: scripts/ci/web-image-smoke.sh chipbox-server:release-amd64 --platform linux/amd64
@@ -161,6 +167,8 @@ jobs:
             CHIPBOX_BUILD_COMMIT=${{ steps.buildinfo.outputs.commit }}
             CHIPBOX_BUILD_BRANCH=${{ steps.buildinfo.outputs.branch }}
             CHIPBOX_BUILD_TIME_MS=${{ steps.buildinfo.outputs.time_ms }}
+            SAGE_TELEMETRY_BUILD_URL=${{ vars.TELEMETRY_URL }}
+            SAGE_TELEMETRY_BUILD_TOKEN=${{ secrets.TELEMETRY_TOKEN }}
           cache-from: type=gha,scope=web-multiarch
       # `docker create` + `docker cp` needs no QEMU: inspect the arm64 filesystem directly and
       # assert the jar carries all nine emulator pairs.
@@ -176,7 +184,7 @@ jobs:
     permissions:
       contents: write
       actions: read
-    uses: sigmabeta/sage/.github/workflows/release-publish.yml@v14
+    uses: sigmabeta/sage/.github/workflows/release-publish.yml@v15
     with:
       artifact-pattern: 'release-*'
 

@@ -12,7 +12,7 @@ module is the production binding the app wires.
 
 | File | What it is |
 | --- | --- |
-| `RealGenerator.kt` | Subclasses `BaseGenerator` and sets `pcmSourceFactory` to a `RealPcmTrackSourceFactory`. Constructor takes the `Repository`, `ContentSourceRegistry`, `ProducerBufferManager`, the list of `Emulator`s, the staging + PCM-cache dirs as okio `Path`s, the `FileSystem`, a `Hatchet`, and an optional dispatcher (default `ioDispatcher`). |
+| `RealGenerator.kt` | Subclasses `BaseGenerator` and sets `pcmSourceFactory` to a `RealPcmTrackSourceFactory`. Constructor takes the `Repository`, `ContentSourceRegistry`, `ProducerBufferManager`, the list of `Emulator`s, the staging + PCM-cache dirs as okio `Path`s, the `FileSystem`, a `Hatchet`, the dispatcher the generation loop and the render-ahead cache writer run on (the graphs pass `SageDispatchers.disk`), and a `renderLauncher` (`LiveRenderLauncher`, default `InProcessRenderLauncher` on the app-local emulator thread; the web app passes its emulator-worker launcher). |
 
 The cache directories arrive as plain `Path` params (the Android graph derives
 them from `Context.cacheDir` with `FileSystem.SYSTEM`; the JVM app passes a work
@@ -47,4 +47,4 @@ val generator: Generator = RealGenerator(
 - **Plugin:** `sage.kmp` + `sage.kmp.js`
 - **Targets:** Android + JVM; JS (Node) when built with `-Psage.js`
 - **Source set:** `commonMain`
-- **SAGE/module dependencies:** `:cbox:common:player:generator:api`, `:cbox:common:player:emulators:api`, `:cbox:common:player:cache:real` (all `api`); `:cbox:common:utils:api` (`implementation`)
+- **SAGE/module dependencies:** `:cbox:common:player:generator:api`, `:cbox:common:player:emulators:api`, `:cbox:common:player:cache:real` (all `api`); `:cbox:common:utils:api` (`implementation`, for the default render launcher's `emulatorDispatcher`)

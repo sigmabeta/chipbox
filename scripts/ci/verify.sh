@@ -11,8 +11,12 @@
 # Mirrors the gradle commands in .github/workflows/ci.yml. CI splits these across parallel jobs;
 # locally they run sequentially with --continue-style independence: a failing task does NOT stop
 # the others, so one run gives you the full picture. Differences from CI, on purpose: the Gradle
-# daemon is left on (faster local reruns; CI uses --no-daemon in throwaway containers) and
-# --max-workers is left at the machine default.
+# daemon is left on (faster local reruns; CI uses --no-daemon in throwaway containers). Gradle's
+# workers and the desktop native compile are capped (see VERIFY_GRADLE_FLAGS) because one worker
+# runs a test JVM each and the natives otherwise compile with one job per core, which pushes a full
+# run's memory use past what a 32 GB machine comfortably has. The script tests (download-page,
+# r8-keepnames-test, desktop-resources-test, permission-specs-test, abrender-serial-test and verify-test)
+# have no CI job and are local-only.
 #
 # The `device-*` tasks are the ones CI does NOT mirror: each runs ONE on-device benchmark axis
 # (scripts/benchmark/device-<axis>.sh) and measures it. They are opt-in, each takes the host corpus to push
@@ -20,9 +24,9 @@
 # missing device is a flag, never a failure; a failed measurement or test DOES fail. Run the axes
 # you care about; they are independent (one axis per process, so one can't disturb or delete another).
 #
-# The `web` task mirrors CI's web job (scripts/ci/web.sh): WASM + bundle + bundle assertion +
-# jsNodeTest + server installDist. It is OPT-IN (`--web`, or naming it in the filter): the
-# Kotlin/JS test compile takes the better part of an hour and only passes reliably in CI's
+# The `web` task mirrors CI's main-push web job (scripts/ci/web.sh): WASM + bundle + bundle assertion +
+# jsNodeTest + server installDist (pull-request CI runs jsNodeTest only for the modules with JS-only
+# tests). It is OPT-IN (`--web`, or naming it in the filter): the Kotlin/JS test compile takes the better part of an hour and only passes reliably in CI's
 # prepared environment, so a default run leaves it out. It SKIPs (exit 3) when emsdk/node/yarn
 # are unavailable. `--web-image` (opt-in too) also builds and smokes the Docker image (skipped
 # without a running daemon).
@@ -62,41 +66,91 @@ fi
 . "$ROOT/sage/scripts/verify-lib.sh"
 
 VERIFY_ROOT="$ROOT"
-# Match CI's caching flags; plain console so logs are grep-friendly.
-VERIFY_GRADLE_FLAGS=(--build-cache --configuration-cache --console=plain)
+# Print the machine's core count, or nothing when neither nproc nor sysctl reports a usable one.
+verify_core_count() {
+  local cores=""
+  if command -v nproc >/dev/null 2>&1; then
+    cores="$(nproc 2>/dev/null || true)"
+  fi
+  if [ -z "$cores" ] && command -v sysctl >/dev/null 2>&1; then
+    cores="$(sysctl -n hw.ncpu 2>/dev/null || true)"
+  fi
+  case "$cores" in
+    '' | *[!0-9]*) return 0 ;;
+  esac
+  [ "$cores" -gt 0 ] || return 0
+  printf '%s' "$cores"
+}
+# Match CI's caching flags; plain console so logs are grep-friendly. Cap Gradle workers (each runs
+# a test JVM) and the desktop native compile's jobs at the core count, up to 6 and 8, so a
+# many-core machine stays within its memory; with no core count, use the caps themselves.
+max_workers=6
+native_parallel=8
+cores="$(verify_core_count)"
+if [ -n "$cores" ]; then
+  if [ "$cores" -lt "$max_workers" ]; then max_workers="$cores"; fi
+  if [ "$cores" -lt "$native_parallel" ]; then native_parallel="$cores"; fi
+fi
+VERIFY_GRADLE_FLAGS=(--build-cache --configuration-cache --console=plain "--max-workers=$max_workers" "-Pchipbox.native.maxParallel=$native_parallel")
 
 # name|kind|command. Order = cheapest feedback first, then the heavy builds. Mirrors the CI jobs;
 # `setup`'s `:dependencies` step is dependency resolution, not verification, so it's omitted.
-# static-analysis and android-lint pass -Pchipbox.skipNative — neither needs the emulator .so libs
-# (AGP's externalNativeBuild isn't cacheable, so building native in lint is pure duplicated cost).
-# static-analysis also runs the non-Gradle checks CI's static-analysis job adds around Gradle (see
-# verify_static_analysis), reported under the one task name; any failure fails it.
+# static-analysis, android-lint and unit-test pass -Pchipbox.skipNative — none needs the emulator
+# .so libs (AGP's externalNativeBuild isn't cacheable, so building native in lint is pure duplicated
+# cost, and the Android unit tests are pure Robolectric). static-analysis also runs the
+# non-Gradle checks CI's static-analysis job adds around Gradle (see verify_static_analysis),
+# reported under the one task name; any failure fails it.
 # The apk/release-jvm tasks build native on purpose. apk runs SAGE's collectReleaseApks (which
 # assembles the RELEASE variant and names the APKs and R8 mapping by version and ABI under
 # build/outputs/release-apks), as CI's apk job and release.yml do, so release-only config (R8,
-# resource shrinking, the collect task itself) is exercised. Without SAGE_RELEASE the version is
-# the synthetic 0.0.0-dev, as in every check build; only release.yml sets SAGE_RELEASE, which is
-# what swaps in the git-tag versionCode and name. Without
-# the CHIPBOX_KEY_* signing env it falls back to debug signing, so it builds on any machine. release-jvm builds the desktop emulator natives
-# (chipboxHostNativeLibs); the full jpackage packaging (createDistributable / .deb / .rpm) is CI-only,
-# since jpackage needs a full JDK a dev JBR may lack. Otherwise this matches CI.
+# resource shrinking, the collect task itself) is exercised. It then runs
+# scripts/ci/check-r8-keepnames.sh over the mapping it wrote (see verify_apk): one row, because the
+# check has nothing to read when the build failed, so its status is the build's. Without SAGE_RELEASE
+# the version is the synthetic 0.0.0-dev, as in every check build; only release.yml sets SAGE_RELEASE,
+# which is what swaps in the git-tag versionCode and name. Without the CHIPBOX_KEY_* signing env it
+# falls back to debug signing, so it builds on any machine. release-jvm builds the desktop emulator
+# natives (chipboxHostNativeLibs) and runs :testing:abrender:test, whose SSF interrupt-level test
+# loads the host SSF core from those libs; the full jpackage packaging (createReleaseDistributable /
+# .deb / .rpm) is CI-only, since jpackage needs a full JDK a dev JBR may lack. Otherwise this matches CI.
+# The included build-logic build is out of reach of the task-name selectors (ktlintCheck, detekt,
+# jvmTest), so static-analysis adds the root buildLogicLint task and unit-test adds buildLogicTest,
+# :cbox:android:services:api:testDebugUnitTest (the Android library's Robolectric test),
+# :testing:host-bench:test (the host benchmark CLI's tests), :apps:jvm:test (the desktop app's tests),
+# :apps:server:test (the Ktor server's plain-JVM tests), :apps:cli:test (the terminal CLI's
+# plain-JVM tests) and :apps:android:testDebugUnitTest (the Android app's Robolectric tests) —
+# explicit task paths, because a bare testDebugUnitTest selector would re-record Paparazzi goldens
+# on screenshot modules.
 # web, web-image and the device-* axes are opt-in (VERIFY_OPT_IN, and verify_device_tasks for the
 # axes): they SKIP (exit 3) when their toolchain, daemon or device is unavailable, so a bare machine
 # stays green.
 VERIFY_TASKS=(
+  "daemon-args|shell|sage/scripts/check-daemon-args.sh"
   "static-analysis|fn|verify_static_analysis"
+  # CI's js-lint job: the JS-only modules exist only under -Psage.js=true, which the root
+  # ktlintCheck/detekt task above never enables.
+  "js-lint|gradle|:apps:js:ktlintCheck :apps:js:detekt :apps:js-worker:ktlintCheck :apps:js-worker:detekt :cbox:web:emulators:ktlintCheck :cbox:web:emulators:detekt -Psage.js=true -Dorg.gradle.isolated-projects=false -Dorg.gradle.configureondemand=false --no-parallel --continue -Pchipbox.skipNative"
   "docker-release|shell|scripts/ci/verify-docker-release.sh"
   # The download page generator against stub `gh` fixtures: no network, no build, no token.
   "download-page|shell|scripts/tests/gen-download-page-test.sh"
-  "benchmark|gradle|:benchmark:compileBenchmarkKotlin -Pchipbox.skipNative"
-  "unit-test|gradle|jvmTest --continue"
+  # The R8 keepnames gate against small mapping fixtures: no build, no APK.
+  "r8-keepnames-test|shell|scripts/tests/check-r8-keepnames-test.sh"
+  # The desktop image's resources check against a made-up build folder: no build.
+  "desktop-resources-test|shell|scripts/tests/check-desktop-resources-test.sh"
+  # The device permission-spec runner against stub adb + gradlew: no phone, no build.
+  "permission-specs-test|shell|scripts/tests/uitest-permission-specs-test.sh"
+  # abrender's device renderer against stub adb + gradlew: --serial reaches Gradle, no phone, no build.
+  "abrender-serial-test|shell|scripts/tests/abrender-serial-test.sh"
+  # verify.sh's own contract against SAGE's stub harness: no build, no device, no network.
+  "verify-test|shell|scripts/tests/verify-test.sh"
+  "benchmark|gradle|:device-bench:compileBenchmarkKotlin -Pchipbox.skipNative"
+  "unit-test|gradle|jvmTest buildLogicTest :cbox:android:services:api:testDebugUnitTest :testing:host-bench:test :apps:jvm:test :apps:server:test :apps:cli:test :apps:android:testDebugUnitTest --continue -Pchipbox.skipNative"
   "screenshot|gradle|verifyPaparazziDebug --continue"
   "shared-build|gradle|:apps:jvm:classes"
   "web|shell|scripts/ci/web.sh"
   "web-image|shell|scripts/ci/web.sh image"
   "android-lint|gradle|:apps:android:lintRelease -Pchipbox.skipNative"
-  "release-jvm|gradle|:apps:jvm:chipboxHostNativeLibs"
-  "apk|gradle|:apps:android:collectReleaseApks"
+  "release-jvm|gradle|:apps:jvm:chipboxHostNativeLibs :testing:abrender:test"
+  "apk|fn|verify_apk"
 )
 VERIFY_OPT_IN="web web-image"
 VERIFY_HEAVY="release-jvm apk web web-image"
@@ -170,26 +224,42 @@ verify_device() {
   "scripts/benchmark/device-$1.sh" "$(device_corpus_get "$1")"
 }
 
-# CI's static-analysis job runs two extra script checks around Gradle lint; run all of them under the
+# The apk task: build the release APKs (and with them the R8 mapping), then gate the mapping. The
+# keepnames rule in apps/android/proguard-rules.pro keeps first-party class names because SAGE's
+# StackTagHatchet turns a class name into a log tag (an error's `operation`, a crash report's recent
+# error tags), so a mapping that renamed one is a silent telemetry regression the build would not
+# otherwise catch. A failed build returns at once: there is no new mapping to check, and a stale one
+# from an earlier run would report on the wrong build. A mapping that is missing after a successful
+# build is exit 3 from the check, which this task — not opt-in — reports as FAIL, as it should.
+verify_apk() {
+  "$VERIFY_GRADLE" :apps:android:collectReleaseApks "${VERIFY_GRADLE_FLAGS[@]}" || return
+  scripts/ci/check-r8-keepnames.sh
+}
+
+# CI's static-analysis job runs extra script checks around Gradle lint; run all of them under the
 # one task name and keep the first non-zero status, so the task is FAIL whenever CI's job would be,
 # whichever step fails.
 verify_static_analysis() {
-  local strings_rc vendor_rc rc git_rc
+  local strings_rc vendor_rc rc git_rc silent_rc
   echo "── sage/scripts/check-user-facing-strings.sh --string-id-type ChipboxStringId"
   sage/scripts/check-user-facing-strings.sh --string-id-type ChipboxStringId
   strings_rc=$?
   echo "── scripts/ci/check-vendored-changes.sh"
   scripts/ci/check-vendored-changes.sh
   vendor_rc=$?
-  echo "── $VERIFY_GRADLE ktlintCheck detekt --continue -Pchipbox.skipNative"
-  "$VERIFY_GRADLE" ktlintCheck detekt --continue -Pchipbox.skipNative "${VERIFY_GRADLE_FLAGS[@]}"
+  echo "── $VERIFY_GRADLE ktlintCheck detekt androidApiCheck buildLogicLint --continue -Pchipbox.skipNative"
+  "$VERIFY_GRADLE" ktlintCheck detekt androidApiCheck buildLogicLint --continue -Pchipbox.skipNative "${VERIFY_GRADLE_FLAGS[@]}"
   rc=$?
   echo "── scripts/ci/verify-no-config-git.sh"
   scripts/ci/verify-no-config-git.sh
   git_rc=$?
+  echo "── scripts/ci/verify-silent-benchmark.sh"
+  scripts/ci/verify-silent-benchmark.sh
+  silent_rc=$?
   [ "$strings_rc" -ne 0 ] && rc=$strings_rc
   if [ "$vendor_rc" -ne 0 ] && [ "$rc" -eq 0 ]; then rc="$vendor_rc"; fi
   if [ "$git_rc" -ne 0 ] && [ "$rc" -eq 0 ]; then rc="$git_rc"; fi
+  if [ "$silent_rc" -ne 0 ] && [ "$rc" -eq 0 ]; then rc="$silent_rc"; fi
   return "$rc"
 }
 
@@ -206,7 +276,7 @@ verify_collect() {
 
 verify_describe() {
   verify_desc paparazzi    "screenshot diff/failure images (per module)"
-  verify_desc apk          "release APKs, debug-signed unless CHIPBOX_KEY_* is set (apps/android)"
+  verify_desc apk          "release APKs and the R8 mapping, debug-signed unless CHIPBOX_KEY_* is set (apps/android)"
   verify_desc jvm-native   "desktop emulator native libs (apps/jvm)"
 }
 

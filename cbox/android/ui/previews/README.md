@@ -13,6 +13,7 @@ reaches the shipped app).
 | File | What it is |
 | --- | --- |
 | `ScreenPreview.kt` | `ListScreenPreview` (renders a `ListState` through SAGE's `ListScreenPreview` with chipbox's theme, text provider and strings) and `ScreenPreview` (for screens that own their chrome, e.g. Search), both wrapping `:testing:screenshot-harness`; and `previewWidthClass()` (`WidthClass.fromDp` of the device's screen width). |
+| `ChipboxPreviewStrings.kt` | `rememberChipboxStringProvider()` — the `@Preview` / Paparazzi string provider over `ChipboxStringId` + `SageComponentStringId`, built on SAGE's `rememberPreviewStringProvider` (classpath `LocalResourceReader` under Paparazzi, id-name fallback under Layoutlib). |
 | `fake/FakeModelGenerator.kt` | Deterministic `Game`/`Track`/`Artist` generator seeded for stable goldens; owns its `Random`/`StringGenerator`. |
 
 The device matrix (`ScreenshotDevices`), the `ScreenshotTest` base class every screenshot test extends, and

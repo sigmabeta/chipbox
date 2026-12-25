@@ -11,7 +11,7 @@ tests can stand up a VM without Room.
 
 | File | What it is |
 | --- | --- |
-| `FakePlaybackHistoryRepository.kt` | `recordedPlays` holds every recorded `Track` in order; `clearCalls` counts `clearHistory`. Read streams return the seeded `recent` / `mostPlayedSongs` / `mostPlayedGames` / `mostPlayedArtists`, each capped at the requested limit. |
+| `FakePlaybackHistoryRepository.kt` | `recordedPlays` holds every recorded `Track` in order; `clearCalls` counts `clearHistory`. Set `recordFailure` to make `recordPlay` throw (a failing write). Read streams return the seeded `recent` / `mostPlayedSongs` / `mostPlayedGames` / `mostPlayedArtists`, each capped at the requested limit. |
 
 ## Why depend on this module
 

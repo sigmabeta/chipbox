@@ -49,6 +49,12 @@ the `ServerChipboxGraph` Metro graph and is a leaf — nothing depends on it.
     coerced, not rejected — no 400 for paging parameters.
   - `?ids=1,2,3` bypasses paging on all three endpoints and returns exactly the
     requested rows; `limit`/`offset` are ignored on that path.
+  - `GET /api/tracks/ids` returns a JSON array of every track id in the same
+    title-then-id order as `GET /api/tracks`, without the track bodies. An
+    optional `minLengthMs` query parameter keeps only tracks at least that long
+    (handled like the other optional numeric parameters: a missing or
+    malformed value means no minimum). The literal `ids` route wins over
+    `GET /api/tracks/{id}`.
   - Ordering is `title`/`name` (`COLLATE NOCASE`) followed by `id`. The `id`
     tiebreaker is a total order, so page boundaries through a tie group (many
     games called "Unknown Title", artists differing only by case) do not repeat
@@ -84,10 +90,12 @@ the `ServerChipboxGraph` Metro graph and is a leaf — nothing depends on it.
   the server does no playback, so neither the distribution nor the Docker image
   ships `libvgmstream` (or any `lib/native/` directory) and the launch scripts
   do not set `java.library.path`. Scanning only opens bytes and parses headers;
-  it never reaches a decoder.
+  it never reaches a decoder. Bundled SQLite does load a library of its own, so the
+  scripts pass `--enable-native-access=ALL-UNNAMED`; without it Java 25 prints a
+  warning at every start.
 - **Docker image:** the deployment artifact is the root `Dockerfile` (multi-stage:
-  the `build` stage — JDK 21 + Node 22/Yarn + pinned emsdk — builds the bundle/WASM
-  on `$BUILDPLATFORM`; `runtime-base` is a JRE 21 that runs non-root on glibc). The
+  the `build` stage — JDK 25 + Node 22/Yarn + pinned emsdk — builds the bundle/WASM
+  on `$BUILDPLATFORM`; `runtime-base` is a JRE 25 that runs non-root on glibc). The
   default `runtime` target builds from source; the `smoke` target instead copies an
   `installDist` passed as the `dist` build context, which is how CI builds the image
   once (`docs/build.md` → "Two targets: build once in CI"). The image ships no

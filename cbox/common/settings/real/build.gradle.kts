@@ -20,6 +20,7 @@ kotlin {
 
         named("commonTest") {
             dependencies {
+                implementation(libs.sage.common.settings.general)
                 implementation(libs.sage.testing.testSupport)
             }
         }

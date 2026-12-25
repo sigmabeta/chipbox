@@ -80,7 +80,7 @@ Inter-job files: `actions/upload-artifact` / `download-artifact` (replaces
 > (replaced by the `.deb`/`.rpm` installers); `run` is now Compose's JavaExec
 > (`--args="gui"` still works); the natives + splash are bundled via
 > `appResourcesRootDir` and `java.library.path=$APPDIR/resources` instead of the
-> old start-script injection. jpackage needs a full JDK — CI's Temurin 21 has it;
+> old start-script injection. jpackage needs a full JDK — CI's Temurin has it;
 > a dev JBR needs `-Pchipbox.jvm.jpackageJdk=…`.
 
 > **Windows .msi approach:** jpackage can't cross-compile, but it only *assembles*
@@ -167,7 +167,7 @@ signing); `GRADLE_CACHE_USER`, `GRADLE_CACHE_PASSWORD` (build-cache push).
 
 ## Toolchain facts
 
-- JDK **21** (Temurin) — `build-logic` targets `VERSION_21`.
+- JDK **25** (Temurin) — `build-logic` targets `VERSION_25`.
 - NDK `29.0.14206865` (`NativeEmulators.NDK_VERSION`); SDK CMake (`resolveSdkCmake`).
 - CI installs the Android SDK, NDK and CMake through SAGE's shared setup action (v4):
   `android-packages: 'sage'` (the default) installs SAGE's spec

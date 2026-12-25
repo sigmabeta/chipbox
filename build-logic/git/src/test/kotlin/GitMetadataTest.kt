@@ -5,8 +5,8 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 
 /**
- * The `.git`-file resolution behind `chipbox.build.identity`: branch/commit stamps must come from
- * `HEAD`, loose refs, `packed-refs` and the `gitdir:`/`commondir` indirection — never from a `git`
+ * The `.git`-file resolution behind `chipbox.build.identity`: commit stamps must come from `HEAD`,
+ * loose refs, `packed-refs` and the `gitdir:`/`commondir` indirection — never from a `git`
  * process. These drive the pure resolver over real temp directories, so the linked-worktree and
  * detached-HEAD shapes are exercised without Gradle.
  */
@@ -23,17 +23,15 @@ class GitMetadataTest {
     fun `a missing dot-git directory reports unknown`() {
         val repo = tempDir()
 
-        assertEquals(GitMetadata.UNKNOWN, branchOf(repo))
         assertEquals(GitMetadata.UNKNOWN, commitOf(repo))
     }
 
     @Test
-    fun `a loose ref supplies the branch and its abbreviated commit`() {
+    fun `a loose ref supplies the abbreviated commit`() {
         val repo = tempDir()
         write(repo, ".git/HEAD", "ref: refs/heads/feature/web-app\n")
         write(repo, ".git/refs/heads/feature/web-app", "$COMMIT\n")
 
-        assertEquals("feature/web-app", branchOf(repo))
         assertEquals(COMMIT.take(7), commitOf(repo))
     }
 
@@ -51,16 +49,14 @@ class GitMetadataTest {
             """.trimIndent() + "\n",
         )
 
-        assertEquals("main", branchOf(repo))
         assertEquals(COMMIT.take(7), commitOf(repo))
     }
 
     @Test
-    fun `a detached head reports the abbreviated commit instead of the branch`() {
+    fun `a detached head reports the abbreviated commit`() {
         val repo = tempDir()
         write(repo, ".git/HEAD", "$COMMIT\n")
 
-        assertEquals(COMMIT.take(7), branchOf(repo))
         assertEquals(COMMIT.take(7), commitOf(repo))
     }
 
@@ -77,7 +73,6 @@ class GitMetadataTest {
         write(worktreeGitDir, "commondir", "../${commonGitDir.name}\n")
         write(commonGitDir, "packed-refs", "$COMMIT refs/heads/worktree-branch\n")
 
-        assertEquals("worktree-branch", branchOf(repo))
         assertEquals(COMMIT.take(7), commitOf(repo))
     }
 
@@ -88,7 +83,6 @@ class GitMetadataTest {
         write(repo, "actual-git/refs/heads/relative", "$COMMIT\n")
         write(repo, ".git", "gitdir: actual-git\n")
 
-        assertEquals("relative", branchOf(repo))
         assertEquals(COMMIT.take(7), commitOf(repo))
     }
 
@@ -97,13 +91,10 @@ class GitMetadataTest {
         val repo = tempDir()
         write(repo, ".git", "this is not a gitdir pointer\n")
 
-        assertEquals(GitMetadata.UNKNOWN, branchOf(repo))
         assertEquals(GitMetadata.UNKNOWN, commitOf(repo))
     }
 
     // ---- helpers ----
-
-    private fun branchOf(repo: File): String = GitMetadata.branch(repo, ::readFile)
 
     private fun commitOf(repo: File): String = GitMetadata.shortCommit(repo, ::readFile)
 

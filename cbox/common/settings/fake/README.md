@@ -11,7 +11,7 @@ test dispatched the right write. For tests and previews only.
 
 | File | What it is |
 | --- | --- |
-| `FakeChipboxSettingsManager.kt` | Implements `ChipboxSettingsManager` over one `MutableStateFlow` per setting. Constructor takes seed values (defaulting to production defaults — `ThemeMode.DEFAULT`, `null` fonts, `ResamplerMode.DEFAULT`, the booleans `true`). Each `set*` writes the flow and appends to a `set*Calls` list for assertions. |
+| `FakeChipboxSettingsManager.kt` | Implements `ChipboxSettingsManager` over one `MutableStateFlow` per setting. Constructor takes seed values (defaulting to production defaults — `null` fonts, `ResamplerMode.DEFAULT`, the booleans `true`). Each `set*` writes the flow and appends to a `set*Calls` list for assertions. |
 
 ## Why depend on this module
 
@@ -22,9 +22,9 @@ code depends on `:api` and is wired to `:real` via `:di`.
 ## Using it
 
 ```kotlin
-val settings = FakeChipboxSettingsManager(initialThemeMode = ThemeMode.DARK)
-viewModel.onPickLightTheme()
-assertEquals(listOf(ThemeMode.LIGHT), settings.setThemeModeCalls)
+val settings = FakeChipboxSettingsManager(initialResamplerMode = ResamplerMode.OS)
+viewModel.sendAction(SettingsAction.ResamplerModeSelected(ResamplerMode.CUBIC))
+assertEquals(listOf(ResamplerMode.CUBIC), settings.setResamplerModeCalls)
 ```
 
 ## Module facts

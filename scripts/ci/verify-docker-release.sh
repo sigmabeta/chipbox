@@ -23,8 +23,13 @@
 #       output, gha layer cache, QEMU for the arm64 runtime stage, and the amd64/arm64 checks
 #     - the image is not uploaded as an artifact, and publish.needs includes web-image
 #   .github/workflows/ci.yml
-#     - the PR web job calls SAGE's web workflow: bundle assertion, the Dockerfile's smoke target
+#     - the web job calls SAGE's web workflow: bundle assertion, the Dockerfile's smoke target
 #       from the runner's installDist, smoked through the shared script, emsdk outside the workspace
+#     - its gradle-tasks expression runs the bundle + server tasks on every event; pull requests run
+#       only the module-qualified jsNodeTest tasks for the modules with JS-only tests
+#       (:cbox:web:emulators, :cbox:common:player:cache:real), and the bare jsNodeTest runs only
+#       outside pull requests (main pushes and workflow_dispatch)
+#     - it does not override either daemon's 4 GB JVM args and caps JS test-executable links at two
 #   Dockerfile
 #     - CHIPBOX_BUILD_* args carry deterministic build identity (the context has no .git)
 #
@@ -218,6 +223,8 @@ bash -n "$ROOT/scripts/ci/install-emsdk.sh" || fail "scripts/ci/install-emsdk.sh
 bash -n "$ROOT/scripts/ci/verify.sh" || fail "scripts/ci/verify.sh has a syntax error"
 bash -n "$ROOT/scripts/ci/verify-no-config-git.sh" \
   || fail "scripts/ci/verify-no-config-git.sh has a syntax error"
+bash -n "$ROOT/scripts/ci/verify-silent-benchmark.sh" \
+  || fail "scripts/ci/verify-silent-benchmark.sh has a syntax error"
 bash -n "$ROOT/scripts/ci/verify-docker-release.sh" || fail "this script has a syntax error"
 python3 -c 'import sys; compile(open(sys.argv[1]).read(), sys.argv[1], "exec")' \
   "$ROOT/scripts/ci/verify-oci-index.py" \
@@ -303,7 +310,7 @@ def check(cond, message)
   raise(message) unless cond
 end
 
-# --- PR web job: SAGE's web workflow, building the smoke target from the runner's dist. ---
+# --- web job: SAGE's web workflow, building the smoke target from the runner's dist. ---
 web = job!(ci, 'web')
 check(web['needs'] == 'static-analysis', 'CI web job must stay behind static-analysis')
 check(web['uses'].to_s.start_with?('sigmabeta/sage/.github/workflows/web.yml@'),
@@ -313,12 +320,54 @@ check((web['permissions'] || {})['contents'] == 'read',
 w = web['with'] || {}
 check(w['verify-bundle'].to_s.include?('scripts/ci/verify-web-bundle.sh'),
       'CI web job must still assert the bundle')
-tasks = w['gradle-tasks'].to_s.split
-%w[:apps:js:verifyWebBundle :apps:server:installDist :apps:server:test jsNodeTest].each do |t|
-  check(tasks.include?(t), "CI web job's one Gradle run must include #{t}")
+expr = w['gradle-tasks'].to_s.strip
+m = expr.match(/\A\$\{\{\s*github\.event_name == 'pull_request'\s*&&\s*'([^']*)'\s*\|\|\s*'([^']*)'\s*\}\}\z/)
+check(!m.nil?, "CI web job's gradle-tasks must be the expression " \
+  "`\${{ github.event_name == 'pull_request' && '<pr tasks>' || '<non-PR tasks>' }}` " \
+  "(got #{expr.inspect})")
+pr_tasks = m[1].split
+non_pr_tasks = m[2].split
+%w[:apps:js:verifyWebBundle :apps:server:installDist].each do |t|
+  check(pr_tasks.include?(t),
+        "CI web job's pull_request gradle-tasks must include #{t} (got #{pr_tasks.join(' ')})")
+  check(non_pr_tasks.include?(t),
+        "CI web job's non-PR gradle-tasks must include #{t} (got #{non_pr_tasks.join(' ')})")
 end
+check(!pr_tasks.include?(':apps:server:test') && !non_pr_tasks.include?(':apps:server:test'),
+      'CI web job must not duplicate the plain-JVM :apps:server:test that the unit-test job runs')
+# The unit-test job owns the default JVM/host test gate: every explicit task path, never a bare
+# testDebugUnitTest selector (which would re-record Paparazzi goldens on screenshot modules).
+unit_step = steps(job!(ci, 'unit-test')).find { |s| s['name'].to_s.include?('jvmTest') }
+check(!unit_step.nil?, 'CI unit-test job must have a jvmTest step')
+unit_run = unit_step['run'].to_s.split
+%w[jvmTest buildLogicTest :cbox:android:services:api:testDebugUnitTest :testing:host-bench:test
+   :apps:jvm:test :apps:server:test :apps:cli:test :apps:android:testDebugUnitTest].each do |t|
+  check(unit_run.include?(t), "CI unit-test job must include #{t} (got #{unit_run.join(' ')})")
+end
+check(!unit_run.include?('testDebugUnitTest'),
+      'CI unit-test job must not use the bare testDebugUnitTest selector')
+check(non_pr_tasks.include?('jsNodeTest'),
+      "CI web job's non-PR gradle-tasks (push to main / workflow_dispatch) must include jsNodeTest " \
+      "(got #{non_pr_tasks.join(' ')})")
+%w[:cbox:web:emulators:jsNodeTest :cbox:common:player:cache:real:jsNodeTest].each do |t|
+  check(pr_tasks.include?(t),
+        "CI web job's pull_request gradle-tasks must include #{t} " \
+        "(got #{pr_tasks.join(' ')})")
+end
+check(!pr_tasks.include?('jsNodeTest'),
+      "CI web job's pull_request gradle-tasks must not include the bare jsNodeTest token " \
+      "(got #{pr_tasks.join(' ')})")
 check(w['extra-gradle-args'].to_s.split.include?('-Pchipbox.skipNative'),
       'CI web job must build with -Pchipbox.skipNative')
+web_extra = w['extra-gradle-args'].to_s.split
+check(!web_extra.any? { |a| a =~ /\A-[DP](?:org\.gradle\.jvmargs|kotlin\.daemon\.jvmargs)(?:=|\z)/ },
+      'CI web job must not override the daemon JVM args: both are capped at 4 GB in gradle.properties')
+check(web_extra.include?('-Psage.js.testLinkParallelism=2'),
+      'CI web job must cap concurrent JS test-executable links at two ' \
+      '(-Psage.js.testLinkParallelism=2) so peak heap fits the 4 GB Kotlin daemon')
+check(w['extra-gradle-args'].to_s.split.include?('-Pkotlin.incremental.js.ir=false'),
+      "CI web job must disable Kotlin/JS IR incremental linking (-Pkotlin.incremental.js.ir=false), " \
+      'whose per-executable caches a fresh runner never reuses')
 check(w['image-dockerfile'] == 'Dockerfile', 'CI web job must build the image')
 check(w['image-target'].nil? || w['image-target'] == 'smoke',
       "CI web job must build the Dockerfile's smoke target")
@@ -344,8 +393,11 @@ check(img['if'].nil?,
       'release web-image job must run on a tag push (no job-level if)')
 check((img['permissions'] || {})['contents'] == 'read',
       'release web-image job must declare permissions: contents: read')
-check(!img.to_s.include?('secrets.'),
-      'release web-image job must not consume credentials/secrets')
+# The one exception is the Telemetry write token: the browser app serves it in telemetry-config.js,
+# so it is public once deployed, and it grants writes to the collector only. No credential may
+# reach this job.
+check(!img.to_s.gsub('secrets.TELEMETRY_TOKEN', '').include?('secrets.'),
+      'release web-image job must not consume credentials/secrets (only the Telemetry write token)')
 check(!steps(img).any? { |s| s['uses'].to_s.include?('docker/login-action') },
       'release web-image job must not log in to a registry')
 
@@ -400,7 +452,7 @@ publish = job!(release, 'publish')
 check(Array(publish['needs']).include?('web-image'),
       'release publish must need web-image, so a failed image build blocks the release')
 
-puts 'Workflow wiring OK: PR amd64 smoke + release amd64/arm64 OCI build, no registry/public artifact'
+puts 'Workflow wiring OK: web-job amd64 smoke (module-qualified jsNodeTest on PRs, full jsNodeTest outside PRs) + release amd64/arm64 OCI build, no registry/public artifact'
 RUBY
 [ $? -eq 0 ] || failures=$((failures + 1))
 

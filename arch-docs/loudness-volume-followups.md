@@ -71,9 +71,16 @@ chain (potentially across many modifications — ducking × master × normalizat
 
 ### Chokepoints
 
-- `VolumeProcessor.process(audioInput, ...)` (`cbox/common/player/common/api/.../VolumeProcessor.kt:144`)
-  — the per-frame loop multiplying samples by `actualGain * fadeGain`.
-- `scaleSample(sample: Short, gain: Double): Short` (same file, ~line 207).
+`VolumeProcessor` no longer owns the per-sample loop: it hands the buffer to SAGE's
+`GainProcessor.processPcm16` (`sage/common/audio/gain`), with the fade-out as a
+`FrameEnvelope`. The code quoted in this section is the pre-SAGE chipbox loop;
+`GainProcessor` keeps the same math (`roundToInt` + 16-bit clamp, one multiply by
+`applied * envelope`). So this change now lands in SAGE, or chipbox switches to
+`GainProcessor`'s float path (`processInterleaved`) and quantizes once itself.
+
+- `VolumeProcessor.process(audioInput, ...)` (`cbox/common/player/common/api/.../VolumeProcessor.kt`)
+  — builds the fade envelope and calls `processPcm16`.
+- `GainProcessor.processPcm16` / `scalePcm16` in SAGE — the per-frame loop.
 
 ### Mechanism
 

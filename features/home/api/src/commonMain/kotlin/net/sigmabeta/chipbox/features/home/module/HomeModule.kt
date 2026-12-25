@@ -3,6 +3,7 @@ package net.sigmabeta.chipbox.features.home.module
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.coroutines.flow.Flow
 import net.sigmabeta.sage.appcomm.LCE
+import net.sigmabeta.sage.appcomm.SageAction
 import net.sigmabeta.sage.components.ListModel
 
 /**
@@ -34,6 +35,13 @@ interface HomeModule {
         get() = true
 
     fun state(): Flow<LCE<HomeModuleSection>>
+
+    /**
+     * Hears every action Home handles, after Home's own handling. A module whose items report when
+     * they enter or leave the screen (the now-playing card's appear/disappear actions) uses this to
+     * skip updates nobody can see. Ignores everything by default.
+     */
+    fun onAction(action: SageAction) = Unit
 }
 
 /**

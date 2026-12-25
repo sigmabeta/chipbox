@@ -19,6 +19,7 @@ dependencies {
     implementation(libs.sage.common.appcomm)
     implementation(libs.sage.common.ui.strings)
     implementation(libs.sage.common.ui.components)
+    implementation(libs.sage.common.ui.settingsScreen)
     implementation(libs.sage.common.logging)
     // SAGE's screenshot harness: device matrix, ScreenshotTest, list previews, DevicePreviews. It is
     // `api` because the screenshot modules write their tests against it and reach it through here.

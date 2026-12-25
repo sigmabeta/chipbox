@@ -9,6 +9,7 @@ import net.sigmabeta.chipbox.coverart.CoverArtSummary
 import net.sigmabeta.chipbox.coverart.CoverLookup
 import net.sigmabeta.chipbox.models.Game
 import net.sigmabeta.chipbox.models.Platform
+import net.sigmabeta.sage.connectivity.HttpException
 import okio.FileSystem
 import okio.IOException
 import okio.Path
@@ -70,7 +71,7 @@ class CoverArtTally {
  * caller can print progress live and keep a running tally that survives an early Ctrl-C.
  */
 class CoverArtFetcher(
-    private val igdb: IgdbClient,
+    private val igdb: CoverArtIgdb,
     private val http: CoverArtHttp,
     private val cache: CoverArtCache,
     private val overrides: CoverArtOverrides,
@@ -112,6 +113,8 @@ class CoverArtFetcher(
 
                 is CoverLookup.Found -> obtain(game.title, platforms, lookup, folders, fromCache)
             }
+        } catch (error: HttpException) {
+            CoverArtResult(game.title, CoverArtOutcome.FAILED, error.message)
         } catch (error: IOException) {
             CoverArtResult(game.title, CoverArtOutcome.FAILED, error.message)
         } catch (error: SerializationException) {
@@ -123,7 +126,7 @@ class CoverArtFetcher(
     // unless that exact URL is already the cover on disk in all of them, in which case the bytes are
     // unchanged (IGDB URLs are content-addressed) and we skip the download entirely. Either way, an
     // igdb.txt describing the match is (re)written into each folder afterwards.
-    private fun obtain(
+    private suspend fun obtain(
         title: String,
         platforms: Set<Platform>,
         found: CoverLookup.Found,

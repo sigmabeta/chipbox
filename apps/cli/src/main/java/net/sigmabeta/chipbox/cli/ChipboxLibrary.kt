@@ -2,7 +2,6 @@ package net.sigmabeta.chipbox.cli
 
 import androidx.room.Room
 import androidx.sqlite.driver.bundled.BundledSQLiteDriver
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
@@ -22,6 +21,8 @@ import net.sigmabeta.chipbox.repository.database.DatabaseRepository
 import net.sigmabeta.chipbox.scanner.real.RealScanner
 import net.sigmabeta.chipbox.scanner.state.ScannerEvent
 import net.sigmabeta.chipbox.scanner.state.ScannerState
+import net.sigmabeta.sage.coroutines.SageDispatchers
+import net.sigmabeta.sage.coroutines.jvm
 import net.sigmabeta.sage.logging.BluntHatchet
 import net.sigmabeta.sage.logging.Hatchet
 import okio.FileSystem
@@ -42,6 +43,8 @@ import java.io.File
 class ChipboxLibrary(
     workDir: File,
     hatchet: Hatchet = BluntHatchet(),
+    // The CLI builds no DI graph, so it takes SAGE's JVM dispatcher set directly.
+    dispatchers: SageDispatchers = SageDispatchers.jvm(),
 ) {
     private val dbFile = File(workDir, DB_NAME)
 
@@ -59,7 +62,7 @@ class ChipboxLibrary(
     private val database: ChipboxDatabase = Room
         .databaseBuilder<ChipboxDatabase>(name = dbFile.absolutePath)
         .setDriver(BundledSQLiteDriver())
-        .setQueryCoroutineContext(Dispatchers.IO)
+        .setQueryCoroutineContext(dispatchers.disk)
         .addMigrations(MIGRATION_11_12, MIGRATION_12_13)
         // The library is a derived cache; unhandled schema bumps rebuild it on the next scan.
         .fallbackToDestructiveMigration(dropAllTables = true)
@@ -73,6 +76,7 @@ class ChipboxLibrary(
         database.trackArtistDao(),
         database.searchHistoryDao(),
         hatchet,
+        dispatchers.disk,
     )
 
     // Saved library locations persist across runs: LocalFileContentSource reads this file when
@@ -82,7 +86,7 @@ class ChipboxLibrary(
     private val contentSource =
         LocalFileContentSource(FileSystem.SYSTEM, File(workDir, LOCATIONS_NAME).toOkioPath())
 
-    private val scanner = RealScanner(repository, contentSource, Readers(hatchet), hatchet)
+    private val scanner = RealScanner(repository, contentSource, Readers(hatchet), hatchet, dispatchers.disk)
 
     /** Adds [folder] to the saved library locations (persisted across runs; deduplicated). */
     fun addLibraryFolder(folder: File) = contentSource.addLocation(folder.toOkioPath())

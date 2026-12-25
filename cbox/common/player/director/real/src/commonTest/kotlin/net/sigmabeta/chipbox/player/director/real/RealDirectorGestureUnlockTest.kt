@@ -64,6 +64,8 @@ class RealDirectorGestureUnlockTest {
             // Standard (not Unconfined) so a call that must happen *before* the launch is
             // observably synchronous: the launched work is queued until advanceUntilIdle().
             dispatcher = dispatcher,
+            // The stall watchdog reads its deadline on the virtual clock its delays run on.
+            stallClockMs = { testScheduler.currentTime },
         )
         return DirectorBundle(director, gen, speaker)
     }
@@ -142,8 +144,8 @@ class RealDirectorGestureUnlockTest {
 
         val state = director.playbackState().first { it.state == net.sigmabeta.chipbox.player.director.PlayerState.ERROR }
         assertTrue(
-            state.errorMessage?.contains("chipbox_gme.js") == true,
-            "the actionable load error must survive into playback state; got '${state.errorMessage}'",
+            state.error?.detail?.contains("chipbox_gme.js") == true,
+            "the actionable load error must survive into playback state; got '${state.error?.detail}'",
         )
         director.release()
     }

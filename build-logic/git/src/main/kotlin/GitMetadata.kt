@@ -1,8 +1,8 @@
 import java.io.File
 
 /**
- * Branch and commit (the Android app's build info, the benchmark's commits) read from the working
- * copy's `.git` files — never by launching `git`.
+ * The commit (the benchmark's `chipboxCommit`/`sageCommit`) read from the working copy's `.git`
+ * files — never by launching `git`.
  *
  * A tree without `.git` (Docker build context, source tarball) has nothing to run `git` against,
  * and a process per value is a needless fork. These readers touch the files directly — `HEAD`, loose refs,
@@ -23,23 +23,6 @@ object GitMetadata {
     private const val SHORT_COMMIT_LENGTH = 7
 
     private val commitSha = Regex("[0-9a-f]{40}")
-
-    /**
-     * The current branch name, or the abbreviated commit when HEAD is detached (the old
-     * `rev-parse --abbrev-ref HEAD` reported the literal `HEAD` there, which is less useful), over
-     * a [repoDir] and a "read this file's text, or null when absent/unreadable" function such as
-     * [readFile].
-     */
-    internal fun branch(repoDir: File, readFile: (File) -> String?): String {
-        val gitDir = GitDir.of(repoDir, readFile) ?: return UNKNOWN
-        val head = gitDir.read(readFile, gitDir.head) ?: return UNKNOWN
-        val ref = head.removePrefix("ref: ")
-        if (ref != head) {
-            // `refs/heads/<name>` — the working copy is on a branch.
-            return ref.removePrefix("refs/heads/")
-        }
-        return head.takeIf(commitSha::matches)?.take(SHORT_COMMIT_LENGTH) ?: UNKNOWN
-    }
 
     /**
      * The abbreviated commit of the working copy at [repoDir] — follows HEAD to its loose ref or

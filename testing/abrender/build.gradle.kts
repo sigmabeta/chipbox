@@ -8,6 +8,11 @@ plugins {
     alias(libs.plugins.sage.jvm)
 }
 
+sageJvm {
+    // Host test tool: renders audio on the desktop JVM; no Android module depends on it.
+    androidApiCheck = false
+}
+
 // The A/B render harness drives EVERY native emulator directly (USF, PSF, SSF, GME, ...), so unlike
 // the CLI — which only needs libvgmstream.so for scan-time subsong probing — it needs the whole set
 // of `.so` files on java.library.path. Rather than duplicate apps/jvm's host-CMake machinery, reuse
@@ -42,6 +47,12 @@ tasks.register<JavaExec>("run") {
     mainClass.set("net.sigmabeta.chipbox.abrender.MainKt")
     classpath = sourceSets["main"].runtimeClasspath
     standardInput = System.`in`
+    jvmArgumentProviders.add(NativeLibraryPathArgument(jvmNativeLibs))
+}
+
+// SsfInterruptLevelTest renders a synthetic program through the real host SSF core, so the tests
+// need the host emulator libs on java.library.path too.
+tasks.named<Test>("test") {
     jvmArgumentProviders.add(NativeLibraryPathArgument(jvmNativeLibs))
 }
 
@@ -89,4 +100,8 @@ dependencies {
 
     // GoldenReportToleranceTest — the diff --check tolerance semantics (GoldenCheck.kt in the core).
     testImplementation(libs.junit4)
+    // SsfInterruptLevelTest / PsfHaltTest — drive the SSF and PSF JNI wrappers directly (the core
+    // only exposes them at runtime).
+    testImplementation(projects.cbox.common.player.emulators.ssf.real)
+    testImplementation(projects.cbox.common.player.emulators.psf.real)
 }

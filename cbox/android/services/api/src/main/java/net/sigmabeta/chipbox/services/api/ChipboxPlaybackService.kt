@@ -25,6 +25,8 @@ class ChipboxPlaybackService : MediaLibraryService() {
     private lateinit var sessionPersister: PlaybackSessionPersister
     private lateinit var historyRecorder: PlaybackHistoryRecorder
 
+    // Main, not an injected dispatcher: the Media3 session and its player live on the main looper,
+    // and the framework (not the graph) constructs this service.
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 
     private var session: MediaLibrarySession? = null
@@ -46,7 +48,7 @@ class ChipboxPlaybackService : MediaLibraryService() {
 
         hatchet.i("Starting service...")
 
-        val player = DirectorPlayer(director, this, hatchet)
+        val player = DirectorPlayer(director, this, hatchet, graph.stringProvider())
         val callback = ChipboxLibrarySessionCallback(libraryBrowser, serviceScope, hatchet)
 
         session = MediaLibrarySession.Builder(this, player, callback).build()

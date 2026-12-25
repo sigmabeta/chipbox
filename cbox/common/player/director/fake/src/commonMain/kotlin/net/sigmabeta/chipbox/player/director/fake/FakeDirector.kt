@@ -63,7 +63,7 @@ open class FakeDirector : Director {
                 generatorProducedMs = 0L,
                 playbackSpeed = 1.0f,
                 skipForwardAllowed = false,
-                errorMessage = null,
+                error = null,
             )
         )
         sessionSink.tryEmit(null)
@@ -92,7 +92,7 @@ open class FakeDirector : Director {
             generatorProducedMs = 0L,
             playbackSpeed = 1.0f,
             skipForwardAllowed = false,
-            errorMessage = null,
+            error = null,
         ),
     )
 

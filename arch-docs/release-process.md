@@ -79,7 +79,8 @@ byte reaches the site.
 environment: a called workflow inherits no `env`, so the switch has to be set where the build runs.
 The installers are renamed from jpackage's numeric names to `chipbox-<version>-<arch>.<ext>`
 (`chipbox-nightly-<date>-…` for a nightly); the APKs keep SAGE's own
-`chipbox-<versionName>-<abi>.apk`.
+`chipbox-<versionName>-<abi>.apk`, which SAGE also writes as `chipbox-nightly-<date>-<abi>.apk` for a
+nightly.
 
 ### Why Windows is two jobs
 
@@ -109,9 +110,11 @@ prerelease:
 1. `prepare` (SAGE's `nightly-prepare.yml`) picks the UTC date `YYMMDD` and the tip of `main`, and
    skips when the `nightly` release already points at that commit. `force` builds anyway.
 2. `build` calls `build-dist.yml` with `mode: nightly`, the date and the commit.
-3. `publish` (`nightly-publish.yml`) deletes last night's release, moves the `nightly` tag to the
+3. `check-files` requires the Android, Linux and Windows files. The macOS `.dmg` is optional, because
+   GitHub often has no macOS runner free: without it the nightly is published and the run still ends red.
+4. `publish` (`nightly-publish.yml`) deletes last night's release, moves the `nightly` tag to the
    commit and recreates the release with tonight's assets.
-4. `pages` dispatches the site build so the download page links the new nightly.
+5. `pages` dispatches the site build so the download page links the new nightly.
 
 A nightly installs **beside** the release, never over it:
 
@@ -154,7 +157,7 @@ For a release tag `X` the GitHub release carries (raw files, no zip wrapper):
   `apps/android/README.md`).
 
 A nightly carries the same set with its date as the APK version and `chipbox-nightly-<date>` as the
-installer names.
+prefix of every file name, APKs and mapping included.
 
 The macOS `.dmg` is **Apple Silicon (arm64) only** — `macos-latest` is arm64, so Intel Macs aren't
 covered (a universal build via `lipo`, or an `x86_64` runner, is a follow-up). It ships **unsigned**:
@@ -235,7 +238,7 @@ hardware — especially the desktop installers, whose native `System.loadLibrary
 
 ## Gotchas
 
-- **jpackage needs a full JDK** (not a stripped JBR). CI's Temurin 21 has it; a machine building
+- **jpackage needs a full JDK** (not a stripped JBR). CI's Temurin has it; a machine building
   installers locally needs `-Pchipbox.jvm.jpackageJdk=/path/to/jdk`.
 - **`publish` needs the whole build and the image check green** — a Windows or web-image failure
   skips publish, so a broken build never produces a partial release.
@@ -244,6 +247,6 @@ hardware — especially the desktop installers, whose native `System.loadLibrary
 - **Moving the `nightly` tag across a workflow change can fail.** GitHub refuses a token that would
   publish changes under `.github/workflows` unless the repository allows it, so a night whose commit
   changed the workflows may fail to move the tag; the next night tries again.
-- **Local dry run**: `./gradlew :apps:jvm:packageDeb :apps:jvm:packageRpm
+- **Local dry run**: `./gradlew :apps:jvm:packageReleaseDeb :apps:jvm:packageReleaseRpm
   -Pchipbox.jvm.jpackageJdk=…` builds the Linux installers without touching CI (needs
   `fakeroot`/`rpmbuild`).
