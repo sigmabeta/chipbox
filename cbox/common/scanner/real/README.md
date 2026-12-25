@@ -62,7 +62,8 @@ never report. The bump forced one re-read of every existing library.
 A track with no length from its file or an m3u gets `DEFAULT_LENGTH_MS` and
 `lengthSource = DEFAULT`; any other length is `FILE`, m3u lengths included. Each
 track also gets a `fileStamp`: the size and modified time of its own file and its
-PSF chain files (the archive's, for an extracted RSN member), which lets the
+PSF chain files (the archive's, for an extracted RSN member; empty if any of those times is
+unknown), which lets the
 repository keep a detected length when only other files in the folder changed.
 `RealScanner.version = 3` re-reads every library once to fill both in.
 

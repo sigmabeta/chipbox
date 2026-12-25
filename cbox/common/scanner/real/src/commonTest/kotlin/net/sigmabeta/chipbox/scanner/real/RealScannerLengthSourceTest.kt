@@ -87,6 +87,18 @@ class RealScannerLengthSourceTest {
         assertNotEquals(original, stamp(track, lib, other), "a chain file going missing is a change")
     }
 
+    @Test
+    fun `a file whose modified time is unknown leaves the stamp empty`() = runTest {
+        val track = psf("a.psf", "_lib=b.psflib")
+        val lib = psf("b.psflib", "")
+        suspend fun stamp(vararg files: TestFile) = scan(*files).single { it.path == track.path }.fileStamp
+
+        assertNotEquals("", stamp(track, lib))
+        assertEquals("", stamp(track.copy(modifiedMs = 0), lib))
+        assertEquals("", stamp(track.copy(modifiedMs = -1), lib))
+        assertEquals("", stamp(track, lib.copy(modifiedMs = 0)), "a chain file counts too")
+    }
+
     private suspend fun scan(vararg files: TestFile): List<RawTrack> {
         val repository = CapturingRepository()
         val hatchet = BluntHatchet()

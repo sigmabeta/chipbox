@@ -585,9 +585,15 @@ class RealScanner(
         return joined.encodeToByteArray().toByteString().sha256().hex()
     }
 
-    // Size and mtime of just the files one track plays from. Order matters: a chain is ordered.
+    // Size and mtime of just the files one track plays from, in chain order. Size and time only: a
+    // file swapped for another with the same two looks unchanged. Empty ("not recorded") when any
+    // file's modified time is unknown, since size alone can't show a file is unchanged.
     private fun fileStamp(files: List<LibraryFileInfo>): String =
-        files.joinToString(";") { "${it.sizeBytes}-${it.lastModifiedMs}" }
+        if (files.any { it.lastModifiedMs <= 0L }) {
+            ""
+        } else {
+            files.joinToString(";") { "${it.sizeBytes}-${it.lastModifiedMs}" }
+        }
 
     /**
      * Rewrites every RSN archive's tracks into standalone extracted `.spc` tracks. [trackNumber]
