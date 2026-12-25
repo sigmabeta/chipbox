@@ -481,6 +481,26 @@ static void EMU_CALL badins(struct ARM_STATE *state, uint32 insword) {
 
 #define DATAOP(N) (((N)>>1)&0xF)
 
+// ARM7 shift semantics: LSL/LSR by 32 or more give 0, ASR by 32 or more
+// replicates bit 31, and a rotate by 0 returns the value unchanged. Keeping
+// the shift amount in range also avoids undefined behaviour in the core.
+static EMU_INLINE uint32 arm_lsl(uint32 value, uint32 amount) {
+  return amount >= 32 ? 0 : value << amount;
+}
+
+static EMU_INLINE uint32 arm_lsr(uint32 value, uint32 amount) {
+  return amount >= 32 ? 0 : value >> amount;
+}
+
+static EMU_INLINE uint32 arm_asr(uint32 value, uint32 amount) {
+  return amount >= 32 ? (uint32)((sint32)value >> 31) : (uint32)((sint32)value >> amount);
+}
+
+static EMU_INLINE uint32 arm_ror(uint32 value, uint32 amount) {
+  amount &= 31;
+  return (value >> amount) | (value << ((32 - amount) & 31));
+}
+
 #define DATA_AND (0x0)
 #define DATA_EOR (0x1)
 #define DATA_SUB (0x2)
@@ -599,7 +619,7 @@ static void EMU_CALL insdata##N(struct ARM_STATE *state, uint32 insword) {   \
     if((insword & 0x0FFFF000) == 0x0328F000) {                 \
       uint32 src = IFIELD(0,8);                                \
       uint32 ror = IFIELD(8,4) * 2;                            \
-      src = (src >> ror) | (src << (32-ror));                  \
+      src = arm_ror(src, ror);                                 \
       state->cpsr &=        0x0FFFFFFF;                        \
       state->cpsr |= (src & 0xF0000000);                       \
       return;                                                  \
@@ -607,7 +627,7 @@ static void EMU_CALL insdata##N(struct ARM_STATE *state, uint32 insword) {   \
     if((insword & 0x0FFFF000) == 0x0368F000) {                 \
       uint32 src = IFIELD(0,8);                                \
       uint32 ror = IFIELD(8,4) * 2;                            \
-      src = (src >> ror) | (src << (32-ror));                  \
+      src = arm_ror(src, ror);                                 \
       state->spsr &=        0x0FFFFFFF;                        \
       state->spsr |= (src & 0xF0000000);                       \
       return;                                                  \
@@ -643,29 +663,28 @@ static void EMU_CALL insdata##N(struct ARM_STATE *state, uint32 insword) {   \
             if(shiftby > 32) { c = 0; } else { c = operand2 >> (32-shiftby); } \
             C_TO_CPSR;                                                         \
           }                                                                    \
-          operand2 <<= shiftby;                                                \
+          operand2 = arm_lsl(operand2, shiftby);                               \
           break;                                                               \
         case 1: /* LSR */                                                      \
           if(WRITESTATUS(N) && ISLOGIC(N)) {                                   \
             if(shiftby > 32) { c = 0; } else { c = operand2 >> (shiftby-1); }  \
             C_TO_CPSR;                                                         \
           }                                                                    \
-          operand2 >>= shiftby;                                                \
+          operand2 = arm_lsr(operand2, shiftby);                               \
           break;                                                               \
         case 2: /* ASR */                                                      \
           if(WRITESTATUS(N) && ISLOGIC(N)) {                                   \
             if(shiftby >= 32) { c = operand2 >> 31; } else { c = operand2 >> (shiftby-1); }      \
             C_TO_CPSR;                                                         \
           }                                                                    \
-          operand2 = ((sint32)(((sint32)operand2) >> shiftby));                \
+          operand2 = arm_asr(operand2, shiftby);                               \
           break;                                                               \
         case 3: /* ROR */                                                      \
           if(WRITESTATUS(N) && ISLOGIC(N)) {                                   \
             c = operand2 >> ((shiftby-1)&31);                                  \
             C_TO_CPSR;                                                         \
           }                                                                    \
-          shiftby &= 31;                                                       \
-          operand2 = (operand2 >> shiftby) | (operand2 << (32-shiftby));       \
+          operand2 = arm_ror(operand2, shiftby);                               \
           break;                                                               \
         }                                                                      \
       }                                                                        \
@@ -673,7 +692,7 @@ static void EMU_CALL insdata##N(struct ARM_STATE *state, uint32 insword) {   \
   } else {                                                                     \
     uint32 ror = IFIELD(8,4) * 2;                                              \
     operand2 = IFIELD(0,8);                                                    \
-    operand2 = (operand2 >> ror) | (operand2 << (32 - ror));                   \
+    operand2 = arm_ror(operand2, ror);                                         \
   }                                                                            \
   /*                                                   */                        \
   /* Do stuff depending on the instruction             */                        \
@@ -799,12 +818,11 @@ static void EMU_CALL inssdt##N(struct ARM_STATE *state, uint32 insword) {   \
       shiftby |= ((shiftby == 0) & ((insword & 0x60) != 0)) << 5;           \
       if(shiftby) {                                                         \
         switch(IFIELD(5,2)) {                                               \
-        case 0: /* LSL */ offset <<= shiftby; break;                        \
-        case 1: /* LSR */ offset >>= shiftby; break;                        \
-        case 2: /* ASR */ offset = ((sint32)(((sint32)offset) >> shiftby)); break; \
+        case 0: /* LSL */ offset = arm_lsl(offset, shiftby); break;         \
+        case 1: /* LSR */ offset = arm_lsr(offset, shiftby); break;         \
+        case 2: /* ASR */ offset = arm_asr(offset, shiftby); break;         \
         case 3: /* ROR */                                                   \
-          shiftby &= 31;                                                    \
-          offset = (offset >> shiftby) | (offset << (32-shiftby));          \
+          offset = arm_ror(offset, shiftby);                                \
           break;                                                            \
         }                                                                   \
       }                                                                     \
@@ -1044,6 +1062,46 @@ sint32 EMU_CALL arm_execute(void *state, sint32 cycles, uint8 fiq) {
   if(ARMSTATE->badinsflag) { return -1; }
 
   return 0;
+}
+
+/////////////////////////////////////////////////////////////////////////////
+
+static void EMU_CALL arm_test_advance(void *hwstate, uint32 cycles) {
+  (void)hwstate;
+  (void)cycles;
+}
+
+sint32 EMU_CALL arm_execute_for_test(const uint32 *memory, uint32 memory_words,
+                                     uint32 *regs, uint32 *cpsr) {
+  void *state;
+  struct ARM_MEMORY_MAP map_load[1];
+  struct ARM_MEMORY_MAP map_store[1];
+  sint32 result;
+  int i;
+  if(memory_words == 0 || memory_words > 128 || (memory_words & (memory_words - 1)) != 0) {
+    return -1;
+  }
+  arm_init();
+  state = malloc(arm_get_state_size());
+  if(state == NULL) { return -1; }
+  map_load[0].x = 0;
+  map_load[0].y = 0xFFFFFFFF;
+  map_load[0].type.mask = memory_words * 4 - 1;
+  map_load[0].type.n = ARM_MAP_TYPE_POINTER;
+  map_load[0].type.p = (void*)memory;
+  map_store[0] = map_load[0];
+  arm_clear_state(state);
+  for(i = 0; i < 16; i++) { ARMSTATE->r[i] = regs[i]; }
+  ARMSTATE->cpsr = *cpsr;
+  arm_set_memory_maps(state, map_load, map_store);
+  arm_set_advance_callback(state, arm_test_advance, NULL);
+  result = arm_execute(state, 2, 0);
+  if(result >= 0) {
+    for(i = 0; i < 16; i++) { regs[i] = ARMSTATE->r[i]; }
+    *cpsr = ARMSTATE->cpsr;
+  }
+  free(state);
+  return result;
 }
 
 /////////////////////////////////////////////////////////////////////////////

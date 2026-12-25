@@ -74,6 +74,14 @@ regression, so it is deliberately skipped.
   block live — past the arm64 register budget, spilling seven values to the stack
   and costing ~3% of DSF render time, while SCSP gained nothing from them. The
   host (x86_64) does not spill, so this only shows up on a device.
+- **ARM7 shifts by 32 or more and rotate by 0 in `arm.c`** — data-processing
+  register and immediate shifts and single-data-transfer offsets now use
+  `arm_lsl` / `arm_lsr` / `arm_asr` / `arm_ror` static inline helpers, so LSL
+  and LSR by 32 or more give 0, ASR by 32 or more replicates bit 31, and a
+  rotate by 0 returns the value without shifting by 32 (undefined in C).
+  `arm_execute_for_test` in `arm.c`/`arm.h` and its JNI seam expose one encoded
+  instruction to `SsfArmShiftTest` in `:testing:abrender`; both are chipbox
+  test-seam additions, not upstream code.
 - **DSF ARM fetch-region retention across local branches in `arm.c`** —
   `renew_fetch_region` records `fetchstart` / `fetchvalid`; `branch_pc_changed()`
   keeps a pointer-mapped region across a same-region `B` / `BL` instead of clearing
