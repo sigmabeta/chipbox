@@ -40,6 +40,13 @@ common language. It is a pure types/utilities module: there is **no** matching
   error, not over and with no audio committed yet fails with
   `NO_AUDIO_ERROR_MESSAGE` instead of sealing an empty cache entry; a declared
   end or a stop after committed audio finishes normally.
+- **Loop detection & play length** — `LoopDetector.kt` (`LOOP_DETECTOR_VERSION`,
+  `LoopDetection`, `LoopDetector`): finds a repeating section in a rendered stereo stream by
+  comparing 32 log-spaced band levels in dB over lags, with the answer final once found or after
+  5 minutes (`Searching`, `Found`, `NoLoop`); `onSilentFrames` takes silence by frame count so it
+  fits `RenderCommit.Commit.zeroFramesBefore`. `LoopLength.kt` (`loopPlayLengthMs`) is the pure
+  length rule: intro plus the smallest repeat count of at least 2 that reaches 45 s, in
+  milliseconds without the fade.
 - **Playback errors** — `PlaybackError.kt` (`PlaybackErrorReason`, `PlaybackError`):
   a failure's user-facing reason plus its diagnostic `detail` for logs. The player
   never carries user-facing wording; the UI resolves the reason through the
