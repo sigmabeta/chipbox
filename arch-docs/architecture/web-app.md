@@ -213,9 +213,10 @@ saved snapshot, and reloading a tab restores that snapshot.
   the current track from the top, so the mini-player and Now Playing transport
   are not dead ends (the message clears immediately; the warning icon clears
   when the restarted track reaches `BUFFERING`).
-- The 10 s capacity wait (`CAPACITY_WAIT_TIMEOUT_MS`) stays a **terminal**
+- The 3 s capacity wait (`OUTPUT_WAIT_TIMEOUT_MS`, 2 s below the director's stall
+  guard, which would blame the track and skip it) stays a **terminal**
   speaker error; there is deliberately no in-place retry. By the time it fires
-  the queue is full and `consumed` has stopped advancing for 10 s, so the sink
+  the queue is full and `consumed` has stopped advancing for 3 s, so the sink
   has already had the whole window to make progress — repeating the same wait
   would only keep the consume loop (and the track) hostage while the UI looks
   alive, and a browser-suspended context cannot be resumed without a gesture,

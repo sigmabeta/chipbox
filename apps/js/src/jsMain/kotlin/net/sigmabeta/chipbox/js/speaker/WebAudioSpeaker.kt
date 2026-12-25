@@ -160,7 +160,7 @@ class WebAudioSpeaker(
         val ctx = audioContext
         if (ctx == null || ctx.state != "suspended") return true
         val resumed = try {
-            withTimeoutOrNull(RESUME_WAIT_TIMEOUT_MS) {
+            withTimeoutOrNull(OUTPUT_WAIT_TIMEOUT_MS) {
                 ctx.resume().await("AudioContext.resume")
                 true
             }
@@ -229,20 +229,16 @@ class WebAudioSpeaker(
     private fun isResampling(outputRate: Int): Boolean = resampler != null && currentInputRate != outputRate
 
     override suspend fun awaitSinkCapacity() {
-        val ctx = audioContext
-        // A paused context is expected to make no progress; the next gesture resumes it. Outside
-        // pause, a suspended context means the browser blocked audio — don't wait forever for a
-        // `consumed` message that will never come.
-        if (ctx != null && ctx.state == "suspended") resumeContext(ctx)
+        // One window in two halves: after a blocked main thread or a sleeping tab, the timer can run out
+        // before the `consumed` messages that queued up meanwhile are handled. They are in the second half.
+        val hasCapacity = hasCapacityWithin(OUTPUT_WAIT_TIMEOUT_MS / 2) ||
+            hasCapacityWithin(OUTPUT_WAIT_TIMEOUT_MS / 2)
 
         // Deliberately terminal, with no in-place retry: the queue has been full and the worklet
         // has reported no progress for the whole window, and a browser-suspended context can only
         // be resumed from a user gesture anyway. The director's ERROR + Play recovery restarts the
         // track with a fresh budget and a real gesture behind it (see Director.restartCurrentTrack).
-        val caughtUp = withTimeoutOrNull(CAPACITY_WAIT_TIMEOUT_MS) {
-            consumedOutputFrames.first { consumed -> postedOutputFrames - consumed <= MAX_QUEUE_DEPTH_FRAMES }
-        }
-        if (caughtUp == null) {
+        if (!hasCapacity) {
             val reason = when (audioContext?.state) {
                 "suspended" -> SUSPENDED_REASON
                 "closed" -> "the AudioContext was closed"
@@ -253,6 +249,15 @@ class WebAudioSpeaker(
             // loop; waiting for that cancellation cannot spin or drain the buffer manager.
             awaitCancellation()
         }
+    }
+
+    private suspend fun hasCapacityWithin(timeoutMs: Long): Boolean {
+        // A pause cancels this wait before it suspends the context, so a suspended context here means
+        // the browser blocked audio: no `consumed` message comes unless it can be resumed.
+        audioContext?.let(::resumeContext)
+        return withTimeoutOrNull(timeoutMs) {
+            consumedOutputFrames.first { consumed -> postedOutputFrames - consumed <= MAX_QUEUE_DEPTH_FRAMES }
+        } != null
     }
 
     override fun flushSink() {
@@ -510,12 +515,10 @@ class WebAudioSpeaker(
         /** Backstop around the full (initial + retry) preparation while the consume loop waits. */
         const val READY_WAIT_TIMEOUT_MS = 12_000L
 
-        /** How long a suspended context may take to resume. Well below the director's stall guard, which
-         *  would blame the track and skip it: the generator falls silent soon after the speaker does. */
-        const val RESUME_WAIT_TIMEOUT_MS = STALL_TIMEOUT_MS - 2_000L
-
-        /** How long a full worklet queue may stay full before the sink is considered stalled. */
-        const val CAPACITY_WAIT_TIMEOUT_MS = 10_000L
+        /** How long a suspended context may take to resume, and a full worklet queue may stay full, before
+         *  the sink is considered stalled. Well below the director's stall guard, which would blame the
+         *  track and skip it: the generator falls silent as soon as the speaker stops taking buffers. */
+        const val OUTPUT_WAIT_TIMEOUT_MS = STALL_TIMEOUT_MS - 2_000L
 
         // Target queue depth in OUTPUT (context-rate) frames — ~1 second at 48 kHz. Large enough
         // that the worklet has audio to play through significant main-thread stalls (e.g. Coil image
