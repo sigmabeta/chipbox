@@ -11,6 +11,12 @@ import net.sigmabeta.chipbox.player.director.real.RealDirector.StartStage
 
 // What can be asked of a [Model], and the changes to it that requests and events share.
 
+/** A [Model.lastRenderProgressMs] below any the generator reports. */
+internal const val NOT_OPENED = -1L
+
+/** Whether the generator has reported something of the current track, so that it has its file open. */
+internal fun Model.isOpened(): Boolean = lastRenderProgressMs != NOT_OPENED
+
 internal fun Model.with(vararg effects: Effect): Pair<Model, List<Effect>> = this to effects.asList()
 
 internal fun PlayerState.hasActiveAudio(): Boolean = when (this) {
@@ -64,6 +70,7 @@ internal fun Model.cutTo(position: Int): Model = copy(
     resumeWhenLoaded = false,
     restored = false,
     sourceLoaded = false,
+    lastRenderProgressMs = NOT_OPENED,
     renderFinished = false,
     unheardFromMs = 0L.takeIf { playback.state.hasActiveAudio() },
 )

@@ -55,7 +55,8 @@ internal class PlaybackReducer(private val hatchet: Hatchet) {
      * The generator is waiting on the writer to render past the play cursor (e.g. an uncached
      * seek). Treat an advancing watermark as liveness: re-arm the stall watchdog whenever
      * [GeneratorEvent.Rendering.cachedMs] climbs, and leave it running (counting down) when it
-     * doesn't — so a wedged render trips the guard but a slow-but-progressing one never does.
+     * doesn't — so a wedged render trips the guard but a slow-but-progressing one never does. The
+     * first one says that the track is open, which ends the longer time it had for that.
      * Also surface the growing cache to the now-playing UI.
      */
     private fun reduceGeneratorRendering(
@@ -84,7 +85,7 @@ internal class PlaybackReducer(private val hatchet: Hatchet) {
 
         // A new track is loading: we now expect audio, so start guarding for a stall and reset the
         // render-progress mark this track will be measured against.
-        val armed = m.copy(lastRenderProgressMs = 0L, startStage = StartStage.NONE)
+        val armed = m.copy(lastRenderProgressMs = NOT_OPENED, startStage = StartStage.NONE)
 
         // Already mid-playback (audio flowing) or mid-buffer (starved), or paused with the previous
         // track still to be heard: a track change is in flight. Don't force a state — the speaker

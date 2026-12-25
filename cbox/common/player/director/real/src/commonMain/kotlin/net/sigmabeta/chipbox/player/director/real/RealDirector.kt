@@ -45,10 +45,11 @@ import net.sigmabeta.sage.logging.Hatchet
 
 private const val SKIP_BACK_THRESHOLD_MS = 3_000L
 
-/** How long reading one track may take before it counts as failed. Far longer than a slow server
- *  needs for a single row, since the only alternative to a wrong error here is waiting forever: the
- *  browser's HTTP client has no timeout of its own. */
-private const val TRACK_READ_TIMEOUT_MS = 15_000L
+/** How long one track may take to be read from the library, or opened by the generator, before it
+ *  counts as failed. Far longer than a slow server or a sleeping network drive needs, since the only
+ *  alternative to a wrong error here is waiting forever: the browser's HTTP client has no timeout of
+ *  its own, and neither does a file read. */
+private const val TRACK_LOAD_TIMEOUT_MS = 15_000L
 
 private const val MILLIS_PER_SECOND = 1_000L
 
@@ -144,7 +145,8 @@ class RealDirector(
         /** Generator errors since the last successful audio emission; drives the give-up cutoff. */
         val consecutiveFailures: Int,
         /** Highest render watermark (ms) seen for the current track, so a render that's still
-         *  advancing (healthy uncached seek) can be told apart from a wedged one. */
+         *  advancing (healthy uncached seek) can be told apart from a wedged one. [NOT_OPENED] until
+         *  the generator reports anything of the track: it may still be reading its file. */
         val lastRenderProgressMs: Long,
         /** An offset (ms) to start the current track at, once there is a source to seek in and playback
          *  is wanted: the saved one of a restored session, or a seek made while paused or loading.
@@ -201,7 +203,7 @@ class RealDirector(
         session = null,
         setlist = null,
         consecutiveFailures = 0,
-        lastRenderProgressMs = 0L,
+        lastRenderProgressMs = NOT_OPENED,
     )
 
     /** The I/O a reducer asks for. Reducers return these instead of performing them, so they stay
@@ -222,13 +224,12 @@ class RealDirector(
         data class ReadTrack(val trackId: Long) : Effect
     }
 
-    /** The [STALL_TIMEOUT_MS] timer. Re-armed on every progress signal (audio produced, or the
+    /** The stall timer ([stallTimeoutMs]). Re-armed on every progress signal (audio produced, or the
      *  render watermark advancing); fires only if the generator goes silent for the whole window
      *  while audio is meant to be flowing. Disarmed while paused, stopped, ending or idle. A re-arm
      *  only moves its deadline, so the per-buffer progress signals launch and cancel nothing. */
     private val stallWatchdog = StallWatchdog(
         scope = directorScope,
-        timeoutMs = STALL_TIMEOUT_MS,
         nowMs = stallClockMs,
         onStall = ::reportStall,
     )
@@ -934,16 +935,21 @@ class RealDirector(
         // generator its file yet either, which isn't a stall. Nor is a generator still closing the track
         // before.
         val isGuarded = model.playback.state.expectsAudioFlow() && trackRead?.isActive != true && liveRender != null
-        if (isGuarded) stallWatchdog.arm() else stallWatchdog.disarm()
+        if (isGuarded) stallWatchdog.arm(stallTimeoutMs()) else stallWatchdog.disarm()
     }
 
+    /** How long the generator may go without progress. Reading and opening a track's file can take a
+     *  slow drive or server a while, and nothing is reported meanwhile. */
+    private fun stallTimeoutMs(): Long = if (model.isOpened()) STALL_TIMEOUT_MS else TRACK_LOAD_TIMEOUT_MS
+
     private suspend fun reportStall() {
+        val timeoutMs = stallTimeoutMs()
         hatchet.w(
-            "Generator made no progress for $STALL_TIMEOUT_MS ms; " +
+            "Generator made no progress for $timeoutMs ms; " +
                 "treating the current track as stalled."
         )
         val stall = GeneratorEvent.Error(
-            "Playback stalled: no audio for ${STALL_TIMEOUT_MS / MILLIS_PER_SECOND} seconds.",
+            "Playback stalled: no audio for ${timeoutMs / MILLIS_PER_SECOND} seconds.",
             PlaybackErrorReason.STALLED,
         )
         internalInputs.emit(Input.Gen(stall, liveRender))
@@ -1290,7 +1296,7 @@ class RealDirector(
      *  the browser's HTTP client because it is the player that can't leave the last track's name on
      *  screen: other reads may take as long as they need. */
     private suspend fun getTrack(id: Long): Track? = try {
-        withTimeoutOrNull(TRACK_READ_TIMEOUT_MS) {
+        withTimeoutOrNull(TRACK_LOAD_TIMEOUT_MS) {
             repository.getTrack(id, withArtists = true, withGame = true)
         }
     } catch (e: CancellationException) {
