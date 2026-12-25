@@ -33,7 +33,8 @@ Implementation notes worth knowing before touching it:
   come back would then park the consume loop.
 - **`drain()`** must never suspend (it runs in the seek path). It discards what is queued at
   any rate, also while `setSampleRate` runs.
-- `RealBufferManagerTest.kt` (`commonTest`) covers the pooling, rate changes, drain and reset.
+- `RealBufferManagerTest.kt` (`commonTest`) covers the pooling, rate changes, drain and reset,
+  and `RealBufferManagerThreadsTest.kt` (`jvmTest`) a producer and a consumer on their own threads.
 
 ## Why depend on this module
 
@@ -59,5 +60,5 @@ In production this construction and the multi-interface binding happen in
 
 - **Plugin:** `sage.kmp` + `sage.kmp.js` + `chipbox.kmp.test`
 - **Targets:** Android + JVM; JS (Node) when built with `-Psage.js`
-- **Source set:** `commonMain` (+ `commonTest`)
+- **Source set:** `commonMain` (+ `commonTest`, `jvmTest`)
 - **SAGE/module dependencies:** `:cbox:common:player:buffer:api` (`api`), `:cbox:common:player:common:api`, `sage.common.logging`
