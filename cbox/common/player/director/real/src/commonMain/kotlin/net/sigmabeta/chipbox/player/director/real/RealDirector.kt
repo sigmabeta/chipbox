@@ -1317,11 +1317,11 @@ class RealDirector(
             // Undo a duck() (no-op if we weren't ducked).
             speaker.setDucked(false)
             when {
-                // Restart the consume loop if anything stopped it (no-op if it's already running).
-                model.playback.state != PlayerState.PAUSED -> speaker.play()
-
                 // Counterpart to a focus-loss pause. A pause the user asked for stays.
-                model.pausedForFocus -> resume()
+                model.playback.state == PlayerState.PAUSED -> if (model.pausedForFocus) resume()
+
+                // Restart the consume loop if anything stopped it (no-op if it's already running).
+                model.playback.state.hasActiveAudio() -> speaker.play()
             }
         }
     }

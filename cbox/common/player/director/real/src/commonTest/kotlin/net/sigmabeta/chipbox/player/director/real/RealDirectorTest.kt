@@ -1143,7 +1143,9 @@ class RealDirectorTest {
 
     @Test
     fun `resumeFocus undoes duck and starts the speaker again`() = runTest {
-        val (director, _, speaker, _) = newDirector(emptyList())
+        val (director, gen, speaker, _) = newDirector(listOf(track1))
+        director.request(SessionRequest.Start(setlistSession(listOf(1L))))
+        gen.emit(GeneratorEvent.Loading(1L))
         director.request(SessionRequest.Duck)
         director.request(SessionRequest.ResumeFocus)
         assertEquals(listOf(true, false), speaker.setDuckedCalls)
