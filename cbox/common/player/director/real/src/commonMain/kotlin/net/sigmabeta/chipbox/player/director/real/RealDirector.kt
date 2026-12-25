@@ -674,7 +674,6 @@ class RealDirector(
                 setlist = setlist,
                 setlistSlotIds = mintSlotIds(setlist.size),
                 consecutiveFailures = 0,
-                startStage = StartStage.LOADING,
                 // The audio output may have failed while the list was read; this is a fresh attempt.
                 playback = model.playback.copy(error = null),
             ).cutTo(startingPosition),
@@ -768,7 +767,6 @@ class RealDirector(
                 setlist = setlist,
                 setlistSlotIds = mintSlotIds(setlist.size),
                 consecutiveFailures = 0,
-                startStage = StartStage.LOADING,
             )
                 .cutTo(startingPosition)
                 .copy(pendingResumeMs = positionMs.coerceAtLeast(0L), restored = true)
@@ -906,7 +904,6 @@ class RealDirector(
         commit(
             model.cutTo(position).copy(
                 consecutiveFailures = 0,
-                startStage = StartStage.LOADING,
                 unheardFromMs = 0L,
                 // A restart supersedes the error that ended the previous attempt: clear it up front
                 // so the mini-player warning goes away as soon as the user taps play.
@@ -1025,7 +1022,6 @@ class RealDirector(
         commit(
             model.cutTo(position)
                 .copy(
-                    startStage = StartStage.LOADING,
                     pendingResumeMs = positionMs,
                     resumeWhenLoaded = !isPaused,
                     restored = model.restored,
@@ -1096,7 +1092,6 @@ class RealDirector(
         commit(
             model.cutTo(position)
                 .copy(
-                    startStage = StartStage.LOADING,
                     pausedForFocus = model.pausedForFocus && nextState == PlayerState.PAUSED,
                     restored = model.restored && nextState == PlayerState.PAUSED,
                 )

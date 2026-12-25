@@ -200,6 +200,41 @@ class RealDirectorHandOverTest {
         harness.release()
     }
 
+    @Test
+    fun `after an error skip the position is the new track's while the old one is still heard`() = runTest {
+        val (harness, closing) = slowGenerator()
+        harness.startPlaying(1L, 2L)
+        harness.speaker.currentPositionMsValue = 45_000L
+        harness.emit(SpeakerEvent.Playing(45_000L))
+
+        harness.emit(GeneratorEvent.Error("emulator crashed"))
+        harness.emit(SpeakerEvent.Playing(45_000L))
+        assertEquals(0L, harness.playback().position)
+
+        closing.complete(Unit)
+        harness.load(2L)
+        assertEquals(0L, harness.playback().position)
+        harness.release()
+    }
+
+    @Test
+    fun `the track after a cold start's failure is on screen though it is paused and sought first`() = runTest {
+        val harness = DirectorHarness(this)
+        harness.request(SessionRequest.Start(setlistSession(listOf(1L, 2L))))
+        harness.emit(GeneratorEvent.Loading(1L))
+        harness.emit(GeneratorEvent.Error("emulator crashed"))
+        harness.load(2L)
+
+        harness.request(SessionRequest.Pause)
+        harness.request(SessionRequest.Seek(30_000L))
+        harness.request(SessionRequest.Play)
+        harness.emit(SpeakerEvent.Playing(30_000L))
+
+        assertEquals(PlayerState.PLAYING, harness.state())
+        assertEquals(2L, harness.metadataTrackId())
+        harness.release()
+    }
+
     // ---- what the old output still reports ----
 
     @Test

@@ -53,12 +53,13 @@ internal fun Model.soughtTo(positionMs: Long): Model =
 /**
  * This model with playback directed at [position] in its setlist: that track is both what the
  * generator renders and what is heard next, so the audible slot moves with it immediately (no
- * waiting on a speaker track-change). A restore offset or a finished render belonged to the
- * track being left.
+ * waiting on a speaker track-change), and it is yet to load: until it has, what the speaker reports is
+ * about the track being left, as a restore offset or a finished render was.
  */
 internal fun Model.cutTo(position: Int): Model = copy(
     session = session?.copy(currentPosition = position),
     audibleSlotId = setlistSlotIds?.getOrNull(position),
+    startStage = StartStage.LOADING,
     pendingResumeMs = null,
     resumeWhenLoaded = false,
     restored = false,

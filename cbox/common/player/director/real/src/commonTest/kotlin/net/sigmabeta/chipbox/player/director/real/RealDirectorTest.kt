@@ -1054,8 +1054,6 @@ class RealDirectorTest {
         gen.emit(GeneratorEvent.Loading(1L))
         assertEquals(PlayerState.BUFFERING, director.playbackState().first().state)
         gen.emit(GeneratorEvent.Emitting(producedMs = 100L, trackId = 1L))
-        // A distinct position: the speaker event flow is distinctUntilChanged, so repeating the
-        // earlier Playing(0) would be dropped before the director sees it.
         speaker.emit(SpeakerEvent.Playing(500L))
 
         val playing = director.playbackState().first { it.state == PlayerState.PLAYING }
