@@ -233,54 +233,6 @@ class RealDirectorOverlapTest {
         harness.release()
     }
 
-    @Test
-    fun `a seek back right after one past the end stays on the track`() = runTest {
-        val harness = harnessAtTheEndOf(listOf(1L, 2L))
-
-        harness.request(SessionRequest.Seek(30_000L))
-        harness.emit(GeneratorEvent.TrackChange)
-        runCurrent()
-        harness.load(1L)
-        runCurrent()
-
-        harness.assertOnTrack(1L)
-        assertEquals(30_000L, harness.generator.seekCalls.last())
-        assertEquals(30_000L, harness.playback().position)
-        harness.emit(SpeakerEvent.Playing(30_000L))
-        runCurrent()
-        assertEquals(PlayerState.PLAYING, harness.state())
-        harness.release()
-    }
-
-    @Test
-    fun `a seek back right after one past the end of the last track does not stop`() = runTest {
-        val harness = harnessAtTheEndOf(listOf(1L))
-        harness.emit(SpeakerEvent.Buffering(0L))
-        runCurrent()
-
-        harness.request(SessionRequest.Seek(30_000L))
-        harness.emit(GeneratorEvent.TrackChange)
-        runCurrent()
-        harness.load(1L)
-        runCurrent()
-        harness.emit(SpeakerEvent.Playing(30_000L))
-        runCurrent()
-
-        assertEquals(PlayerState.PLAYING, harness.state())
-        assertEquals(30_000L, harness.generator.seekCalls.last())
-        harness.release()
-    }
-
-    /** The first of [ids] was just sought past its end, which the generator has yet to report. */
-    private suspend fun TestScope.harnessAtTheEndOf(ids: List<Long>): DirectorHarness {
-        val harness = DirectorHarness(this, queueingDispatcher = StandardTestDispatcher(testScheduler))
-        runCurrent()
-        harness.startPlayingQueued(*ids.toLongArray())
-        harness.request(SessionRequest.Seek(90_000L))
-        runCurrent()
-        return harness
-    }
-
     // ---- pause and play in quick succession ----
 
     @Test
@@ -802,38 +754,6 @@ class RealDirectorOverlapTest {
     }
 
     @Test
-    fun `what the speaker plays while it is told to seek isn't the target`() = runTest {
-        val buffers = QueuedBuffers()
-        val writing = CompletableDeferred<Unit>()
-        // The speaker has a thread of its own: here, it runs in the middle of the director's call.
-        val speaker = PlayingSpeaker(buffers, UnconfinedTestDispatcher(testScheduler), positionMs = 5_000L)
-        val harness = DirectorHarness(
-            scope = this,
-            queueingDispatcher = StandardTestDispatcher(testScheduler),
-            wrapSpeaker = {
-                object : Speaker by speaker {
-                    override suspend fun seek() {
-                        writing.complete(Unit)
-                        speaker.seek()
-                    }
-                }
-            },
-        )
-        runCurrent()
-        harness.startPlayingQueued(1L)
-        buffers.writing = writing
-        buffers.queue(trackId = 1L, frameIndex = 2_048L)
-        runCurrent()
-
-        harness.request(SessionRequest.Seek(30_000L))
-        runCurrent()
-
-        assertEquals(30_000L, harness.playback().position)
-        harness.release()
-        speaker.release()
-    }
-
-    @Test
     fun `a track change reported just before a seek still shows the track`() = runTest {
         val harness = DirectorHarness(this, queueingDispatcher = StandardTestDispatcher(testScheduler))
         runCurrent()
@@ -870,15 +790,5 @@ class RealDirectorOverlapTest {
         buffers.queue(trackId = 1L, frameIndex = 2_048L)
         runCurrent()
         return harness to writing
-    }
-
-    /** [DirectorHarness.startPlaying] on a dispatcher that queues. */
-    private suspend fun DirectorHarness.startPlayingQueued(vararg ids: Long) {
-        request(SessionRequest.Start(setlistSession(ids.toList())))
-        scheduler.runCurrent()
-        load(ids.first())
-        scheduler.runCurrent()
-        emit(SpeakerEvent.Playing(0L))
-        scheduler.runCurrent()
     }
 }

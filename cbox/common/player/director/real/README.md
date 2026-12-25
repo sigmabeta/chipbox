@@ -29,6 +29,7 @@ covers pausing at every stage of a load and the audio-focus rules;
 `RealDirectorOverlapTest` covers requests and
 events that arrive while an earlier one is still under way, and seeks before a track has loaded;
 `RealDirectorEndedTitleTest` covers the title of a session that ends before its track is heard;
+`RealDirectorSeekTest` covers seeks that cross with what is reported of the audio before them;
 `RealDirectorHandOverTest` covers leaving a track whose source is slow to close, and what the old render and output still
 report, and a source that never closes; `RealDirectorRenderAheadTest` covers failures and repeated tracks while the generator is a
 track ahead; `RealDirectorStallTest` covers how long a track may take to open; `RealDirectorSlowOutputTest` covers an output that is slow to start, or never does; `RealDirectorBlockedAudioTest` covers where play goes on after the browser blocked audio; `RealDirectorRestoreFailureTest` runs the real persister over the director for restored tracks that fail;
