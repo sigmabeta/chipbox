@@ -445,6 +445,10 @@ class WebAudioSpeaker(
             // Its worklet took the queue with it, and mustn't report on the next one's.
             clockPosition.onClockReplaced(existing.currentTime)
             forgetQueue()
+            // An attempt to start the old context may still be waiting, and its failure would count as the
+            // new one's.
+            initJob?.cancel()
+            initJob = null
             workletPort?.onmessage = null
             audioContext = null
             workletNode = null
