@@ -127,7 +127,7 @@ internal class PlaybackReducer(private val hatchet: Hatchet) {
                     generatorProducedMs = 0L,
                     cachedMs = 0L,
                 ),
-            ).with(Effect.ReadTrack(event.trackId))
+            ).showing(event.trackId)
         }
 
         hatchet.i(
@@ -140,7 +140,7 @@ internal class PlaybackReducer(private val hatchet: Hatchet) {
                 generatorProducedMs = 0L,
                 cachedMs = 0L,
             ),
-        ).with(Effect.ArmWatchdog, Effect.ReadTrack(event.trackId))
+        ).showing(event.trackId, Effect.ArmWatchdog)
     }
 
     /** Whether a track now loading is behind audio still being heard (or resumed), so that the
@@ -368,9 +368,13 @@ internal class PlaybackReducer(private val hatchet: Hatchet) {
     }
 
     /** Whether the speaker crossed into a track of the queue being left: it plays on while the next
-     *  session's list is read, and until it is cut over to the track a jump went to. */
-    private fun isStale(m: Model, event: SpeakerEvent.TrackChange): Boolean =
-        m.startStage == StartStage.RESOLVING || (m.unheardFromMs != null && event.trackId != audibleTrackId(m))
+     *  session's list is read, and until it is cut over to the track a jump went to. Once the generator is
+     *  past that track too, another one is what follows a seek to its very end. */
+    private fun isStale(m: Model, event: SpeakerEvent.TrackChange): Boolean {
+        val isGeneratorOnAudible = m.audibleSlotId == currentSlotId(m)
+        return m.startStage == StartStage.RESOLVING ||
+            (m.unheardFromMs != null && isGeneratorOnAudible && event.trackId != audibleTrackId(m))
+    }
 
     private fun reduceSpeakerBuffering(m: Model): Pair<Model, List<Effect>> = when (m.playback.state) {
         PlayerState.ENDING -> reduceTailPlayed(m)
@@ -428,12 +432,16 @@ internal class PlaybackReducer(private val hatchet: Hatchet) {
      *  (which drives the setlist's "now playing" highlight) to match what's actually audible now, and
      *  read the track to show. State follows the speaker's Playing/Buffering flow, not metadata: a
      *  TrackChange is always immediately followed by a Playing event that flips BUFFERING -> PLAYING.
-     *  The same track again (a repeat, or its next copy in the queue) is on screen already. */
+     *  The same track again (a repeat, its next copy in the queue, or a seek back to its start) is on
+     *  screen already. */
     private fun reduceSpeakerTrackChange(m: Model, newTrackId: Long): Pair<Model, List<Effect>> {
         val crossed = m.copy(audibleSlotId = m.nextAudibleSlot(newTrackId))
-        val isSameTrackAgain = m.unheardFromMs == null && newTrackId == audibleTrackId(m)
-        return if (isSameTrackAgain) crossed.with() else crossed.with(Effect.ReadTrack(newTrackId))
+        return if (newTrackId == m.shownTrackId) crossed.with() else crossed.showing(newTrackId)
     }
+
+    /** This model with [trackId]'s details asked for, after [effects]. */
+    private fun Model.showing(trackId: Long, vararg effects: Effect): Pair<Model, List<Effect>> =
+        copy(shownTrackId = trackId).with(*effects, Effect.ReadTrack(trackId))
 
     /** The answer to [Effect.ReadTrack]. A session that ended in an error meanwhile still shows which
      *  track it ended on, but doesn't fail twice. */

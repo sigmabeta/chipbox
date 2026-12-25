@@ -33,7 +33,9 @@ class BaseSpeakerTrackChangeTest {
     }
 
     @Test
-    fun `a seek back to the start is not a track change`() = runTest {
+    fun `a track starting right after a seek is a track change`() = runTest {
+        // The speaker can't tell a seek back to the start from one past the end of a track that the
+        // next copy of it follows. The director can.
         val speaker = newSpeaker()
         speaker.play()
         speaker.buffers.queue(trackId = 1L, frameIndex = 0L)
@@ -41,8 +43,9 @@ class BaseSpeakerTrackChangeTest {
 
         speaker.seek()
         speaker.buffers.queue(trackId = 1L, frameIndex = 0L)
+        speaker.buffers.queue(trackId = 1L, frameIndex = 2_048L)
 
-        assertEquals(emptyList(), speaker.trackChanges)
+        assertEquals(listOf(1L), speaker.trackChanges)
         speaker.release()
     }
 
@@ -55,6 +58,31 @@ class BaseSpeakerTrackChangeTest {
         speaker.buffers.queue(trackId = 2L, frameIndex = 2_048L)
 
         assertEquals(listOf(2L), speaker.trackChanges)
+        speaker.release()
+    }
+
+    @Test
+    fun `a seek within a track is not a track change`() = runTest {
+        val speaker = newSpeaker()
+        speaker.play()
+        speaker.buffers.queue(trackId = 1L, frameIndex = 0L)
+
+        speaker.seek()
+        speaker.buffers.queue(trackId = 1L, frameIndex = 40_960L)
+
+        assertEquals(emptyList(), speaker.trackChanges)
+        speaker.release()
+    }
+
+    @Test
+    fun `a seek past the end of a track switched to goes on with the next one`() = runTest {
+        val speaker = newSpeaker()
+        speaker.switchTo(2L)
+
+        speaker.seek()
+        speaker.buffers.queue(trackId = 3L, frameIndex = 0L)
+
+        assertEquals(listOf(3L), speaker.trackChanges)
         speaker.release()
     }
 

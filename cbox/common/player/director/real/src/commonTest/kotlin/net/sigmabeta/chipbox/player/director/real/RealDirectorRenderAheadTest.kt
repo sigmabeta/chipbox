@@ -143,4 +143,79 @@ class RealDirectorRenderAheadTest {
         assertEquals(listOf(true, false, false), harness.director.setlistState().first().map { it.active })
         harness.release()
     }
+
+    // ---- seeking past the end of a track ----
+
+    @Test
+    fun `a seek to the very end of a track goes on in the next one`() = runTest {
+        val harness = DirectorHarness(this)
+        harness.startPlaying(1L, 2L, 3L)
+
+        harness.seekToTheEndAndCrossInto(2L)
+
+        harness.assertOnTrack(2L)
+        assertEquals(2L, harness.metadataTrackId())
+        harness.request(SessionRequest.Seek(10_000L))
+        assertEquals(listOf(1L, 2L), harness.generator.startTrackCalls, "the seek is in the open track")
+        harness.release()
+    }
+
+    @Test
+    fun `a seek to the very end of a track goes on in its next copy`() = runTest {
+        val harness = DirectorHarness(this)
+        harness.startPlaying(1L, 1L)
+
+        harness.seekToTheEndAndCrossInto(1L)
+
+        assertEquals(listOf(false, true), harness.director.setlistState().first().map { it.active })
+        harness.release()
+    }
+
+    @Test
+    fun `a seek to the very end of the queue goes on at its start with repeat-all`() = runTest {
+        val harness = DirectorHarness(this)
+        harness.startPlaying(1L, 2L, position = 1)
+        harness.request(SessionRequest.SetRepeatMode(RepeatMode.ALL))
+
+        harness.seekToTheEndAndCrossInto(1L)
+
+        harness.assertOnTrack(1L)
+        assertEquals(1L, harness.metadataTrackId())
+        harness.release()
+    }
+
+    @Test
+    fun `a seek to the very end of a repeated track stays on its copy`() = runTest {
+        val harness = DirectorHarness(this)
+        harness.startPlaying(1L, 1L)
+        harness.request(SessionRequest.SetRepeatMode(RepeatMode.ONE))
+
+        harness.seekToTheEndAndCrossInto(1L)
+
+        assertEquals(listOf(true, false), harness.director.setlistState().first().map { it.active })
+        harness.release()
+    }
+
+    @Test
+    fun `going back to the start of a track doesn't read its details again`() = runTest {
+        val harness = DirectorHarness(this)
+        harness.startPlaying(1L, 2L)
+        harness.library.onGetTrack = { throw IllegalStateException("Failed to fetch") }
+
+        harness.request(SessionRequest.Seek(0L))
+        harness.emit(SpeakerEvent.TrackChange(1L))
+        harness.emit(SpeakerEvent.Playing(0L))
+
+        assertEquals(PlayerState.PLAYING, harness.state())
+        harness.release()
+    }
+
+    /** The generator has nothing left of the current track, so the first the speaker gets is [next]. */
+    private suspend fun DirectorHarness.seekToTheEndAndCrossInto(next: Long) {
+        request(SessionRequest.Seek(60_000L))
+        emit(GeneratorEvent.TrackChange)
+        load(next)
+        emit(SpeakerEvent.TrackChange(next))
+        emit(SpeakerEvent.Playing(0L))
+    }
 }

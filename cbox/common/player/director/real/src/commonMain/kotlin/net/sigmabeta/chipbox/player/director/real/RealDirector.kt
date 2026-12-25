@@ -178,6 +178,9 @@ class RealDirector(
          *  over or sought: its play head, and its track changes, still belong to what it played
          *  before. Null when there was no audio to cut over from. */
         val unheardFromMs: Long? = null,
+        /** The track whose details were last asked for, so that they aren't read again when it starts
+         *  over. Null once playback is directed at a track, until that one loads. */
+        val shownTrackId: Long? = null,
     )
 
     /** See [Model.startStage]. */
