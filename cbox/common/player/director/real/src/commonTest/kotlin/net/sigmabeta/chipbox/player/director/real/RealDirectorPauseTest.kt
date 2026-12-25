@@ -357,6 +357,58 @@ class RealDirectorPauseTest {
         harness.release()
     }
 
+    // ---- a restored session that is still loading ----
+
+    @Test
+    fun `skipping forward while a restored session loads stays paused`() = runTest {
+        val harness = DirectorHarness(this)
+        harness.request(SessionRequest.Restore(setlistSession(listOf(1L, 2L, 3L), 1), positionMs = 30_000L))
+
+        harness.request(SessionRequest.SkipForward)
+        harness.load(3L)
+
+        harness.assertWaitsPausedOn(3L)
+        harness.release()
+    }
+
+    @Test
+    fun `skipping back while a restored session loads stays paused`() = runTest {
+        val harness = DirectorHarness(this)
+        harness.request(SessionRequest.Restore(setlistSession(listOf(1L, 2L, 3L), 1), positionMs = 1_000L))
+
+        harness.request(SessionRequest.SkipBack)
+        harness.load(1L)
+
+        harness.assertWaitsPausedOn(1L)
+        harness.release()
+    }
+
+    @Test
+    fun `picking a queued track while a restored session loads plays it`() = runTest {
+        val harness = DirectorHarness(this)
+        harness.request(SessionRequest.Restore(setlistSession(listOf(1L, 2L, 3L), 1), positionMs = 30_000L))
+
+        harness.request(SessionRequest.PlayPosition(2))
+        harness.load(3L)
+        harness.emit(SpeakerEvent.Playing(0L))
+
+        assertEquals(PlayerState.PLAYING, harness.state())
+        assertEquals(3L, harness.metadataTrackId())
+        harness.release()
+    }
+
+    private suspend fun DirectorHarness.assertWaitsPausedOn(trackId: Long) {
+        assertEquals(PlayerState.PAUSED, state())
+        assertEquals(listOf(trackId), activeTrackIds())
+        assertEquals(trackId, metadataTrackId())
+        assertEquals(0L, playback().position)
+        assertEquals(0, speaker.playCalls)
+        assertEquals(speaker.switchToCalls.size, speaker.pauseCalls, "a cut-over starts the speaker; pause it again")
+
+        request(SessionRequest.Play)
+        assertEquals(PlayerState.PLAYING, state())
+    }
+
     /** The tail plays, no stall is reported however long it takes, and draining it ends the session. */
     private suspend fun DirectorHarness.assertPlaysOutTheTail() {
         assertEquals(PlayerState.ENDING, state())

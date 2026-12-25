@@ -1077,17 +1077,18 @@ class RealDirector(
      * which would misattribute the stuck track's failure to the jumped-to track — then cuts the
      * speaker over, discarding the outgoing track's queued audio.
      *
-     * A paused session stays paused on the new track, unless [play] says the jump was itself a
-     * request to play.
+     * A paused session stays paused on the new track, and so does a restored one still on its way to
+     * PAUSED, unless [play] says the jump was itself a request to play.
      */
     private fun switchToTrack(position: Int, play: Boolean = false) {
         cancelStallWatchdog()
         val state = model.playback.state
+        val isPaused = state == PlayerState.PAUSED || (model.startStage == StartStage.LOADING && model.isHeld())
         val nextState = when {
             // The old track's tail is gone, so its running dry must not end the session.
             state == PlayerState.ENDING -> PlayerState.BUFFERING
 
-            play && state == PlayerState.PAUSED -> PlayerState.BUFFERING
+            isPaused -> if (play) PlayerState.BUFFERING else PlayerState.PAUSED
 
             else -> state
         }
