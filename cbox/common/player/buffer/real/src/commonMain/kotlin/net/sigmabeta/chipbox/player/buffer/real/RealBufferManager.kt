@@ -1,14 +1,12 @@
 package net.sigmabeta.chipbox.player.buffer.real
 
+import kotlin.concurrent.Volatile
 import kotlin.concurrent.atomics.AtomicInt
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
 import kotlinx.coroutines.channels.Channel
-import kotlinx.coroutines.channels.ClosedReceiveChannelException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.filterNotNull
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import net.sigmabeta.chipbox.player.buffer.AudioBuffer
 import net.sigmabeta.chipbox.player.buffer.BufferDebugInfo
@@ -28,7 +26,14 @@ import net.sigmabeta.sage.logging.Hatchet
  * Production buffer manager. Backs the queue with two bounded coroutine [Channel]s — one of
  * empty arrays for the producer to fill, one of full [AudioBuffer]s for the consumer to drain.
  *
- * Pool size is chosen so the queue holds [BUFFER_LENGTH_MILLIS] worth of audio at the active
+ * Only the empty arrays belong to a sample rate: [setSampleRate] replaces their [Pool]. The full
+ * buffers go through one queue for the manager's lifetime, and each says its own rate. So what was
+ * queued before a rate change is still played, in order, and [drain] and [reset] find everything there
+ * is to discard in one place, however the rate changes meanwhile. The consumer never looks at the pool
+ * to get its next buffer: one parked in [waitForNextAudioBuffer] stays parked through a [reset] and any
+ * number of rate changes, until the next buffer comes.
+ *
+ * Pool size is chosen so that a pool holds [BUFFER_LENGTH_MILLIS] worth of audio at the active
  * sample rate, divided into [BUFFER_SIZE_BYTES_DEFAULT]-byte chunks. That gives the consumer
  * roughly half a second of headroom against producer hiccups.
  *
@@ -46,21 +51,13 @@ class RealBufferManager(
 ) : ProducerBufferManager,
     ConsumerBufferManager,
     BufferDebugSource {
-    /** The empty-array pool and the full-buffer queue, held together so they're swapped as one
-     *  unit on a sample-rate change. A reader can therefore never observe a half-swapped
-     *  (old-full, new-empty) pair — the race that let [drain] pour old-rate buffers into a fresh
-     *  full pool and leak live-pool arrays to GC during a seek that coincided with a rate change.
-     *
-     *  A [MutableStateFlow] rather than a plain @Volatile var: besides giving a consumer that wakes
-     *  from a ClosedReceiveChannelException after the swap a coherent view of the post-swap pool, it
-     *  lets [waitForNextAudioBuffer] *suspend* on a null pool until [setSampleRate] rebuilds one,
-     *  instead of throwing. That's the cold-start-in-a-surviving-process race: a speaker consume
-     *  loop left parked in receive() wakes when [reset] closes the old channels, and must wait for
-     *  the generator's imminent [setSampleRate] rather than crash on the transiently-null pool. */
-    private val poolState = MutableStateFlow<Pool?>(null)
+    /** The full buffers of every rate, in playing order. Never closed or replaced. */
+    private val full = Channel<AudioBuffer>(MAX_QUEUED_BUFFERS)
 
-    private val pool: Pool?
-        get() = poolState.value
+    /** The arrays for the current rate, or null before the first [setSampleRate] and after a [reset].
+     *  Written by the producer only. */
+    @Volatile
+    private var pool: Pool? = null
 
     private class Pool(
         val sampleRate: Int,
@@ -69,7 +66,6 @@ class RealBufferManager(
         private val arrays = List(capacity) { ShortArray(BUFFER_SIZE_BYTES_DEFAULT.bytesToSamples()) }
 
         val empty = Channel<ShortArray>(capacity)
-        val full = Channel<AudioBuffer>(capacity)
 
         val emptyCount = AtomicInt(capacity)
 
@@ -84,11 +80,6 @@ class RealBufferManager(
             if (empty.trySend(array).isSuccess) {
                 val _ = emptyCount.fetchAndAdd(1)
             }
-        }
-
-        fun close() {
-            empty.close()
-            full.close()
         }
     }
 
@@ -130,72 +121,50 @@ class RealBufferManager(
                 .samplesToBytes()
                 .div(BUFFER_SIZE_BYTES_DEFAULT)
 
-        // Publish both channels in one write so no reader can catch a mismatched pair. This also
-        // wakes any consumer suspended in waitForNextAudioBuffer awaiting a non-null pool.
-        poolState.value = Pool(sampleRate, bufferCount)
-
-        // Close the old channels AFTER publishing the new ones — closing wakes any
-        // consumer suspended in receive() with ClosedReceiveChannelException, and the
-        // retry loops below re-read `pool`, which by then points at the new channels.
-        // Otherwise the consumer stays parked on the orphaned old channel forever.
-        old?.close()
-
-        fullCount.store(0)
+        pool = Pool(sampleRate, bufferCount)
+        // Nobody should be waiting for an array of the old pool; if anyone is, fail rather than hang.
+        old?.empty?.close()
         publishDebug()
 
         hatchet.i(
             "setSampleRate: $previousRate Hz -> $sampleRate Hz " +
-                "(bufferCount=$bufferCount, oldChannelsClosed=${old != null})."
+                "(bufferCount=$bufferCount, queued=${fullCount.load()})."
         )
     }
 
     override suspend fun reset() {
-        // Drop the pool and forget the rate so the next setSampleRate rebuilds a full empty pool
-        // unconditionally. Closing the old channels wakes any consumer parked in receive() with
-        // ClosedReceiveChannelException; with pool now null it has nothing to half-read, so it
-        // re-suspends in waitForNextAudioBuffer until the generator's imminent setSampleRate
-        // publishes a fresh pool. (A surviving-process cold start CAN leave the speaker loop parked
-        // here — that's the case the null-tolerant await guards against.) See the doc on
+        // Drop the pool, and the rate with it, so the next setSampleRate builds a whole pool
+        // unconditionally, and discard what an earlier session left in the queue. See the doc on
         // ProducerBufferManager.reset for why a surviving-process pool goes stale.
         val old = pool
-        poolState.value = null
-        old?.close()
+        pool = null
+        old?.empty?.close()
+        while (full.tryReceive().isSuccess) {
+            // discarding
+        }
         fullCount.store(0)
         publishDebug()
-        hatchet.d("reset(): pool discarded; next setSampleRate rebuilds.")
+        hatchet.d("reset(): pool and queue discarded; next setSampleRate rebuilds.")
     }
 
     override suspend fun sendAudioBuffer(audioBuffer: AudioBuffer) {
-        pool?.full?.send(audioBuffer)
+        full.send(audioBuffer)
         val _ = fullCount.fetchAndAdd(1)
         publishDebug()
     }
 
     override fun checkForNextAudioBuffer(): AudioBuffer? {
-        val buffer = pool?.full?.tryReceive()?.getOrNull() ?: return null
+        val buffer = full.tryReceive().getOrNull() ?: return null
         val _ = fullCount.fetchAndAdd(-1)
         publishDebug()
         return buffer
     }
 
     override suspend fun waitForNextAudioBuffer(): AudioBuffer {
-        while (true) {
-            // A null pool is transient, not an error: reset() nulls it on a cold start and the
-            // generator rebuilds it via setSampleRate moments later. Suspend until a non-null pool
-            // is published rather than throwing — a surviving-process consume loop parked here must
-            // ride out that gap, not crash with "Set up buffers first!".
-            val channel = (pool ?: poolState.filterNotNull().first()).full
-            try {
-                val buffer = channel.receive()
-                val _ = fullCount.fetchAndAdd(-1)
-                publishDebug()
-                return buffer
-            } catch (_: ClosedReceiveChannelException) {
-                // Channels were swapped for a sample rate change (or closed by reset); loop to pick
-                // up the new pool, awaiting one if reset hasn't been followed by setSampleRate yet.
-                hatchet.w("waitForNextAudioBuffer: old fullBuffers closed; retrying on new channel.")
-            }
-        }
+        val buffer = full.receive()
+        val _ = fullCount.fetchAndAdd(-1)
+        publishDebug()
+        return buffer
     }
 
     override suspend fun recycleShortArray(data: ShortArray) {
@@ -205,17 +174,16 @@ class RealBufferManager(
 
     override suspend fun drain() {
         // drain() exists only to discard queued audio so a seek/skip starts clean; it must
-        // never suspend. Snapshot the pool once at entry: setSampleRate runs concurrently (the
-        // generator's loadNextTrack races the director's drain), and the arrays queued in this
-        // pool are its own.
-        val snapshot = pool ?: return
+        // never suspend. setSampleRate may run concurrently (the generator's loadNextTrack races
+        // the director's drain): the queue is the same one before and after, and an array that
+        // doesn't belong to the pool of the moment is dropped.
         hatchet.d("drain: entering.")
         var drained = 0
         while (true) {
-            val buffer = snapshot.full.tryReceive().getOrNull() ?: break
+            val buffer = full.tryReceive().getOrNull() ?: break
             drained++
             val _ = fullCount.fetchAndAdd(-1)
-            snapshot.takeBack(buffer.data)
+            pool?.takeBack(buffer.data)
             if (drained % DRAIN_LOG_INTERVAL == 0) {
                 hatchet.d("drain: $drained buffer(s) so far.")
             }
@@ -235,6 +203,14 @@ class RealBufferManager(
 
     companion object {
         const val BUFFER_SIZE_BYTES_DEFAULT = 8192
+
+        /**
+         * Most buffers queued at once, over all rates. A pool and the end of the track before it fit. It is
+         * there for tracks shorter than a pool whose rates alternate: each gets new arrays, so the pool
+         * alone would let the producer run through a whole setlist. About 1.5 s at 44.1 kHz, well within
+         * the time the director allows the producer without progress.
+         */
+        internal const val MAX_QUEUED_BUFFERS = 32
 
         private const val BUFFER_LENGTH_MILLIS = 500.0
 

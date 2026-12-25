@@ -6,8 +6,9 @@ package net.sigmabeta.chipbox.player.buffer
  * channel so a fast producer naturally suspends when the consumer falls behind.
  */
 interface ProducerBufferManager {
-    /** Allocate (or reallocate) the empty/full pools sized for the given rate. Must be called
-     *  before any [getNextEmptyBuffer] call for a track at this rate. */
+    /** Allocate (or reallocate) the pool of empty arrays, sized for the given rate. Must be called
+     *  before any [getNextEmptyBuffer] call for a track at this rate. Buffers already sent stay
+     *  queued, and are played first. */
     suspend fun setSampleRate(sampleRate: Int)
 
     /** Borrow a zero-initialized [ShortArray] from the empty pool. Suspends if all arrays are
@@ -18,9 +19,9 @@ interface ProducerBufferManager {
      *  pipeline's flow-control mechanism. */
     suspend fun sendAudioBuffer(audioBuffer: AudioBuffer)
 
-    /** Discard the current pool and forget the current rate, so the next [setSampleRate] always
-     *  rebuilds a full empty pool — even for the same rate. The manager is a process singleton, so
-     *  when the app is killed but the process survives, its pool can be left drained at the last
+    /** Discard the current pool and every queued buffer, and forget the current rate, so the next
+     *  [setSampleRate] always rebuilds a full empty pool — even for the same rate. The manager is a
+     *  process singleton, so when the app is killed but the process survives, its pool can be left drained at the last
      *  rate; [setSampleRate] would then no-op and [getNextEmptyBuffer] would block forever. A
      *  generator starting a fresh produce loop calls this so a cold relaunch starts clean. */
     suspend fun reset()

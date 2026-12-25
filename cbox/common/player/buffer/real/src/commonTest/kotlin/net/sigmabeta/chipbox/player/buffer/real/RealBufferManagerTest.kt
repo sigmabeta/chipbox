@@ -1,8 +1,11 @@
 package net.sigmabeta.chipbox.player.buffer.real
 
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.yield
@@ -10,6 +13,7 @@ import net.sigmabeta.chipbox.player.buffer.AudioBuffer
 import net.sigmabeta.sage.logging.BluntHatchet
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNull
 
 class RealBufferManagerTest {
     private fun manager() = RealBufferManager(BluntHatchet())
@@ -38,7 +42,7 @@ class RealBufferManagerTest {
         val received = async { manager.waitForNextAudioBuffer() }
         yield()
 
-        // Cold-start reset closes the channel the consumer is parked on and nulls the pool.
+        // Cold-start reset drops the pool while the consumer is parked.
         manager.reset()
         yield()
 
@@ -66,7 +70,7 @@ class RealBufferManagerTest {
         assertEquals(3L, received.await().trackId)
     }
 
-    /** A plain rate swap still wakes a parked consumer onto the new channel. */
+    /** A consumer parked before a rate change gets the first buffer sent after it. */
     @Test
     fun waitForNextAudioBuffer_followsRateSwap() = runTest {
         val manager = manager()
@@ -146,6 +150,128 @@ class RealBufferManagerTest {
         manager.recycleShortArray(old)
 
         assertEquals(0, manager.debugInfo().value.emptyArraysAvailable)
+    }
+
+    /** What was queued before a rate change is the end of the track before it, and is still to be heard. */
+    @Test
+    fun rateChange_keepsWhatWasQueued_inOrder() = runTest {
+        val manager = manager()
+        manager.setSampleRate(SAMPLE_RATE)
+        manager.produce(trackId = 1L, sampleRate = SAMPLE_RATE, count = 4)
+
+        manager.setSampleRate(OTHER_SAMPLE_RATE)
+        manager.produce(trackId = 2L, sampleRate = OTHER_SAMPLE_RATE, count = 2)
+
+        assertEquals(6, manager.debugInfo().value.fullBuffersQueued)
+        assertEquals(positions(1L, 4) + positions(2L, 2), manager.playAll())
+        assertEquals(0, manager.debugInfo().value.fullBuffersQueued)
+    }
+
+    @Test
+    fun twoQuickRateChanges_keepWhatWasQueued_inOrder() = runTest {
+        val manager = manager()
+        manager.setSampleRate(SAMPLE_RATE)
+        manager.produce(trackId = 1L, sampleRate = SAMPLE_RATE, count = 4)
+        manager.setSampleRate(OTHER_SAMPLE_RATE)
+        manager.produce(trackId = 2L, sampleRate = OTHER_SAMPLE_RATE, count = 1)
+
+        manager.setSampleRate(SAMPLE_RATE)
+        manager.produce(trackId = 3L, sampleRate = SAMPLE_RATE, count = 2)
+
+        assertEquals(positions(1L, 4) + positions(2L, 1) + positions(3L, 2), manager.playAll())
+        assertEquals(manager.debugInfo().value.capacity, manager.borrowAll())
+    }
+
+    /**
+     * Tracks shorter than a pool never wait for an empty array when each has another rate. The queue
+     * itself then holds the producer back, or it would run through the whole setlist.
+     */
+    @Test
+    fun manyShortTracksOfAlternatingRates_holdTheProducerBack() = runTest {
+        val manager = manager()
+        var tracksSent = 0
+        val producer = launch {
+            repeat(100) { index ->
+                val rate = if (index % 2 == 0) SAMPLE_RATE else OTHER_SAMPLE_RATE
+                manager.setSampleRate(rate)
+                manager.produce(trackId = index.toLong(), sampleRate = rate, count = 1)
+                tracksSent++
+            }
+        }
+        testScheduler.advanceUntilIdle()
+
+        assertEquals(RealBufferManager.MAX_QUEUED_BUFFERS, tracksSent)
+        assertEquals(List(100) { it.toLong() to 0L }, manager.playAll())
+        producer.join()
+    }
+
+    @Test
+    fun drain_afterARateChange_discardsOldAndNew() = runTest {
+        val manager = manager()
+        manager.setSampleRate(SAMPLE_RATE)
+        manager.produce(trackId = 1L, sampleRate = SAMPLE_RATE, count = 4)
+        manager.setSampleRate(OTHER_SAMPLE_RATE)
+        manager.produce(trackId = 2L, sampleRate = OTHER_SAMPLE_RATE, count = 2)
+
+        withTimeout(TIMEOUT_MS) { manager.drain() }
+
+        assertNull(manager.checkForNextAudioBuffer())
+        assertEquals(0, manager.debugInfo().value.fullBuffersQueued)
+        assertEquals(manager.debugInfo().value.capacity, manager.borrowAll())
+    }
+
+    @Test
+    fun reset_afterARateChange_discardsOldAndNew() = runTest {
+        val manager = manager()
+        manager.setSampleRate(SAMPLE_RATE)
+        manager.produce(trackId = 1L, sampleRate = SAMPLE_RATE, count = 4)
+        manager.setSampleRate(OTHER_SAMPLE_RATE)
+        manager.produce(trackId = 2L, sampleRate = OTHER_SAMPLE_RATE, count = 2)
+
+        manager.reset()
+        manager.setSampleRate(OTHER_SAMPLE_RATE)
+
+        assertNull(manager.checkForNextAudioBuffer())
+        assertEquals(0, manager.debugInfo().value.fullBuffersQueued)
+        assertEquals(manager.debugInfo().value.capacity, manager.borrowAll())
+    }
+
+    /** The director drains for a skip while the generator changes the rate for the next track. */
+    @Test
+    fun drain_racingARateChange_leavesNothingQueuedAndAWholePool() = runTest {
+        val manager = manager()
+        manager.setSampleRate(SAMPLE_RATE)
+        repeat(500) { index ->
+            val oldRate = if (index % 2 == 0) SAMPLE_RATE else OTHER_SAMPLE_RATE
+            val newRate = if (index % 2 == 0) OTHER_SAMPLE_RATE else SAMPLE_RATE
+            manager.produce(trackId = 1L, sampleRate = oldRate, count = 5)
+
+            withContext(Dispatchers.Default) {
+                coroutineScope {
+                    launch { manager.drain() }
+                    launch { manager.setSampleRate(newRate) }
+                }
+            }
+
+            assertNull(manager.checkForNextAudioBuffer())
+            val info = manager.debugInfo().value
+            assertEquals(newRate, info.sampleRate)
+            assertEquals(0, info.fullBuffersQueued)
+            assertEquals(info.capacity, info.emptyArraysAvailable)
+        }
+        assertEquals(manager.debugInfo().value.capacity, manager.borrowAll())
+    }
+
+    private fun positions(trackId: Long, count: Int) = List(count) { trackId to it.toLong() }
+
+    /** Take and give back buffers until none comes: the track and position of each. */
+    private suspend fun RealBufferManager.playAll(): List<Pair<Long, Long>> {
+        val heard = mutableListOf<Pair<Long, Long>>()
+        while (true) {
+            val buffer = withTimeoutOrNull(TIMEOUT_MS) { waitForNextAudioBuffer() } ?: return heard
+            heard += buffer.trackId to buffer.frameIndex
+            recycleShortArray(buffer.data)
+        }
     }
 
     /** Borrow, fill and send [count] buffers, as the generator does. */

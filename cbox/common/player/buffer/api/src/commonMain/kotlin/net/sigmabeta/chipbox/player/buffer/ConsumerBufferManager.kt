@@ -16,10 +16,11 @@ interface ConsumerBufferManager {
     suspend fun waitForNextAudioBuffer(): AudioBuffer
 
     /** Return a consumed buffer's backing array to the empty pool. The implementation zeroes
-     *  the array before reuse so the producer always sees clean memory. */
+     *  the array before reuse so the producer always sees clean memory. Never waits: an array
+     *  from before a rate change has no pool to go back to, and is dropped. */
     suspend fun recycleShortArray(data: ShortArray)
 
-    /** Discard every queued [AudioBuffer], recycling each backing array. Used during seek so
+    /** Discard every queued [AudioBuffer], of any sample rate, recycling each backing array. Used during seek so
      *  pre-seek audio doesn't continue playing into the post-seek position. */
     suspend fun drain()
 }

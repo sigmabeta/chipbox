@@ -17,7 +17,7 @@ RealGenerator ── decode loop on IO ──► PcmTrackSource               �
    │   hashes source → PcmCacheKey       miss = live emulator +     │ + Speaker.events()
    │                                     render-ahead writer)       │ → reduce() → PlayerState
    ▼ AudioBuffer                                                     │ → ChipboxPlaybackState
-RealBufferManager ── bounded ShortArray pool (empty/full channels) ─┤
+RealBufferManager ── bounded queue + ShortArray pool per rate ──────┤
    ▼ AudioBuffer                                                     │
 BaseSpeaker consume loop ──► onAudioReceived()                      │
    │  SAGE AudioOutput: Oboe (Android) / SourceDataLine (JVM)       │
@@ -90,8 +90,7 @@ after the speaker last reported anything.
 
 **Start-ordering constraint**: the speaker consume loop must start *before* the
 generator emits its first `Emitting`. Start the speaker first, then the generator,
-so the `Buffering` state can clear cleanly and the consumer doesn't spin on a
-pre-`setSampleRate` channel that the buffer manager swaps out.
+so the `Buffering` state can clear cleanly.
 
 ## Generator — `cbox/common/player/generator`
 
@@ -187,11 +186,13 @@ and loudness), per 4096-frame buffer, so they write identical files.
 ## Buffer — `cbox/common/player/buffer`
 
 `RealBufferManager` implements both `ProducerBufferManager` and
-`ConsumerBufferManager` over a swappable `Pool` of two channels: `empty:
-Channel<ShortArray>` (producer borrows arrays) and `full: Channel<AudioBuffer>`
-(consumer receives envelopes). `setSampleRate` atomically swaps the pool (sized
-to ~500 ms of audio). Backpressure is natural: the producer blocks on
-`sendAudioBuffer` when full, the consumer blocks on `waitForNextAudioBuffer` when
+`ConsumerBufferManager` over two channels: `empty: Channel<ShortArray>` (producer
+borrows arrays), which belongs to a `Pool` for one sample rate, and `full:
+Channel<AudioBuffer>` (consumer receives envelopes), one queue for every rate.
+`setSampleRate` replaces the pool (sized to ~500 ms of audio) and leaves the queue
+alone, so the end of the track before is still played; `drain` and `reset` discard
+the whole queue. Backpressure is natural: the producer blocks on `getNextEmptyBuffer`
+while every array is in use, the consumer blocks on `waitForNextAudioBuffer` when
 empty. `AudioBuffer` carries `trackId`, `sampleRate`, `frameIndex`, the
 interleaved L/R `ShortArray`, fade params, and loudness/peak.
 
