@@ -476,6 +476,18 @@ internal class PlaybackReducer(private val hatchet: Hatchet) {
         )
     }
 
+    /** The source of the track before never closed, so the current one can't be opened. The generator is
+     *  still stopping, and isn't told to again. */
+    fun reduceSourceStuck(m: Model): Pair<Model, List<Effect>> {
+        val error = PlaybackError(PlaybackErrorReason.TRACK_FAILED, "The previous track's source didn't close.")
+        hatchet.e("Error: ${error.detail}")
+        return m.failed(error).with(
+            Effect.CancelWatchdog,
+            Effect.PublishError(error, currentTrackId(m)),
+            Effect.StopSpeaker,
+        )
+    }
+
     /** The error for a session or setlist that went missing mid-playback. */
     private fun invalidSessionError(session: Session?): PlaybackError = PlaybackError(
         PlaybackErrorReason.INVALID_SESSION,

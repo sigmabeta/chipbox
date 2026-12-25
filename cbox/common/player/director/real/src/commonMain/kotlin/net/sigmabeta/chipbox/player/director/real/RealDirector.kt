@@ -46,9 +46,10 @@ import net.sigmabeta.sage.logging.Hatchet
 private const val SKIP_BACK_THRESHOLD_MS = 3_000L
 
 /** How long one track may take to be read from the library, or opened by the generator, before it
- *  counts as failed. Far longer than a slow server or a sleeping network drive needs, since the only
- *  alternative to a wrong error here is waiting forever: the browser's HTTP client has no timeout of
- *  its own, and neither does a file read. */
+ *  counts as failed; and how long it waits for the source of the one before it to close. Far longer
+ *  than a slow server or a sleeping network drive needs, since the only alternative to a wrong error
+ *  here is waiting forever: the browser's HTTP client has no timeout of its own, and neither does a
+ *  file read. */
 private const val TRACK_LOAD_TIMEOUT_MS = 15_000L
 
 private const val MILLIS_PER_SECOND = 1_000L
@@ -366,9 +367,14 @@ class RealDirector(
                 reducer.reduceTrackRead(model, input.track)
             }
         }
-        commit(nextModel)
-        apply(effects)
+        update(nextModel to effects)
         traceTransition(input, before, model.playback.state, effects)
+    }
+
+    private suspend fun update(reduced: Pair<Model, List<Effect>>) {
+        val (next, effects) = reduced
+        commit(next)
+        apply(effects)
     }
 
     /** Whether playback was directed elsewhere since this was reported, so that it is about a track
@@ -519,12 +525,17 @@ class RealDirector(
      * Send the generator to the model's current track once the source it has open is closed, and then,
      * with [switchSpeaker], the speaker. The model must already be on that track. Until then the user can
      * still pause it, stop it, edit the queue around it or pick another; only the last one picked loads.
+     * A source that doesn't close in time fails the track: opening it anyway could load it into the
+     * emulator that is still being torn down. Play waits for the source again.
      */
     private fun handOver(switchSpeaker: Boolean) {
         leaveBehind()
         liveRender = null
         starting = directorScope.launch(start = CoroutineStart.UNDISPATCHED) {
-            stopping?.join()
+            if (withTimeoutOrNull(TRACK_LOAD_TIMEOUT_MS) { stopping?.join() ?: Unit } == null) {
+                pipeline.withLock { update(reducer.reduceSourceStuck(model)) }
+                return@launch
+            }
             // Let what the old render reported up to its end arrive first, and be tagged as its own.
             yield()
             pipeline.withLock {

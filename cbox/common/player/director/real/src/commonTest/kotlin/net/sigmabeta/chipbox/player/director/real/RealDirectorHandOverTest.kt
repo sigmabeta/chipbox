@@ -145,10 +145,70 @@ class RealDirectorHandOverTest {
         harness.request(SessionRequest.Pause)
         harness.request(SessionRequest.Play)
 
-        harness.scheduler.advanceTimeBy(20_000L)
+        harness.scheduler.advanceTimeBy(10_000L)
         closing.complete(Unit)
 
         assertEquals(listOf(1L, 2L), harness.generator.startTrackCalls)
+        assertTrue(harness.errors.isEmpty())
+        harness.release()
+    }
+
+    // ---- a source that never closes ----
+
+    @Test
+    fun `a source that never closes is a playback error and nothing is opened before it closes`() = runTest {
+        val (harness, closing) = slowGenerator()
+        harness.startPlaying(1L, 2L)
+        harness.request(SessionRequest.SkipForward)
+        harness.scheduler.advanceTimeBy(14_900L)
+        assertTrue(harness.errors.isEmpty(), "a slow drive is still given time")
+
+        harness.scheduler.advanceTimeBy(200L)
+        assertEquals(PlayerState.ERROR, harness.state())
+        assertEquals(PlaybackErrorReason.TRACK_FAILED, harness.playback().error?.reason)
+        assertEquals(listOf(2L), harness.errors.map { it.track?.id })
+        assertEquals(1, harness.speaker.stopCalls)
+
+        closing.complete(Unit)
+        assertEquals(listOf(1L), harness.generator.startTrackCalls, "the user hasn't asked for it again")
+        harness.request(SessionRequest.Play)
+        harness.load(2L)
+        harness.emit(SpeakerEvent.Playing(0L))
+        assertEquals(listOf(1L, 2L), harness.generator.startTrackCalls)
+        assertEquals(PlayerState.PLAYING, harness.state())
+        harness.release()
+    }
+
+    @Test
+    fun `play while the source still doesn't close waits for it again`() = runTest {
+        val (harness, closing) = slowGenerator()
+        harness.startPlaying(1L, 2L)
+        harness.request(SessionRequest.SkipForward)
+        harness.scheduler.advanceTimeBy(15_100L)
+
+        harness.request(SessionRequest.Play)
+        assertEquals(null, harness.playback().error)
+        harness.scheduler.advanceTimeBy(15_100L)
+        assertEquals(PlayerState.ERROR, harness.state())
+        assertEquals(2, harness.errors.size)
+        assertEquals(listOf(1L), harness.generator.startTrackCalls)
+
+        harness.request(SessionRequest.Play)
+        closing.complete(Unit)
+        assertEquals(listOf(1L, 2L), harness.generator.startTrackCalls)
+        harness.release()
+    }
+
+    @Test
+    fun `a stop while the source doesn't close stays a stop`() = runTest {
+        val (harness, _) = slowGenerator()
+        harness.startPlaying(1L, 2L)
+        harness.request(SessionRequest.SkipForward)
+        harness.request(SessionRequest.Stop)
+
+        harness.scheduler.advanceTimeBy(20_000L)
+
+        assertEquals(PlayerState.STOPPED, harness.state())
         assertTrue(harness.errors.isEmpty())
         harness.release()
     }
