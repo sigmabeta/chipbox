@@ -1,7 +1,10 @@
 package net.sigmabeta.chipbox.player.buffer.real
 
 import kotlinx.coroutines.async
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.yield
 import net.sigmabeta.chipbox.player.buffer.AudioBuffer
 import net.sigmabeta.sage.logging.BluntHatchet
@@ -78,7 +81,93 @@ class RealBufferManagerTest {
         assertEquals(11L, received.await().trackId)
     }
 
+    /**
+     * The consume loop gave back one array of the old pool after a rate change, and the new pool then had
+     * one too many: the last array to come back at the end of the track had no room, and waited for it
+     * on a channel that the next rate change abandoned.
+     */
+    @Test
+    fun recycleShortArray_neverParksTheConsumer_whenAnOldArrayComesBackAfterARateChange() = runTest {
+        val manager = manager()
+        manager.setSampleRate(SAMPLE_RATE)
+        manager.produce(trackId = 1L, sampleRate = SAMPLE_RATE, count = 1)
+        val held = manager.waitForNextAudioBuffer()
+
+        manager.setSampleRate(OTHER_SAMPLE_RATE)
+        val capacity = manager.debugInfo().value.capacity
+        manager.produce(trackId = 2L, sampleRate = OTHER_SAMPLE_RATE, count = capacity)
+        val heard = mutableListOf<Long>()
+        val consumer = launch {
+            manager.recycleShortArray(held.data)
+            repeat(capacity + 1) {
+                val buffer = manager.waitForNextAudioBuffer()
+                heard += buffer.trackId
+                manager.recycleShortArray(buffer.data)
+            }
+        }
+        testScheduler.advanceUntilIdle()
+
+        manager.setSampleRate(SAMPLE_RATE)
+        manager.produce(trackId = 3L, sampleRate = SAMPLE_RATE, count = 1)
+
+        withTimeout(TIMEOUT_MS) { consumer.join() }
+        assertEquals(List(capacity) { 2L } + 3L, heard)
+    }
+
+    /** However many rate changes the consumer holds an array across, no pool gets more than its own. */
+    @Test
+    fun recycleShortArray_neverGrowsAPool_overManyRateChanges() = runTest {
+        val manager = manager()
+        manager.setSampleRate(SAMPLE_RATE)
+
+        repeat(20) { index ->
+            val old = manager.getNextEmptyBuffer()
+            manager.setSampleRate(if (index % 2 == 0) OTHER_SAMPLE_RATE else SAMPLE_RATE)
+            val capacity = manager.debugInfo().value.capacity
+            val borrowed = manager.getNextEmptyBuffer()
+
+            manager.recycleShortArray(old)
+
+            assertEquals(capacity - 1, manager.debugInfo().value.emptyArraysAvailable)
+            manager.recycleShortArray(borrowed)
+            assertEquals(capacity, manager.debugInfo().value.emptyArraysAvailable)
+        }
+
+        assertEquals(manager.debugInfo().value.capacity, manager.borrowAll())
+    }
+
+    @Test
+    fun recycleShortArray_dropsTheArray_afterReset() = runTest {
+        val manager = manager()
+        manager.setSampleRate(SAMPLE_RATE)
+        val old = manager.getNextEmptyBuffer()
+
+        manager.reset()
+        manager.recycleShortArray(old)
+
+        assertEquals(0, manager.debugInfo().value.emptyArraysAvailable)
+    }
+
+    /** Borrow, fill and send [count] buffers, as the generator does. */
+    private suspend fun RealBufferManager.produce(trackId: Long, sampleRate: Int, count: Int) =
+        repeat(count) { index ->
+            sendAudioBuffer(
+                audioBuffer(trackId, sampleRate).copy(
+                    frameIndex = index.toLong(),
+                    data = getNextEmptyBuffer(),
+                ),
+            )
+        }
+
+    /** Borrow every array there is, and return how many that was. */
+    private suspend fun RealBufferManager.borrowAll(): Int {
+        var count = 0
+        while (withTimeoutOrNull(TIMEOUT_MS) { getNextEmptyBuffer() } != null) count++
+        return count
+    }
+
     private companion object {
+        const val TIMEOUT_MS = 1_000L
         const val SAMPLE_RATE = 44_100
         const val OTHER_SAMPLE_RATE = 32_000
     }

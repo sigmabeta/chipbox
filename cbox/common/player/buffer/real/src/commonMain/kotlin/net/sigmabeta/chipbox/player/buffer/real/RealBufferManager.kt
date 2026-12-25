@@ -4,12 +4,12 @@ import kotlin.concurrent.atomics.AtomicInt
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.channels.ClosedReceiveChannelException
-import kotlinx.coroutines.channels.ClosedSendChannelException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.update
 import net.sigmabeta.chipbox.player.buffer.AudioBuffer
 import net.sigmabeta.chipbox.player.buffer.BufferDebugInfo
 import net.sigmabeta.chipbox.player.buffer.BufferDebugSource
@@ -31,6 +31,10 @@ import net.sigmabeta.sage.logging.Hatchet
  * Pool size is chosen so the queue holds [BUFFER_LENGTH_MILLIS] worth of audio at the active
  * sample rate, divided into [BUFFER_SIZE_BYTES_DEFAULT]-byte chunks. That gives the consumer
  * roughly half a second of headroom against producer hiccups.
+ *
+ * A pool takes back only the arrays it was made with, and without ever suspending. The consumer still
+ * holds arrays of the old pool when the rate changes. One of those in the new pool would be one too many,
+ * and the last to come back would find no room and park the consume loop.
  *
  * The single object implements both [ProducerBufferManager] and [ConsumerBufferManager]; each
  * side is injected with the narrower interface so neither can call operations meant for the
@@ -59,17 +63,36 @@ class RealBufferManager(
         get() = poolState.value
 
     private class Pool(
-        val empty: Channel<ShortArray>,
-        val full: Channel<AudioBuffer>,
-    )
+        val sampleRate: Int,
+        val capacity: Int,
+    ) {
+        private val arrays = List(capacity) { ShortArray(BUFFER_SIZE_BYTES_DEFAULT.bytesToSamples()) }
 
-    private var currentSampleRate: Int? = null
+        val empty = Channel<ShortArray>(capacity)
+        val full = Channel<AudioBuffer>(capacity)
+
+        val emptyCount = AtomicInt(capacity)
+
+        init {
+            arrays.forEach { empty.trySend(it) }
+        }
+
+        /** Put [array] back for reuse, zeroed, or leave it to GC if it isn't one of this pool's. */
+        fun takeBack(array: ShortArray) {
+            if (arrays.none { it === array }) return
+            array.clear()
+            if (empty.trySend(array).isSuccess) {
+                val _ = emptyCount.fetchAndAdd(1)
+            }
+        }
+
+        fun close() {
+            empty.close()
+            full.close()
+        }
+    }
 
     private val fullCount = AtomicInt(0)
-
-    private val emptyCount = AtomicInt(0)
-
-    private val capacity = AtomicInt(0)
 
     private val drainCount = AtomicInt(0)
 
@@ -78,54 +101,45 @@ class RealBufferManager(
     override fun debugInfo(): StateFlow<BufferDebugInfo> = debugInfoMutable.asStateFlow()
 
     private fun publishDebug() {
-        debugInfoMutable.value = BufferDebugInfo(
-            sampleRate = currentSampleRate,
-            capacity = capacity.load(),
-            fullBuffersQueued = fullCount.load(),
-            emptyArraysAvailable = emptyCount.load(),
-            drainCount = drainCount.load(),
-        )
+        // Counts again if the other side published meanwhile, so that no older count replaces a newer one.
+        debugInfoMutable.update {
+            val current = pool
+            BufferDebugInfo(
+                sampleRate = current?.sampleRate,
+                capacity = current?.capacity ?: 0,
+                fullBuffersQueued = fullCount.load(),
+                emptyArraysAvailable = current?.emptyCount?.load() ?: 0,
+                drainCount = drainCount.load(),
+            )
+        }
     }
 
     // TODO Inject a scope and do this setup in init() with a static sample rate,
     //      then make buffers nonnull.
     override suspend fun setSampleRate(sampleRate: Int) {
-        val previousRate = currentSampleRate
+        val old = pool
+        val previousRate = old?.sampleRate
         if (sampleRate == previousRate) {
             hatchet.d("setSampleRate($sampleRate Hz) — unchanged, no swap.")
             return
         }
-        currentSampleRate = sampleRate
 
-        val bufferSizeShorts = BUFFER_SIZE_BYTES_DEFAULT.bytesToSamples()
         val bufferCount = BUFFER_LENGTH_MILLIS
                 .millisToFrames(sampleRate)
                 .framesToSamples()
                 .samplesToBytes()
                 .div(BUFFER_SIZE_BYTES_DEFAULT)
 
-        val arrays = Channel<ShortArray>(bufferCount)
-        val buffers = Channel<AudioBuffer>(bufferCount)
-
-        repeat(bufferCount) {
-            arrays.send(ShortArray(bufferSizeShorts))
-        }
-
-        val old = pool
-
         // Publish both channels in one write so no reader can catch a mismatched pair. This also
         // wakes any consumer suspended in waitForNextAudioBuffer awaiting a non-null pool.
-        poolState.value = Pool(empty = arrays, full = buffers)
+        poolState.value = Pool(sampleRate, bufferCount)
 
         // Close the old channels AFTER publishing the new ones — closing wakes any
         // consumer suspended in receive() with ClosedReceiveChannelException, and the
         // retry loops below re-read `pool`, which by then points at the new channels.
         // Otherwise the consumer stays parked on the orphaned old channel forever.
-        old?.empty?.close()
-        old?.full?.close()
+        old?.close()
 
-        capacity.store(bufferCount)
-        emptyCount.store(bufferCount)
         fullCount.store(0)
         publishDebug()
 
@@ -145,11 +159,7 @@ class RealBufferManager(
         // ProducerBufferManager.reset for why a surviving-process pool goes stale.
         val old = pool
         poolState.value = null
-        old?.empty?.close()
-        old?.full?.close()
-        currentSampleRate = null
-        capacity.store(0)
-        emptyCount.store(0)
+        old?.close()
         fullCount.store(0)
         publishDebug()
         hatchet.d("reset(): pool discarded; next setSampleRate rebuilds.")
@@ -189,70 +199,36 @@ class RealBufferManager(
     }
 
     override suspend fun recycleShortArray(data: ShortArray) {
-        data.clear()
-        try {
-            pool?.empty?.send(data)
-            val _ = emptyCount.fetchAndAdd(1)
-            publishDebug()
-        } catch (_: ClosedSendChannelException) {
-            // Channels were swapped for a sample rate change; the new pool has its own
-            // pre-allocated arrays, so let this orphaned array fall to GC.
-        }
+        pool?.takeBack(data)
+        publishDebug()
     }
 
     override suspend fun drain() {
         // drain() exists only to discard queued audio so a seek/skip starts clean; it must
-        // never suspend. Snapshot the pool once at entry — setSampleRate runs concurrently
-        // (the generator's loadNextTrack races the director's drain), and the single read
-        // guarantees `full` and `empty` belong to the SAME generation rather than a
-        // half-swapped (old-full, new-empty) pair. Recycling old-pool arrays is a pure
-        // optimization, so use the non-blocking trySend: if the empty channel is at capacity
-        // (nobody receives from it once setSampleRate swaps in a new pool) or already closed,
-        // let the array fall to GC. A suspending send here would park forever and deadlock
-        // speaker.seek so it never reaches flushSink/startPlayback and the consume loop
-        // never restarts.
+        // never suspend. Snapshot the pool once at entry: setSampleRate runs concurrently (the
+        // generator's loadNextTrack races the director's drain), and the arrays queued in this
+        // pool are its own.
         val snapshot = pool ?: return
-        val full = snapshot.full
-        val empty = snapshot.empty
         hatchet.d("drain: entering.")
         var drained = 0
         while (true) {
-            val result = full.tryReceive()
-            val buffer = result.getOrNull() ?: break
+            val buffer = snapshot.full.tryReceive().getOrNull() ?: break
             drained++
             val _ = fullCount.fetchAndAdd(-1)
-            buffer.data.clear()
-            val sendResult = empty.trySend(buffer.data)
-            when {
-                sendResult.isSuccess -> {
-                    val _ = emptyCount.fetchAndAdd(1)
-                }
-
-                // Closed == the expected case: setSampleRate swapped in a fresh pool and
-                // closed this (snapshotted) old channel, so the orphan rightfully falls to GC.
-                sendResult.isClosed -> Unit
-
-                // Failure on a still-open channel should now be impossible: `full` and `empty`
-                // are snapshotted from the same pool generation, so their array count is
-                // conserved and the empty channel can't be over capacity. If this ever fires,
-                // an unforeseen path is permanently shrinking the live buffer pool.
-                else -> hatchet.w(
-                    "drain: trySend failed on an open empty channel; " +
-                        "live-pool array dropped to GC ($sendResult)."
-                )
-            }
+            snapshot.takeBack(buffer.data)
             if (drained % DRAIN_LOG_INTERVAL == 0) {
                 hatchet.d("drain: $drained buffer(s) so far.")
             }
         }
         val _ = drainCount.fetchAndAdd(1)
         publishDebug()
-        hatchet.d("drain: returned $drained buffer(s) to the old empty pool.")
+        hatchet.d("drain: discarded $drained buffer(s).")
     }
 
     override suspend fun getNextEmptyBuffer(): ShortArray {
-        val array = pool?.empty?.receive() ?: throw IllegalStateException("Set up buffers first!")
-        val _ = emptyCount.fetchAndAdd(-1)
+        val current = pool ?: throw IllegalStateException("Set up buffers first!")
+        val array = current.empty.receive()
+        val _ = current.emptyCount.fetchAndAdd(-1)
         publishDebug()
         return array
     }

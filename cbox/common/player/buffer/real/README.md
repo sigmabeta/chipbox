@@ -25,8 +25,11 @@ Implementation notes worth knowing before touching it:
 - **`reset()`** drops the pool and forgets the rate so the next `setSampleRate`
   rebuilds unconditionally — needed because the manager is a process singleton and a
   surviving-process cold start can otherwise leave a stale, drained pool.
+- **A pool takes back only its own arrays**, and never suspends to do it. An array of an
+  earlier rate falls to GC: in the new pool it would be one too many, and the last array to
+  come back would then park the consume loop.
 - **`drain()`** must never suspend (it runs in the seek path): it snapshots one pool
-  generation and uses non-blocking `trySend`, letting orphaned arrays fall to GC.
+  generation and gives that pool's arrays back without waiting.
 - `RealBufferManagerTest.kt` (`commonTest`) covers the pooling/swap/drain behaviour.
 
 ## Why depend on this module
