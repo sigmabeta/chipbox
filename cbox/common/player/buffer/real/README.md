@@ -22,6 +22,9 @@ Implementation notes worth knowing before touching it:
   or a rate change, until the next buffer comes.
 - **The queue is bounded too** (`MAX_QUEUED_BUFFERS`), since tracks shorter than a pool whose
   rates alternate never run out of empty arrays.
+- **A cancelled hand-over loses no array.** A pause can cancel the consumer when it has been
+  handed a buffer but hasn't run yet. The queue then gives the array back to its pool
+  (`onUndeliveredElement`); the same goes for a producer cancelled while it waits to send.
 - **`reset()`** discards the pool and everything queued, so the next `setSampleRate` rebuilds
   unconditionally — needed because the manager is a process singleton and a
   surviving-process cold start can otherwise leave a stale, drained pool.

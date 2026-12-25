@@ -51,8 +51,13 @@ class RealBufferManager(
 ) : ProducerBufferManager,
     ConsumerBufferManager,
     BufferDebugSource {
-    /** The full buffers of every rate, in playing order. Never closed or replaced. */
-    private val full = Channel<AudioBuffer>(MAX_QUEUED_BUFFERS)
+    /** The full buffers of every rate, in playing order. Never closed or replaced. A buffer that a
+     *  cancelled consumer had been handed, or that a cancelled producer was waiting to send, is
+     *  discarded, so that its array isn't lost to the pool. */
+    private val full = Channel<AudioBuffer>(MAX_QUEUED_BUFFERS, onUndeliveredElement = { buffer ->
+        discard(buffer)
+        publishDebug()
+    })
 
     /** The arrays for the current rate, or null before the first [setSampleRate] and after a [reset].
      *  Written by the producer only. */
@@ -83,6 +88,8 @@ class RealBufferManager(
         }
     }
 
+    /** Counts a buffer from just before it is sent until it is taken or discarded. A cancelled send may
+     *  have queued its buffer or not; counting it first makes that no difference. */
     private val fullCount = AtomicInt(0)
 
     private val drainCount = AtomicInt(0)
@@ -148,8 +155,8 @@ class RealBufferManager(
     }
 
     override suspend fun sendAudioBuffer(audioBuffer: AudioBuffer) {
-        full.send(audioBuffer)
         val _ = fullCount.fetchAndAdd(1)
+        full.send(audioBuffer)
         publishDebug()
     }
 
@@ -182,8 +189,7 @@ class RealBufferManager(
         while (true) {
             val buffer = full.tryReceive().getOrNull() ?: break
             drained++
-            val _ = fullCount.fetchAndAdd(-1)
-            pool?.takeBack(buffer.data)
+            discard(buffer)
             if (drained % DRAIN_LOG_INTERVAL == 0) {
                 hatchet.d("drain: $drained buffer(s) so far.")
             }
@@ -191,6 +197,12 @@ class RealBufferManager(
         val _ = drainCount.fetchAndAdd(1)
         publishDebug()
         hatchet.d("drain: discarded $drained buffer(s).")
+    }
+
+    /** Let go of a [buffer] that left the queue unplayed. Never suspends or throws. */
+    private fun discard(buffer: AudioBuffer) {
+        val _ = fullCount.fetchAndAdd(-1)
+        pool?.takeBack(buffer.data)
     }
 
     override suspend fun getNextEmptyBuffer(): ShortArray {

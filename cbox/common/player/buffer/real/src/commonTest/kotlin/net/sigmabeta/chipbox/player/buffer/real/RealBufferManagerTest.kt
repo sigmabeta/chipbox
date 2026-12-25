@@ -2,6 +2,7 @@ package net.sigmabeta.chipbox.player.buffer.real
 
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
@@ -262,6 +263,69 @@ class RealBufferManagerTest {
         assertEquals(manager.debugInfo().value.capacity, manager.borrowAll())
     }
 
+    /** A pause can cancel the consumer when a buffer has been handed to it, but before it runs. */
+    @Test
+    fun cancelledConsumer_givesBackTheArrayItWasHanded() = runTest {
+        val manager = manager()
+        manager.setSampleRate(SAMPLE_RATE)
+        val capacity = manager.debugInfo().value.capacity
+
+        repeat(capacity + 1) {
+            val consumer = launch { manager.waitForNextAudioBuffer() }
+            testScheduler.runCurrent()
+            withTimeout(TIMEOUT_MS) { manager.produce(trackId = 1L, sampleRate = SAMPLE_RATE, count = 1) }
+
+            consumer.cancelAndJoin()
+
+            assertEquals(0, manager.debugInfo().value.fullBuffersQueued)
+            assertEquals(capacity, manager.debugInfo().value.emptyArraysAvailable)
+        }
+        assertEquals(capacity, manager.borrowAll())
+    }
+
+    @Test
+    fun cancelledProducer_givesBackTheArrayItWasWaitingToSend() = runTest {
+        val manager = manager()
+        manager.fillQueue()
+        manager.setSampleRate(THIRD_SAMPLE_RATE)
+        val producer = launch { manager.produce(trackId = 99L, sampleRate = THIRD_SAMPLE_RATE, count = 1) }
+        testScheduler.runCurrent()
+
+        producer.cancelAndJoin()
+
+        val info = manager.debugInfo().value
+        assertEquals(RealBufferManager.MAX_QUEUED_BUFFERS, info.fullBuffersQueued)
+        assertEquals(info.capacity, info.emptyArraysAvailable)
+        assertEquals(RealBufferManager.MAX_QUEUED_BUFFERS, manager.playAll().size)
+        assertEquals(0, manager.debugInfo().value.fullBuffersQueued)
+        assertEquals(info.capacity, manager.borrowAll())
+    }
+
+    /** Room came just before the cancellation, so the buffer is in the queue although send never returned. */
+    @Test
+    fun cancelledProducer_whoseBufferWasStillQueued_isCountedOnce() = runTest {
+        val manager = manager()
+        manager.fillQueue()
+        manager.setSampleRate(THIRD_SAMPLE_RATE)
+        val producer = launch { manager.produce(trackId = 99L, sampleRate = THIRD_SAMPLE_RATE, count = 1) }
+        testScheduler.runCurrent()
+
+        manager.checkForNextAudioBuffer()
+        producer.cancelAndJoin()
+
+        assertEquals(RealBufferManager.MAX_QUEUED_BUFFERS, manager.debugInfo().value.fullBuffersQueued)
+        assertEquals(99L to 0L, manager.playAll().last())
+        assertEquals(0, manager.debugInfo().value.fullBuffersQueued)
+        assertEquals(manager.debugInfo().value.capacity, manager.borrowAll())
+    }
+
+    /** Fill the queue with one-buffer tracks of alternating rates. */
+    private suspend fun RealBufferManager.fillQueue() = repeat(RealBufferManager.MAX_QUEUED_BUFFERS) { index ->
+        val rate = if (index % 2 == 0) SAMPLE_RATE else OTHER_SAMPLE_RATE
+        setSampleRate(rate)
+        produce(trackId = index.toLong(), sampleRate = rate, count = 1)
+    }
+
     private fun positions(trackId: Long, count: Int) = List(count) { trackId to it.toLong() }
 
     /** Take and give back buffers until none comes: the track and position of each. */
@@ -296,5 +360,6 @@ class RealBufferManagerTest {
         const val TIMEOUT_MS = 1_000L
         const val SAMPLE_RATE = 44_100
         const val OTHER_SAMPLE_RATE = 32_000
+        const val THIRD_SAMPLE_RATE = 48_000
     }
 }
