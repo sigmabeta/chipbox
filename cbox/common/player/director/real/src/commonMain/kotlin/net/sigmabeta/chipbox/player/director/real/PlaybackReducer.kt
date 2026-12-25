@@ -332,8 +332,7 @@ internal class PlaybackReducer(private val hatchet: Hatchet) {
         hatchet.e("Generator error before the restored session was played: ${event.message}.")
         val error = PlaybackError(event.reason, event.message)
         // The track that failed may be the one after, rendered ahead.
-        val position = m.setlistSlotIds?.indexOf(m.audibleSlotId)?.takeIf { it >= 0 } ?: m.session?.currentPosition
-        return m.copy(session = m.session?.copy(currentPosition = position)).failed(error).with(
+        return m.backToAudible().failed(error).with(
             Effect.CancelWatchdog,
             Effect.PublishError(error, currentTrackId(m)),
             Effect.StopSpeaker,
@@ -422,9 +421,9 @@ internal class PlaybackReducer(private val hatchet: Hatchet) {
         val error = PlaybackError(PlaybackErrorReason.AUDIO_OUTPUT_FAILED, event.message)
         // A session whose list is still being read starts anyway, and tries the output again.
         val stage = m.startStage.takeIf { it == StartStage.RESOLVING } ?: StartStage.NONE
-        return m.failed(error).copy(startStage = stage).with(
+        return m.backToAudible().failed(error).copy(startStage = stage).with(
             Effect.CancelWatchdog,
-            Effect.PublishError(error, currentTrackId(m)),
+            Effect.PublishError(error, audibleTrackId(m)),
             Effect.StopSpeaker,
             Effect.StopGenerator,
         )
@@ -436,7 +435,7 @@ internal class PlaybackReducer(private val hatchet: Hatchet) {
      *  track: the one that couldn't be read can't be named, and trying again would only delay it. */
     private fun metadataLoadError(m: Model): Pair<Model, List<Effect>> {
         val error = PlaybackError(PlaybackErrorReason.METADATA_UNAVAILABLE, "Couldn't load track metadata.")
-        return m.failed(error).with(
+        return m.backToAudible().failed(error).with(
             Effect.CancelWatchdog,
             Effect.PublishError(error, trackId = null),
             Effect.StopSpeaker,

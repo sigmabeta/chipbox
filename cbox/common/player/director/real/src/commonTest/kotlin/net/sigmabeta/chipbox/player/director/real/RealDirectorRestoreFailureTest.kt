@@ -4,7 +4,6 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
 import net.sigmabeta.chipbox.player.common.PlaybackErrorReason
 import net.sigmabeta.chipbox.player.common.SessionType
@@ -13,9 +12,7 @@ import net.sigmabeta.chipbox.player.director.SessionRequest
 import net.sigmabeta.chipbox.player.generator.GeneratorEvent
 import net.sigmabeta.chipbox.player.persistence.SessionSnapshot
 import net.sigmabeta.chipbox.player.persistence.fake.FakePlaybackSessionStore
-import net.sigmabeta.chipbox.player.persistence.real.RealPlaybackSessionPersister
 import net.sigmabeta.chipbox.player.speaker.SpeakerEvent
-import net.sigmabeta.sage.logging.BluntHatchet
 
 /**
  * A restored session the user hasn't played is theirs to come back to: failing to load its track must
@@ -178,14 +175,6 @@ class RealDirectorRestoreFailureTest {
         persister.release()
         harness.release()
     }
-
-    private fun DirectorHarness.persister(store: FakePlaybackSessionStore): RealPlaybackSessionPersister =
-        RealPlaybackSessionPersister(
-            director = director,
-            store = store,
-            hatchet = BluntHatchet(),
-            dispatcher = UnconfinedTestDispatcher(scheduler),
-        ).also { it.observe() }
 
     private companion object {
         const val OFFSET_MS = 22_000L

@@ -888,7 +888,8 @@ class RealDirector(
 
     /**
      * Reload and restart the track at the current setlist position, from the beginning unless it failed
-     * before it could be played from an offset. Unlike a
+     * before it could be played from an offset. That offset is in the track that was being heard, so the
+     * restart goes back to it when a later one, rendered ahead, is what failed. Unlike a
      * paused resume there's nothing to un-pause — after a setlist completes or a fatal error the
      * generator and speaker have been torn down — so the track has to be queued afresh, which
      * re-spins both the generation and consume loops (and walks the state back through
@@ -896,24 +897,24 @@ class RealDirector(
      * until the restarted track's first Loading lands. No-op if there's no session to restart.
      */
     private fun restartCurrentTrack() {
-        if (currentTrackId(model) == null) {
+        val offset = model.pendingResumeMs
+        val position = if (offset != null) model.audiblePosition() else model.session?.currentPosition
+        if (position == null || currentTrackId(model) == null) {
             hatchet.w("play() after STOPPED/ERROR but no current track to restart.")
             return
         }
         commit(
-            model.copy(
+            model.cutTo(position).copy(
                 consecutiveFailures = 0,
                 startStage = StartStage.LOADING,
-                renderFinished = false,
-                sourceLoaded = false,
                 unheardFromMs = 0L,
                 // A restart supersedes the error that ended the previous attempt: clear it up front
                 // so the mini-player warning goes away as soon as the user taps play.
                 playback = model.playback.copy(error = null),
-                restored = false,
                 // An offset the failed load never got to still holds, and this is the play it waits for.
-                resumeWhenLoaded = model.pendingResumeMs != null,
-            )
+                pendingResumeMs = offset,
+                resumeWhenLoaded = offset != null,
+            ),
         )
         // Usually stopped already; a restore still loading, or a failure still tearing down, isn't.
         stopGenerator()
@@ -1017,9 +1018,7 @@ class RealDirector(
     /** Load the track being heard again, to continue it from [positionMs]. A paused session stays
      *  paused; otherwise the speaker is silent until the track can be played from there. */
     private suspend fun reloadAudibleTrack(positionMs: Long) {
-        val position = model.setlistSlotIds?.indexOf(model.audibleSlotId)?.takeIf { it >= 0 }
-            ?: model.session?.currentPosition
-            ?: return
+        val position = model.audiblePosition() ?: return
         val isPaused = model.playback.state == PlayerState.PAUSED
         cancelStallWatchdog()
         if (!isPaused) speaker.pause()

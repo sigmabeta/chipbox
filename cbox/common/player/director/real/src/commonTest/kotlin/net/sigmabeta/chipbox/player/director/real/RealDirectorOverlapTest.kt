@@ -604,13 +604,6 @@ class RealDirectorOverlapTest {
         const val BUFFERS_DURING_READ = 200
     }
 
-    /** The generator, the queue position and the highlighted slot all name [trackId]. */
-    private suspend fun DirectorHarness.assertOnTrack(trackId: Long) {
-        assertEquals(trackId, generator.startTrackCalls.last(), "the track the generator was given")
-        assertEquals(trackId, setlist()[currentPosition()!!], "the queue position")
-        assertEquals(listOf(trackId), activeTrackIds(), "the highlighted slot")
-    }
-
     private fun TestScope.slowGenerator(): Pair<DirectorHarness, CompletableDeferred<Unit>> {
         val stopping = CompletableDeferred<Unit>()
         return DirectorHarness(this, wrapGenerator = { SlowStopGenerator(it, stopping) }) to stopping

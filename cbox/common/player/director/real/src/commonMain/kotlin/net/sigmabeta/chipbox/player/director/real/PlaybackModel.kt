@@ -67,6 +67,15 @@ internal fun Model.cutTo(position: Int): Model = copy(
     unheardFromMs = 0L.takeIf { playback.state.hasActiveAudio() },
 )
 
+/** Where the track being heard, or the one that will be next, is in the setlist; see
+ *  [Model.audibleSlotId]. */
+internal fun Model.audiblePosition(): Int? =
+    setlistSlotIds?.indexOf(audibleSlotId)?.takeIf { it >= 0 } ?: session?.currentPosition
+
+/** This model with the queue back on the track being heard, given up on whatever was rendered ahead of
+ *  it: for a failure that is about what is heard. */
+internal fun Model.backToAudible(): Model = copy(session = session?.copy(currentPosition = audiblePosition()))
+
 /** This model ended by a fatal [error]. Nothing is on its way or paused any more. */
 internal fun Model.failed(error: PlaybackError): Model = copy(
     playback = playback.copy(state = PlayerState.ERROR, error = error),
@@ -126,6 +135,6 @@ internal fun currentTrackId(m: Model): Long? {
 
 /** The track being heard, or the one that will be next; see [Model.audibleSlotId]. */
 internal fun audibleTrackId(m: Model): Long? {
-    val index = m.setlistSlotIds?.indexOf(m.audibleSlotId) ?: return null
-    return m.setlist?.getOrNull(index)
+    val position = m.audiblePosition() ?: return null
+    return m.setlist?.getOrNull(position)
 }

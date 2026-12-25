@@ -20,6 +20,8 @@ import net.sigmabeta.chipbox.player.director.SessionRequest
 import net.sigmabeta.chipbox.player.generator.Generator
 import net.sigmabeta.chipbox.player.generator.GeneratorEvent
 import net.sigmabeta.chipbox.player.generator.fake.FakeGenerator
+import net.sigmabeta.chipbox.player.persistence.fake.FakePlaybackSessionStore
+import net.sigmabeta.chipbox.player.persistence.real.RealPlaybackSessionPersister
 import net.sigmabeta.chipbox.player.speaker.Speaker
 import net.sigmabeta.chipbox.player.speaker.SpeakerEvent
 import net.sigmabeta.chipbox.player.speaker.fake.FakeSpeaker
@@ -30,6 +32,7 @@ import net.sigmabeta.chipbox.repository.Repository
 import net.sigmabeta.chipbox.repository.fake.FakeRepository
 import net.sigmabeta.chipbox.settings.fake.FakeChipboxSettingsManager
 import net.sigmabeta.sage.logging.BluntHatchet
+import kotlin.test.assertEquals
 
 /** A [RealDirector] over fakes whose library reads a test can script to fail or to hang. */
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -98,6 +101,21 @@ internal class DirectorHarness(
     suspend fun load(trackId: Long) {
         emit(GeneratorEvent.Loading(trackId))
         emit(GeneratorEvent.Emitting(producedMs = 200L, trackId = trackId))
+    }
+
+    /** The real persister, watching this director. */
+    fun persister(store: FakePlaybackSessionStore): RealPlaybackSessionPersister = RealPlaybackSessionPersister(
+        director = director,
+        store = store,
+        hatchet = BluntHatchet(),
+        dispatcher = UnconfinedTestDispatcher(scheduler),
+    ).also { it.observe() }
+
+    /** The generator, the queue position and the highlighted slot all name [trackId]. */
+    suspend fun assertOnTrack(trackId: Long) {
+        assertEquals(trackId, generator.startTrackCalls.last(), "the track the generator was given")
+        assertEquals(trackId, setlist()[currentPosition()!!], "the queue position")
+        assertEquals(listOf(trackId), activeTrackIds(), "the highlighted slot")
     }
 
     fun release() = director.release()
