@@ -90,6 +90,13 @@ abstract class BaseGenerator(
 
     private var currentSource: PcmTrackSource? = null
 
+    /** Held to find the track over, and to seek in it: a seek either comes before its end is found, which
+     *  it then undoes, or is told that it was. */
+    private val endCheck = Mutex()
+
+    /** The current track was found to be over, and the loop waits for the next one. */
+    private var hasEnded = false
+
     /** The close of the last source that was let go of; see [closeSource]. */
     @Volatile
     private var closing: Job? = null
@@ -185,14 +192,21 @@ abstract class BaseGenerator(
      * The audio currently queued in the buffer manager is not flushed by this call — the
      * caller (typically [net.sigmabeta.chipbox.player.director.Director]) is responsible for
      * draining the queue and flushing the speaker so the seek isn't preceded by stale frames.
+     * False when the track was already found to be over ([findEnd]).
      */
-    override suspend fun seek(positionMs: Long) {
-        val source = currentSource ?: return
-        val rate = sampleRate ?: return
+    override suspend fun seek(positionMs: Long): Boolean = endCheck.withLock {
+        val source = currentSource ?: return true
+        val rate = sampleRate ?: return true
         val targetFrame = (positionMs * rate / MILLIS_PER_SECOND).coerceAtLeast(0L)
         source.seek(targetFrame)
         framesPlayed = targetFrame.toInt()
-        hatchet.d("Seek to ${positionMs}ms (frame $targetFrame).")
+        hatchet.d("Seek to ${positionMs}ms (frame $targetFrame, ended=$hasEnded).")
+        return !hasEnded
+    }
+
+    /** Whether the current track is over. Once it is, no [seek] can bring it back. */
+    private suspend fun findEnd(): Boolean = endCheck.withLock {
+        (currentSource?.isOver == true).also { hasEnded = it }
     }
 
     private suspend fun loop() {
@@ -202,7 +216,7 @@ abstract class BaseGenerator(
 
             while (true) {
                 // When track is over, block waiting for the next one.
-                if (nextTrackId == null && currentSource?.isOver == true) {
+                if (nextTrackId == null && findEnd()) {
                     hatchet.d("Track ${currentTrack?.title} reached natural end.")
                     updateDebug { it.copy(lastEvent = GeneratorEvent.TrackChange) }
                     eventSink.emit(GeneratorEvent.TrackChange)
@@ -384,6 +398,7 @@ abstract class BaseGenerator(
         }
 
         currentTrack = newTrack
+        hasEnded = false
         audibleStarted = false
         leadingSilence = null
         val pcmSource = pcmSourceFactory.open(newTrack, bytes)

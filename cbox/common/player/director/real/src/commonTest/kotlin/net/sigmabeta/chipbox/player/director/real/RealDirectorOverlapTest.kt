@@ -233,6 +233,54 @@ class RealDirectorOverlapTest {
         harness.release()
     }
 
+    @Test
+    fun `a seek back right after one past the end stays on the track`() = runTest {
+        val harness = harnessAtTheEndOf(listOf(1L, 2L))
+
+        harness.request(SessionRequest.Seek(30_000L))
+        harness.emit(GeneratorEvent.TrackChange)
+        runCurrent()
+        harness.load(1L)
+        runCurrent()
+
+        harness.assertOnTrack(1L)
+        assertEquals(30_000L, harness.generator.seekCalls.last())
+        assertEquals(30_000L, harness.playback().position)
+        harness.emit(SpeakerEvent.Playing(30_000L))
+        runCurrent()
+        assertEquals(PlayerState.PLAYING, harness.state())
+        harness.release()
+    }
+
+    @Test
+    fun `a seek back right after one past the end of the last track does not stop`() = runTest {
+        val harness = harnessAtTheEndOf(listOf(1L))
+        harness.emit(SpeakerEvent.Buffering(0L))
+        runCurrent()
+
+        harness.request(SessionRequest.Seek(30_000L))
+        harness.emit(GeneratorEvent.TrackChange)
+        runCurrent()
+        harness.load(1L)
+        runCurrent()
+        harness.emit(SpeakerEvent.Playing(30_000L))
+        runCurrent()
+
+        assertEquals(PlayerState.PLAYING, harness.state())
+        assertEquals(30_000L, harness.generator.seekCalls.last())
+        harness.release()
+    }
+
+    /** The first of [ids] was just sought past its end, which the generator has yet to report. */
+    private suspend fun TestScope.harnessAtTheEndOf(ids: List<Long>): DirectorHarness {
+        val harness = DirectorHarness(this, queueingDispatcher = StandardTestDispatcher(testScheduler))
+        runCurrent()
+        harness.startPlayingQueued(*ids.toLongArray())
+        harness.request(SessionRequest.Seek(90_000L))
+        runCurrent()
+        return harness
+    }
+
     // ---- pause and play in quick succession ----
 
     @Test

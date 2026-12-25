@@ -507,7 +507,7 @@ class RealDirector(
                 Effect.StopGenerator -> stopGenerator()
                 Effect.StopSpeaker -> stopSpeaker()
                 Effect.SpeakerPlay -> speaker.play()
-                is Effect.Seek -> seekPipeline(effect.positionMs)
+                is Effect.Seek -> seekLoaded(effect.positionMs)
                 Effect.ArmWatchdog -> armStallWatchdog()
                 Effect.CancelWatchdog -> cancelStallWatchdog()
                 is Effect.EmitMetadata -> directorScope.launch { metadataStateMutable.emit(effect.track) }
@@ -895,7 +895,7 @@ class RealDirector(
             // any audio is heard, resuming and seeking in one step.
             resumeMs != null -> {
                 commit(resumed.soughtTo(resumeMs).inState(PlayerState.PLAYING))
-                seekPipeline(resumeMs)
+                seekOrReload(resumeMs)
                 armStallWatchdog()
             }
 
@@ -918,10 +918,22 @@ class RealDirector(
         }
     }
 
-    /** Move the open source to [positionMs], then the speaker: that drains what was already produced
-     *  and starts the consume loop. */
-    private suspend fun seekPipeline(positionMs: Long) {
-        generator.seek(positionMs)
+    /** Seek to [positionMs] in the track being heard, which the generator has open. It may have ended
+     *  already, without the director having got to that: then it is loaded again, and its end is dropped
+     *  as the old render's. */
+    private suspend fun seekOrReload(positionMs: Long) {
+        if (generator.seek(positionMs)) seekSpeaker() else reloadAudibleTrack(positionMs)
+    }
+
+    /** Seek to [positionMs] in a track that was only just loaded for that. If it is so short that it has
+     *  ended by now, loading it again would end the same way. */
+    private suspend fun seekLoaded(positionMs: Long) {
+        val _ = generator.seek(positionMs)
+        seekSpeaker()
+    }
+
+    /** Drain what was produced before the generator's seek, and start the consume loop. */
+    private suspend fun seekSpeaker() {
         // Let what it has reported so far arrive first, and be tagged as from before the seek. So is the
         // buffer it is still writing, which it reports before its loop ends.
         yield()
@@ -1095,7 +1107,7 @@ class RealDirector(
 
             else -> {
                 commit(model.soughtTo(offset))
-                seekPipeline(offset)
+                seekOrReload(offset)
             }
         }
     }
