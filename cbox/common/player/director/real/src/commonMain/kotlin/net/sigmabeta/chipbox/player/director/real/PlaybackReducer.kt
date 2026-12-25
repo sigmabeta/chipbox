@@ -449,7 +449,10 @@ internal class PlaybackReducer(private val hatchet: Hatchet) {
      *  The same track again (a repeat, its next copy in the queue, or a seek back to its start) is on
      *  screen already. */
     private fun reduceSpeakerTrackChange(m: Model, newTrackId: Long): Pair<Model, List<Effect>> {
-        val crossed = m.copy(audibleSlotId = m.nextAudibleSlot(newTrackId))
+        val slotId = m.nextAudibleSlot(newTrackId)
+        // An offset that was sought was in the slot being left; the next one starts at its beginning.
+        val unheardFromMs = if (slotId == m.audibleSlotId) m.unheardFromMs else m.unheardFromMs?.let { 0L }
+        val crossed = m.copy(audibleSlotId = slotId, unheardFromMs = unheardFromMs)
         return if (newTrackId == m.shownTrackId) crossed.with() else crossed.showing(newTrackId)
     }
 

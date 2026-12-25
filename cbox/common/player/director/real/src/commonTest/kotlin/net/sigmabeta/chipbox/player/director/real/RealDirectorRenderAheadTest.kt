@@ -397,4 +397,20 @@ class RealDirectorRenderAheadTest {
         assertEquals(listOf(true, false), harness.director.setlistState().first().map { it.active })
         harness.release()
     }
+
+    @Test
+    fun `a pause right after a seek past the end holds the next track at its beginning`() = runTest {
+        val harness = DirectorHarness(this)
+        harness.startPlaying(1L, 2L)
+        harness.request(SessionRequest.Seek(60_000L))
+        harness.emit(GeneratorEvent.TrackChange)
+        harness.load(2L)
+        harness.emit(SpeakerEvent.TrackChange(2L))
+
+        harness.request(SessionRequest.Pause)
+
+        harness.assertOnTrack(2L)
+        assertEquals(0L, harness.playback().position)
+        harness.release()
+    }
 }
