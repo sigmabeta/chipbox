@@ -181,6 +181,9 @@ class RealDirector(
         /** The track whose details were last asked for, so that they aren't read again when it starts
          *  over. Null once playback is directed at a track, until that one loads. */
         val shownTrackId: Long? = null,
+        /** The speaker has run dry, and nothing was produced or played since. It says so only once, so a
+         *  render that ends while this is true has no tail to wait for. */
+        val isSpeakerDry: Boolean = false,
     )
 
     /** See [Model.startStage]. */

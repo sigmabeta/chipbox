@@ -168,6 +168,7 @@ internal class PlaybackReducer(private val hatchet: Hatchet) {
         val loaded = m.copy(
             sourceLoaded = true,
             consecutiveFailures = 0,
+            isSpeakerDry = false,
             lastRenderProgressMs = maxOf(m.lastRenderProgressMs, event.cachedMs),
             playback = m.playback.copy(
                 generatorProducedMs = event.producedMs,
@@ -245,9 +246,11 @@ internal class PlaybackReducer(private val hatchet: Hatchet) {
         }
     }
 
-    /** Nothing is rendered after the current track, for now: stop the generator and play out the rest. */
+    /** Nothing is rendered after the current track, for now: stop the generator and play out the rest,
+     *  if there is any. A seek past the end leaves nothing. */
     private fun Model.renderFinished(): Pair<Model, List<Effect>> {
         val isPaused = playback.state == PlayerState.PAUSED
+        if (isSpeakerDry && !isPaused) return reduceTailPlayed(this)
         return copy(renderFinished = true)
             .inState(if (isPaused) PlayerState.PAUSED else PlayerState.ENDING)
             .with(Effect.CancelWatchdog, Effect.StopGenerator)
@@ -364,8 +367,8 @@ internal class PlaybackReducer(private val hatchet: Hatchet) {
 
     fun reduce(m: Model, event: SpeakerEvent): Pair<Model, List<Effect>> = when {
         m.hasEndedInError() -> m.with()
-        event is SpeakerEvent.Buffering -> reduceSpeakerBuffering(m)
-        event is SpeakerEvent.Playing -> reduceSpeakerPlaying(m)
+        event is SpeakerEvent.Buffering -> reduceSpeakerBuffering(m.copy(isSpeakerDry = true))
+        event is SpeakerEvent.Playing -> reduceSpeakerPlaying(m.copy(isSpeakerDry = false))
         event is SpeakerEvent.TrackChange && isStale(m, event) -> m.with()
         event is SpeakerEvent.TrackChange -> reduceSpeakerTrackChange(m, event.trackId)
         event is SpeakerEvent.Error -> reduceSpeakerError(m, event)

@@ -54,7 +54,7 @@ internal fun Model.inState(state: PlayerState): Model = copy(playback = playback
 
 /** This model with its pending offset, if any, used up by a seek to [positionMs]. */
 internal fun Model.soughtTo(positionMs: Long): Model =
-    copy(pendingResumeMs = null, resumeWhenLoaded = false, unheardFromMs = positionMs)
+    copy(pendingResumeMs = null, resumeWhenLoaded = false, unheardFromMs = positionMs, isSpeakerDry = false)
 
 /**
  * This model with playback directed at [position] in its setlist: that track is both what the
@@ -73,6 +73,7 @@ internal fun Model.cutTo(position: Int): Model = copy(
     lastRenderProgressMs = NOT_OPENED,
     renderFinished = false,
     shownTrackId = null,
+    isSpeakerDry = false,
     unheardFromMs = 0L.takeIf { playback.state.hasActiveAudio() },
 )
 

@@ -303,4 +303,36 @@ class RealDirectorRenderAheadTest {
         assertEquals(listOf(1L), harness.activeTrackIds())
         harness.release()
     }
+
+    // ---- the end of the queue with nothing left to play ----
+
+    @Test
+    fun `a seek past the end of the last track stops`() = runTest {
+        val harness = DirectorHarness(this)
+        harness.startPlaying(1L)
+
+        harness.request(SessionRequest.Seek(60_000L))
+        harness.emit(SpeakerEvent.Buffering(0L))
+        harness.emit(GeneratorEvent.TrackChange)
+
+        assertEquals(PlayerState.STOPPED, harness.state())
+        assertEquals(1, harness.speaker.stopCalls)
+        harness.release()
+    }
+
+    @Test
+    fun `an underrun just before the end still plays what came after it`() = runTest {
+        val harness = DirectorHarness(this)
+        harness.startPlaying(1L)
+
+        harness.emit(SpeakerEvent.Buffering(59_000L))
+        harness.emit(GeneratorEvent.Emitting(producedMs = 60_000L, trackId = 1L))
+        harness.emit(GeneratorEvent.TrackChange)
+        assertEquals(PlayerState.ENDING, harness.state())
+        harness.emit(SpeakerEvent.Playing(59_000L))
+        harness.emit(SpeakerEvent.Buffering(60_000L))
+
+        assertEquals(PlayerState.STOPPED, harness.state())
+        harness.release()
+    }
 }
