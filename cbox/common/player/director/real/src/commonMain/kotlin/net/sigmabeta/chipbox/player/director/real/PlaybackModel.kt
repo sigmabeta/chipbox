@@ -35,7 +35,8 @@ internal fun PlayerState.expectsAudioFlow(): Boolean =
 internal fun Model.isHeld(): Boolean =
     playback.state == PlayerState.PAUSED || (pendingResumeMs != null && !resumeWhenLoaded)
 
-/** Whether the track failed before it could be played from its offset; play tries again from there. */
+/** Whether the session ended with an offset to go on from: the track failed before it could be played from
+ *  there, or the browser blocked audio at that point. */
 internal fun Model.failedBeforeOffset(): Boolean = hasEndedInError() && pendingResumeMs != null
 
 /** The first fatal error ends the session, and nothing is on its way since. The generator and the

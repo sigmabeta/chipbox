@@ -174,7 +174,7 @@ class WebAudioSpeaker(
             hatchet.w("WebAudioSpeaker: ${t.message}")
             null
         }
-        if (resumed == null) emitError("Audio output stalled: $SUSPENDED_REASON.")
+        if (resumed == null) emitSuspended()
         return resumed != null
     }
 
@@ -183,12 +183,17 @@ class WebAudioSpeaker(
         val ctx = audioContext ?: return
         val outputRate = ctx.sampleRate.toInt()
 
+        // A queue that ran dry stood still while the clock went on.
+        val queuedFrames = postedOutputFrames - consumedOutputFrames.value
+        if (queuedFrames == 0L) clockPosition.onFlush()
         clockPosition.onBuffer(
             trackId = audio.trackId,
             frameIndex = audio.frameIndex,
             frames = audio.data.size / SHORTS_PER_FRAME,
             sampleRate = audio.sampleRate,
             nowSeconds = ctx.currentTime,
+            // Right after a flush, the worklet may still report what it consumed before it.
+            queuedSeconds = queuedFrames.coerceAtLeast(0L) / ctx.sampleRate,
         )
 
         if (audio.sampleRate != currentInputRate) {
@@ -246,20 +251,25 @@ class WebAudioSpeaker(
 
         // Deliberately terminal, with no in-place retry: the queue has been full and the worklet
         // has reported no progress for the whole window, and a browser-suspended context can only
-        // be resumed from a user gesture anyway. The director's ERROR + Play recovery restarts the
-        // track with a fresh budget and a real gesture behind it (see Director.restartCurrentTrack).
+        // be resumed from a user gesture anyway. The director's ERROR + Play recovery loads the track
+        // again with a fresh budget and a real gesture behind it: from what was heard of it when the
+        // browser blocked audio, else from the top (see RealDirector.restartCurrentTrack).
         if (!hasCapacity) {
-            val reason = when (audioContext?.state) {
-                "suspended" -> SUSPENDED_REASON
-                "closed" -> "the AudioContext was closed"
-                else -> "the audio worklet stopped reporting progress"
+            when (audioContext?.state) {
+                "suspended" -> emitSuspended()
+                "closed" -> emitError("Audio output stalled: the AudioContext was closed.")
+                else -> emitError("Audio output stalled: the audio worklet stopped reporting progress.")
             }
-            emitError("Audio output stalled: $reason.")
             // The director responds to SpeakerEvent.Error with StopSpeaker, which cancels this
             // loop; waiting for that cancellation cannot spin or drain the buffer manager.
             awaitCancellation()
         }
     }
+
+    /** The browser keeps the context suspended until the user presses play again, which goes on from here. */
+    private fun emitSuspended() = emitBlocked(
+        "Audio output stalled: the AudioContext is suspended (the browser blocked playback; press play again).",
+    )
 
     private suspend fun hasCapacityWithin(timeoutMs: Long): Boolean {
         // A pause cancels this wait before it suspends the context, so a suspended context here means
@@ -519,9 +529,6 @@ class WebAudioSpeaker(
         /** Capture phase, so a handler that stops propagation cannot hide the activation. */
         const val ACTIVATION_LISTENER_CAPTURE = true
         const val MILLIS_PER_SECOND = 1_000L
-
-        const val SUSPENDED_REASON =
-            "the AudioContext is suspended (the browser blocked playback; press play again)"
 
         /** One worklet init attempt (module fetch + node + resume). The retry gets its own budget; both
          *  fit in [OUTPUT_START_TIMEOUT_MS], the limit on the consume loop's wait. */

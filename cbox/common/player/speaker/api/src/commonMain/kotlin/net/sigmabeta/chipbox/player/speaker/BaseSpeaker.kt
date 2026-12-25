@@ -314,11 +314,17 @@ abstract class BaseSpeaker(
         hatchet.i("$label: startPlayback returned.")
     }
 
-    protected fun emitError(error: String) {
-        val errorEvent = SpeakerEvent.Error(error)
+    protected fun emitError(error: String) = emitError(error, SpeakerErrorCause.Failed)
+
+    private fun emitError(error: String, cause: SpeakerErrorCause) {
+        val errorEvent = SpeakerEvent.Error(error, cause)
         updateDebug { it.copy(lastEvent = errorEvent, lastError = error) }
         eventSink.tryEmit(errorEvent)
     }
+
+    /** Report that the platform keeps the sink from playing until the user asks again
+     *  ([SpeakerErrorCause.Blocked]). Only for the consume coroutine, as [readSinkPositionMs] is. */
+    protected fun emitBlocked(error: String) = emitError(error, SpeakerErrorCause.Blocked(refreshPositionMs()))
 
     /** Double equality that treats NaN-as-NaN as the same value (so an unmeasured buffer
      *  doesn't bounce the gain between calls), matching the contract of [Double.compareTo]. */

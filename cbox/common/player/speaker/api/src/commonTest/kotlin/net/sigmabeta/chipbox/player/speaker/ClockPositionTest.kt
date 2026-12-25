@@ -44,6 +44,17 @@ class ClockPositionTest {
     }
 
     @Test
+    fun `a track queued behind another starts once that one has played out`() {
+        val position = ClockPosition()
+        position.onBuffer(trackId = 1L, frameIndex = 0L, RATE, RATE, nowSeconds = 10.0)
+        position.onBuffer(trackId = 2L, frameIndex = 0L, MINUTE, RATE, nowSeconds = 10.2, queuedSeconds = 0.8)
+
+        assertEquals(0L, position.positionMs(nowSeconds = 10.5))
+        assertEquals(0L, position.positionMs(nowSeconds = 11.0))
+        assertEquals(1_000L, position.positionMs(nowSeconds = 12.0))
+    }
+
+    @Test
     fun `the position stops at the end of what was queued`() {
         val position = ClockPosition()
         position.onBuffer(trackId = 1L, frameIndex = 0L, RATE, RATE, nowSeconds = 10.0)

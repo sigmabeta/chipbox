@@ -10,9 +10,10 @@ sealed class SpeakerEvent {
      *  any other kind. */
     data object Starting : SpeakerEvent()
 
-    /** The sink reported a fatal write error. */
+    /** The sink failed for good, for the reason [cause]. [message] is diagnostic text for logs. */
     data class Error(
-        val message: String
+        val message: String,
+        val cause: SpeakerErrorCause = SpeakerErrorCause.Failed,
     ) : SpeakerEvent()
 
     /** The speaker has crossed a track boundary: a buffer arrived whose `trackId` differs from the

@@ -48,6 +48,18 @@ class BaseSpeakerStartTest {
         speaker.release()
     }
 
+    @Test
+    fun `a sink that is blocked reports what was heard and not when it was last asked`() = runTest {
+        val speaker = newSpeaker(isReady = false)
+        speaker.positionMs = 1_500L
+        speaker.isBlocked = true
+        speaker.play()
+
+        val error = SpeakerEvent.Error("blocked", SpeakerErrorCause.Blocked(positionMs = 1_500L))
+        assertEquals(listOf(SpeakerEvent.Starting, error), speaker.events)
+        speaker.release()
+    }
+
     private fun TestScope.newSpeaker(isReady: Boolean): StartingSpeaker {
         val speaker = StartingSpeaker(MutableStateFlow(isReady), this)
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
@@ -69,7 +81,15 @@ class BaseSpeakerStartTest {
 
         override fun isSinkReady(): Boolean = isReady.value
 
-        override suspend fun awaitSinkReady(): Boolean = isReady.first { it }
+        var positionMs = 0L
+        var isBlocked = false
+
+        override suspend fun awaitSinkReady(): Boolean {
+            if (isBlocked) emitBlocked("blocked")
+            return !isBlocked && isReady.first { it }
+        }
+
+        override fun readSinkPositionMs(): Long = positionMs
 
         override fun onAudioReceived(audio: AudioBuffer) = Unit
 

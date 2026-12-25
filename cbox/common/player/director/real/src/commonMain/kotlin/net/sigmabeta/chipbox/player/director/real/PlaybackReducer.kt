@@ -10,6 +10,7 @@ import net.sigmabeta.chipbox.player.director.real.RealDirector.Effect
 import net.sigmabeta.chipbox.player.director.real.RealDirector.Model
 import net.sigmabeta.chipbox.player.director.real.RealDirector.StartStage
 import net.sigmabeta.chipbox.player.generator.GeneratorEvent
+import net.sigmabeta.chipbox.player.speaker.SpeakerErrorCause
 import net.sigmabeta.chipbox.player.speaker.SpeakerEvent
 import net.sigmabeta.sage.logging.Hatchet
 
@@ -494,12 +495,21 @@ internal class PlaybackReducer(private val hatchet: Hatchet) {
         val error = PlaybackError(PlaybackErrorReason.AUDIO_OUTPUT_FAILED, event.message)
         // A session whose list is still being read starts anyway, and tries the output again.
         val stage = m.startStage.takeIf { it == StartStage.RESOLVING } ?: StartStage.NONE
-        return m.backToAudible().failed(error).copy(startStage = stage).with(
+        val offset = m.pendingResumeMs ?: m.blockedAtMs(event.cause)
+        return m.backToAudible().copy(pendingResumeMs = offset).failed(error).copy(startStage = stage).with(
             Effect.CancelWatchdog,
             Effect.PublishError(error, audibleTrackId(m)),
             Effect.StopSpeaker,
             Effect.StopGenerator,
         )
+    }
+
+    /** Where in the track play goes on when all that kept it from being heard is [cause]: where it was cut
+     *  over or sought to and not heard yet, or else what was heard of it. Null to start it over, as after
+     *  any real failure. */
+    private fun Model.blockedAtMs(cause: SpeakerErrorCause): Long? = when (cause) {
+        SpeakerErrorCause.Failed -> null
+        is SpeakerErrorCause.Blocked -> (unheardFromMs ?: cause.positionMs).takeIf { it > 0L }
     }
 
     /** Reduce a failed track-metadata fetch to an ERROR state, logging the message to the error

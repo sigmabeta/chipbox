@@ -151,7 +151,8 @@ class RealDirector(
          *  the generator reports anything of the track: it may still be reading its file. */
         val lastRenderProgressMs: Long,
         /** An offset (ms) to start the current track at, once there is a source to seek in and playback
-         *  is wanted: the saved one of a restored session, or a seek made while paused or loading.
+         *  is wanted: the saved one of a restored session, a seek made while paused or loading, or where
+         *  the track was when the browser blocked audio.
          *  Shown as the position meanwhile. Cleared when it's sought to or the track is left. */
         val pendingResumeMs: Long? = null,
         /** Play from [pendingResumeMs] as soon as the track has loaded. While it's false, an offset
@@ -853,8 +854,10 @@ class RealDirector(
                 // would just block on an empty channel forever — so re-issue the current track from
                 // the top, matching the user's expectation that play restarts the track on screen.
                 // A fatal error tears the loops down exactly the same way, and the Home/Now Playing
-                // play gestures mean the same thing for it (the restart also clears the stale error).
-                isTornDown && !isStarting -> restartCurrentTrack()
+                // play gestures mean the same thing for it (the restart also clears the stale error). It
+                // goes on from an offset only when there is one: the track failed before it could be played
+                // from there, or the browser blocked audio partway through.
+                isTornDown && !isStarting -> restartCurrentTrack(model.pendingResumeMs)
 
                 // The track on its way starts the generator itself, and only a tail being played out
                 // needs none. Starting one here could race the outgoing track's teardown and leave two
@@ -924,16 +927,14 @@ class RealDirector(
     }
 
     /**
-     * Reload and restart the track the session ended on, from the beginning unless it failed
-     * before it could be played from an offset. Unlike a
-     * paused resume there's nothing to un-pause — after a setlist completes or a fatal error the
-     * generator and speaker have been torn down — so the track has to be queued afresh, which
-     * re-spins both the generation and consume loops (and walks the state back through
+     * Reload and restart the track the session ended on, from [offset], or from the beginning when that
+     * is null. Unlike a paused resume there's nothing to un-pause — after a setlist completes or a
+     * fatal error the generator and speaker have been torn down — so the track has to be queued
+     * afresh, which re-spins both the generation and consume loops (and walks the state back through
      * BUFFERING -> PLAYING via the usual Loading/Emitting reducers). The state stays STOPPED/ERROR
      * until the restarted track's first Loading lands. No-op if there's no session to restart.
      */
-    private fun restartCurrentTrack() {
-        val offset = model.pendingResumeMs
+    private fun restartCurrentTrack(offset: Long?) {
         val position = model.audiblePosition()
         if (position == null || currentTrackId(model) == null) {
             hatchet.w("play() after STOPPED/ERROR but no current track to restart.")
@@ -946,7 +947,7 @@ class RealDirector(
                 // A restart supersedes the error that ended the previous attempt: clear it up front
                 // so the mini-player warning goes away as soon as the user taps play.
                 playback = model.playback.copy(error = null),
-                // An offset the failed load never got to still holds, and this is the play it waits for.
+                // This is the play that an offset waits for.
                 pendingResumeMs = offset,
                 resumeWhenLoaded = offset != null,
                 restored = model.restored,
@@ -1184,9 +1185,10 @@ class RealDirector(
             if (position !in setlist.indices) return@inTurn
             if (position == model.audiblePosition()) {
                 // Tapping the already-playing track is a no-op rather than a disruptive restart. When
-                // nothing plays, it plays that track.
+                // nothing plays, it plays that track: from the top, unless it is a restored one that is
+                // yet to be heard.
                 val isEnded = !model.playback.state.hasActiveAudio() && model.startStage == StartStage.NONE
-                if (isEnded) restartCurrentTrack()
+                if (isEnded) restartCurrentTrack(model.pendingResumeMs.takeIf { model.restored })
                 return@inTurn
             }
             hatchet.i("playPosition: jumping to position $position (state=${model.playback.state}).")
