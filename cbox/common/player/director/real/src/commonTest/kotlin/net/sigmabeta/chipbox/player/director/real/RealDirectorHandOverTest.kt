@@ -397,7 +397,7 @@ class RealDirectorHandOverTest {
     ): DirectorHarness {
         val harness = DirectorHarness(
             scope = this,
-            dispatcher = StandardTestDispatcher(testScheduler),
+            queueingDispatcher = StandardTestDispatcher(testScheduler),
             wrapGenerator = wrapGenerator,
             wrapSpeaker = wrapSpeaker,
         )

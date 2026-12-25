@@ -41,7 +41,7 @@ internal class DirectorHarness(
     val library: ScriptedLibrary = ScriptedLibrary(),
     playlists: PlaylistsRepository = FakePlaylistsRepository(),
     skipShortTracks: Boolean = true,
-    dispatcher: CoroutineDispatcher = UnconfinedTestDispatcher(scope.testScheduler),
+    private val queueingDispatcher: CoroutineDispatcher? = null,
     wrapGenerator: (FakeGenerator) -> Generator = { it },
     wrapSpeaker: (FakeSpeaker) -> Speaker = { it },
 ) {
@@ -59,7 +59,7 @@ internal class DirectorHarness(
         favoritesRepository = favorites,
         settingsManager = FakeChipboxSettingsManager(initialShuffleSkipsShortTracks = skipShortTracks),
         hatchet = BluntHatchet(),
-        dispatcher = dispatcher,
+        dispatcher = queueingDispatcher ?: UnconfinedTestDispatcher(scope.testScheduler),
         // The stall watchdog reads its deadline on the virtual clock its delays run on.
         stallClockMs = { scope.testScheduler.currentTime },
     )
@@ -70,11 +70,30 @@ internal class DirectorHarness(
         }
     }
 
-    fun request(request: SessionRequest) = director.request(request)
+    fun request(request: SessionRequest) {
+        director.request(request)
+        checkQueue()
+    }
 
-    suspend fun emit(event: GeneratorEvent) = generator.emit(event)
+    suspend fun emit(event: GeneratorEvent) {
+        generator.emit(event)
+        checkQueue()
+    }
 
-    suspend fun emit(event: SpeakerEvent) = speaker.emit(event)
+    suspend fun emit(event: SpeakerEvent) {
+        speaker.emit(event)
+        checkQueue()
+    }
+
+    /** The queue position differs from the highlighted slot only while the generator renders ahead of
+     *  what is heard. When nothing plays they name the same slot, the one play would start. */
+    private fun checkQueue() {
+        val state = director.playbackState().replayCache.single().state
+        val position = director.sessionState().replayCache.single()?.currentPosition
+        // A queueing dispatcher publishes the three a step apart.
+        if (queueingDispatcher != null || position == null || state.hasActiveAudio()) return
+        assertEquals(position, director.setlistState().replayCache.single().indexOfFirst { it.active }, "in $state")
+    }
 
     suspend fun playback() = director.playbackState().first()
 

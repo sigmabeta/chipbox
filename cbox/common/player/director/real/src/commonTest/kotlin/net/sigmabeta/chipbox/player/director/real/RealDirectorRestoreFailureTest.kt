@@ -350,7 +350,7 @@ class RealDirectorRestoreFailureTest {
     @Test
     fun `the next track is tried again only once the audio before it has played out`() = runTest {
         // On a dispatcher that queues as the real one does: the speaker starts on an empty queue.
-        val harness = DirectorHarness(this, dispatcher = StandardTestDispatcher(testScheduler))
+        val harness = DirectorHarness(this, queueingDispatcher = StandardTestDispatcher(testScheduler))
         runCurrent()
         harness.request(SessionRequest.Restore(setlistSession(listOf(2L, 3L, 4L)), OFFSET_MS))
         runCurrent()
