@@ -14,6 +14,11 @@ import org.junit.Test
  * instead of sign extension, and shifts by 33 or 255 wrapped on. Rotates by zero also shifted by
  * 32 in the other direction; those results happened to be right.
  *
+ * It also pins the carry out of an immediate operand's rotate for logical S instructions (AND,
+ * EOR, TST, TEQ, ORR, MOV, BIC, MVN): a non-zero rotate sets C to bit 31 of the rotated constant,
+ * a zero rotate leaves C unchanged, and non-S forms leave the CPSR unchanged. Arithmetic
+ * instructions with a rotated constant keep using the old C (ADCS, SBCS, RSCS).
+ *
  * The test drives real encoded instruction words through the ARM decoder via the test-only
  * `executeArmForTest` seam in the ssf library, checking the destination register and, for the S
  * forms, the N, Z, C and V flags.
@@ -67,6 +72,185 @@ class SsfArmShiftTest {
         val result = runArm(intArrayOf(MOV_IMMEDIATE or 0xAB), registers = IntArray(16), cpsr = CPSR_BASE)
         assertEquals(0xAB, result.registers[0])
         assertEquals(CPSR_BASE, result.cpsr)
+    }
+
+    @Test
+    fun `logical S instructions with a rotated immediate take carry from bit 31`() {
+        for (opcode in LOGICAL_OPCODES) {
+            for (constant in ROTATED_CONSTANTS) {
+                assertLogicalCases(opcode, S_FORM, constant) { constant.carryOut }
+            }
+        }
+    }
+
+    @Test
+    fun `logical S instructions with a zero rotate leave carry unchanged`() {
+        for (opcode in LOGICAL_OPCODES) {
+            assertLogicalCases(opcode, S_FORM, ZERO_ROTATE) { it }
+        }
+    }
+
+    @Test
+    fun `logical instructions without S leave CPSR unchanged with a rotated immediate`() {
+        for (opcode in NON_S_LOGICAL_OPCODES) {
+            for (constant in ROTATED_CONSTANTS) {
+                assertLogicalCases(opcode, NO_S_FORM, constant) { null }
+            }
+        }
+    }
+
+    @Test
+    fun `ADCS SBCS and RSCS with a rotated immediate use the old carry as input`() {
+        for (opcode in ARITHMETIC_WITH_CARRY_OPCODES) {
+            for (constant in ROTATED_CONSTANTS) {
+                for (initialCarry in CARRY_VALUES) {
+                    val registers = IntArray(16).also {
+                        it[1] = ARITHMETIC_OPERAND
+                        it[0] = SENTINEL
+                    }
+                    val cpsr = CPSR_BASE or (initialCarry shl C_POS)
+                    val instruction = encodeDataImmediate(
+                        opcode = opcode,
+                        sForm = S_FORM,
+                        rotate = constant.rotate,
+                        immediate = constant.immediate,
+                    )
+                    val label = "${OPCODE_NAMES.getValue(opcode)}S rotate=${constant.rotate} " +
+                        "imm=0x${constant.immediate.toString(16)} carry=$initialCarry"
+                    val result = runArm(intArrayOf(instruction), registers, cpsr)
+                    val expected = expectedArithmetic(
+                        opcode = opcode,
+                        operand1 = ARITHMETIC_OPERAND,
+                        operand2 = constant.value,
+                        carryIn = initialCarry,
+                    )
+                    assertEquals("$label result", expected.result, result.registers[0])
+                    assertEquals("$label CPSR", expected.cpsr, result.cpsr)
+                }
+            }
+        }
+    }
+
+    private fun assertLogicalCases(
+        opcode: Int,
+        sForm: Boolean,
+        constant: RotatedImmediate,
+        expectedCarry: (Int) -> Int?,
+    ) {
+        for (operand in LOGICAL_OPERANDS) {
+            for (initialCarry in CARRY_VALUES) {
+                assertLogicalImmediate(
+                    opcode = opcode,
+                    sForm = sForm,
+                    constant = constant,
+                    operand = operand,
+                    initialCarry = initialCarry,
+                    expectedCarry = expectedCarry(initialCarry),
+                )
+            }
+        }
+    }
+
+    private fun assertLogicalImmediate(
+        opcode: Int,
+        sForm: Boolean,
+        constant: RotatedImmediate,
+        operand: Int,
+        initialCarry: Int,
+        expectedCarry: Int?,
+    ) {
+        val registers = IntArray(16).also {
+            it[1] = operand
+            it[0] = SENTINEL
+        }
+        val cpsr = CPSR_BASE or (initialCarry shl C_POS)
+        val instruction = encodeDataImmediate(
+            opcode = opcode,
+            sForm = sForm,
+            rotate = constant.rotate,
+            immediate = constant.immediate,
+        )
+        val label = "${OPCODE_NAMES.getValue(opcode)}${if (sForm) "S" else ""} " +
+            "rotate=${constant.rotate} imm=0x${constant.immediate.toString(16)} " +
+            "operand=0x${operand.toUInt().toString(16)} carry=$initialCarry"
+        val result = runArm(intArrayOf(instruction), registers, cpsr)
+        val expectedValue = logicalResult(opcode, operand, constant.value)
+        val expectedRd = if (opcode == OP_TST || opcode == OP_TEQ) SENTINEL else expectedValue
+        assertEquals("$label result", expectedRd, result.registers[0])
+        if (!sForm) {
+            assertEquals("$label CPSR must be unchanged", cpsr, result.cpsr)
+        } else {
+            val carry = expectedCarry ?: initialCarry
+            val expectedFlags = flagsFor(expectedValue) or (carry shl C_POS)
+            val expectedCpsr = CPSR_BASE or expectedFlags
+            assertEquals("$label CPSR", expectedCpsr, result.cpsr)
+        }
+    }
+
+    private fun encodeDataImmediate(
+        opcode: Int,
+        sForm: Boolean,
+        rotate: Int,
+        immediate: Int,
+    ): Int = DATA_PROCESSING_IMMEDIATE or
+        (opcode shl 21) or
+        (if (sForm) S_BIT else 0) or
+        (1 shl 16) or
+        (rotate shl 8) or
+        immediate
+
+    private fun logicalResult(opcode: Int, operand1: Int, operand2: Int): Int = when (opcode) {
+        OP_AND, OP_TST -> operand1 and operand2
+        OP_EOR, OP_TEQ -> operand1 xor operand2
+        OP_ORR -> operand1 or operand2
+        OP_MOV -> operand2
+        OP_BIC -> operand1 and operand2.inv()
+        OP_MVN -> operand2.inv()
+        else -> error("unexpected logical opcode $opcode")
+    }
+
+    /** ARM7 result and CPSR for ADCS, SBCS or RSCS with an immediate operand. */
+    private fun expectedArithmetic(
+        opcode: Int,
+        operand1: Int,
+        operand2: Int,
+        carryIn: Int,
+    ): ArithmeticResult {
+        val a = operand1.toLong() and 0xFFFFFFFFL
+        val b = operand2.toLong() and 0xFFFFFFFFL
+        val carry = carryIn.toLong()
+        val full: Long
+        val overflow: Boolean
+        val result: Int
+        val carryOut: Int
+        when (opcode) {
+            OP_ADC -> {
+                full = a + b + carry
+                result = (full and 0xFFFFFFFFL).toInt()
+                carryOut = if (full > 0xFFFFFFFFL) 1 else 0
+                overflow = ((operand1 xor result) and (operand2 xor result) and Int.MIN_VALUE) != 0
+            }
+
+            OP_SBC -> {
+                full = a - b - (1 - carry)
+                result = (full and 0xFFFFFFFFL).toInt()
+                carryOut = if (full >= 0) 1 else 0
+                overflow = ((operand1 xor operand2) and (operand1 xor result) and Int.MIN_VALUE) != 0
+            }
+
+            OP_RSC -> {
+                full = b - a - (1 - carry)
+                result = (full and 0xFFFFFFFFL).toInt()
+                carryOut = if (full >= 0) 1 else 0
+                overflow = ((operand2 xor operand1) and (operand2 xor result) and Int.MIN_VALUE) != 0
+            }
+
+            else -> error("unexpected arithmetic opcode $opcode")
+        }
+        val flags = flagsFor(result) or
+            (carryOut shl C_POS) or
+            (if (overflow) V_FLAG else 0)
+        return ArithmeticResult(result, MODE_SYSTEM or flags)
     }
 
     @Test
@@ -243,6 +427,15 @@ class SsfArmShiftTest {
 
     private data class ShiftResult(val result: Int, val carry: Int?)
 
+    private data class RotatedImmediate(
+        val rotate: Int,
+        val immediate: Int,
+        val value: Int,
+        val carryOut: Int,
+    )
+
+    private data class ArithmeticResult(val result: Int, val cpsr: Int)
+
     private class ArmResult(val registers: IntArray, val cpsr: Int)
 
     private external fun executeArmForTest(
@@ -266,8 +459,47 @@ class SsfArmShiftTest {
         const val S_BIT = 0x00100000
         val MOV_REGISTER_BASE = 0xE1A00000.toInt()
         val MOV_IMMEDIATE = 0xE3A00000.toInt()
+        val DATA_PROCESSING_IMMEDIATE = 0xE2000000.toInt()
         val MSR_CPSR_F_IMMEDIATE = 0xE328F000.toInt()
         val LDR_R0_R1_R2_LSR_32 = 0xE7910022.toInt()
+
+        const val OP_AND = 0
+        const val OP_EOR = 1
+        const val OP_ADC = 5
+        const val OP_SBC = 6
+        const val OP_RSC = 7
+        const val OP_TST = 8
+        const val OP_TEQ = 9
+        const val OP_ORR = 12
+        const val OP_MOV = 13
+        const val OP_BIC = 14
+        const val OP_MVN = 15
+        val LOGICAL_OPCODES = listOf(OP_AND, OP_EOR, OP_TST, OP_TEQ, OP_ORR, OP_MOV, OP_BIC, OP_MVN)
+        val NON_S_LOGICAL_OPCODES = listOf(OP_AND, OP_EOR, OP_ORR, OP_MOV, OP_BIC, OP_MVN)
+        val ARITHMETIC_WITH_CARRY_OPCODES = listOf(OP_ADC, OP_SBC, OP_RSC)
+        val OPCODE_NAMES = mapOf(
+            OP_AND to "AND",
+            OP_EOR to "EOR",
+            OP_ADC to "ADC",
+            OP_SBC to "SBC",
+            OP_RSC to "RSC",
+            OP_TST to "TST",
+            OP_TEQ to "TEQ",
+            OP_ORR to "ORR",
+            OP_MOV to "MOV",
+            OP_BIC to "BIC",
+            OP_MVN to "MVN",
+        )
+
+        val ROTATED_CONSTANTS = listOf(
+            RotatedImmediate(rotate = 1, immediate = 0x02, value = 0x80000000.toInt(), carryOut = 1),
+            RotatedImmediate(rotate = 1, immediate = 0x01, value = 0x40000000, carryOut = 0),
+        )
+        val ZERO_ROTATE = RotatedImmediate(rotate = 0, immediate = 0x0F, value = 0x0F, carryOut = 0)
+        val LOGICAL_OPERANDS = listOf(0xFFFFFFFF.toInt(), 0x0F0F0F0F)
+        const val ARITHMETIC_OPERAND = 0x40000000
+        const val SENTINEL = 0xDEADBEEF.toInt()
+        val CARRY_VALUES = listOf(0, 1)
 
         const val S_FORM = true
         const val NO_S_FORM = false

@@ -82,6 +82,12 @@ regression, so it is deliberately skipped.
   `arm_execute_for_test` in `arm.c`/`arm.h` and its JNI seam expose one encoded
   instruction to `SsfArmShiftTest` in `:testing:abrender`; both are chipbox
   test-seam additions, not upstream code.
+- **ARM7 immediate-operand carry in `arm.c`** — a logical data-processing
+  instruction (`AND`, `EOR`, `TST`, `TEQ`, `ORR`, `MOV`, `BIC`, `MVN`) with the
+  `S` bit and a non-zero immediate rotate sets `C` to bit 31 of the rotated
+  constant. A zero rotate leaves `C` unchanged, non-`S` forms leave the CPSR
+  unchanged, and arithmetic instructions still use the old `C`. Pinned by
+  `SsfArmShiftTest` in `:testing:abrender`.
 - **DSF ARM fetch-region retention across local branches in `arm.c`** —
   `renew_fetch_region` records `fetchstart` / `fetchvalid`; `branch_pc_changed()`
   keeps a pointer-mapped region across a same-region `B` / `BL` instead of clearing
