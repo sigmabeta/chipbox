@@ -47,7 +47,9 @@ imperative entry points that launch onto the director scope. It owns track
 sequencing/shuffle, the IDLE→BUFFERING→PLAYING→ENDING→STOPPED/ERROR transitions, and a
 stall watchdog that synthesizes an error if the generator goes silent: for 15 s while it opens
 a track, for 5 s once it has reported anything of it. A source that takes more than 15 s to close
-ends the session in `ERROR`; `Play` waits for it again, and nothing is opened before it closes.
+ends the session in `ERROR` (`STALLED`, with no track named: the next one was never tried); `Play`
+waits for it again, and nothing is opened before it closes. A file that hangs can't be closed
+either, and is reported once.
 
 **Play recovery**: `play()` branches on the current state. `PAUSED` resumes; `STOPPED`
 and `ERROR` both re-issue the current track (clearing `errorMessage`), from the top
@@ -74,9 +76,13 @@ the next track is loaded again when the audio before it has played out.
 
 **Two positions**: `Session.currentPosition` is the track the generator is on,
 `Model.audibleSlotId` the one being heard. `Model.cutTo` moves both, and is the only way to
-direct playback at a track; `Model.backToAudible` returns the first to the second when what is
-being heard fails. The speaker reports a `TrackChange` also when the same track starts over, so
-two copies in a row are told apart.
+direct playback at a track; `Model.backToAudible` returns the first to the second on a stop and
+when what is being heard fails. They differ only while the generator is ahead: whenever nothing
+plays they agree, and `Play` restarts that track. When the last track fails while the one before
+it is still heard, both end on the failed one. The speaker reports a `TrackChange` also when the
+same track starts over, so two copies in a row are told apart. A seek past the end of a track goes
+on in the next one, and past the end of the last ends in `STOPPED`: the speaker says only once that
+it has run dry (`Model.isSpeakerDry`), which can be before the generator says it is done.
 
 **Start-ordering constraint**: the speaker consume loop must start *before* the
 generator emits its first `Emitting`. Start the speaker first, then the generator,
@@ -120,6 +126,10 @@ there, since the writer only keeps a leading run under 5 s); after audio starts
 it passes PCM through untouched.
 `UncachedPcmTrackSourceFactory` is host-bench-only; `host-bench cache --uncached`
 drains it exactly as the writer would, so both modes report the same errors.
+
+**Closing**: `stop` returns, and the next track loads, only once the previous source has closed,
+since the emulators are process-wide. The close is a job of its own: cancelling a wait for it
+doesn't cut it short, and whoever comes next still waits for it.
 
 ## Emulators — `cbox/common/player/emulators` + `cbox/native/*`
 
@@ -188,6 +198,8 @@ interleaved L/R `ShortArray`, fade params, and loudness/peak.
 `SpeakerEvent.Buffering` then block; detect track boundaries (emit
 `TrackChange`, discard buffers for stale tracks); apply fade + normalization;
 write to the sink; recycle the array; emit `SpeakerEvent.Playing(positionMs)`.
+`Playing` comes after the write because the first buffer opens the output: an output that
+fails reports its `Error` first, so a restored session keeps its offset.
 `Speaker.prepareForPlayback()` is the synchronous gesture seam: the Director
 calls it from `request` for play-starting requests before launching coroutine
 work; browser sinks create/resume their `AudioContext` there, device sinks
@@ -207,7 +219,9 @@ buffer's track frame. A disconnect reopens the output; other output failures emi
 - `RealSpeaker` (androidMain) — SAGE `AndroidAudioOutput` (Oboe, shared,
   non-low-latency, stereo).
 - `SourceDataLineSpeaker` (jvmMain) — SAGE `DesktopAudioOutput` (`SourceDataLine`).
-- `WebAudioSpeaker` (apps/js) — chipbox's own `AudioWorklet` sink.
+- `WebAudioSpeaker` (apps/js) — chipbox's own `AudioWorklet` sink. A suspended
+  `AudioContext` takes buffers without playing them, so before each one it waits
+  up to 10 s for the browser to resume the context, then reports an `Error`.
 - `FileSpeaker`/`TextSpeaker` fakes — WAV file / stdout level meter (headless).
 
 `SpeakerEvent`: `Buffering(positionMs)`, `Playing(positionMs)`,
