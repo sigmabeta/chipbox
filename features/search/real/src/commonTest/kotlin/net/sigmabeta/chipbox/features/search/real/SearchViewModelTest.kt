@@ -21,6 +21,7 @@ import kotlinx.coroutines.test.setMain
 import net.sigmabeta.chipbox.appcomm.ChipboxEvent
 import net.sigmabeta.chipbox.features.artistdetail.ArtistDetail
 import net.sigmabeta.chipbox.features.gamedetail.GameDetail
+import net.sigmabeta.chipbox.features.search.Search
 import net.sigmabeta.chipbox.models.Artist
 import net.sigmabeta.chipbox.models.Game
 import net.sigmabeta.chipbox.models.Platform
@@ -31,12 +32,12 @@ import net.sigmabeta.chipbox.player.director.fake.FakeDirector
 import net.sigmabeta.chipbox.repository.Data
 import net.sigmabeta.chipbox.repository.Repository
 import net.sigmabeta.chipbox.repository.fake.FakeRepository
-import net.sigmabeta.chipbox.telemetry.fake.FakeChipboxTelemetry
-import net.sigmabeta.chipbox.telemetry.fake.FakeChipboxTelemetry.Call
 import net.sigmabeta.sage.appcomm.LCE
 import net.sigmabeta.sage.appcomm.SageEvent
 import net.sigmabeta.sage.logging.BluntHatchet
 import net.sigmabeta.sage.testing.FakeStringProvider
+import net.sigmabeta.sage.testing.FakeTelemetry
+import net.sigmabeta.sage.testing.FakeTelemetry.Call
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
@@ -382,7 +383,7 @@ class SearchViewModelTest {
 
     @Test
     fun `a settled search reports its total result count once`() = runTest(dispatcher) {
-        val telemetry = FakeChipboxTelemetry()
+        val telemetry = FakeTelemetry()
         val repo = object : Repository by FakeRepository(emptyMap()) {
             override fun searchGames(query: String) =
                 flowOnce<Data<List<Game>>>(Data.Succeeded(listOf(gameOf(1, "Chrono Trigger"))))
@@ -406,7 +407,7 @@ class SearchViewModelTest {
 
     @Test
     fun `a search that found nothing reports a count of zero`() = runTest(dispatcher) {
-        val telemetry = FakeChipboxTelemetry()
+        val telemetry = FakeTelemetry()
         val repo = object : Repository by FakeRepository(emptyMap()) {
             override fun searchGames(query: String) = flowOnce<Data<List<Game>>>(Data.Empty)
             override fun searchSongs(query: String) = flowOnce<Data<List<Track>>>(Data.Empty)
@@ -426,7 +427,7 @@ class SearchViewModelTest {
 
     @Test
     fun `a late re-emission of a settled search does not report it again`() = runTest(dispatcher) {
-        val telemetry = FakeChipboxTelemetry()
+        val telemetry = FakeTelemetry()
         val games = sharedFlowOf<Data<List<Game>>>()
         val repo = object : Repository by FakeRepository(emptyMap()) {
             override fun searchGames(query: String): Flow<Data<List<Game>>> = games
@@ -456,7 +457,7 @@ class SearchViewModelTest {
 
     @Test
     fun `each of two successive queries is reported once`() = runTest(dispatcher) {
-        val telemetry = FakeChipboxTelemetry()
+        val telemetry = FakeTelemetry()
         val repo = object : Repository by FakeRepository(emptyMap()) {
             override fun searchGames(query: String) =
                 flowOnce<Data<List<Game>>>(Data.Succeeded(listOf(gameOf(1, "Chrono Trigger"))))
@@ -487,7 +488,7 @@ class SearchViewModelTest {
 
     @Test
     fun `nothing is reported until every section has settled`() = runTest(dispatcher) {
-        val telemetry = FakeChipboxTelemetry()
+        val telemetry = FakeTelemetry()
         val repo = object : Repository by FakeRepository(emptyMap()) {
             override fun searchGames(query: String): Flow<Data<List<Game>>> = flow {
                 emit(Data.Loading)
@@ -512,7 +513,7 @@ class SearchViewModelTest {
 
     @Test
     fun `the submitted query appears in no recorded value`() = runTest(dispatcher) {
-        val telemetry = FakeChipboxTelemetry()
+        val telemetry = FakeTelemetry()
         val query = "chrono trigger secret words"
         val repo = object : Repository by FakeRepository(emptyMap()) {
             override fun searchGames(query: String) =
@@ -537,12 +538,12 @@ class SearchViewModelTest {
 
     // ---- helpers ----
 
-    private fun searchCalls(resultCount: Int): List<Call> = listOf(Call.Search(resultCount, "Search"))
+    private fun searchCalls(resultCount: Int): List<Call> = listOf(Call.Search(resultCount, Search))
 
     private fun newViewModel(
         repository: Repository = FakeRepository(emptyMap()),
         director: RecordingDirector = RecordingDirector(),
-        telemetry: FakeChipboxTelemetry = FakeChipboxTelemetry(),
+        telemetry: FakeTelemetry = FakeTelemetry(),
     ) = SearchViewModel(
         repository = repository,
         director = director,

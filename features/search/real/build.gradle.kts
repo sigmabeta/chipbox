@@ -1,8 +1,6 @@
 plugins {
     alias(chipbox.plugins.feature.real)
     alias(chipbox.plugins.kmp.test)
-    // Only for `compose.desktop.currentOs` and Compose's ui-test artifact: jvmTest renders SearchContent.
-    alias(libs.plugins.compose.multiplatform)
 }
 
 kotlin {
@@ -21,7 +19,7 @@ kotlin {
                 implementation(projects.cbox.common.player.director.api)
                 implementation(projects.features.gameDetail.api)
                 implementation(projects.features.artistDetail.api)
-                implementation(projects.cbox.common.telemetry.api)
+                implementation(projects.cbox.common.telemetry)
 
                 implementation(libs.sage.common.appcomm)
                 implementation(libs.sage.common.images)
@@ -30,7 +28,6 @@ kotlin {
                 implementation(libs.sage.common.ui.searchScreen)
                 implementation(libs.kotlinx.collections.immutable)
                 implementation(libs.sage.common.ui.strings)
-                implementation(libs.jetbrains.compose.material.icons.extended)
             }
         }
 
@@ -39,7 +36,6 @@ kotlin {
                 implementation(libs.sage.testing.testSupport)
                 implementation(projects.cbox.common.repository.fake)
                 implementation(projects.cbox.common.player.director.fake)
-                implementation(projects.cbox.common.telemetry.fake)
             }
         }
 
@@ -47,7 +43,6 @@ kotlin {
         named("jvmTest") {
             dependencies {
                 implementation(libs.jetbrains.compose.ui.test)
-                implementation(compose.desktop.currentOs)
                 implementation(libs.kotlinx.collections.immutable)
             }
         }

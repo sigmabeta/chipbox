@@ -49,5 +49,5 @@ playlist and opens its `PlaylistDetail`.
 - **SAGE/module dependencies:** `:features:playlists:api` (`api`),
   `:cbox:common:ui:list:api`, `:cbox:common:appcomm:api`, `:cbox:common:strings:api`,
   `:cbox:common:models:api`, `:cbox:common:playlists:api`,
-  `:cbox:common:telemetry:api`; `:features:playlist-detail:api`; tests:
-  `:cbox:common:playlists:fake`, `:cbox:common:telemetry:fake`
+  `:cbox:common:telemetry`; `:features:playlist-detail:api`; tests:
+  `:cbox:common:playlists:fake`

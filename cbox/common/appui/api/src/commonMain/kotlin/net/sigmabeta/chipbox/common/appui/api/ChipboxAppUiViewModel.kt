@@ -23,7 +23,6 @@ import net.sigmabeta.chipbox.player.director.Director
 import net.sigmabeta.chipbox.player.director.PlayerErrorEvent
 import net.sigmabeta.chipbox.player.director.playbackErrorStringId
 import net.sigmabeta.chipbox.settings.ChipboxSettingsManager
-import net.sigmabeta.chipbox.telemetry.ChipboxTelemetry
 import net.sigmabeta.chipbox.ui.fonts.ChipboxFont
 import net.sigmabeta.sage.appcomm.SageEvent
 import net.sigmabeta.sage.appinfo.AppInfo
@@ -31,6 +30,7 @@ import net.sigmabeta.sage.di.AppScope
 import net.sigmabeta.sage.logging.Hatchet
 import net.sigmabeta.sage.settings.GeneralSettingsManager
 import net.sigmabeta.sage.settings.ThemeMode
+import net.sigmabeta.sage.telemetry.ScreenViewRecorder
 import net.sigmabeta.sage.ui.StringProvider
 
 @ContributesIntoMap(AppScope::class, binding = binding<ViewModel>())
@@ -42,7 +42,7 @@ class ChipboxAppUiViewModel(
     debugSettingsManager: DebugSettingsManager,
     appInfo: AppInfo,
     private val hatchet: Hatchet,
-    private val telemetry: ChipboxTelemetry,
+    screenViewRecorder: ScreenViewRecorder,
     private val director: Director,
     private val stringProvider: StringProvider,
 ) : ViewModel() {
@@ -99,14 +99,21 @@ class ChipboxAppUiViewModel(
         _currentRoute.value = key
     }
 
+    private val shownScreen = MutableStateFlow<Any?>(null)
+
+    init {
+        viewModelScope.launch { screenViewRecorder.follow(shownScreen) }
+    }
+
     /**
-     * Records a `screen_view` for the screen the shell now shows, named by its route key: a tab root
-     * as its tab's (`Home`, `Library`, `Search`), a pushed screen as the one that produced it. A
-     * screen with no route key ([destination] null) is not recorded. [ChipboxTelemetry] sends only
-     * the route key's class name, never its arguments, and drops a repeat of the previous screen.
+     * Tells Telemetry which screen the shell now shows, named by its route key: a tab root as its
+     * tab's (`Home`, `Library`, `Search`), a pushed screen as the one that produced it, and null for a
+     * screen without one. [ScreenViewRecorder] records a `screen_view` once the screen has stayed, so
+     * the tabs a deep link or a restored route passes through don't count. Only the route key's class
+     * name is sent, never its arguments.
      */
     fun onScreenShown(destination: Any?) {
-        if (destination != null) telemetry.recordScreenView(destination)
+        shownScreen.value = destination
     }
 
     private val _effects = MutableSharedFlow<SageEvent>(

@@ -424,17 +424,16 @@ driver the scenarios use:
   teardown kills the app, so the failing screen is gone by the time the harness reports it.
 - **`UiObject2.scroll`'s return value means nothing on a Compose list.** It reports `false`
   ("can't scroll further") after every stroke, because Compose sends no scroll accessibility
-  events. To scroll until something shows, stop when a stroke leaves the visible text unchanged:
-  `TelemetrySmokeTest.findInList` does this, capped at a fixed stroke count.
+  events. To scroll until something shows, stop when a stroke leaves the visible text unchanged,
+  and cap the number of strokes.
 - **Searching the accessibility tree by text finds nothing in Compose.**
   `findAccessibilityNodeInfosByText` returns nothing for Compose's virtual nodes, and a
   `UiObject2.click()` on a label can land beside the clickable row. Walk the tree from
   `rootInActiveWindow`, climb a bounded number of parents to the first clickable node, and
-  `performAction(ACTION_CLICK)`: see `TelemetrySmokeTest.clickByAccessibility`, which falls back
-  to a tap.
+  `performAction(ACTION_CLICK)`, with a tap as the fallback.
 - **Once something plays, the mini player covers the bottom of every list.** A swipe that starts
   there drags the player, not the list. Raise the list's bottom gesture margin clear of it
-  (`setGestureMargins`, as `findInList` does) and tap rows only while they are above it.
+  (`setGestureMargins`) and tap rows only while they are above it.
 - A trace section is recorded only when its composable **enters composition**. To measure a
   screen's images on a long page, scroll a bounded distance toward the end and back so they leave
   and re-enter; flinging to the end never returns to the top and reads a zero sum.
@@ -477,15 +476,10 @@ read and hashed into the result's corpus block, so a run is corpus-pinned). RTF 
 inherently machine-independent, so this is the one device axis directly comparable
 across machines.
 
-## Telemetry smoke test
+## Running one test alone
 
-`TelemetrySmokeTest` drives the installed `benchmark` build through every
-telemetry Event kind, so a run can prove the pipeline end to end on a phone. It
-only drives the app; the Events are checked afterwards in the log store. It is
-not a perfbench axis and writes no `results-<axis>.json`, so it never goes
-through the `device-<axis>.sh` wrappers: run it alone by class filter. Before
-changing how it scrolls, finds or taps, read [Device-driver gotchas](#device-driver-gotchas):
-each of its helpers works around one of them.
+`TopBarAfterTabSwitchTest` is not a perfbench axis and writes no `results-<axis>.json`, so it never
+goes through the `device-<axis>.sh` wrappers: run it by class filter.
 
 1. Stage the corpus as `scripts/benchmark/device-setup.sh` does
    (`chipbox_stage_corpus`; that file is sourced by the axis wrappers, not run):
@@ -497,56 +491,13 @@ each of its helpers works around one of them.
    adb push build/perfbench/library-snapshot.json /sdcard/Music/chipbox-test/
    adb push /path/to/corpus/. /sdcard/Music/chipbox-test/corpus/
    ```
-   Pick a small corpus with tracks longer than 10 s: the test rescans it, and a
-   play is recorded only after 10 s.
-2. Run it, with the telemetry endpoint in the environment of the build (the app
-   APK reads it at build time; without it the app sends nothing and the test still
-   passes). `--no-daemon` makes sure the variables reach the build:
+2. Run it:
    ```sh
-   CHIPBOX_TELEMETRY_URL=… CHIPBOX_TELEMETRY_TOKEN=… \
-   ANDROID_SERIAL='<adb serial>' ./gradlew --no-daemon :device-bench:connectedBenchmarkAndroidTest \
-     -Pandroid.testInstrumentationRunnerArguments.class=net.sigmabeta.chipbox.benchmark.TelemetrySmokeTest
+   ANDROID_SERIAL='<adb serial>' ./gradlew :device-bench:connectedBenchmarkAndroidTest \
+     -Pandroid.testInstrumentationRunnerArguments.class=net.sigmabeta.chipbox.benchmark.TopBarAfterTabSwitchTest
    ```
 
-The steps, in order (each phase name is its marker): `setup` (`pm clear`, storage
-grant, launch, telemetry toggle on), `navigation` (Home, Library, a game's detail,
-Search, Home, Settings), `play` (Play All on a game for 15 s, then pause), `search` (a
-query with no results, then the snapshot's richest artist), `favorite` (toggle it
-on that artist's detail), `rescan` (adds `/sdcard/Music/chipbox-test/corpus` through
-the in-app folder picker when no folder is registered, waits for that scan, then
-Rescan library and waits again), `test_error` (five taps on Build date, then *Log a
-test error*), `crash` (*Force a crash*, wait for the process to die), `relaunch`
-(launch again, which sends the crash, then wait 90 s), `opt_out` (toggle off),
-`opt_out_actions` (a navigation, a search and a favorite toggle),
-`opt_out_flush_wait` (90 s), `cleanup` (toggle back on), then `done`.
-
-Settings opens from the top bar's Menu, which only a tab root with a top bar shows: the
-Search root hides the bar, and a game or artist detail shows Back in its place. So a step
-that opens Settings from anywhere else first taps the Home tab, which clears the stack the
-run left behind and adds a Home `screen_view` to the phase. (The Search root raises the
-keyboard over the bottom bar; the tab tap presses Back until the bar shows.) Leaving an
-artist's detail on the Search tab this way (`rescan`, `cleanup`) once left Home with no top
-bar, so this path also guards that. Each attempt logs whether Menu was found
-(`TELEMETRY_SMOKE_DIAG openSettings phase=… attempt=… menuFound=… bounds=…`). A miss
-keeps a screenshot and window dump at once (`failure-telemetry-smoke-no-menu-<phase>-<attempt>`).
-If Settings still doesn't open, the test force-stops and relaunches the app and tries once
-more; the log then says `Settings did not open on attempt 1`, and the restart adds an
-`app_open`, a new session and a Home `screen_view` to that phase.
-
-At each boundary it writes `TELEMETRY_SMOKE phase=<name> t=<epoch ms>` to logcat
-(tag `TelemetrySmoke`) and as an instrumentation status, after one
-`TELEMETRY_SMOKE model=<Build.MODEL>` line. The 90 s waits are the reporter's
-60 s flush interval (SAGE's `AnalyticsHttpConfig` default) plus a margin. The
-whole run takes about six minutes plus the two scans. Its log lines never carry
-what it types: the artist query is read from the snapshot and never logged. A
-failed step keeps a screenshot and window dump
-(`failure-telemetry-smoke-<step>.{png,xml}`) in the additional test output the
-task copies back; those show the screen, so they can include a typed query.
-Each read of the telemetry toggle is logged with the nodes it walked.
-
-The two debug rows it uses (*Log a test error*, *Force a crash*) live in the
-Settings debug section, gated like the rest of it (the host capability plus the
-five taps), not by `BuildFlags.DEBUG`, which the `benchmark` build type turns off.
+The `benchmark` build it installs never sends Telemetry, even with the endpoint's variables set.
 
 ## Contents
 
@@ -556,7 +507,6 @@ five taps), not by `BuildFlags.DEBUG`, which the `benchmark` build type turns of
 | `DeviceAudioBenchmark.kt` | `audioRealTimeFactor` — walks the pushed corpus and times raw-core renders file by file, reporting real-time factor (`audio` axis + device fingerprint), written to `results-audio.json`. |
 | `UiScrollBenchmark.kt` | `scrollScenarios` — WARM-startup benchmark that opens each core surface (BrowseByGame, Home, BrowseAllTracks, artist detail via the snapshot's most-credited artist), scrolls its vertical list, then maps every scenario's macrobenchmark result into one perfbench `results-ui.json` (`ui` axis + device fingerprint). The scenario instrumentation argument (`net.sigmabeta.sage.perfbench.scenario`, or `scenario`) narrows it to one scenario for tuning. |
 | `DeviceCacheBenchmark.kt` | `productionCacheColdWarmSeekTrimAndMemory` — the production PCM-cache probe; asserts its own bounds, then writes `cache-device.tsv` and the same rows as `results-cache.json` (`cache` axis). |
-| `TelemetrySmokeTest.kt` | `telemetrySmoke` — not an axis: drives the app through every telemetry Event kind and writes `TELEMETRY_SMOKE` phase markers (see "Telemetry smoke test"). Reuses `UiScrollBenchmark`'s Search helpers. |
 | `TopBarAfterTabSwitchTest.kt` | `homeShowsMenuAfterLeavingSearch` — not an axis: from fresh launches, a control (Search root → Home tab) and three Search → richest artist's detail → Home tab passes. Each keeps `failure-topbar-after-tab-switch-<control\|1\|2\|3>-<1s\|5s>.{xml,png}` (screen ~1 s and ~5 s after the Home tap) in the additional test output, then asserts Home shows the top bar's Menu within 10 s. The Search root raises the keyboard over the bottom bar: the control closes it with Back (only while `dumpsys input_method` reports it shown); an artist pass presses nothing and waits up to 5 s for the app to hide it on artist detail (`…-<n>-ime-over-artist` if it doesn't). Just before the Home tap it keeps `…-<n>-pretap` and checks the screen under test (Search root: the empty field's placeholder and no Menu; artist detail: the name, Play All, Back and no Menu), recording `error: not on artist detail` otherwise; a missing Home tab keeps `…-<n>-no-home-tab`. An iteration that throws is recorded (`TOPBAR_TAB_SWITCH results=…`) and the rest still run. Needs the pushed corpus + snapshot; run it alone by class filter. |
 | `LibraryStartupBenchmark.kt` | `coldAndWarmStartup` — SAGE's `DeviceBench.startup` over the cold and warm specs: measures launches up to first content and reports time-to-first-content percentiles (`startup` axis + device fingerprint), written to `results-startup.json`. The scenario argument narrows it to `startup.cold` or `startup.warm`. |
 | `src/main/AndroidManifest.xml` | Test manifest. |

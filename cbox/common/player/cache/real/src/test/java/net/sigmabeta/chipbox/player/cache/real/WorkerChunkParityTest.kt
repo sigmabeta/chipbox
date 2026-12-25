@@ -16,6 +16,7 @@ import net.sigmabeta.chipbox.player.cache.fake.ScriptedEmulator
 import net.sigmabeta.chipbox.player.cache.fake.Segment
 import net.sigmabeta.chipbox.player.cache.fake.parityKey
 import net.sigmabeta.chipbox.player.cache.fake.parityTrack
+import net.sigmabeta.chipbox.player.common.NO_AUDIO_ERROR_MESSAGE
 import net.sigmabeta.chipbox.player.emulators.ChunkedRender
 import net.sigmabeta.chipbox.player.emulators.Emulator
 import net.sigmabeta.sage.logging.BluntHatchet
@@ -85,6 +86,10 @@ internal class WorkerChunkParityTest {
 
     @Test
     fun `an all-silent track fails with the no-audio message`() = assertParity(Segment.Silence(frames = 8 * RATE))
+
+    @Test
+    fun `held silence then a clean stop fails with the no-audio message`() =
+        assertParity(Segment.Silence(frames = 1), expectedError = NO_AUDIO_ERROR_MESSAGE)
 
     @Test
     fun `an emulator error ends the render`() = assertParity(
@@ -169,6 +174,7 @@ internal class WorkerChunkParityTest {
         error: String? = null,
         loadError: String? = null,
         lengthMs: Long = 600_000L,
+        expectedError: String? = null,
     ) = runTest {
         val dispatcher = UnconfinedTestDispatcher(testScheduler)
         val track = trackOf(lengthMs)
@@ -199,6 +205,9 @@ internal class WorkerChunkParityTest {
             val render = WorkerShapedRender(emulator, chunkFrames)
             val worker = cache(workDir.absolutePath.toPath() / "worker-$chunkFrames", render, dispatcher)
             val where = "$label, chunkFrames=$chunkFrames"
+            if (expectedError != null) {
+                assertEquals(expectedError, inProcess.error, "expected outcome for $label")
+            }
             assertEquals(inProcess.error, worker.error, "outcome for $where")
             assertEquals(inProcess.frames, worker.frames, "frame count for $where")
             assertEquals(inProcess.bytes == null, worker.bytes == null, "a cache file exists for $where")

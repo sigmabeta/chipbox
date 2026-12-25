@@ -14,15 +14,17 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ComposeTimeoutException
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
-import androidx.compose.ui.test.assert
-import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isDisplayed
 import androidx.compose.ui.test.onChildren
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onParent
@@ -33,12 +35,12 @@ import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import dev.zacsweers.metrox.viewmodel.MetroViewModelFactory
-import kotlin.reflect.KClass
-import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
+import net.sigmabeta.chipbox.capabilities.AppCapabilities
 import net.sigmabeta.chipbox.common.appui.api.ChipboxAppUi
+import net.sigmabeta.chipbox.common.appui.api.toShellTarget
 import net.sigmabeta.chipbox.common.playerstatus.api.PLAYER_STATUS_TAG
 import net.sigmabeta.chipbox.common.ui.components.api.ProvideChipboxText
 import net.sigmabeta.chipbox.models.Artist
@@ -57,14 +59,22 @@ import net.sigmabeta.chipbox.scanner.fake.CountingScanner
 import net.sigmabeta.chipbox.scanner.state.ScannerEvent
 import net.sigmabeta.chipbox.scanner.state.ScannerState
 import net.sigmabeta.chipbox.uitest.harness.createTestAppGraph
+import net.sigmabeta.chipbox.webroutes.ChipboxDeepLink
+import net.sigmabeta.chipbox.webroutes.ChipboxTarget
+import net.sigmabeta.chipbox.webroutes.RouteUrl
+import net.sigmabeta.chipbox.webroutes.allowsNavigation
 import net.sigmabeta.sage.components.ListModel
 import net.sigmabeta.sage.components.NameCaptionCheckboxListModel
-import net.sigmabeta.sage.ui.SageComponentStringId
 import net.sigmabeta.sage.logging.Hatchet
+import net.sigmabeta.sage.telemetry.ScreenViewRecorder
 import net.sigmabeta.sage.testing.uitest.SageUiTest
 import net.sigmabeta.sage.testing.uitest.UiTestConfig
 import net.sigmabeta.sage.testing.uitest.runSageUiTest
+import net.sigmabeta.sage.ui.SageComponentStringId
+import net.sigmabeta.sage.ui.tabshell.MutableShellDeepLinkSource
 import org.junit.Assume
+import kotlin.reflect.KClass
+import kotlin.time.TimeSource
 
 /**
  * Entry point for the Chipbox UI test DSL. Hosts the real `ChipboxAppUi` shell over the fake
@@ -90,9 +100,12 @@ import org.junit.Assume
  * Omitted or zero → no delay.
  */
 @OptIn(ExperimentalTestApi::class)
-fun runChipboxUiTest(block: ChipboxUiTest.() -> Unit) = runSageUiTest(
+fun runChipboxUiTest(
+    deepLink: String? = null,
+    block: ChipboxUiTest.() -> Unit,
+) = runSageUiTest(
     config = UiTestConfig.fromPlatform(propertyPrefix = "chipbox.uitest"),
-    create = ::ChipboxUiTest,
+    create = { ChipboxUiTest(it, deepLink) },
     block = block,
 )
 
@@ -104,9 +117,14 @@ internal fun tabNode(label: String): SemanticsMatcher =
     hasText(label) and SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab)
 
 @OptIn(ExperimentalTestApi::class)
-class ChipboxUiTest internal constructor(compose: ComposeUiTest) : SageUiTest(compose) {
+class ChipboxUiTest internal constructor(
+    compose: ComposeUiTest,
+    initialDeepLink: String? = null,
+) : SageUiTest(compose) {
     private val graph = createTestAppGraph()
-    private val destinations = MutableSharedFlow<Any>(extraBufferCapacity = 1)
+    private val deepLinks = MutableShellDeepLinkSource(
+        initialDeepLink?.let { ChipboxDeepLink.targetFor(it)?.toShellTarget() },
+    )
     private val navigations = mutableListOf<Any>()
 
     init {
@@ -137,7 +155,7 @@ class ChipboxUiTest internal constructor(compose: ComposeUiTest) : SageUiTest(co
                 ChipboxAppUi(
                     onOpenUrl = {},
                     onCopyToClipboard = { _, _ -> },
-                    activeTabDestinations = destinations,
+                    deepLinks = deepLinks,
                     onNavigate = { navigations += it },
                 )
             }
@@ -230,8 +248,15 @@ class ChipboxUiTest internal constructor(compose: ComposeUiTest) : SageUiTest(co
     /** The Settings → Privacy choice as the (fake) consent store holds it, re-read after the UI wrote it. */
     fun storedTelemetryConsent(): Boolean = graph.fakeTelemetryConsent.stored
 
-    /** The destinations the shell has recorded a `screen_view` for, in order. */
-    fun recordedScreenViews(): List<Any> = graph.fakeChipboxTelemetry.screenViews
+    /**
+     * The destinations the shell has recorded a `screen_view` for, in order. Waits first, because a
+     * screen counts only once it has stayed on display for a moment.
+     */
+    fun recordedScreenViews(): List<Any> {
+        val asked = TimeSource.Monotonic.markNow()
+        compose.waitUntil(timeoutMillis = LOAD_TIMEOUT_MS) { asked.elapsedNow() >= SCREEN_SETTLED }
+        return graph.fakeTelemetry.screenViews
+    }
 
     /**
      * Asserts the captioned checkbox row reading [name] is shown [checked], by the state it
@@ -313,11 +338,41 @@ class ChipboxUiTest internal constructor(compose: ComposeUiTest) : SageUiTest(co
         ).gameId
     }
 
-    /** Navigate to [destination] (a feature route key) inside the active tab, where the chrome is. */
+    /**
+     * Open [destination] (a feature route key) the way a running Android app receives a new launch
+     * link: when the route has a `chipbox://` link that [ChipboxDeepLink] accepts, build that real
+     * link text, decode it as the hosts do, and offer the shell target to the [deepLinks] source
+     * passed to [ChipboxAppUi].
+     *
+     * Destinations with no link on purpose — the admin and debug-only screens (`ManageLibrary`,
+     * `FolderPicker`, `RescanStatus`, `PlaybackStatus`, `CrashLog`, `ComponentLibrary`), the Error
+     * Log (whose web URL the native parser refuses), and picker-mode `Playlists` — are offered
+     * straight as their [ChipboxTarget.Deep] shell target through the same source: the same
+     * production entry point, only skipping the text form. The host's capability check still
+     * applies and fails clearly if it refuses.
+     */
     fun startAtScreen(destination: Any) {
-        destinations.tryEmit(destination)
+        val target = deepLinkFor(destination)?.let { ChipboxDeepLink.targetFor(it) }
+        if (target != null) {
+            deepLinks.offer(target.toShellTarget())
+        } else {
+            check(AppCapabilities.Default.allowsNavigation(destination)) {
+                "The host does not allow navigating to $destination"
+            }
+            deepLinks.offer(ChipboxTarget.Deep(destination).toShellTarget())
+        }
         compose.waitForIdle()
     }
+
+    /**
+     * The `chipbox://` link text for [destination], or null when the route has no link on purpose.
+     * [RouteUrl] encodes the path (and any query arguments); the scheme and authority mirror the
+     * browser path.
+     */
+    private fun deepLinkFor(destination: Any): String? =
+        RouteUrl.encode(ChipboxTarget.Deep(destination))?.let { path ->
+            "${ChipboxDeepLink.SCHEME}://${path.removePrefix("/")}"
+        }
 
     /**
      * Seed the fake director into a known playing state — [session], its current [track], and a
@@ -525,6 +580,23 @@ class ChipboxUiTest internal constructor(compose: ComposeUiTest) : SageUiTest(co
         }
     }
 
+    /** Asserts the bottom bar / rail's tab labelled [label] is the selected one. */
+    fun assertTabSelected(label: String) {
+        compose.onNode(tabNode(label)).assertIsSelected()
+    }
+
+    /**
+     * Poll (pumping the clock) until the mini-player's card is on screen. Waiting for the track's
+     * title is not enough: the All Tracks row shows the same title, so that wait can end before
+     * the player status state has reached the UI and the card has composed and slid in.
+     */
+    fun waitForMiniPlayerShown() {
+        compose.waitUntil(timeoutMillis = LOAD_TIMEOUT_MS) {
+            // isDisplayed throws when no node matches; treat that as "not shown yet".
+            runCatching { compose.onNode(hasTestTag(PLAYER_STATUS_TAG)).isDisplayed() }.getOrDefault(false)
+        }
+    }
+
     /**
      * Clicks the node announced with the accessibility content description [description], e.g. a
      * top-bar button.
@@ -538,6 +610,18 @@ class ChipboxUiTest internal constructor(compose: ComposeUiTest) : SageUiTest(co
     /** Asserts a node announced with the accessibility content description [description] is on screen. */
     fun assertContentDescriptionShown(description: String) {
         compose.onNode(hasContentDescription(description)).assertIsDisplayed()
+    }
+
+    /**
+     * Poll until the node carrying [tag] announces [description] — the same match
+     * [assertContentDescription] asserts. Waiting for the track title is not enough: the Home
+     * card and mini-player show the same title outside a screen that draws its own transport.
+     */
+    fun waitForContentDescription(tag: String, description: String) {
+        compose.waitUntil(timeoutMillis = LOAD_TIMEOUT_MS) {
+            compose.onAllNodes(hasTestTag(tag) and hasContentDescription(description))
+                .fetchSemanticsNodes().isNotEmpty()
+        }
     }
 
     /** Scrolls the outermost vertical list to its end, as a user flinging to the bottom would. */
@@ -772,6 +856,7 @@ class ChipboxUiTest internal constructor(compose: ComposeUiTest) : SageUiTest(co
 
     private companion object {
         const val LOAD_TIMEOUT_MS = 10_000L
+        val SCREEN_SETTLED = ScreenViewRecorder.SETTLE_TIME * 3
 
         // NowPlayingContent's wide-layout breakpoint (its `WideLayoutBreakpoint`, private to that module).
         const val WIDE_NOW_PLAYING_BREAKPOINT_DP = 780f

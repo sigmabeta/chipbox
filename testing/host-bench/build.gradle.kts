@@ -80,7 +80,7 @@ dependencies {
     implementation(projects.cbox.common.readers.api)
     implementation(projects.cbox.common.models.api)
     // RealScanner's optional `telemetry` parameter: its type must be visible to use the default.
-    implementation(projects.cbox.common.telemetry.api)
+    implementation(libs.sage.common.telemetry)
     implementation(libs.sage.common.logging)
     implementation(libs.kotlinx.coroutines.core)
     implementation(libs.sage.common.coroutines)

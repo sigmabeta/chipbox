@@ -12,25 +12,6 @@ plugins {
     // The models themselves are already @Serializable (cbox/common/models/api); this plugin just
     // pulls the codegen into apps/js so the Ktor JS client can call `body<List<Game>>()`.
     alias(libs.plugins.kotlin.serialization)
-    // The Telemetry endpoint and write token, resolved at execution time into telemetry-config.js.
-    id("chipbox.telemetry.config")
-}
-
-// The Telemetry endpoint and write token as `telemetry-config.js`, which sets
-// `globalThis.chipboxTelemetry` (read by WebTelemetryModule) and which index.html loads before
-// chipbox.js, like build-info.js. It goes into the distribution only, so the compile and webpack
-// stay cacheable. `CHIPBOX_TELEMETRY_URL` / `_TOKEN` win over `-Pchipbox.telemetry.url` / `.token`;
-// with neither the values are blank and the app binds SAGE's no-op reporter, so dev builds and forks
-// send nothing. Release and nightly CI pass them; the task is not build-cached because it holds the token.
-val writeTelemetryConfig = tasks.register<WriteTelemetryConfig>("writeTelemetryConfig") {
-    format = TelemetryConfigFormat.JAVASCRIPT
-    fileName = "telemetry-config.js"
-    url = telemetryConfig.url()
-    token = telemetryConfig.token()
-    outputDirectory = layout.buildDirectory.dir("generated/telemetryConfigScript")
-}
-tasks.named { it == "jsBrowserDistribution" || it == "jsBrowserDevelopmentExecutableDistribution" }.configureEach {
-    (this as Sync).from(writeTelemetryConfig.flatMap { it.outputDirectory })
 }
 
 // The emulator worker bundle (`chipbox-worker.js`, built by apps/js-worker) ships inside this app's
@@ -92,6 +73,9 @@ sageJsApp {
     buildInfoPackage.set("net.sigmabeta.chipbox.js")
     overrideEnvironmentPrefix.set("CHIPBOX_BUILD")
     overridePropertyPrefix.set("chipbox.build")
+    // telemetry-config.js: where a published bundle sends Telemetry. Blank, and the app silent, unless
+    // the build was given SAGE_TELEMETRY_BUILD_URL and SAGE_TELEMETRY_BUILD_TOKEN.
+    telemetryEndpoint = true
 }
 
 // Sister to apps/jvm + apps/android, but browser-only. sage.kmp / sage.compose.kmp aren't applied
@@ -232,7 +216,7 @@ kotlin {
                 implementation(libs.sage.common.settings.general)
                 implementation(projects.cbox.common.notif.api)
                 implementation(projects.cbox.common.notif.real)
-                implementation(projects.cbox.common.crash.api)
+                implementation(libs.sage.common.crash)
                 implementation(projects.cbox.common.debug.api)
                 implementation(projects.cbox.common.debug.real)
                 implementation(libs.sage.common.debug)
@@ -279,9 +263,8 @@ kotlin {
                 implementation(libs.sage.common.viewmodel.factory)
                 implementation(libs.sage.common.coroutines.bindings)
                 implementation(libs.sage.common.analytics)
-                // Telemetry: the shared bindings plus WebTelemetryModule's reporter (Ktor JS engine).
-                implementation(projects.cbox.common.telemetry.api)
-                implementation(projects.cbox.common.telemetry.real)
+                // Telemetry, minus the browser's own parts (WebTelemetryBindings).
+                implementation(projects.cbox.common.telemetry)
                 implementation(libs.sage.common.logging)
                 implementation(libs.sage.common.appinfo)
                 implementation(libs.sage.common.ui.perfCompose)

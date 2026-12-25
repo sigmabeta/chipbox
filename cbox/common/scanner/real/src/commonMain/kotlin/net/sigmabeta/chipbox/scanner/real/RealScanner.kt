@@ -19,9 +19,9 @@ import net.sigmabeta.chipbox.perf.trace
 import net.sigmabeta.chipbox.perf.traceAsync
 import net.sigmabeta.chipbox.readers.EXTENSION_M3U
 import net.sigmabeta.chipbox.readers.LENGTH_UNKNOWN_MS
-import net.sigmabeta.chipbox.readers.deriveMetaFromFilename
 import net.sigmabeta.chipbox.readers.PsfTagInfo
 import net.sigmabeta.chipbox.readers.Readers
+import net.sigmabeta.chipbox.readers.deriveMetaFromFilename
 import net.sigmabeta.chipbox.readers.isKnownStreamedExtension
 import net.sigmabeta.chipbox.readers.isPsfFamily
 import net.sigmabeta.chipbox.repository.Data
@@ -36,11 +36,12 @@ import net.sigmabeta.chipbox.scanner.Scanner
 import net.sigmabeta.chipbox.scanner.state.ScanFailureKind
 import net.sigmabeta.chipbox.scanner.state.ScannerEvent
 import net.sigmabeta.chipbox.scanner.state.ScannerState
-import net.sigmabeta.chipbox.telemetry.ChipboxTelemetry
-import net.sigmabeta.chipbox.telemetry.TelemetryAction
+import net.sigmabeta.chipbox.telemetry.ChipboxAction
+import net.sigmabeta.chipbox.telemetry.recordRescanFinished
 import net.sigmabeta.chipbox.utils.RSN_EXTENSION
 import net.sigmabeta.chipbox.utils.RSN_MEMBER_EXTENSION
 import net.sigmabeta.sage.logging.Hatchet
+import net.sigmabeta.sage.telemetry.Telemetry
 import okio.ByteString.Companion.toByteString
 import kotlin.concurrent.atomics.AtomicInt
 import kotlin.concurrent.atomics.AtomicReference
@@ -68,7 +69,7 @@ class RealScanner(
     // Null only where the caller has no Telemetry to report to at all — the CLI, the server and
     // host-bench. That is not the same as a build with no endpoint: those get an inert telemetry
     // that reports nothing. Either way the scan runs exactly the same.
-    private val telemetry: ChipboxTelemetry? = null,
+    private val telemetry: Telemetry? = null,
 ) : Scanner(dispatcher) {
 
     /**
@@ -149,7 +150,7 @@ class RealScanner(
         // rescan Event pair describes a scan that actually ran. From here on the walk is real. A
         // scan that throws mid-walk leaves `started` unpaired: the Scanner logs the exception at
         // ERROR, which makes an `error` Event; a cancelled walk sends no Event.
-        telemetry?.recordAction(TelemetryAction.RESCAN_STARTED)
+        telemetry?.recordAction(ChipboxAction.RESCAN_STARTED)
 
         // Pre-scan snapshot of stored folder signatures, so a folder whose files are unchanged
         // (same paths, sizes, mtimes) is skipped without any reads or parsing.
@@ -222,6 +223,13 @@ class RealScanner(
                     "read (no Kotlin reader, or no supported stream). See the per-file warnings above.",
             )
         }
+        // Record before announcing completion so a Complete observer sees the finished scan.
+        telemetry?.recordRescanFinished(
+            games = total.gamesFound,
+            tracks = total.tracksFound,
+            failures = total.tracksFailed,
+            skipped = total.filesSkipped,
+        )
         emitState(
             ScannerState.Complete(
                 duration.inWholeSeconds.toInt(),
@@ -230,12 +238,6 @@ class RealScanner(
                 total.tracksFailed,
                 total.filesSkipped,
             )
-        )
-        telemetry?.recordRescanFinished(
-            games = total.gamesFound,
-            tracks = total.tracksFound,
-            failures = total.tracksFailed,
-            skipped = total.filesSkipped,
         )
         emitEvent(ScannerEvent.Unknown)
     }

@@ -21,8 +21,6 @@ import net.sigmabeta.chipbox.repository.Repository
 import net.sigmabeta.chipbox.repository.fake.FakeRepository
 import net.sigmabeta.chipbox.scanner.fake.CountingScanner
 import net.sigmabeta.chipbox.settings.fake.FakeChipboxSettingsManager
-import net.sigmabeta.chipbox.telemetry.fake.FakeChipboxTelemetry
-import net.sigmabeta.chipbox.telemetry.fake.FakeTelemetryConsent
 import net.sigmabeta.sage.appcomm.SageAction
 import net.sigmabeta.sage.appcomm.SageEvent
 import net.sigmabeta.sage.components.NameCaptionListModel
@@ -32,6 +30,8 @@ import net.sigmabeta.sage.settings.DebugSettingsManager as SageDebugSettingsMana
 import net.sigmabeta.sage.settings.GeneralSettingsManager
 import net.sigmabeta.sage.testing.FakeStorage
 import net.sigmabeta.sage.testing.FakeStringProvider
+import net.sigmabeta.sage.testing.FakeTelemetry
+import net.sigmabeta.sage.testing.FakeTelemetryConsent
 import net.sigmabeta.sage.testing.single
 import net.sigmabeta.sage.ui.settings.SageSettingsAction
 import kotlin.test.AfterTest
@@ -269,7 +269,7 @@ class SettingsCapabilitiesTest {
         scanner = scanner,
         librarySource = librarySource,
         telemetryConsent = FakeTelemetryConsent(),
-        telemetry = FakeChipboxTelemetry(),
+        telemetry = FakeTelemetry(),
         hatchet = hatchet,
         stringProvider = FakeStringProvider.ids(),
         dispatchers = SageDispatchers.single(),

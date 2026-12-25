@@ -16,10 +16,10 @@ import net.sigmabeta.chipbox.history.real.RealPlaybackHistoryRecorder
 import net.sigmabeta.chipbox.history.real.RealPlaybackHistoryRepository
 import net.sigmabeta.chipbox.player.director.Director
 import net.sigmabeta.chipbox.repository.Repository
-import net.sigmabeta.chipbox.telemetry.ChipboxTelemetry
 import net.sigmabeta.sage.coroutines.SageDispatchers
 import net.sigmabeta.sage.di.AppScope
 import net.sigmabeta.sage.logging.Hatchet
+import net.sigmabeta.sage.telemetry.Telemetry
 
 @BindingContainer
 @ContributesTo(AppScope::class)
@@ -52,7 +52,7 @@ object HistoryModule {
         // The same library repository every screen reads, for the rare track whose game or artists
         // aren't hydrated when its play Event is built.
         libraryRepository: Repository,
-        telemetry: ChipboxTelemetry,
+        telemetry: Telemetry,
         hatchet: Hatchet,
         dispatchers: SageDispatchers,
     ): PlaybackHistoryRecorder = RealPlaybackHistoryRecorder(

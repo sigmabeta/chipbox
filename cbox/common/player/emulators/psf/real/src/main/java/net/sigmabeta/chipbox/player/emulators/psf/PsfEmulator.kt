@@ -3,6 +3,12 @@ package net.sigmabeta.chipbox.player.emulators.psf
 import net.sigmabeta.chipbox.player.emulators.Emulator
 
 object PsfEmulator : Emulator() {
+    /**
+     * 2: a halted core reports zero frames on every later read instead of claiming a full buffer
+     * of its stale contents. Keep in step with `WasmPsfEmulator`, which runs the same `Psf.cpp`.
+     */
+    override val renderVersion: Int = 2
+
     override fun loadNativeLib() {
         System.loadLibrary("slopsf")
     }

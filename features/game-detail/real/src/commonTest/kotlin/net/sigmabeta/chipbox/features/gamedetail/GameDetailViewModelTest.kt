@@ -25,16 +25,17 @@ import net.sigmabeta.chipbox.player.director.fake.FakeDirector
 import net.sigmabeta.chipbox.repository.Data
 import net.sigmabeta.chipbox.repository.Repository
 import net.sigmabeta.chipbox.repository.fake.FakeRepository
+import net.sigmabeta.chipbox.telemetry.ChipboxAction
+import net.sigmabeta.chipbox.telemetry.ChipboxDetailName
 import net.sigmabeta.chipbox.telemetry.FavoriteKind
-import net.sigmabeta.chipbox.telemetry.TelemetryAction
-import net.sigmabeta.chipbox.telemetry.TelemetryDetail
-import net.sigmabeta.chipbox.telemetry.fake.FakeChipboxTelemetry
-import net.sigmabeta.chipbox.telemetry.fake.FakeChipboxTelemetry.Call
 import net.sigmabeta.sage.appcomm.LCE
 import net.sigmabeta.sage.appcomm.SageAction
 import net.sigmabeta.sage.appcomm.SageEvent
 import net.sigmabeta.sage.logging.BluntHatchet
+import net.sigmabeta.sage.telemetry.TelemetryDetail
 import net.sigmabeta.sage.testing.FakeStringProvider
+import net.sigmabeta.sage.testing.FakeTelemetry
+import net.sigmabeta.sage.testing.FakeTelemetry.Call
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
@@ -189,7 +190,7 @@ class GameDetailViewModelTest {
 
     @Test
     fun `AddToFavoritesClicked toggles the game favorite and reports it once`() = runTest {
-        val telemetry = FakeChipboxTelemetry()
+        val telemetry = FakeTelemetry()
         val favorites = FakeFavoritesRepository()
         val vm = newViewModel(gameId = 42L, favorites = favorites, telemetry = telemetry)
 
@@ -199,8 +200,8 @@ class GameDetailViewModelTest {
         assertEquals(
             listOf<Call>(
                 Call.Action(
-                    TelemetryAction.FAVORITE_TOGGLED,
-                    TelemetryDetail.kind(FavoriteKind.GAME),
+                    ChipboxAction.FAVORITE_TOGGLED,
+                    TelemetryDetail.of(ChipboxDetailName.KIND, FavoriteKind.GAME),
                 ),
             ),
             telemetry.calls,
@@ -209,7 +210,7 @@ class GameDetailViewModelTest {
 
     @Test
     fun `paging a list sends no action Event`() = runTest {
-        val telemetry = FakeChipboxTelemetry()
+        val telemetry = FakeTelemetry()
         val vm = newViewModel(gameId = 1L, telemetry = telemetry)
 
         vm.sendAction(SageAction.LoadMoreRequested)
@@ -225,7 +226,7 @@ class GameDetailViewModelTest {
         repository: Repository = FakeRepository(emptyMap()),
         director: FakeDirector = FakeDirector(),
         favorites: FakeFavoritesRepository = FakeFavoritesRepository(),
-        telemetry: FakeChipboxTelemetry = FakeChipboxTelemetry(),
+        telemetry: FakeTelemetry = FakeTelemetry(),
     ) = GameDetailViewModel(
         gameId = gameId,
         repository = repository,

@@ -17,10 +17,10 @@ import net.sigmabeta.chipbox.models.Track
 import net.sigmabeta.chipbox.player.director.SetlistEntry
 import net.sigmabeta.chipbox.player.director.fake.FakeDirector
 import net.sigmabeta.chipbox.repository.fake.FakeRepository
-import net.sigmabeta.chipbox.telemetry.fake.FakeChipboxTelemetry
 import net.sigmabeta.sage.coroutines.SageDispatchers
 import net.sigmabeta.sage.logging.BluntHatchet
 import net.sigmabeta.sage.testing.FakeStringProvider
+import net.sigmabeta.sage.testing.FakeTelemetry
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
@@ -127,7 +127,7 @@ class NowPlayingSetlistIdentityTest {
             director = director,
             repository = FakeRepository(tracks),
             favorites = FakeFavoritesRepository(),
-            telemetry = FakeChipboxTelemetry(),
+            telemetry = FakeTelemetry(),
             stringProvider = FakeStringProvider.ids(),
             hatchet = BluntHatchet(),
             dispatchers = SageDispatchers.allDefault(),

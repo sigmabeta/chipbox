@@ -7,47 +7,29 @@ import dev.zacsweers.metro.ContributesTo
 import dev.zacsweers.metro.Named
 import dev.zacsweers.metro.Provides
 import dev.zacsweers.metro.SingleIn
-import net.sigmabeta.chipbox.jvm.DesktopBuildInfo
-import net.sigmabeta.sage.ui.MapStringProvider
-import java.io.File
-import javax.sound.sampled.AudioSystem
-import javax.sound.sampled.DataLine
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import net.sigmabeta.chipbox.capabilities.AppCapabilities
+import net.sigmabeta.chipbox.common.strings.real.generated.resources.Res
+import net.sigmabeta.chipbox.common.strings.real.generated.resources.allStringResources
 import net.sigmabeta.chipbox.contentsource.ContentSource
 import net.sigmabeta.chipbox.contentsource.ContentSourceRegistry
 import net.sigmabeta.chipbox.contentsource.LibrarySource
-import net.sigmabeta.chipbox.capabilities.AppCapabilities
-import net.sigmabeta.chipbox.crash.CrashReporter
-import net.sigmabeta.chipbox.crash.CrashReportStore
-import net.sigmabeta.chipbox.crash.real.RealCrashReporter
-import net.sigmabeta.chipbox.crash.real.RealCrashReportStore
+import net.sigmabeta.chipbox.contentsource.LocalFileContentSource
 import net.sigmabeta.chipbox.database.ChipboxDatabase
 import net.sigmabeta.chipbox.database.MIGRATION_11_12
 import net.sigmabeta.chipbox.database.MIGRATION_12_13
-import net.sigmabeta.chipbox.features.home.module.ScanRefreshInterval
-import net.sigmabeta.chipbox.history.HistoryDatabase
-import net.sigmabeta.chipbox.favorites.FavoritesDatabase
-import net.sigmabeta.chipbox.playlists.PlaylistsDatabase
 import net.sigmabeta.chipbox.debug.DebugSettingsManager
 import net.sigmabeta.chipbox.debug.GeneratorSource
+import net.sigmabeta.chipbox.debug.RepositorySource
 import net.sigmabeta.chipbox.debug.SpeakerSource
 import net.sigmabeta.chipbox.debug.real.RealDebugSettingsManager
 import net.sigmabeta.chipbox.debug.real.migratedDebugSettingsManager
-import net.sigmabeta.chipbox.contentsource.LocalFileContentSource
-import net.sigmabeta.chipbox.player.resampler.Resampler
-import net.sigmabeta.chipbox.player.speaker.Speaker
-import net.sigmabeta.chipbox.player.speaker.file.FileSpeaker
-import net.sigmabeta.chipbox.player.speaker.real.SourceDataLineSpeaker
-import net.sigmabeta.chipbox.player.speaker.text.TextSpeaker
-import net.sigmabeta.chipbox.common.strings.real.generated.resources.Res
-import net.sigmabeta.chipbox.common.strings.real.generated.resources.allStringResources
-import net.sigmabeta.chipbox.strings.api.chipboxStringIds
-import net.sigmabeta.sage.ui.strings.loadStringTable
-import net.sigmabeta.chipbox.telemetry.ChipboxTelemetry
-import net.sigmabeta.chipbox.telemetry.real.TelemetryErrorForwarder
-import net.sigmabeta.chipbox.telemetry.real.TelemetryJvmHatchet
+import net.sigmabeta.chipbox.favorites.FavoritesDatabase
+import net.sigmabeta.chipbox.features.home.module.ScanRefreshInterval
+import net.sigmabeta.chipbox.history.HistoryDatabase
+import net.sigmabeta.chipbox.jvm.DesktopBuildInfo
 import net.sigmabeta.chipbox.player.buffer.BufferDebugSource
 import net.sigmabeta.chipbox.player.buffer.ConsumerBufferManager
 import net.sigmabeta.chipbox.player.buffer.ProducerBufferManager
@@ -66,8 +48,13 @@ import net.sigmabeta.chipbox.player.emulators.vgmstream.VgmstreamEmulator
 import net.sigmabeta.chipbox.player.generator.Generator
 import net.sigmabeta.chipbox.player.generator.fake.SynthGenerator
 import net.sigmabeta.chipbox.player.generator.real.RealGenerator
+import net.sigmabeta.chipbox.player.resampler.Resampler
+import net.sigmabeta.chipbox.player.speaker.Speaker
+import net.sigmabeta.chipbox.player.speaker.file.FileSpeaker
+import net.sigmabeta.chipbox.player.speaker.real.SourceDataLineSpeaker
+import net.sigmabeta.chipbox.player.speaker.text.TextSpeaker
+import net.sigmabeta.chipbox.playlists.PlaylistsDatabase
 import net.sigmabeta.chipbox.readers.Readers
-import net.sigmabeta.chipbox.debug.RepositorySource
 import net.sigmabeta.chipbox.repository.Repository
 import net.sigmabeta.chipbox.repository.database.DatabaseRepository
 import net.sigmabeta.chipbox.repository.memory.MemoryRepository
@@ -77,20 +64,29 @@ import net.sigmabeta.chipbox.scanner.real.RealScanner
 import net.sigmabeta.chipbox.settings.ChipboxSettingsManager
 import net.sigmabeta.chipbox.settings.ResamplerMode
 import net.sigmabeta.chipbox.settings.real.RealChipboxSettingsManager
+import net.sigmabeta.chipbox.strings.api.chipboxStringIds
 import net.sigmabeta.sage.appinfo.AppInfo
 import net.sigmabeta.sage.coroutines.SageDispatchers
 import net.sigmabeta.sage.debug.ListItemOverlayProvider
 import net.sigmabeta.sage.di.AppScope
 import net.sigmabeta.sage.logging.Hatchet
+import net.sigmabeta.sage.settings.DebugSettingsManager as SageDebugSettingsManager
 import net.sigmabeta.sage.settings.GeneralSettingsManager
 import net.sigmabeta.sage.settings.migratedGeneralSettingsManager
-import net.sigmabeta.sage.settings.DebugSettingsManager as SageDebugSettingsManager
 import net.sigmabeta.sage.storage.common.PropertiesFileStorage
 import net.sigmabeta.sage.storage.common.Storage
+import net.sigmabeta.sage.telemetry.Telemetry
+import net.sigmabeta.sage.telemetry.TelemetryErrorForwarder
+import net.sigmabeta.sage.telemetry.TelemetryJvmHatchet
+import net.sigmabeta.sage.ui.MapStringProvider
 import net.sigmabeta.sage.ui.StringProvider
+import net.sigmabeta.sage.ui.strings.loadStringTable
 import okio.FileSystem
 import okio.Path.Companion.toOkioPath
 import okio.Path.Companion.toPath
+import java.io.File
+import javax.sound.sampled.AudioSystem
+import javax.sound.sampled.DataLine
 
 /**
  * Plain-Dagger modules for the headless JVM target. These mirror the Hilt `@Module` classes
@@ -110,13 +106,9 @@ import okio.Path.Companion.toPath
 @BindingContainer
 @ContributesTo(AppScope::class)
 object HatchetModule {
-    // Errors logged before Main.kt attaches the app's telemetry are not sent.
-    @Provides @SingleIn(AppScope::class)
-    fun provideTelemetryErrorForwarder(): TelemetryErrorForwarder = TelemetryErrorForwarder()
-
     // SAGE's JvmHatchet mirrors AndroidHatchet (caller-derived tag, Thr/Msg body, Log.* severity
     // ints), routed through stdout/stderr instead of logcat. This subclass also turns every error
-    // into a Telemetry error Event (once per message, 20 per Session).
+    // into a Telemetry error Event (once per tag, 20 per Session).
     @Provides @SingleIn(AppScope::class)
     fun provideHatchet(forwarder: TelemetryErrorForwarder): Hatchet =
         TelemetryJvmHatchet(fallbackTag = "Chipbox", forwarder = forwarder)
@@ -337,7 +329,7 @@ object JvmScannerModule {
         librarySource: LibrarySource,
         readers: Readers,
         hatchet: Hatchet,
-        telemetry: ChipboxTelemetry,
+        telemetry: Telemetry,
         dispatchers: SageDispatchers,
     ): RealScanner = RealScanner(
         repository,
@@ -520,33 +512,6 @@ object JvmStorageModule {
  */
 internal fun desktopSettingsStorage(workDir: File): Storage =
     PropertiesFileStorage(File(workDir, "settings.properties"), header = "Chipbox desktop settings")
-
-@BindingContainer
-@ContributesTo(AppScope::class)
-object JvmCrashModule {
-    // Crash reports go under the same per-OS app-data dir as the DB and settings (see Main.kt's
-    // workDir). Shared by the writer (CrashReporter) and the reader (CrashReportStore).
-    @Provides @SingleIn(AppScope::class) @Named("crashDir")
-    fun provideCrashDir(@Named("workDir") workDir: File): File = File(workDir, "crashes")
-
-    // Installed from main() after the graph is built.
-    @Provides @SingleIn(AppScope::class)
-    fun provideCrashReporter(
-        @Named("crashDir") crashDir: File,
-        appInfo: AppInfo,
-        hatchet: Hatchet,
-    ): CrashReporter = RealCrashReporter(
-        crashDir = crashDir,
-        appInfo = appInfo,
-        hatchet = hatchet,
-    )
-
-    @Provides @SingleIn(AppScope::class)
-    fun provideCrashReportStore(
-        @Named("crashDir") crashDir: File,
-        hatchet: Hatchet,
-    ): CrashReportStore = RealCrashReportStore(crashDir = crashDir, hatchet = hatchet)
-}
 
 @BindingContainer
 @ContributesTo(AppScope::class)

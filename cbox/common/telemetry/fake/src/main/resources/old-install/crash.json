@@ -1,0 +1,20 @@
+{
+    "timestampMs": 1766000000000,
+    "threadName": "Test worker @kotlinx.coroutines.test runner#2",
+    "exceptionClass": "java.lang.IllegalStateException",
+    "message": "Secret Title broke",
+    "stackTrace": "java.lang.IllegalStateException: Secret Title broke\n\tat com.example.app.Main.run(Main.kt:42)\nCaused by: java.io.IOException: /music/Secret/01.spc: not found\n\tat com.example.app.Main.read(Main.kt:42)\n",
+    "appVersionName": "1.2.3",
+    "appVersionCode": 7,
+    "appBuildBranch": "main",
+    "isDebugBuild": false,
+    "recentErrors": [
+        {
+            "timestampMs": 1798017030316,
+            "tag": "BaselineCaptureTest",
+            "thread": "Test worker @kotlinx.coroutines.test runner#2",
+            "message": "Could not read Secret Title"
+        }
+    ],
+    "structuralStack": "java.lang.IllegalStateException\n\tat com.example.app.Main.run(Main.kt:42)\nCaused by: java.io.IOException\n\tat com.example.app.Main.read(Main.kt:42)"
+}

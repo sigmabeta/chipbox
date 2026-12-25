@@ -15,14 +15,14 @@ import net.sigmabeta.chipbox.player.director.SessionRequest
 import net.sigmabeta.chipbox.player.director.fake.FakeDirector
 import net.sigmabeta.chipbox.playlists.fake.FakePlaylistsRepository
 import net.sigmabeta.chipbox.repository.fake.FakeRepository
-import net.sigmabeta.chipbox.telemetry.TelemetryAction
-import net.sigmabeta.chipbox.telemetry.fake.FakeChipboxTelemetry
-import net.sigmabeta.chipbox.telemetry.fake.FakeChipboxTelemetry.Call
+import net.sigmabeta.chipbox.telemetry.ChipboxAction
 import net.sigmabeta.sage.appcomm.LCE
 import net.sigmabeta.sage.appcomm.SageAction
 import net.sigmabeta.sage.components.EditTextListModel
 import net.sigmabeta.sage.logging.BluntHatchet
 import net.sigmabeta.sage.testing.FakeStringProvider
+import net.sigmabeta.sage.testing.FakeTelemetry
+import net.sigmabeta.sage.testing.FakeTelemetry.Call
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
@@ -56,7 +56,7 @@ class PlaylistDetailViewModelTest {
             repository,
             playlists,
             FakeDirector(),
-            FakeChipboxTelemetry(),
+            FakeTelemetry(),
             FakeStringProvider.ids(),
             BluntHatchet(),
         )
@@ -74,7 +74,7 @@ class PlaylistDetailViewModelTest {
             repository = FakeRepository(emptyMap()),
             playlists = FakePlaylistsRepository(),
             director = FakeDirector(),
-            telemetry = FakeChipboxTelemetry(),
+            telemetry = FakeTelemetry(),
             stringProvider = FakeStringProvider.ids(),
             hatchet = BluntHatchet(),
         )
@@ -141,7 +141,7 @@ class PlaylistDetailViewModelTest {
 
     @Test
     fun `TrackRemoved reports the removed track once`() = runTest {
-        val telemetry = FakeChipboxTelemetry()
+        val telemetry = FakeTelemetry()
         val (vm, playlists, id) = seededVm(listOf(1L, 2L, 3L), telemetry)
         vm.state.first { (it.tracks as? LCE.Content)?.data?.size == 3 }
 
@@ -149,7 +149,7 @@ class PlaylistDetailViewModelTest {
 
         assertEquals(listOf(1L, 3L), playlists.trackIds(id).first())
         assertEquals(
-            listOf<Call>(Call.Action(TelemetryAction.PLAYLIST_TRACK_REMOVED, null)),
+            listOf<Call>(Call.Action(ChipboxAction.PLAYLIST_TRACK_REMOVED, null)),
             telemetry.calls,
         )
     }
@@ -255,12 +255,12 @@ class PlaylistDetailViewModelTest {
         val playlists: FakePlaylistsRepository,
         val id: Long,
         val director: FakeDirector,
-        val telemetry: FakeChipboxTelemetry = FakeChipboxTelemetry(),
+        val telemetry: FakeTelemetry = FakeTelemetry(),
     )
 
     private fun seededVm(
         trackIds: List<Long>,
-        telemetry: FakeChipboxTelemetry = FakeChipboxTelemetry(),
+        telemetry: FakeTelemetry = FakeTelemetry(),
     ): Seeded {
         val playlists = FakePlaylistsRepository()
         val id = playlists.seed("Mix", trackIds)

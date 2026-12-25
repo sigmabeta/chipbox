@@ -1278,16 +1278,17 @@ sint32 EMU_CALL iop_execute(
     //
     if (IOPSTATE->quitflag) {
 //MessageBox(NULL,"qfset_on_execute",NULL,MB_OK);
+        *sound_samples = 0;
         return -1;
     }
     //
     // If the fatal flag was set, return -2
     //
-    if (IOPSTATE->fatalflag) { return -2; }
+    if (IOPSTATE->fatalflag) { *sound_samples = 0; return -2; }
     //
     // If we have a bogus cycle count, return error
     //
-    if (cycles < 0) { return -2; }
+    if (cycles < 0) { *sound_samples = 0; return -2; }
 
     // ---- PSF2-HLE dedicated per-sample pump (the reference psf2_gen lockstep) ----
     // For each output sample: render exactly ONE SPU2 sample, then run a

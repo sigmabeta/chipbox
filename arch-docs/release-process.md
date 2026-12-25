@@ -247,6 +247,6 @@ hardware — especially the desktop installers, whose native `System.loadLibrary
 - **Moving the `nightly` tag across a workflow change can fail.** GitHub refuses a token that would
   publish changes under `.github/workflows` unless the repository allows it, so a night whose commit
   changed the workflows may fail to move the tag; the next night tries again.
-- **Local dry run**: `./gradlew :apps:jvm:packageDeb :apps:jvm:packageRpm
+- **Local dry run**: `./gradlew :apps:jvm:packageReleaseDeb :apps:jvm:packageReleaseRpm
   -Pchipbox.jvm.jpackageJdk=…` builds the Linux installers without touching CI (needs
   `fakeroot`/`rpmbuild`).

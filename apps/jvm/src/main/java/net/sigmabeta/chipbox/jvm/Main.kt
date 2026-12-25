@@ -1,13 +1,17 @@
 package net.sigmabeta.chipbox.jvm
 
-import dev.zacsweers.metro.asContribution
 import dev.zacsweers.metro.createGraphFactory
-import java.io.File
 import kotlinx.coroutines.launch
+import net.sigmabeta.chipbox.common.appui.api.toShellTarget
 import net.sigmabeta.chipbox.jvm.di.JvmChipboxGraph
-import net.sigmabeta.chipbox.jvm.di.JvmTelemetryLaunch
 import net.sigmabeta.chipbox.jvm.mediasession.createDesktopMediaControls
+import net.sigmabeta.chipbox.telemetry.startTelemetry
+import net.sigmabeta.chipbox.webroutes.ChipboxDeepLink
 import net.sigmabeta.sage.appdirs.appDataDir
+import net.sigmabeta.sage.telemetry.TelemetryEndpoint
+import net.sigmabeta.sage.ui.perf.isPerfMeasurementEnabled
+import net.sigmabeta.sage.ui.tabshell.MutableShellDeepLinkSource
+import java.io.File
 
 private const val LIBRARY_DB_NAME = "library.sqlite"
 
@@ -15,30 +19,26 @@ private const val LIBRARY_DB_NAME = "library.sqlite"
  * JVM/desktop entrypoint — opens the Compose Multiplatform window. The headless `scan` /
  * `play` CLI modes that used to live alongside `gui` were removed; this is the desktop app
  * only. Scanning a library is reached through the Settings screen's folder picker.
+ *
+ * The first launch argument that decodes as a Chipbox link (`chipbox://game/42`, or a bare
+ * `/game/42` path) opens that screen; other arguments are ignored as before.
  */
-fun main() {
+fun main(args: Array<String>) {
     val graph = buildGraph()
-    graph.crashReporter.install()
-    // Telemetry for this launch: app_open (only with consent) once the Install id and the consent
-    // setting are read; a no-op when this build has no endpoint.
-    graph.telemetryReporter.start()
-    startTelemetryForwarding(graph)
+    // First, so that a crash while the app starts — including while decoding a launch link — is
+    // kept too.
+    graph.startTelemetry()
+    val deepLinks = MutableShellDeepLinkSource(
+        args.firstNotNullOfOrNull { ChipboxDeepLink.targetFor(it, graph.appCapabilities) }?.toShellTarget(),
+    )
+    // As on Android, only a development build times its composables: a slow one is logged as an error,
+    // which Telemetry would count.
+    isPerfMeasurementEnabled = graph.appInfo.isDebug
     installMediaControls(graph)
     installSessionPersistence(graph)
     graph.playbackHistoryRecorder.observe()
     graph.scanFailureNotifRecorder.observe()
-    runDesktop(graph)
-}
-
-/**
- * Logged errors become error Events from here on, and the crashes recorded since the last launch
- * are sent (redacted; the crash files stay for the crash-log screen). The crash handler itself
- * stays synchronous and untouched; the drain reads the files on the disk dispatcher.
- */
-private fun startTelemetryForwarding(graph: JvmChipboxGraph) {
-    val launch = graph.asContribution<JvmTelemetryLaunch>()
-    launch.telemetryErrorForwarder.attach(graph.telemetryReporter.telemetry)
-    launch.telemetryScope.launch(launch.telemetryDispatchers.disk) { launch.crashTelemetryDrain.drain() }
+    runDesktop(graph, deepLinks)
 }
 
 /**
@@ -80,5 +80,6 @@ internal fun buildGraph(): JvmChipboxGraph {
     return createGraphFactory<JvmChipboxGraph.Factory>().create(
         dbPath = File(workDir, LIBRARY_DB_NAME).absolutePath,
         workDir = workDir,
+        telemetryEndpoint = TelemetryEndpoint(TelemetryBuildConfig.URL, TelemetryBuildConfig.TOKEN),
     )
 }

@@ -32,14 +32,21 @@ files here changed no import in the app.
   `WasmVgmstreamEmulator`, `WasmGbaEmulator`. Each reads its staged track from an okio
   `FileSystem` (a `FakeFileSystem` in the browser), loads its core lazily in
   `ensureNativeLibReady()` (single-flight, a failed load is not cached) and renders through its
-  `*WasmCore`. `WasmVgmstreamEmulator` answers `supportsExtension` from an extension source (the
+  `*WasmCore`. `WasmPsfEmulator` sets `renderVersion = 2` for the halted-core frame-count fix; keep
+  it in step with the JVM `PsfEmulator`, which runs the same `Psf.cpp`. `WasmVgmstreamEmulator`
+  answers `supportsExtension` from an extension source (the
   app asks the worker), so selecting a track never loads vgmstream on the page.
   `WasmCores` maps the manifest's core names (`gme`, `vgm`, `ssf`, `usf`, `psf`, `ncsf`, `2sf`,
   `vgmstream`, `gba`) to new instances, and `WasmCores.nameOf` maps an instance back to its name.
 - **Core bindings** (`wasm/`): per core, `*Wasm.kt` (the `external interface` of the module's
   exports and its `loadChipbox<Name>()`) and `*WasmCore.kt` (heap marshalling: copy the track in,
-  render PCM out). `MemfsMirror.kt` copies a staged track directory into a core's MEMFS for the
-  cores whose C side opens sibling files (the PSF family, GBA).
+  render PCM out). `WasmPcmOut.kt` is their shared PCM output path: every core renders into one
+  reusable WASM-heap staging buffer (allocated on first play, grown on demand, and released on
+  every `loadTrack` and `teardown`) and copies each produced buffer straight into the caller's
+  `ShortArray` with one typed-array `set`, re-deriving the heap view after every render and
+  respecting partial renders, clamping and caller-buffer offsets.
+  `MemfsMirror.kt` copies a staged track directory into a core's MEMFS for the cores whose C side
+  opens sibling files (the PSF family, GBA).
 - **Loader** (`wasm/WasmModuleLoader.kt`): `loadWasmModule` loads a core's `.js` loader and calls
   its factory global, in either kind of global scope:
   - in a **window**, through an injected `<script>`; the factory is called with no arguments;
@@ -92,7 +99,11 @@ files here changed no import in the app.
   `EmulatorWorkerClientTest` drives the client over a fake worker and fake timers (start,
   cancellation, seq gaps, malformed messages, liveness, request timeouts); `WorkerLivenessTest`
   covers the liveness decision; `WasmVgmstreamEmulatorTest` covers selection through an extension
-  source. `WorkerRenderParityTest` plays scripted tracks through the production
+  source; `WasmPcmOutTest` covers the shared PCM staging path (buffer reuse and growth, heap-view
+  refresh after growth, shared-memory heap reads, partial renders, clamping, offsets, release and
+  core-error checks); `WasmCoreReleaseTest` checks every core frees its staging buffer on
+  `loadTrack` and `teardown` over a fake module.
+  `WorkerRenderParityTest` plays scripted tracks through the production
   `RealPcmTrackSourceFactory` in process and through `WorkerRenderLauncher` over an in-memory worker
   running the real `WorkerRenders` (every message encoded, structured-cloned and decoded), and
   compares the cache files and outcomes. `WorkerRenderLauncherInMemoryTest` checks what

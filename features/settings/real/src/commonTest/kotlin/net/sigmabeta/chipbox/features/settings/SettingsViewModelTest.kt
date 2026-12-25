@@ -37,8 +37,6 @@ import net.sigmabeta.chipbox.scanner.fake.CountingScanner
 import net.sigmabeta.chipbox.scanner.state.ScannerState
 import net.sigmabeta.chipbox.settings.fake.FakeChipboxSettingsManager
 import net.sigmabeta.chipbox.strings.api.ChipboxStringId
-import net.sigmabeta.chipbox.telemetry.fake.FakeChipboxTelemetry
-import net.sigmabeta.chipbox.telemetry.fake.FakeTelemetryConsent
 import net.sigmabeta.chipbox.ui.fonts.ChipboxFont
 import net.sigmabeta.sage.appcomm.LCE
 import net.sigmabeta.sage.appcomm.SageAction
@@ -47,13 +45,15 @@ import net.sigmabeta.sage.appinfo.AppInfo
 import net.sigmabeta.sage.components.EditTextListModel
 import net.sigmabeta.sage.components.LabelValueListModel
 import net.sigmabeta.sage.components.NameCaptionListModel
-import net.sigmabeta.sage.logging.BluntHatchet
 import net.sigmabeta.sage.coroutines.SageDispatchers
+import net.sigmabeta.sage.logging.BluntHatchet
 import net.sigmabeta.sage.settings.DebugSettingsManager as SageDebugSettingsManager
 import net.sigmabeta.sage.settings.GeneralSettingsManager
 import net.sigmabeta.sage.settings.ThemeMode
 import net.sigmabeta.sage.testing.FakeStorage
 import net.sigmabeta.sage.testing.FakeStringProvider
+import net.sigmabeta.sage.testing.FakeTelemetry
+import net.sigmabeta.sage.testing.FakeTelemetryConsent
 import net.sigmabeta.sage.testing.single
 import net.sigmabeta.sage.ui.settings.SageSettingsAction
 import kotlin.test.AfterTest
@@ -491,7 +491,7 @@ class SettingsViewModelTest {
         scanner = scanner,
         librarySource = librarySource,
         telemetryConsent = FakeTelemetryConsent(),
-        telemetry = FakeChipboxTelemetry(),
+        telemetry = FakeTelemetry(),
         hatchet = hatchet,
         stringProvider = FakeStringProvider.prefixed(joiner = ","),
         dispatchers = SageDispatchers.single(),

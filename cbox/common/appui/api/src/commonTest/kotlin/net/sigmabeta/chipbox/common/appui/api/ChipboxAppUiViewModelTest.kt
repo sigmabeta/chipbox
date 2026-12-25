@@ -8,6 +8,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.take
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
@@ -15,6 +16,7 @@ import net.sigmabeta.chipbox.appcomm.ChipboxEvent
 import net.sigmabeta.chipbox.debug.DebugSettingsManager
 import net.sigmabeta.chipbox.debug.ImageLoaderSource
 import net.sigmabeta.chipbox.debug.fake.FakeDebugSettingsManager
+import net.sigmabeta.chipbox.features.gamedetail.GameDetail
 import net.sigmabeta.chipbox.features.library.Library
 import net.sigmabeta.chipbox.models.Platform
 import net.sigmabeta.chipbox.models.Track
@@ -24,21 +26,25 @@ import net.sigmabeta.chipbox.player.director.PlayerErrorEvent
 import net.sigmabeta.chipbox.player.director.fake.FakeDirector
 import net.sigmabeta.chipbox.settings.ChipboxSettingsManager
 import net.sigmabeta.chipbox.settings.fake.FakeChipboxSettingsManager
-import net.sigmabeta.chipbox.telemetry.fake.FakeChipboxTelemetry
 import net.sigmabeta.chipbox.ui.fonts.ChipboxFont
 import net.sigmabeta.sage.appcomm.SageEvent
 import net.sigmabeta.sage.appinfo.AppInfo
 import net.sigmabeta.sage.logging.BluntHatchet
 import net.sigmabeta.sage.settings.GeneralSettingsManager
 import net.sigmabeta.sage.settings.ThemeMode
+import net.sigmabeta.sage.telemetry.ScreenViewRecorder
 import net.sigmabeta.sage.testing.FakeStorage
 import net.sigmabeta.sage.testing.FakeStringProvider
+import net.sigmabeta.sage.testing.FakeTelemetry
+import net.sigmabeta.sage.testing.FakeTelemetryConsent
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.seconds
 
 /**
  * [ChipboxAppUiViewModel] is a thin wrapper that exposes three [ChipboxSettingsManager] streams
@@ -200,21 +206,36 @@ class ChipboxAppUiViewModelTest {
     }
 
     @Test
-    fun `a screen is sent as its route key`() {
-        val telemetry = FakeChipboxTelemetry()
+    fun `a screen that stays is sent as its route key`() = runTest {
+        val telemetry = FakeTelemetry()
         val vm = viewModel(FakeChipboxSettingsManager(), FakeDebugSettingsManager(), testAppInfo, telemetry)
 
         vm.onScreenShown(Library)
+        advanceTimeBy(1.seconds)
 
         assertEquals(listOf<Any>(Library), telemetry.screenViews)
     }
 
     @Test
-    fun `a screen pushed without a route key is not sent`() {
-        val telemetry = FakeChipboxTelemetry()
+    fun `the tab a deep link passes through is not sent`() = runTest {
+        val telemetry = FakeTelemetry()
+        val vm = viewModel(FakeChipboxSettingsManager(), FakeDebugSettingsManager(), testAppInfo, telemetry)
+
+        vm.onScreenShown(Library)
+        advanceTimeBy(100.milliseconds)
+        vm.onScreenShown(GameDetail(42))
+        advanceTimeBy(1.seconds)
+
+        assertEquals(listOf<Any>(GameDetail(42)), telemetry.screenViews)
+    }
+
+    @Test
+    fun `a screen pushed without a route key is not sent`() = runTest {
+        val telemetry = FakeTelemetry()
         val vm = viewModel(FakeChipboxSettingsManager(), FakeDebugSettingsManager(), testAppInfo, telemetry)
 
         vm.onScreenShown(null)
+        advanceTimeBy(1.seconds)
 
         assertEquals(emptyList(), telemetry.screenViews)
     }
@@ -251,7 +272,7 @@ class ChipboxAppUiViewModelTest {
         settings: ChipboxSettingsManager,
         debug: DebugSettingsManager,
         appInfo: AppInfo,
-        telemetry: FakeChipboxTelemetry = FakeChipboxTelemetry(),
+        telemetry: FakeTelemetry = FakeTelemetry(),
         general: GeneralSettingsManager = GeneralSettingsManager(FakeStorage()),
         director: FakeDirector = FakeDirector(),
     ) = ChipboxAppUiViewModel(
@@ -260,7 +281,7 @@ class ChipboxAppUiViewModelTest {
         debug,
         appInfo,
         BluntHatchet(),
-        telemetry,
+        ScreenViewRecorder(telemetry, FakeTelemetryConsent()),
         director,
         FakeStringProvider.ids(),
     )

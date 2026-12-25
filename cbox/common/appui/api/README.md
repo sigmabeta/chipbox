@@ -20,7 +20,9 @@ Grouped by role (commonMain unless noted):
 
 - **App composable** — `ChipboxAppUi.kt`: the public `ChipboxAppUi(...)` entry
   point. Resolves `ChipboxAppUiViewModel`, applies `AppTheme`, provides the
-  platform Back input, browser bridge and lifecycle locals, renders `ChipboxShell`,
+  platform Back input, browser bridge and lifecycle locals, applies native launch
+  links through SAGE's `ShellDeepLinkEffect` (`deepLinks: ShellDeepLinkSource?`),
+  renders `ChipboxShell`,
   and drains the VM's `effects` flow into `buildOuterSink(...)` (snackbars,
   open-URL, clipboard, and navigation sent from outside a screen). Platform side
   effects (open URL, copy to clipboard) arrive as host-supplied callbacks so the
@@ -66,7 +68,11 @@ Grouped by role (commonMain unless noted):
   (`:cbox:common:webroutes`), the `chipbox` state tag and `?api=` kept on every written URL.
   A screen's URL names no tab, so it opens on the tab the shell is showing. The web host
   passes it as `ChipboxAppUi(browserNavigation = …)`; null on desktop/Android and in UI
-  tests that don't assert URLs.
+  tests that don't assert URLs. `ChipboxTarget.toShellTarget(activeTabKey)` is the shared
+  conversion from a decoded `ChipboxTarget` to the shell's `ShellTarget`, used here and by
+  the native hosts' launch links (decoded with `ChipboxDeepLink` in `:cbox:common:webroutes`).
+  Native hosts use the default Home tab, so a pushed screen opens on Home even when another tab is
+  showing.
 
 - **Platform Back** — `PlatformShellBack.kt` + actuals: the host's Escape/Backspace stream
   added to the platform's Back input (`BackKeysShellPlatformBack` over Android's system Back
@@ -75,10 +81,11 @@ Grouped by role (commonMain unless noted):
 
 - **ViewModel** — `ChipboxAppUiViewModel.kt`: `@ContributesIntoMap` singleton VM
   that exposes theme mode (from SAGE's `GeneralSettingsManager`), brand/plain fonts,
-  `isDebugBuild`, and `forceFakeImages` as `StateFlow`s for the theme, tracks `currentRoute`, records
+  `isDebugBuild`, and `forceFakeImages` as `StateFlow`s for the theme, tracks `currentRoute`, reports
   Telemetry's `screen_view` through `onScreenShown(destination)` (a tab root as `Home` /
-  `Library` / `Search`, a pushed screen as its route key), shows every playback error
-  (`Director.errorEvents()`) as a snackbar on whatever screen is open, and forwards screen events
+  `Library` / `Search`, a pushed screen as its route key;
+  SAGE's `ScreenViewRecorder` counts it once it has stayed for half a second), shows every playback
+  error (`Director.errorEvents()`) as a snackbar on whatever screen is open, and forwards screen events
   (`SageEvent`s; chipbox's own are `ChipboxEvent`s) through `handleEvent` → `effects`.
 
 - **Tests** — `commonTest/ChipboxAppUiViewModelTest.kt` covers the VM's flows,
@@ -113,9 +120,9 @@ setContent {
         onCopyToClipboard = { label, text ->
             clipboard.setPrimaryClip(ClipData.newPlainText(label, text))
         },
-        // Optional: window/activity back keys, programmatic nav, a nav observer.
+        // Optional: window/activity back keys, native launch links, a nav observer.
         backKeyEvents = null,
-        activeTabDestinations = null,
+        deepLinks = null,
         onNavigate = null,
         // Web only: mirror routes into window.history and apply popstate/deep links.
         browserNavigation = null,
@@ -157,7 +164,6 @@ internal fun screenFor(destination: Any): DestinationScreen = when (destination)
   `sage.common.di`, `sage.common.appinfo`, `sage.common.ui.listScreens`,
   `sage.common.ui.iconsReal`, `sage.common.ui.tabShell` + `sage.common.ui.navScaffold`
   (the shell), `sage.common.ui.voyager`; Voyager navigator (screens), Metro-X viewmodel.
-  Also `:cbox:common:telemetry:api` (`ChipboxTelemetry`, for `screen_view`) and
+  Also `:cbox:common:telemetry` (with it, SAGE's `ScreenViewRecorder` for `screen_view`) and
   `:cbox:common:player:director:api` / `:cbox:common:player:common:api` (playback errors).
-  Test: `:cbox:common:settings:fake`, `:cbox:common:debug:fake`, `:cbox:common:telemetry:fake`,
-  `:cbox:common:player:director:fake`.
+  Test: `:cbox:common:settings:fake`, `:cbox:common:debug:fake`, `:cbox:common:player:director:fake`.

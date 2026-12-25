@@ -33,7 +33,7 @@ kotlin {
                 implementation(projects.cbox.common.scanner.api)
                 implementation(projects.cbox.common.contentsource.api)
                 // TelemetryConsent backs the Settings → Privacy toggle.
-                implementation(projects.cbox.common.telemetry.api)
+                implementation(projects.cbox.common.telemetry)
                 // PlaybackStatus route key for SettingsAction.PlaybackStatusClicked -> NavigateTo.
                 implementation(projects.features.playbackStatus.api)
                 // ErrorLog route key for SettingsAction.ErrorLogClicked -> NavigateTo.
@@ -76,7 +76,6 @@ kotlin {
                 implementation(projects.cbox.common.history.fake)
                 implementation(projects.cbox.common.scanner.fake)
                 implementation(projects.cbox.common.contentsource.fake)
-                implementation(projects.cbox.common.telemetry.fake)
             }
         }
     }

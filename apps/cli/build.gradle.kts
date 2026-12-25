@@ -25,17 +25,6 @@ tasks.named<JavaExec>("run") {
     standardInput = System.`in`
 }
 
-// Excluding the Compose UI/skiko groups (see the runtimeClasspath block below) shifts version
-// resolution so org.jetbrains.compose.runtime and androidx.compose.runtime can both land on
-// runtime-desktop at the same version — two artifacts, one jar filename. The dist Copy then
-// sees a duplicate entry and fails. They're the same bytes for our purposes (we don't render
-// Compose), so collapse duplicates rather than fail.
-listOf("installDist", "distZip", "distTar").forEach { taskName ->
-    tasks.named<AbstractCopyTask>(taskName) {
-        duplicatesStrategy = DuplicatesStrategy.EXCLUDE
-    }
-}
-
 // The CLI is a headless Mordant app — it never renders Compose. But many cbox modules it depends on
 // (strings.api/real and, transitively, models.api -> scanner/repository/...) declare Compose UI
 // dependencies via the sage.compose.kmp convention plugin, so foundation + material3 + compose-ui
@@ -69,7 +58,7 @@ dependencies {
     implementation(projects.cbox.common.database.real)
     implementation(projects.cbox.common.scanner.api)
     // RealScanner's optional `telemetry` parameter: its type must be visible to use the default.
-    implementation(projects.cbox.common.telemetry.api)
+    implementation(libs.sage.common.telemetry)
     implementation(projects.cbox.common.repository.api)
     implementation(projects.cbox.common.contentsource.api)
     // LocalFileContentSource (JVM file walker) now lives in the shared contentsource:file:real

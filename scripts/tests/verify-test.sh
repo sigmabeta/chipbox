@@ -24,6 +24,7 @@ app_test_init "$REPO"
 app_test_new_app run
 app_test_stub scripts/ci/check-vendored-changes.sh STUB_VENDOR_RC
 app_test_stub scripts/ci/verify-no-config-git.sh STUB_NOCFG_RC
+app_test_stub scripts/ci/verify-silent-benchmark.sh STUB_SILENT_RC
 app_test_stub scripts/ci/verify-docker-release.sh STUB_DOCKER_RC
 app_test_stub scripts/ci/web.sh STUB_WEB_RC
 app_test_stub scripts/benchmark/device-audio.sh STUB_DEVICE_RC
@@ -42,7 +43,7 @@ app_test_path_prepend "$cores_bin"
 # ---- --list keeps every task name, device axes included
 app_test_run -- --list
 assert_rc "--list rc" 0 "$RC"
-assert_eq "--list names" "daemon-args static-analysis js-lint docker-release download-page r8-keepnames-test permission-specs-test abrender-serial-test verify-test benchmark unit-test screenshot shared-build web web-image android-lint release-jvm apk device-audio device-ui device-startup" "$(echo $OUT)"
+assert_eq "--list names" "daemon-args static-analysis js-lint docker-release download-page r8-keepnames-test desktop-resources-test permission-specs-test abrender-serial-test verify-test benchmark unit-test screenshot shared-build web web-image android-lint release-jvm apk device-audio device-ui device-startup" "$(echo $OUT)"
 
 # ---- --help prints the header
 app_test_run -- --help
@@ -71,7 +72,7 @@ assert_rc "release-jvm rc" 0 "$RC"
 assert_contains "release-jvm natives + abrender test" "$CALLS" \
   "gradlew :apps:jvm:chipboxHostNativeLibs :testing:abrender:test --build-cache --configuration-cache --console=plain --max-workers=6 -Pchipbox.native.maxParallel=8"
 
-# ---- static-analysis: three script steps + gradle, first failure wins
+# ---- static-analysis: four script steps + gradle, first failure wins
 app_test_run -- static-analysis
 assert_rc "sa rc" 0 "$RC"
 assert_contains "sa strings" "$(cat "$APP/build/verification/logs/static-analysis.log")" \
@@ -79,10 +80,13 @@ assert_contains "sa strings" "$(cat "$APP/build/verification/logs/static-analysi
 assert_contains "sa vendored" "$CALLS" "check-vendored-changes"
 assert_contains "sa gradle" "$CALLS" "gradlew ktlintCheck detekt androidApiCheck buildLogicLint --continue -Pchipbox.skipNative --build-cache"
 assert_contains "sa nocfg" "$CALLS" "verify-no-config-git"
+assert_contains "sa silent benchmark" "$CALLS" "verify-silent-benchmark"
 app_test_run STUB_VENDOR_RC=1 -- static-analysis
 assert_rc "sa fail rc" 1 "$RC"
 assert_contains "sa fail" "$OUT" "OVERALL: FAIL"
 assert_contains "sa still ran later steps" "$CALLS" "verify-no-config-git"
+app_test_run STUB_SILENT_RC=1 -- static-analysis
+assert_rc "sa silent benchmark fail rc" 1 "$RC"
 
 # ---- js-lint: the JS-only modules with the sage.js gate
 app_test_run -- js-lint

@@ -47,10 +47,14 @@ Notes on host portability (the Android NDK build is unaffected):
 
 ```bash
 ./gradlew :apps:jvm:run
+./gradlew :apps:jvm:run --args="chipbox://game/42"
 ```
 
-Opens the Compose Desktop window. Scan a library via Settings → Add
-folder; play via Library → Browse by … → tap a track. WAV-rendering
+Opens the Compose Desktop window. The first launch argument that decodes as a
+Chipbox link (`chipbox://game/42`, or a bare `/game/42` desktop path; parsed by
+`:cbox:common:webroutes`' `ChipboxDeepLink`) opens that screen; other arguments
+are ignored. A link only navigates; it never starts playback. Scan a library via
+Settings → Add folder; play via Library → Browse by … → tap a track. WAV-rendering
 CLI modes that used to live here (`scan` / `play` / single-file) were
 removed when this became a gui-only app.
 
@@ -62,6 +66,14 @@ stored data; the default is 800 × 600) and `DesktopMain.kt` wires Escape/Backsp
 (`BackKeyHandler`) and opens links with `openUrl`. Only a floating window's size is saved, so a
 maximized session does not make the next launch screen-sized. `DesktopWindowTest` pins the keys,
 the default, the restore and that rule.
+
+## Packages
+
+The published packages are built with Compose's release tasks (`packageReleaseDeb`, `packageReleaseRpm`,
+`packageReleaseMsi`, `packageReleaseDmg`), which shrink the app with ProGuard; the plain local tasks
+(`packageDeb`, …) package it unshrunk. `proguard-rules.pro` keeps what dbus-java looks up by name for the
+Linux media controls. `./gradlew :apps:jvm:runRelease` runs the shrunk app without packaging it. See
+[SAGE's releasing doc](../../sage/docs/releasing.md#shrunk-desktop-packages).
 
 ## Version
 
@@ -80,18 +92,13 @@ block in `build.gradle.kts`), which reads the latest git tag (`git describe --ta
 
 ## Telemetry
 
-`Main.kt` starts this launch's Telemetry right after installing the crash handler: the logged
-errors become error Events from there on, and the crashes recorded since the last launch are sent
-by the crash drain on `JvmTelemetryLaunch`'s `telemetryScope` (the app scope) and disk dispatcher —
-the same launch shape `ChipboxApplication` uses on Android. The graph lists
-`TelemetryBindings` (`:cbox:common:telemetry:real`); `di/JvmTelemetryModule.kt` provides the
-`ChipboxTelemetryReporter` (OkHttp engine, queue in
-`<appDataDir>/telemetry/queue.jsonl`, OS name/version and `os.arch` as device facts). The
-endpoint and write token are compiled into the generated
-`net.sigmabeta.chipbox.jvm.TelemetryBuildConfig` (`writeTelemetryConfig`, under
-`build/generated/telemetryConfig`) from `CHIPBOX_TELEMETRY_URL` / `_TOKEN` or
-`-Pchipbox.telemetry.url` / `.token`. Without them both are blank and the app binds SAGE's
-no-op, so local builds send nothing. See `PRIVACY.md`.
+`Main.kt` calls `startTelemetry()` as soon as the graph exists, the same launch Android uses
+([`:cbox:common:telemetry`](../../cbox/common/telemetry/README.md)): crash handler, reporter, error
+forwarding, then the crashes recorded since the last launch. `di/JvmTelemetryBindings.kt` provides
+what is the desktop's own: the OkHttp engine, the queue in `<appDataDir>/telemetry/queue.jsonl` and
+the crash files in `<appDataDir>/crashes`. The endpoint and write token are compiled in by SAGE's
+plugin (`telemetryEndpoint = true`) from `SAGE_TELEMETRY_BUILD_URL` / `SAGE_TELEMETRY_BUILD_TOKEN`.
+Without them the app sends nothing and keeps no queue. See `PRIVACY.md`.
 
 ## Verification status (host, x86-64 Linux)
 

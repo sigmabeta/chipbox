@@ -6,20 +6,24 @@ import dev.zacsweers.metro.DependencyGraph
 import dev.zacsweers.metro.Provides
 import dev.zacsweers.metro.SingleIn
 import dev.zacsweers.metrox.viewmodel.ViewModelGraph
+import net.sigmabeta.chipbox.capabilities.AppCapabilities
 import net.sigmabeta.chipbox.contentsource.LocalFileContentSource
-import net.sigmabeta.chipbox.crash.CrashReporter
 import net.sigmabeta.chipbox.history.PlaybackHistoryRecorder
 import net.sigmabeta.chipbox.notif.ScanFailureNotifRecorder
 import net.sigmabeta.chipbox.player.director.Director
 import net.sigmabeta.chipbox.player.persistence.PlaybackSessionPersister
 import net.sigmabeta.chipbox.repository.Repository
 import net.sigmabeta.chipbox.services.api.LibraryBrowser
-import net.sigmabeta.chipbox.telemetry.real.ChipboxTelemetryReporter
-import net.sigmabeta.chipbox.telemetry.real.TelemetryBindings
+import net.sigmabeta.chipbox.telemetry.ChipboxTelemetryLaunch
 import net.sigmabeta.sage.appinfo.AppInfo
+import net.sigmabeta.sage.crash.CrashBindings
+import net.sigmabeta.sage.crash.ExitInfoCrashBindings
 import net.sigmabeta.sage.debug.ListItemOverlayProvider
 import net.sigmabeta.sage.di.AppScope
 import net.sigmabeta.sage.logging.Hatchet
+import net.sigmabeta.sage.telemetry.StoredTelemetryConsentBindings
+import net.sigmabeta.sage.telemetry.TelemetryBindings
+import net.sigmabeta.sage.telemetry.TelemetryEndpoint
 import net.sigmabeta.sage.ui.StringProvider
 import net.sigmabeta.sage.viewmodel.factory.ViewModelFactoryBindings
 
@@ -33,20 +37,27 @@ import net.sigmabeta.sage.viewmodel.factory.ViewModelFactoryBindings
  * `@EntryPoint` machinery removed in M6.
  */
 @SingleIn(AppScope::class)
-@DependencyGraph(AppScope::class, bindingContainers = [ViewModelFactoryBindings::class, TelemetryBindings::class])
-interface ChipboxAppGraph : ViewModelGraph {
+@DependencyGraph(
+    AppScope::class,
+    bindingContainers = [
+        ViewModelFactoryBindings::class,
+        TelemetryBindings::class,
+        StoredTelemetryConsentBindings::class,
+        CrashBindings::class,
+        // Native crashes and ANRs, from Android's own records.
+        ExitInfoCrashBindings::class,
+    ],
+)
+interface ChipboxAppGraph :
+    ViewModelGraph,
+    ChipboxTelemetryLaunch {
     val appInfo: AppInfo
+    val appCapabilities: AppCapabilities
     val hatchet: Hatchet
     val stringProvider: StringProvider
 
     /** Effective list-item debug overlay flag, handed to the renderer suite at the root. */
     val listItemOverlayProvider: ListItemOverlayProvider
-
-    // Pulled in ChipboxApplication.onCreate() to install the uncaught-exception handler.
-    val crashReporter: CrashReporter
-
-    // Started in ChipboxApplication.onCreate(); a no-op when this build has no Telemetry endpoint.
-    val telemetryReporter: ChipboxTelemetryReporter
 
     // ChipboxPlaybackService dependencies — pulled in `ChipboxPlaybackService.onCreate()`
     // (post-M6, no more @Inject lateinit).
@@ -75,6 +86,10 @@ interface ChipboxAppGraph : ViewModelGraph {
 
     @DependencyGraph.Factory
     fun interface Factory {
-        fun create(@Provides application: Application): ChipboxAppGraph
+        fun create(
+            @Provides application: Application,
+            @Provides appInfo: AppInfo,
+            @Provides telemetryEndpoint: TelemetryEndpoint,
+        ): ChipboxAppGraph
     }
 }

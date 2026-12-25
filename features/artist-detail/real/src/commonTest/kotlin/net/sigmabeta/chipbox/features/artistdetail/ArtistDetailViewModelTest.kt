@@ -26,15 +26,16 @@ import net.sigmabeta.chipbox.player.director.fake.FakeDirector
 import net.sigmabeta.chipbox.repository.Data
 import net.sigmabeta.chipbox.repository.Repository
 import net.sigmabeta.chipbox.repository.fake.FakeRepository
+import net.sigmabeta.chipbox.telemetry.ChipboxAction
+import net.sigmabeta.chipbox.telemetry.ChipboxDetailName
 import net.sigmabeta.chipbox.telemetry.FavoriteKind
-import net.sigmabeta.chipbox.telemetry.TelemetryAction
-import net.sigmabeta.chipbox.telemetry.TelemetryDetail
-import net.sigmabeta.chipbox.telemetry.fake.FakeChipboxTelemetry
-import net.sigmabeta.chipbox.telemetry.fake.FakeChipboxTelemetry.Call
 import net.sigmabeta.sage.appcomm.LCE
 import net.sigmabeta.sage.appcomm.SageEvent
 import net.sigmabeta.sage.logging.BluntHatchet
+import net.sigmabeta.sage.telemetry.TelemetryDetail
 import net.sigmabeta.sage.testing.FakeStringProvider
+import net.sigmabeta.sage.testing.FakeTelemetry
+import net.sigmabeta.sage.testing.FakeTelemetry.Call
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
@@ -178,7 +179,7 @@ class ArtistDetailViewModelTest {
 
     @Test
     fun `AddToFavoritesClicked toggles the artist favorite and reports it once`() = runTest {
-        val telemetry = FakeChipboxTelemetry()
+        val telemetry = FakeTelemetry()
         val favorites = FakeFavoritesRepository()
         val vm = newViewModel(artistId = 7L, favorites = favorites, telemetry = telemetry)
 
@@ -188,8 +189,8 @@ class ArtistDetailViewModelTest {
         assertEquals(
             listOf<Call>(
                 Call.Action(
-                    TelemetryAction.FAVORITE_TOGGLED,
-                    TelemetryDetail.kind(FavoriteKind.ARTIST),
+                    ChipboxAction.FAVORITE_TOGGLED,
+                    TelemetryDetail.of(ChipboxDetailName.KIND, FavoriteKind.ARTIST),
                 ),
             ),
             telemetry.calls,
@@ -203,7 +204,7 @@ class ArtistDetailViewModelTest {
         repository: Repository = FakeRepository(emptyMap()),
         director: FakeDirector = FakeDirector(),
         favorites: FakeFavoritesRepository = FakeFavoritesRepository(),
-        telemetry: FakeChipboxTelemetry = FakeChipboxTelemetry(),
+        telemetry: FakeTelemetry = FakeTelemetry(),
     ) = ArtistDetailViewModel(
         artistId = artistId,
         repository = repository,

@@ -89,15 +89,16 @@ removes the `index.html` splash, and mounts `ChipboxAppUi` in a
   `StringProvider`; exposes `appInfo` + `appCapabilities` to the entry point),
   `di/WebModules.kt` (binds real localStorage settings/favorites/playlists/
   history/session, the real playback chain, a web `AppInfo` generated from git,
-  and the web `AppCapabilities`). The graph lists SAGE's `ViewModelFactoryBindings`, `AppScopeBindings` and `AllDefaultDispatcherBindings` containers, and chipbox's `TelemetryBindings`.
-- **Telemetry:** `di/WebTelemetryModule.kt` provides the `ChipboxTelemetryReporter` (Ktor JS
-  engine; queue in the in-memory `FakeFileSystem`, so unsent Events do not survive a reload;
-  `navigator.platform` as the OS fact). The endpoint and write token come from
-  `telemetry-config.js`, which `writeTelemetryConfig` generates from `CHIPBOX_TELEMETRY_URL` /
-  `_TOKEN` (or `-Pchipbox.telemetry.url` / `.token`; the Dockerfile takes them as build args)
-  into both distributions, and which `index.html` loads before `chipbox.js`. Without them it
-  sets blank values and the app binds SAGE's no-op. `verifyWebBundle` and
-  `scripts/ci/verify-web-bundle.sh` require the file. See `PRIVACY.md`.
+  and the web `AppCapabilities`). The graph lists SAGE's `ViewModelFactoryBindings`, `AppScopeBindings` and `AllDefaultDispatcherBindings` containers, and its `TelemetryBindings` and `StoredTelemetryConsentBindings`.
+- **Telemetry:** `di/WebTelemetryBindings.kt` provides the browser's half of
+  [`:cbox:common:telemetry`](../../cbox/common/telemetry/README.md): the Ktor JS engine, SAGE's
+  browser endpoint and device facts, and a queue in memory, so unsent Events do not survive a
+  reload. The endpoint and write token come from `telemetry-config.js`, which SAGE's plugin
+  (`telemetryEndpoint = true`) generates from `SAGE_TELEMETRY_BUILD_URL` /
+  `SAGE_TELEMETRY_BUILD_TOKEN` (the Dockerfile takes them as build args) into both distributions,
+  and which `index.html` loads before `chipbox.js`. Without them it sets blank values and the app
+  sends nothing. `verifyWebBundle` and `scripts/ci/verify-web-bundle.sh` require the file.
+  See `PRIVACY.md`.
 - **Inert admin bindings:** `inert/NoopScanner.kt` + `inert/EmptyLibrarySource.kt`.
   The shared view models still take a `Scanner`/`LibrarySource`, but on web the
   server owns the library: these report idle/empty and never scan or persist a

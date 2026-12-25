@@ -10,6 +10,12 @@ a few dozen KiB.
 - Runs on Android 8.0 and newer, and as a desktop app on Windows, Linux and macOS (Apple Silicon).
 - A self-hosted server can scan a music folder and play it in a web browser.
 
+Both native apps accept `chipbox://` links (Android intents and desktop launch arguments) that open
+a screen directly: `chipbox://game/42`, `chipbox://artist/3/tracks?name=...`, `chipbox://library/playlists`,
+`chipbox://settings` or a tab such as `chipbox://library` — the same paths as the browser URLs,
+without the host. A link only navigates; it never starts playback. Admin and debug screens and the
+picker-mode playlists have no link.
+
 Get a release from the [download page](https://sigmabeta.github.io/chipbox/download/) or the
 [GitHub releases](https://github.com/sigmabeta/chipbox/releases).
 

@@ -22,7 +22,7 @@ kotlin {
                 implementation(projects.cbox.common.models.api)
                 implementation(projects.cbox.common.player.common.api)
                 implementation(projects.cbox.common.player.director.api)
-                implementation(projects.cbox.common.telemetry.api)
+                implementation(projects.cbox.common.telemetry)
                 // Inline setlist mode resolves queue ids to Track metadata.
                 implementation(projects.cbox.common.repository.api)
                 implementation(projects.cbox.common.favorites.api)
@@ -45,7 +45,6 @@ kotlin {
             dependencies {
                 implementation(libs.sage.testing.testSupport)
                 implementation(projects.cbox.common.player.director.fake)
-                implementation(projects.cbox.common.telemetry.fake)
                 implementation(projects.cbox.common.repository.fake)
                 implementation(projects.cbox.common.favorites.fake)
             }
