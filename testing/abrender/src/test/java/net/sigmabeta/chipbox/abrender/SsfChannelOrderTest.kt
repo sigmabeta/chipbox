@@ -47,21 +47,25 @@ class SsfChannelOrderTest {
     fun `priority still sorts before channel number`() {
         for (aPriority in 0..MAX_PRIORITY) {
             for (bPriority in 0..MAX_PRIORITY) {
-                for (a in PROBE_CHANNELS) {
-                    for (b in PROBE_CHANNELS) {
-                        val result = compareRenderPriority(a, aPriority, b, bPriority)
-                        val expected = when {
-                            aPriority > bPriority -> -1
-                            aPriority < bPriority -> 1
-                            else -> expectedSign(a, b)
-                        }
-                        assertEquals(
-                            "channel $a at priority $aPriority vs $b at priority $bPriority",
-                            expected,
-                            signOf(result),
-                        )
-                    }
+                assertPriorityOrdering(aPriority, bPriority)
+            }
+        }
+    }
+
+    private fun assertPriorityOrdering(aPriority: Int, bPriority: Int) {
+        for (a in PROBE_CHANNELS) {
+            for (b in PROBE_CHANNELS) {
+                val result = compareRenderPriority(a, aPriority, b, bPriority)
+                val expected = when {
+                    aPriority > bPriority -> -1
+                    aPriority < bPriority -> 1
+                    else -> expectedSign(a, b)
                 }
+                assertEquals(
+                    "channel $a at priority $aPriority vs $b at priority $bPriority",
+                    expected,
+                    signOf(result),
+                )
             }
         }
     }
