@@ -22,6 +22,8 @@ plugins {
 val harnessDependencies: KotlinDependencyHandler.() -> Unit = {
     implementation(projects.cbox.common.appui.api)
     implementation(projects.cbox.common.capabilities.api)
+    implementation(projects.cbox.common.webroutes)
+    implementation(libs.sage.common.ui.tabShell)
     implementation(projects.features.gameDetail.real)
     implementation(projects.features.gameDetail.api)
     implementation(projects.features.artistDetail.api)

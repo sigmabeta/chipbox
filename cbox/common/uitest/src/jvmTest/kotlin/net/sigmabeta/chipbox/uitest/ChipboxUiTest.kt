@@ -18,6 +18,7 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
@@ -34,11 +35,12 @@ import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import dev.zacsweers.metrox.viewmodel.MetroViewModelFactory
-import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
+import net.sigmabeta.chipbox.capabilities.AppCapabilities
 import net.sigmabeta.chipbox.common.appui.api.ChipboxAppUi
+import net.sigmabeta.chipbox.common.appui.api.toShellTarget
 import net.sigmabeta.chipbox.common.playerstatus.api.PLAYER_STATUS_TAG
 import net.sigmabeta.chipbox.common.ui.components.api.ProvideChipboxText
 import net.sigmabeta.chipbox.models.Artist
@@ -54,6 +56,10 @@ import net.sigmabeta.chipbox.scanner.fake.CountingScanner
 import net.sigmabeta.chipbox.scanner.state.ScannerEvent
 import net.sigmabeta.chipbox.scanner.state.ScannerState
 import net.sigmabeta.chipbox.uitest.harness.createTestAppGraph
+import net.sigmabeta.chipbox.webroutes.ChipboxDeepLink
+import net.sigmabeta.chipbox.webroutes.ChipboxTarget
+import net.sigmabeta.chipbox.webroutes.RouteUrl
+import net.sigmabeta.chipbox.webroutes.allowsNavigation
 import net.sigmabeta.sage.components.ListModel
 import net.sigmabeta.sage.components.NameCaptionCheckboxListModel
 import net.sigmabeta.sage.logging.Hatchet
@@ -62,6 +68,7 @@ import net.sigmabeta.sage.testing.uitest.SageUiTest
 import net.sigmabeta.sage.testing.uitest.UiTestConfig
 import net.sigmabeta.sage.testing.uitest.runSageUiTest
 import net.sigmabeta.sage.ui.SageComponentStringId
+import net.sigmabeta.sage.ui.tabshell.MutableShellDeepLinkSource
 import org.junit.Assume
 import kotlin.reflect.KClass
 import kotlin.time.TimeSource
@@ -90,9 +97,12 @@ import kotlin.time.TimeSource
  * Omitted or zero → no delay.
  */
 @OptIn(ExperimentalTestApi::class)
-fun runChipboxUiTest(block: ChipboxUiTest.() -> Unit) = runSageUiTest(
+fun runChipboxUiTest(
+    deepLink: String? = null,
+    block: ChipboxUiTest.() -> Unit,
+) = runSageUiTest(
     config = UiTestConfig.fromPlatform(propertyPrefix = "chipbox.uitest"),
-    create = ::ChipboxUiTest,
+    create = { ChipboxUiTest(it, deepLink) },
     block = block,
 )
 
@@ -104,9 +114,14 @@ internal fun tabNode(label: String): SemanticsMatcher =
     hasText(label) and SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab)
 
 @OptIn(ExperimentalTestApi::class)
-class ChipboxUiTest internal constructor(compose: ComposeUiTest) : SageUiTest(compose) {
+class ChipboxUiTest internal constructor(
+    compose: ComposeUiTest,
+    initialDeepLink: String? = null,
+) : SageUiTest(compose) {
     private val graph = createTestAppGraph()
-    private val destinations = MutableSharedFlow<Any>(extraBufferCapacity = 1)
+    private val deepLinks = MutableShellDeepLinkSource(
+        initialDeepLink?.let { ChipboxDeepLink.targetFor(it)?.toShellTarget() },
+    )
     private val navigations = mutableListOf<Any>()
 
     init {
@@ -137,7 +152,7 @@ class ChipboxUiTest internal constructor(compose: ComposeUiTest) : SageUiTest(co
                 ChipboxAppUi(
                     onOpenUrl = {},
                     onCopyToClipboard = { _, _ -> },
-                    activeTabDestinations = destinations,
+                    deepLinks = deepLinks,
                     onNavigate = { navigations += it },
                 )
             }
@@ -320,11 +335,41 @@ class ChipboxUiTest internal constructor(compose: ComposeUiTest) : SageUiTest(co
         ).gameId
     }
 
-    /** Navigate to [destination] (a feature route key) inside the active tab, where the chrome is. */
+    /**
+     * Open [destination] (a feature route key) the way a running Android app receives a new launch
+     * link: when the route has a `chipbox://` link that [ChipboxDeepLink] accepts, build that real
+     * link text, decode it as the hosts do, and offer the shell target to the [deepLinks] source
+     * passed to [ChipboxAppUi].
+     *
+     * Destinations with no link on purpose — the admin and debug-only screens (`ManageLibrary`,
+     * `FolderPicker`, `RescanStatus`, `PlaybackStatus`, `CrashLog`, `ComponentLibrary`), the Error
+     * Log (whose web URL the native parser refuses), and picker-mode `Playlists` — are offered
+     * straight as their [ChipboxTarget.Deep] shell target through the same source: the same
+     * production entry point, only skipping the text form. The host's capability check still
+     * applies and fails clearly if it refuses.
+     */
     fun startAtScreen(destination: Any) {
-        destinations.tryEmit(destination)
+        val target = deepLinkFor(destination)?.let { ChipboxDeepLink.targetFor(it) }
+        if (target != null) {
+            deepLinks.offer(target.toShellTarget())
+        } else {
+            check(AppCapabilities.Default.allowsNavigation(destination)) {
+                "The host does not allow navigating to $destination"
+            }
+            deepLinks.offer(ChipboxTarget.Deep(destination).toShellTarget())
+        }
         compose.waitForIdle()
     }
+
+    /**
+     * The `chipbox://` link text for [destination], or null when the route has no link on purpose.
+     * [RouteUrl] encodes the path (and any query arguments); the scheme and authority mirror the
+     * browser path.
+     */
+    private fun deepLinkFor(destination: Any): String? =
+        RouteUrl.encode(ChipboxTarget.Deep(destination))?.let { path ->
+            "${ChipboxDeepLink.SCHEME}://${path.removePrefix("/")}"
+        }
 
     /**
      * Seed the fake director into a known playing state — [session], its current [track], and a
@@ -522,6 +567,11 @@ class ChipboxUiTest internal constructor(compose: ComposeUiTest) : SageUiTest(co
         for (label in TAB_LABELS) {
             compose.onNode(tabNode(label)).assertIsDisplayed()
         }
+    }
+
+    /** Asserts the bottom bar / rail's tab labelled [label] is the selected one. */
+    fun assertTabSelected(label: String) {
+        compose.onNode(tabNode(label)).assertIsSelected()
     }
 
     /**

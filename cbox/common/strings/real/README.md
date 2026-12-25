@@ -30,7 +30,7 @@ matching `<string>` value here.
 
 ## How the values reach each platform
 
-The Compose Multiplatform plugin (`compose.multiplatform`) does the
+SAGE's `sage.compose.resources` plugin does the
 string-resource codegen: it generates a `Res` class (package
 `net.sigmabeta.chipbox.common.strings.real.generated.resources`) and the
 `Res.allStringResources` map that SAGE's `loadStringTable(ids, Res.allStringResources)`
@@ -62,11 +62,10 @@ The preview/Paparazzi provider (`rememberChipboxStringProvider`) lives in
 
 ## Module facts
 
-- **Plugin:** `sage.kmp` + `sage.kmp.js` + `sage.compose.kmp` + `compose.multiplatform`
-  (for `compose.desktop.currentOs` in `jvmTest`)
+- **Plugins:** `sage.kmp` + `sage.kmp.js` + `sage.compose.kmp` + `sage.compose.resources`
 - **Targets:** Android + JVM; JS (Node) when built with `-Psage.js`
 - **Source set:** `commonMain` (XML values), `jvmTest` (coverage test)
 - **SAGE/module dependencies:** `api(projects.cbox.common.strings.api)`,
   `implementation(libs.jetbrains.compose.resources)`; `jvmTest` adds
-  `libs.sage.common.ui.stringResources`, `libs.sage.testing.testSupport`,
-  `kotlin("test")` and `compose.desktop.currentOs` (Skiko for Compose `getString`)
+  `libs.sage.common.ui.stringResources`, `libs.sage.testing.testSupport` and
+  `kotlin("test")`

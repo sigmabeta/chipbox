@@ -20,7 +20,9 @@ Grouped by role (commonMain unless noted):
 
 - **App composable** — `ChipboxAppUi.kt`: the public `ChipboxAppUi(...)` entry
   point. Resolves `ChipboxAppUiViewModel`, applies `AppTheme`, provides the
-  platform Back input, browser bridge and lifecycle locals, renders `ChipboxShell`,
+  platform Back input, browser bridge and lifecycle locals, applies native launch
+  links through SAGE's `ShellDeepLinkEffect` (`deepLinks: ShellDeepLinkSource?`),
+  renders `ChipboxShell`,
   and drains the VM's `effects` flow into `buildOuterSink(...)` (snackbars,
   open-URL, clipboard, and navigation sent from outside a screen). Platform side
   effects (open URL, copy to clipboard) arrive as host-supplied callbacks so the
@@ -66,7 +68,11 @@ Grouped by role (commonMain unless noted):
   (`:cbox:common:webroutes`), the `chipbox` state tag and `?api=` kept on every written URL.
   A screen's URL names no tab, so it opens on the tab the shell is showing. The web host
   passes it as `ChipboxAppUi(browserNavigation = …)`; null on desktop/Android and in UI
-  tests that don't assert URLs.
+  tests that don't assert URLs. `ChipboxTarget.toShellTarget(activeTabKey)` is the shared
+  conversion from a decoded `ChipboxTarget` to the shell's `ShellTarget`, used here and by
+  the native hosts' launch links (decoded with `ChipboxDeepLink` in `:cbox:common:webroutes`).
+  Native hosts use the default Home tab, so a pushed screen opens on Home even when another tab is
+  showing.
 
 - **Platform Back** — `PlatformShellBack.kt` + actuals: the host's Escape/Backspace stream
   added to the platform's Back input (`BackKeysShellPlatformBack` over Android's system Back
@@ -113,9 +119,9 @@ setContent {
         onCopyToClipboard = { label, text ->
             clipboard.setPrimaryClip(ClipData.newPlainText(label, text))
         },
-        // Optional: window/activity back keys, programmatic nav, a nav observer.
+        // Optional: window/activity back keys, native launch links, a nav observer.
         backKeyEvents = null,
-        activeTabDestinations = null,
+        deepLinks = null,
         onNavigate = null,
         // Web only: mirror routes into window.history and apply popstate/deep links.
         browserNavigation = null,

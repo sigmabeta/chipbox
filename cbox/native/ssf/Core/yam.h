@@ -43,6 +43,10 @@ uint32 EMU_CALL yam_get_min_samples_until_interrupt(void *state);
 void   EMU_CALL yam_prepare_dynacode(void *state);
 void   EMU_CALL yam_unprepare_dynacode(void *state);
 
+// Chipbox host-test seam: compares two render-priority entries with render()'s ordering.
+int    EMU_CALL yam_render_priority_compare_for_test(sint32 a_channel, sint32 a_priority,
+                                                     sint32 b_channel, sint32 b_priority);
+
 /////////////////////////////////////////////////////////////////////////////
 
 #ifdef __cplusplus
