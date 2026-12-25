@@ -200,7 +200,13 @@ tasks are `:apps:jvm:buildHostNative<Emu>`; Android natives build through
 ## UI tests
 
 Cross-platform UI tests live in `:cbox:common:uitest` and drive the real Compose
-UI over fakes. **Two rules for agents:**
+UI over fakes. Specs open their screen through a real `chipbox://` launch link:
+`startAtScreen(route)` builds the route's link, decodes it and offers it like a new
+Android intent, and `runChipboxUiTest(deepLink = "chipbox://...")` opens a link
+given before launch. Destinations that have no link on purpose (admin/debug screens,
+picker-mode `Playlists`) or whose link the native parser refuses (the Error Log) are
+offered straight as their shell target through the same source.
+**Two rules for agents:**
 
 - ✅ You **may add** new UI tests for new features/screens.
 - ⛔ You **must not modify** an existing UI test — assertions, data, name, or

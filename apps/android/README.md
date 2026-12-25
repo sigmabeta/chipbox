@@ -69,9 +69,15 @@ produces the installable app.
   theme setting via `ChipboxAppUiViewModel.themeMode`), provides `LocalMetroViewModelFactory` / `LocalLogger`, installs the string
   and renderer locals via `ProvideChipboxText`, mounts `ChipboxAppUi`, binds the `MediaController` to
   `ChipboxPlaybackService` in `onStart`, and routes hardware back keys
-  (Escape/Backspace) into the shell. Its manifest declares
-  `android:configChanges="allKnown"` so configuration changes are handled in
-  place without recreating the Activity.
+  (Escape/Backspace) into the shell. It decodes native `chipbox://` launch links
+  (scheme-only `VIEW`/`DEFAULT`/`BROWSABLE` intent filter, `launchMode="singleTop"`;
+  a fresh `onCreate` with no saved state and no `FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY`
+  — reopening a finished Activity from Recents is not a new link — and `onNewIntent`
+  offer the intent's URI through `ChipboxDeepLink` to the shell's
+  `MutableShellDeepLinkSource`; a link only navigates, and a plain launcher or other
+  intent leaves the shell alone). Its
+  manifest declares `android:configChanges="allKnown"` so configuration changes are
+  handled in place without recreating the Activity.
 
 ## The graph it assembles
 
@@ -108,7 +114,7 @@ that. See `PRIVACY.md`.
 | `di/ChipboxAppGraph.kt` | `@DependencyGraph(AppScope)` root extending `ViewModelGraph`. |
 | `di/AndroidAppModule.kt` | `@ContributesTo(AppScope)` `@BindingContainer` with Android-specific bindings. |
 | `di/AndroidTelemetryBindings.kt` | What Telemetry and crash reporting need from Android: engine, device facts, and files in `noBackupFilesDir`. |
-| `src/main/AndroidManifest.xml` | Permissions (storage, foreground-service media playback), the launcher activity, Android Auto descriptor. |
+| `src/main/AndroidManifest.xml` | Permissions (storage, foreground-service media playback), the single-top launcher activity with the `chipbox://` deep-link filter, Android Auto descriptor. |
 | `src/main/res/`, `src/debug/res/` | Launcher icons, themes, colors, splash theme, strings. |
 
 ## Module facts

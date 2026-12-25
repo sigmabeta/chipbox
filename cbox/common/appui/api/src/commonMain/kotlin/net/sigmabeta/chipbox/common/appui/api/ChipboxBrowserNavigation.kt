@@ -69,16 +69,22 @@ internal fun encodeTarget(target: ShellTarget): String? = when (val screen = tar
 }
 
 internal fun decodeTarget(path: String, capabilities: AppCapabilities, activeTabKey: String): ShellTarget? =
-    when (val decoded = RouteUrl.decode(path, capabilities)) {
-        is ChipboxTarget.Tab -> ShellTarget(tabKeyFor(decoded.tab))
+    RouteUrl.decode(path, capabilities)?.toShellTarget(activeTabKey)
 
-        is ChipboxTarget.Deep -> {
-            val tabKey = tabKeyFor(decoded.destination)
-            if (tabKey != null) ShellTarget(tabKey) else ShellTarget(activeTabKey, screenFor(decoded.destination))
-        }
+/**
+ * The shell target for a decoded [ChipboxTarget]: a tab selects its tab, and a pushed screen opens
+ * on [activeTabKey] (the tab the shell is showing; Home at startup). The browser history bridge
+ * passes the active tab; the native hosts' launch links use the default, so they always open a
+ * pushed screen on Home, even when another tab is showing. Shared so both land on the same screen.
+ */
+fun ChipboxTarget.toShellTarget(activeTabKey: String = HOME_TAB_KEY): ShellTarget = when (this) {
+    is ChipboxTarget.Tab -> ShellTarget(tabKeyFor(tab))
 
-        null -> null
+    is ChipboxTarget.Deep -> {
+        val tabKey = tabKeyFor(destination)
+        if (tabKey != null) ShellTarget(tabKey) else ShellTarget(activeTabKey, screenFor(destination))
     }
+}
 
 private fun chipboxTabFor(tabKey: String): ChipboxTab = when (tabKey) {
     LIBRARY_TAB_KEY -> ChipboxTab.LIBRARY

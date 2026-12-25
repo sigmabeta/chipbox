@@ -40,9 +40,8 @@ internal const val LIBRARY_TAB_KEY = "LibraryTab"
 internal const val SEARCH_TAB_KEY = "SearchTab"
 
 /**
- * The tab shell's navigator, for callers outside the shell: the app-level effects and the
- * programmatic-navigation seam. Every screen's scaffold records it, so it is set from the shell's
- * first frame.
+ * The tab shell's navigator, for callers outside the shell: the app-level effects. Every screen's
+ * scaffold records it, so it is set from the shell's first frame.
  */
 @Stable
 internal class ShellNavigatorRef {

@@ -6,6 +6,7 @@ import dev.zacsweers.metro.DependencyGraph
 import dev.zacsweers.metro.Provides
 import dev.zacsweers.metro.SingleIn
 import dev.zacsweers.metrox.viewmodel.ViewModelGraph
+import net.sigmabeta.chipbox.capabilities.AppCapabilities
 import net.sigmabeta.chipbox.contentsource.LocalFileContentSource
 import net.sigmabeta.chipbox.history.PlaybackHistoryRecorder
 import net.sigmabeta.chipbox.notif.ScanFailureNotifRecorder
@@ -51,6 +52,7 @@ interface ChipboxAppGraph :
     ViewModelGraph,
     ChipboxTelemetryLaunch {
     val appInfo: AppInfo
+    val appCapabilities: AppCapabilities
     val hatchet: Hatchet
     val stringProvider: StringProvider
 

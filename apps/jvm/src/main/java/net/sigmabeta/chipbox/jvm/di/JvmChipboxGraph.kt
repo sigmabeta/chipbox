@@ -6,6 +6,7 @@ import dev.zacsweers.metro.Provides
 import dev.zacsweers.metro.SingleIn
 import dev.zacsweers.metrox.viewmodel.ViewModelGraph
 import kotlinx.coroutines.CoroutineScope
+import net.sigmabeta.chipbox.capabilities.AppCapabilities
 import net.sigmabeta.chipbox.contentsource.LocalFileContentSource
 import net.sigmabeta.chipbox.history.PlaybackHistoryRecorder
 import net.sigmabeta.chipbox.notif.ScanFailureNotifRecorder
@@ -56,6 +57,7 @@ interface JvmChipboxGraph :
     ViewModelGraph,
     ChipboxTelemetryLaunch {
     val hatchet: Hatchet
+    val appCapabilities: AppCapabilities
     val stringProvider: StringProvider
     val repository: Repository
 

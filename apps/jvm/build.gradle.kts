@@ -225,6 +225,8 @@ dependencies {
     // `cbox/android/appui/api` (now sage.kmp). `appui:api` already pulls in every feature
     // module via `api(...)`, so we don't list them individually here.
     implementation(projects.cbox.common.appui.api)
+    // Native launch-link parsing (chipbox:// and bare desktop arguments).
+    implementation(projects.cbox.common.webroutes)
     // Host capability policy bound to the desktop surface (full library + debug).
     implementation(projects.cbox.common.capabilities.api)
 
