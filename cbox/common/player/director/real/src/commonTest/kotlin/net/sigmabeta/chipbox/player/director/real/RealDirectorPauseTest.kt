@@ -384,6 +384,21 @@ class RealDirectorPauseTest {
     }
 
     @Test
+    fun `focus lost and regained while a restored session loads doesn't play it`() = runTest {
+        val harness = DirectorHarness(this)
+        harness.request(SessionRequest.Restore(setlistSession(listOf(1L)), positionMs = 30_000L))
+
+        harness.request(SessionRequest.PauseTemporarily)
+        harness.load(1L)
+        harness.request(SessionRequest.ResumeFocus)
+
+        assertEquals(PlayerState.PAUSED, harness.state())
+        assertEquals(0, harness.speaker.playCalls)
+        assertEquals(30_000L, harness.playback().position)
+        harness.release()
+    }
+
+    @Test
     fun `picking a queued track while a restored session loads plays it`() = runTest {
         val harness = DirectorHarness(this)
         harness.request(SessionRequest.Restore(setlistSession(listOf(1L, 2L, 3L), 1), positionMs = 30_000L))

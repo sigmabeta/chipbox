@@ -984,8 +984,9 @@ class RealDirector(
     private fun pause(forFocus: Boolean) = inTurn {
         val state = model.playback.state
         if (!state.hasActiveAudio() && model.startStage == StartStage.NONE) return@inTurn
-        // Losing focus doesn't turn a pause the user asked for into one that focus can undo.
-        val pausedForFocus = forFocus && (state != PlayerState.PAUSED || model.pausedForFocus)
+        // Losing focus doesn't turn a pause the user asked for, or a restored session that waits for
+        // play, into one that focus can undo.
+        val pausedForFocus = forFocus && (!model.isHeld() || model.pausedForFocus)
         // Paused audio is meant to be silent, so it isn't a stall; armStallWatchdog() won't re-arm
         // while paused. (The generator keeps running until its buffers back up, so it isn't stopped
         // here.)
