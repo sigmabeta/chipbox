@@ -286,8 +286,10 @@ internal class AudioOutputSpeakerPlayOutTest {
         rig.speaker.play()
         delay(5)
         rig.outputs.single().isStuck = true
-        rig.queue(buffers = 4)
+        // The second doesn't fit. Nothing is written after it, since that would take real time too.
+        rig.queue(buffers = 2)
         delay(20)
+        assertEquals(1, rig.dryCount, "given up on")
 
         rig.outputs.single().isStuck = false
         delay(SETTLE_MS)
@@ -306,8 +308,10 @@ internal class AudioOutputSpeakerPlayOutTest {
         rig.speaker.play()
         delay(5)
         rig.outputs.single().isStuck = true
-        rig.queue(buffers = 4)
+        // The second doesn't fit. Nothing is written after it, since that would take real time too.
+        rig.queue(buffers = 2)
         delay(20)
+        assertEquals(1, rig.dryCount, "given up on")
 
         rig.speaker.pause()
         rig.outputs.single().isStuck = false
