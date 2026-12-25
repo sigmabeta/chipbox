@@ -45,7 +45,9 @@ ArmWatchdog, EmitMetadata, PublishError…) are then executed. Transport methods
 (`play/pause/stop/seek/skipForward/skipBack/setShuffled/duck/setVolume`) are
 imperative entry points that launch onto the director scope. It owns track
 sequencing/shuffle, the IDLE→BUFFERING→PLAYING→ENDING→STOPPED/ERROR transitions, and a
-stall watchdog (≈5 s) that synthesizes an error if the generator goes silent.
+stall watchdog that synthesizes an error if the generator goes silent: for 15 s while it opens
+a track, for 5 s once it has reported anything of it. A source that takes more than 15 s to close
+ends the session in `ERROR`; `Play` waits for it again, and nothing is opened before it closes.
 
 **Play recovery**: `play()` branches on the current state. `PAUSED` resumes; `STOPPED`
 and `ERROR` both re-issue the current track (clearing `errorMessage`), from the top
@@ -63,9 +65,18 @@ holds. A skip while paused lands on the new track, still paused. Pausing the tai
 the last track (`ENDING`) resumes the tail; with nothing playing or loading, a pause
 does nothing, so `STOPPED` and `ERROR` keep their restart-on-play behaviour.
 
-**Restored sessions**: a session brought back at launch and not played since doesn't
-advance when a track fails to load. It ends in `ERROR` on the track the user left off at,
-the stored snapshot stays as it was, and `Play` tries that track again from the saved offset.
+**Restored sessions**: a session brought back at launch doesn't advance when its track
+fails, until some of it has been heard. It ends in `ERROR` on the track the user left off at,
+the stored snapshot stays as it was, and `Play` tries that track again from the saved offset,
+as often as it takes. When the track is fine and only the next one, rendered ahead, failed,
+nothing is reported: the session is left as at the end of a queue (`Model.renderFinished`), and
+the next track is loaded again when the audio before it has played out.
+
+**Two positions**: `Session.currentPosition` is the track the generator is on,
+`Model.audibleSlotId` the one being heard. `Model.cutTo` moves both, and is the only way to
+direct playback at a track; `Model.backToAudible` returns the first to the second when what is
+being heard fails. The speaker reports a `TrackChange` also when the same track starts over, so
+two copies in a row are told apart.
 
 **Start-ordering constraint**: the speaker consume loop must start *before* the
 generator emits its first `Emitting`. Start the speaker first, then the generator,

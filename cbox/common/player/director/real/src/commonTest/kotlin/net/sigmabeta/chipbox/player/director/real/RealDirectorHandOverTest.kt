@@ -213,6 +213,29 @@ class RealDirectorHandOverTest {
         harness.release()
     }
 
+    @Test
+    fun `a skip just as the wait for a source runs out gets its own full wait`() = runTest {
+        val closing = CompletableDeferred<Unit>()
+        val harness = queueingHarness { SlowStopGenerator(it, closing) }
+        harness.request(SessionRequest.Start(setlistSession(listOf(1L, 2L, 3L))))
+        runCurrent()
+        harness.request(SessionRequest.SkipForward)
+        runCurrent()
+
+        harness.scheduler.advanceTimeBy(15_000L)
+        harness.request(SessionRequest.SkipForward)
+        runCurrent()
+        val errorsAtTheLimit = harness.errors.size
+        harness.scheduler.advanceTimeBy(10_000L)
+        assertEquals(errorsAtTheLimit, harness.errors.size, "the later skip has 5 seconds left")
+        closing.complete(Unit)
+        runCurrent()
+
+        assertEquals(listOf(1L, 3L), harness.generator.startTrackCalls)
+        assertEquals(2, harness.currentPosition())
+        harness.release()
+    }
+
     // ---- what the old render still reports, on a dispatcher that queues as the real one does ----
 
     @Test

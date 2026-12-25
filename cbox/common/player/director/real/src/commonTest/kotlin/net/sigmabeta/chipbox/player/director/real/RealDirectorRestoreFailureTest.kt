@@ -4,6 +4,8 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import net.sigmabeta.chipbox.player.common.PlaybackErrorReason
 import net.sigmabeta.chipbox.player.common.SessionType
@@ -316,6 +318,38 @@ class RealDirectorRestoreFailureTest {
         assertEquals(listOf(3L), harness.errors.map { it.track?.id })
         assertEquals(listOf(4L), harness.activeTrackIds())
         persister.release()
+        harness.release()
+    }
+
+    @Test
+    fun `the next track is tried again only once the audio before it has played out`() = runTest {
+        // On a dispatcher that queues as the real one does: the speaker starts on an empty queue.
+        val harness = DirectorHarness(this, dispatcher = StandardTestDispatcher(testScheduler))
+        runCurrent()
+        harness.request(SessionRequest.Restore(setlistSession(listOf(2L, 3L, 4L)), OFFSET_MS))
+        runCurrent()
+        harness.load(2L)
+        runCurrent()
+
+        harness.request(SessionRequest.Play)
+        runCurrent()
+        harness.emit(SpeakerEvent.Buffering(0L))
+        harness.emit(GeneratorEvent.Emitting(producedMs = OFFSET_MS, trackId = 2L))
+        harness.emit(GeneratorEvent.TrackChange)
+        runCurrent()
+        harness.emit(GeneratorEvent.Loading(3L))
+        harness.emit(GeneratorEvent.Error("drive is asleep"))
+        harness.emit(SpeakerEvent.Playing(OFFSET_MS))
+        runCurrent()
+        assertEquals(PlayerState.ENDING, harness.state())
+        assertEquals(listOf(2L, 3L), harness.generator.startTrackCalls)
+
+        harness.emit(SpeakerEvent.Buffering(OFFSET_MS))
+        runCurrent()
+
+        assertEquals(PlayerState.BUFFERING, harness.state())
+        assertEquals(listOf(2L, 3L, 3L), harness.generator.startTrackCalls)
+        assertEquals(listOf(3L), harness.activeTrackIds())
         harness.release()
     }
 
