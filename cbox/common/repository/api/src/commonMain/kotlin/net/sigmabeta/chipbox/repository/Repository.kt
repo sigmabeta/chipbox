@@ -187,13 +187,16 @@ interface Repository {
      * measure withdraws that length: the track goes back to the default one, as if it had never been
      * detected. The fade is left alone either way.
      *
-     * Only a track whose length source is `DEFAULT` or `DETECTED` changes, so a real length, or one of
-     * unrecorded origin, is never overwritten.
+     * Only a track that [Track.hasMadeUpLength] changes: its length source is `DEFAULT` or `DETECTED`,
+     * or `UNKNOWN` with exactly the default length. It is `DETECTED` or `DEFAULT` afterwards. A length
+     * known to be the file's own, or any other of unrecorded origin, is never overwritten.
      *
      * [expectedFileStamp] is the [Track.fileStamp] read before the search began. A search takes minutes,
      * and a rescan may store a new version of the file meanwhile; the result is then for the old one, so
-     * a stamp that no longer matches changes nothing. Two empty stamps match, but the next rescan of
-     * the track drops the result.
+     * a stamp that no longer matches changes nothing. Two empty stamps match, but the next rescan that
+     * reads the track replaces the result with what the file says. That is always so for a track stored
+     * with an `UNKNOWN` source, whose stamp is empty: a real length of exactly the default comes back as
+     * `FILE`, and a made-up one becomes `DEFAULT` and is searched once more.
      *
      * Returns whether the track was changed.
      */

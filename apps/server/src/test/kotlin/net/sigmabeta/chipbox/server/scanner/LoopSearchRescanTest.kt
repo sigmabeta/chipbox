@@ -105,6 +105,87 @@ class LoopSearchRescanTest {
     }
 
     @Test
+    fun `a track stored before sources were recorded is changed only at exactly the default length`() {
+        RealRepository().use { database ->
+            val repository = database.repository
+            val titles = listOf("Found" to DEFAULT_LENGTH_MS, "No loop" to DEFAULT_LENGTH_MS, "Other" to 149_999L)
+            val stored = titles.map { (title, length) -> unrecorded("/library/$title.spc", title, length) }
+            runBlocking { repository.upsertGame(oldGame(stored)) }
+            fun track(title: String) = repository.allTracks().single { it.title == title }
+            val noLoop = track("No loop")
+            val other = track("Other")
+            assertEquals(TrackLengthSource.UNKNOWN, other.lengthSource)
+
+            runBlocking {
+                assertTrue(repository.saveLoopSearch(track("Found").id, track("Found").fileStamp, 1, 97_000L))
+                assertTrue(repository.saveLoopSearch(noLoop.id, noLoop.fileStamp, 1, null))
+                assertFalse(repository.saveLoopSearch(other.id, other.fileStamp, 1, 97_000L))
+                assertFalse(repository.saveLoopSearch(other.id, other.fileStamp, 1, null))
+            }
+
+            assertEquals(97_000L, track("Found").trackLengthMs)
+            assertEquals(TrackLengthSource.DETECTED, track("Found").lengthSource)
+            assertEquals(1, track("Found").loopDetectorVersion)
+            assertEquals(
+                noLoop.copy(lengthSource = TrackLengthSource.DEFAULT, loopDetectorVersion = 1),
+                track("No loop"),
+            )
+            assertEquals(other, track("Other"))
+        }
+    }
+
+    @Test
+    fun `a rescan puts back a real length of exactly the default that a search replaced`() {
+        val corpus = tempDir("loop-corpus")
+        val workDir = tempDir("loop-work")
+        File(corpus, "real.spc").writeBytes(spcFile(title = "Real", lengthSeconds = REAL_SECONDS))
+        File(corpus, "made-up.spc").writeBytes(spcFile(title = "Made up", lengthSeconds = 0))
+        RealRepository().use { database ->
+            val repository = database.repository
+            // Store the files' tracks as a library from before sources were recorded has them.
+            scanCorpus(corpus, workDir, repository = repository)
+            val old = repository.allTracks().map { unrecorded(it.path, it.title, DEFAULT_LENGTH_MS, it.source) }
+            val folder = runBlocking { repository.folderSnapshots() }.keys.single()
+            runBlocking { repository.upsertGame(oldGame(old, folder)) }
+            for (track in repository.allTracks()) {
+                assertEquals(TrackLengthSource.UNKNOWN, track.lengthSource)
+                assertTrue(runBlocking { repository.saveLoopSearch(track.id, track.fileStamp, 1, 97_000L) })
+            }
+
+            scanCorpus(corpus, workDir, repository = repository)
+
+            val rescanned = repository.allTracks().associateBy { it.title }
+            assertEquals(setOf("Real", "Made up"), rescanned.keys)
+            assertEquals(TrackLengthSource.FILE, rescanned.getValue("Real").lengthSource)
+            assertEquals(TrackLengthSource.DEFAULT, rescanned.getValue("Made up").lengthSource)
+            for (track in rescanned.values) {
+                assertEquals(DEFAULT_LENGTH_MS, track.trackLengthMs)
+                assertEquals(0, track.loopDetectorVersion)
+            }
+        }
+    }
+
+    private fun unrecorded(path: String, title: String, length: Long, source: String = "test") = RawTrack(
+        path = path,
+        source = source,
+        title = title,
+        artist = "Composer",
+        game = "Old game",
+        length = length,
+        trackNumber = 0,
+        fadeLengthMs = 6_000L,
+        extension = "spc",
+    )
+
+    private fun oldGame(tracks: List<RawTrack>, folder: String = "/library/old") = RawGame(
+        title = "Old game",
+        photoUrl = null,
+        folderKey = folder,
+        folderSignature = "old",
+        tracks = tracks,
+    )
+
+    @Test
     fun `a search of an older version of the file is not saved`() {
         val corpus = tempDir("loop-corpus")
         val workDir = tempDir("loop-work")
@@ -238,5 +319,8 @@ class LoopSearchRescanTest {
         const val FLOW_TIMEOUT_MS = 10_000L
         const val RESCANS = 200
         const val LINKED_TRACKS = 40
+
+        /** The scanner adds 2 s to a length tagged without a fade, which makes this 2:30. */
+        const val REAL_SECONDS = 148
     }
 }

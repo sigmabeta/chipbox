@@ -235,6 +235,24 @@ class MemoryRepositoryTest {
         assertEquals(2, withdrawn.loopDetectorVersion)
     }
 
+    @Test
+    fun `saveLoopSearch changes an unrecorded length only at exactly the default`() = runTest {
+        val repo = MemoryRepository(UnconfinedTestDispatcher(testScheduler))
+        val tracks = listOf(rawTrack("Default", length = DEFAULT_LENGTH_MS), rawTrack("Other"))
+            .map { it.copy(lengthSource = TrackLengthSource.UNKNOWN) }
+        repo.upsertGame(rawGame("Game", tracks))
+        val ids = (repo.getAllTracks().first { it !is Data.Loading } as Data.Succeeded).data
+            .associate { it.title to it.id }
+
+        assertFalse(repo.saveLoopSearch(ids.getValue("Other"), "", 1, 97_000L))
+        assertTrue(repo.saveLoopSearch(ids.getValue("Default"), "", 1, 97_000L))
+
+        assertEquals(60_000L, repo.getTrack(ids.getValue("Other"))?.trackLengthMs)
+        val found = assertNotNull(repo.getTrack(ids.getValue("Default")))
+        assertEquals(97_000L, found.trackLengthMs)
+        assertEquals(TrackLengthSource.DETECTED, found.lengthSource)
+    }
+
     private fun rawGame(title: String, tracks: List<RawTrack>): RawGame = RawGame(
         title = title,
         photoUrl = null,

@@ -95,6 +95,19 @@ class DatabaseRepositoryLoopSearchTest {
     }
 
     @Test
+    fun `an unrecorded length of exactly the default is replaced like a default one`() = runTest {
+        val old = raw(source = TrackLengthSource.UNKNOWN, stamp = "")
+        val found = scanOne(old)
+        assertTrue(repo.saveLoopSearch(found, "", detectorVersion = 1, detectedLengthMs = 97_000L))
+        assertLength(db.tracks.getValue(found), 97_000L, TrackLengthSource.DETECTED, version = 1)
+
+        repo.upsertGame(game(old))
+        assertLength(db.tracks.getValue(found), DEFAULT_LENGTH_MS, TrackLengthSource.UNKNOWN, version = 0)
+        assertTrue(repo.saveLoopSearch(found, "", detectorVersion = 1, detectedLengthMs = null))
+        assertLength(db.tracks.getValue(found), DEFAULT_LENGTH_MS, TrackLengthSource.DEFAULT, version = 1)
+    }
+
+    @Test
     fun `a search of an older version of the file changes nothing`() = runTest {
         val id = scanOne(raw(stamp = STAMP))
         val searched = repo.getTrack(id)!!.fileStamp

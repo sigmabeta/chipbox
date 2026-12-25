@@ -58,4 +58,4 @@ db.artistDao.getAll().test {
 - **Plugin:** `sage.kmp` + `sage.kmp.js`
 - **Targets:** Android + JVM; JS (Node) when built with `-Psage.js`
 - **Source set:** `commonMain`
-- **SAGE/module dependencies:** `:cbox:common:database:api`, `:cbox:common:entities:api`, `kotlinx-coroutines-core`
+- **SAGE/module dependencies:** `:cbox:common:database:api`, `:cbox:common:entities:api`, `:cbox:common:models:api` (`implementation`), `kotlinx-coroutines-core`
