@@ -112,8 +112,15 @@ internal fun Model.nextAudibleSlot(reportedTrackId: Long): Long? {
 
 /** Whether "skip forward" has somewhere to go: another track ahead, or a wrap to the top when
  *  repeat-all is on. The UI's enabled state; the skip itself applies the same gate. */
-internal fun Model.skipForwardAllowed(): Boolean =
-    session != null && setlist != null && (!isLast(session, setlist) || wrapsAtEnd(session, setlist))
+internal fun Model.skipForwardAllowed(): Boolean = nextPosition() != null
+
+/** Where the setlist goes after the current track, or null when that is the end of it. */
+internal fun Model.nextPosition(): Int? = when {
+    session == null || setlist == null -> null
+    !isLast(session, setlist) -> (session.currentPosition ?: -1) + 1
+    wrapsAtEnd(session, setlist) -> 0
+    else -> null
+}
 
 internal fun isLast(session: Session, setlist: List<Long>): Boolean {
     val nextTrackPosition = (session.currentPosition ?: -1) + 1

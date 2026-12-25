@@ -235,16 +235,21 @@ internal class PlaybackReducer(private val hatchet: Hatchet) {
                     .with(Effect.StartTrack(setlist[0]))
             } else {
                 hatchet.d("Generator requested next track, but no more exist.")
-                val isPaused = m.playback.state == PlayerState.PAUSED
-                m.copy(renderFinished = true)
-                    .inState(if (isPaused) PlayerState.PAUSED else PlayerState.ENDING)
-                    .with(Effect.CancelWatchdog, Effect.StopGenerator)
+                m.renderFinished()
             }
         } else {
             val nextPosition = (session.currentPosition ?: -1) + 1
             m.copy(session = session.copy(currentPosition = nextPosition), sourceLoaded = false)
                 .with(Effect.StartTrack(setlist[nextPosition]))
         }
+    }
+
+    /** Nothing is rendered after the current track, for now: stop the generator and play out the rest. */
+    private fun Model.renderFinished(): Pair<Model, List<Effect>> {
+        val isPaused = playback.state == PlayerState.PAUSED
+        return copy(renderFinished = true)
+            .inState(if (isPaused) PlayerState.PAUSED else PlayerState.ENDING)
+            .with(Effect.CancelWatchdog, Effect.StopGenerator)
     }
 
     /**
@@ -326,13 +331,22 @@ internal class PlaybackReducer(private val hatchet: Hatchet) {
         }
     }
 
-    /** A track of a restored session failed before any of it was heard (see [Model.restored]): end
-     *  in ERROR on the track the user left off at, for play to try again from the same offset. */
+    /**
+     * A track of a restored session failed before any of it was heard (see [Model.restored]): end
+     * in ERROR on the track the user left off at, for play to try again from the same offset.
+     *
+     * Unless that track is fine and it's the next one, rendered ahead, that failed. Then the session is
+     * where it would be had the queue ended here, with nothing to report yet: the next track is loaded
+     * again once it is reached ([reduceTailPlayed]), and fails as any other if it still does.
+     */
     private fun reduceRestoredError(m: Model, event: GeneratorEvent.Error): Pair<Model, List<Effect>> {
+        if (m.isGeneratorPastAudible()) {
+            hatchet.w("The track after the restored one failed ahead: ${event.message}. Trying it again later.")
+            return m.backToAudible().renderFinished()
+        }
         hatchet.e("Generator error before the restored session was heard: ${event.message}.")
         val error = PlaybackError(event.reason, event.message)
-        // The track that failed may be the one after, rendered ahead.
-        return m.backToAudible().failed(error).with(
+        return m.failed(error).with(
             Effect.CancelWatchdog,
             Effect.PublishError(error, currentTrackId(m)),
             Effect.StopSpeaker,
@@ -358,12 +372,7 @@ internal class PlaybackReducer(private val hatchet: Hatchet) {
         m.startStage == StartStage.RESOLVING || (m.unheardFromMs != null && event.trackId != audibleTrackId(m))
 
     private fun reduceSpeakerBuffering(m: Model): Pair<Model, List<Effect>> = when (m.playback.state) {
-        PlayerState.ENDING -> {
-            // The tail of the final track has drained — the setlist is complete.
-            hatchet.i("Setlist complete.")
-            m.copy(playback = m.playback.copy(state = PlayerState.STOPPED))
-                .with(Effect.CancelWatchdog, Effect.StopSpeaker, Effect.StopGenerator)
-        }
+        PlayerState.ENDING -> reduceTailPlayed(m)
 
         // Speaker ran dry — a mid-track underrun or the gap while a skipped-to track loads.
         // Either way audio has stopped, so surface it; recovers on the next SpeakerEvent.Playing.
@@ -373,6 +382,22 @@ internal class PlaybackReducer(private val hatchet: Hatchet) {
         }
 
         else -> m.with()
+    }
+
+    /** The tail of the last rendered track has drained. Usually that completes the setlist; there is a
+     *  next track when it failed while it was rendered ahead ([reduceRestoredError]), or when the queue
+     *  or the repeat mode was changed during the tail. */
+    private fun reduceTailPlayed(m: Model): Pair<Model, List<Effect>> {
+        val nextPosition = m.nextPosition()
+        val nextTrackId = nextPosition?.let { m.setlist?.getOrNull(it) }
+        if (nextPosition == null || nextTrackId == null) {
+            hatchet.i("Setlist complete.")
+            return m.inState(PlayerState.STOPPED)
+                .with(Effect.CancelWatchdog, Effect.StopSpeaker, Effect.StopGenerator)
+        }
+        hatchet.i("Rendered audio played out; loading the next track.")
+        return m.cutTo(nextPosition).inState(PlayerState.BUFFERING)
+            .with(Effect.StopGenerator, Effect.StartTrack(nextTrackId), Effect.SwitchSpeaker(nextTrackId))
     }
 
     private fun reduceSpeakerPlaying(m: Model): Pair<Model, List<Effect>> = when {

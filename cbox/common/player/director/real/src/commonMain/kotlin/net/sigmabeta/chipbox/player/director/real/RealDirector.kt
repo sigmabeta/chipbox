@@ -166,8 +166,10 @@ class RealDirector(
         /** True while PAUSED only because audio focus was lost, so regaining it may resume. A pause
          *  the user asked for, before or during the focus loss, is never undone by focus. */
         val pausedForFocus: Boolean = false,
-        /** The last track is fully rendered and the generator stopped: only what's buffered is left
-         *  to play. Lets a pause in that tail resume it, instead of waiting on a stopped generator. */
+        /** The track being heard is fully rendered and the generator stopped: only what's buffered is
+         *  left to play. Either it is the last one, or the next one failed ahead of it and is loaded
+         *  again when it is reached. Lets a pause in that tail resume it, instead of waiting on a
+         *  stopped generator. */
         val renderFinished: Boolean = false,
         /** Where the current track will be heard from (ms), until it is. Set when the speaker is cut
          *  over or sought: its play head, and its track changes, still belong to what it played
@@ -1040,14 +1042,10 @@ class RealDirector(
 
     private fun skipForward() {
         inTurn {
-            val session = sessionToMoveIn() ?: return@inTurn
-            val setlist = model.setlist ?: return@inTurn
-            val atLast = isLast(session, setlist)
-            // Honour the same gate the UI is showing (skipForwardAllowed): at the end of the
-            // setlist there's nowhere to go unless repeat-all is on, in which case we wrap to the top.
-            if (atLast && !wrapsAtEnd(session, setlist)) return@inTurn
-
-            val nextPosition = if (atLast) 0 else (session.currentPosition ?: -1) + 1
+            if (sessionToMoveIn() == null) return@inTurn
+            // The same gate the UI is showing (skipForwardAllowed): at the end of the setlist there's
+            // nowhere to go unless repeat-all is on, in which case we wrap to the top.
+            val nextPosition = model.nextPosition() ?: return@inTurn
             hatchet.i("skipForward: advancing to position $nextPosition (state=${model.playback.state}).")
             switchToTrack(nextPosition)
         }

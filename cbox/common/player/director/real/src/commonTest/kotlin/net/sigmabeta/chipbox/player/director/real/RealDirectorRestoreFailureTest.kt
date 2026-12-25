@@ -259,6 +259,66 @@ class RealDirectorRestoreFailureTest {
         harness.release()
     }
 
+    // ---- the next track failing while it is rendered ahead ----
+
+    @Test
+    fun `the next track failing ahead leaves a restored one paused until it is really reached`() = runTest {
+        val harness = DirectorHarness(this)
+        val store = FakePlaybackSessionStore(SNAPSHOT)
+        val persister = harness.persister(store)
+        persister.restore()
+        harness.load(2L)
+        harness.emit(GeneratorEvent.TrackChange)
+        harness.emit(GeneratorEvent.Loading(3L))
+
+        harness.emit(GeneratorEvent.Error("drive is asleep"))
+        assertEquals(PlayerState.PAUSED, harness.state())
+        assertEquals(emptyList(), harness.errors, "nothing the user asked for has failed")
+        assertEquals(OFFSET_MS, harness.playback().position)
+        assertEquals(SNAPSHOT, store.stored)
+
+        harness.request(SessionRequest.Play)
+        harness.load(2L)
+        harness.emit(SpeakerEvent.Playing(OFFSET_MS))
+        assertEquals(PlayerState.PLAYING, harness.state())
+        assertEquals(listOf(OFFSET_MS), harness.generator.seekCalls)
+
+        harness.emit(GeneratorEvent.TrackChange)
+        harness.emit(GeneratorEvent.Loading(3L))
+        harness.emit(GeneratorEvent.Error("drive is asleep"))
+        assertEquals(listOf(3L), harness.errors.map { it.track?.id })
+        assertEquals(listOf(4L), harness.activeTrackIds())
+        persister.release()
+        harness.release()
+    }
+
+    @Test
+    fun `the next track failing before a restored one is heard is tried again after it`() = runTest {
+        val harness = DirectorHarness(this)
+        val persister = harness.persister(FakePlaybackSessionStore(SNAPSHOT))
+        persister.restore()
+        harness.load(2L)
+        harness.request(SessionRequest.Play)
+        harness.emit(GeneratorEvent.TrackChange)
+        harness.emit(GeneratorEvent.Loading(3L))
+
+        harness.emit(GeneratorEvent.Error("drive is asleep"))
+        harness.emit(SpeakerEvent.Playing(OFFSET_MS))
+        assertEquals(emptyList(), harness.errors)
+        assertEquals(listOf(2L), harness.activeTrackIds(), "what is left of it is played")
+
+        harness.emit(SpeakerEvent.Buffering(OFFSET_MS))
+        assertEquals(PlayerState.BUFFERING, harness.state())
+        assertEquals(listOf(2L, 3L, 3L), harness.generator.startTrackCalls)
+        harness.emit(GeneratorEvent.Loading(3L))
+        harness.emit(GeneratorEvent.Error("drive is asleep"))
+
+        assertEquals(listOf(3L), harness.errors.map { it.track?.id })
+        assertEquals(listOf(4L), harness.activeTrackIds())
+        persister.release()
+        harness.release()
+    }
+
     private companion object {
         const val OFFSET_MS = 22_000L
 
