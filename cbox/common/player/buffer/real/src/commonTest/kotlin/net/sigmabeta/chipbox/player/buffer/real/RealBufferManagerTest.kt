@@ -319,6 +319,21 @@ class RealBufferManagerTest {
         assertEquals(manager.debugInfo().value.capacity, manager.borrowAll())
     }
 
+    /** The consumer has been handed a buffer, but only gets to count it after the reset. */
+    @Test
+    fun reset_whileABufferIsBeingTaken_leavesTheCountRight() = runTest {
+        val manager = manager()
+        manager.setSampleRate(SAMPLE_RATE)
+        val consumer = launch { manager.waitForNextAudioBuffer() }
+        testScheduler.runCurrent()
+        manager.produce(trackId = 1L, sampleRate = SAMPLE_RATE, count = 1)
+
+        manager.reset()
+        consumer.join()
+
+        assertEquals(0, manager.debugInfo().value.fullBuffersQueued)
+    }
+
     /** Fill the queue with one-buffer tracks of alternating rates. */
     private suspend fun RealBufferManager.fillQueue() = repeat(RealBufferManager.MAX_QUEUED_BUFFERS) { index ->
         val rate = if (index % 2 == 0) SAMPLE_RATE else OTHER_SAMPLE_RATE

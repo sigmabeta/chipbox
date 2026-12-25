@@ -146,10 +146,9 @@ class RealBufferManager(
         val old = pool
         pool = null
         old?.empty?.close()
-        while (full.tryReceive().isSuccess) {
-            // discarding
+        while (true) {
+            discard(full.tryReceive().getOrNull() ?: break)
         }
-        fullCount.store(0)
         publishDebug()
         hatchet.d("reset(): pool and queue discarded; next setSampleRate rebuilds.")
     }
