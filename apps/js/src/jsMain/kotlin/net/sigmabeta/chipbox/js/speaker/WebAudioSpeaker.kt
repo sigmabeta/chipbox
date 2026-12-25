@@ -73,6 +73,7 @@ import org.w3c.dom.events.Event
  * The worklet posts `{type: "consumed", frames}` back after each FIFO head shift (in output frames);
  * [awaitSinkCapacity] uses those to throttle the consume loop to actual playback rate, so
  * `SpeakerEvent.TrackChange` (and now-playing metadata) stays aligned with audible output.
+ * [hasAudioToPlay] uses them to let the worklet play its queue out at the end.
  */
 class WebAudioSpeaker(
     bufferManager: ConsumerBufferManager,
@@ -179,7 +180,13 @@ class WebAudioSpeaker(
         val ctx = audioContext ?: return
         val outputRate = ctx.sampleRate.toInt()
 
-        clockPosition.onBuffer(audio.trackId, audio.frameIndex, audio.sampleRate, ctx.currentTime)
+        clockPosition.onBuffer(
+            trackId = audio.trackId,
+            frameIndex = audio.frameIndex,
+            frames = audio.data.size / SHORTS_PER_FRAME,
+            sampleRate = audio.sampleRate,
+            nowSeconds = ctx.currentTime,
+        )
 
         if (audio.sampleRate != currentInputRate) {
             currentInputRate = audio.sampleRate
@@ -259,6 +266,10 @@ class WebAudioSpeaker(
             consumedOutputFrames.first { consumed -> postedOutputFrames - consumed <= MAX_QUEUE_DEPTH_FRAMES }
         } != null
     }
+
+    /** The context's rate is fixed, so a track at another rate needs no wait, but the end of the queue does. */
+    override fun hasAudioToPlay(): Boolean =
+        workletPort != null && consumedOutputFrames.value < postedOutputFrames
 
     override fun flushSink() {
         clockPosition.onFlush()
