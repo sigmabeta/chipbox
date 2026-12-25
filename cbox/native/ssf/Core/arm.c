@@ -693,6 +693,10 @@ static void EMU_CALL insdata##N(struct ARM_STATE *state, uint32 insword) {   \
     uint32 ror = IFIELD(8,4) * 2;                                              \
     operand2 = IFIELD(0,8);                                                    \
     operand2 = arm_ror(operand2, ror);                                         \
+    if(WRITESTATUS(N) && ISLOGIC(N) && ror) {                                  \
+      c = operand2 >> 31;                                                      \
+      C_TO_CPSR;                                                               \
+    }                                                                          \
   }                                                                            \
   /*                                                   */                        \
   /* Do stuff depending on the instruction             */                        \
