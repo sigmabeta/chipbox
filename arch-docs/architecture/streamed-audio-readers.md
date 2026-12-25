@@ -372,8 +372,8 @@ we cannot read yet" from "a `.txt`/`.gif` in the folder":
 - The skip count rides in `Progress.filesSkipped`, `ScannerState.Scanning` and
   `ScannerState.Complete` (trailing defaulted field), and is printed by the CLI
   and at scan end. A folder that yields only skipped files still reports them.
-- `RealScanner.version = 2` guarantees every existing library is re-read once,
-  so the report is produced for files that predate the cutover.
+- The bump of `RealScanner.version` to 2 guaranteed every existing library was
+  re-read once, so the report was produced for files that predate the cutover.
 
 ## Dev-only parity harness
 
