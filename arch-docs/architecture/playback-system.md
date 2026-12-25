@@ -90,13 +90,13 @@ direct playback at a track; `Model.backToAudible` returns the first to the secon
 when what is being heard fails. They differ only while the generator is ahead: whenever nothing
 plays they agree, and `Play` restarts that track. When the last track fails while the one before
 it is still heard, both end on the failed one. Next and Previous count from the track being
-heard, not the one rendered ahead. A track's title is read when it is heard, or when the session
-ends on it without that (`showEndedTrack`): Next goes to the slot after the heard one (or wraps with
+heard, not the one rendered ahead: Next goes to the slot after the heard one (or wraps with
 repeat-all), and Previous restarts the heard track when it is more than 3 s in or is the first
-track, otherwise it goes to the slot before it. The speaker reports a `TrackChange` also when the
-same track starts over, so two copies in a row are told apart. A seek that comes after the generator found the track over, but
-before the director handled its `TrackChange`, loads the track again at the new position: `Generator.seek`
-says so by returning false. A seek past the end of a track goes
+track, otherwise it goes to the slot before it. A track's title is read when the track is heard, or
+when the session ends on it without that. The speaker reports a `TrackChange` also when the
+same track starts over, so two copies in a row are told apart. A seek that comes after the generator
+found the track over, but before the director handled its `TrackChange`, loads the track again at the new
+position: `Generator.seek` says so by returning false. A seek past the end of a track goes
 on in the next one, and past the end of the last ends in `STOPPED`: the speaker says only once that
 it has run dry (`Model.isSpeakerDry`), which can be before the generator says it is done. As a last resort, `ENDING` also ends 15 s
 after the speaker last reported anything.
