@@ -297,8 +297,13 @@ open class AudioOutputSpeaker(
     }
 
     companion object {
-        /** About 46 ms at 44.1 kHz: room to cover the consume loop's turnaround between buffers. */
-        const val DEFAULT_RING_CAPACITY_FRAMES = 2_048
+        /**
+         * 8,192 frames (about 186 ms at 44.1 kHz): enough to cover the largest back-to-back demand
+         * SAGE's outputs make, its Android queue's 2,048-frame bursts rendered twice in a row while
+         * a 2,405-frame callback catches up, so the second render never finds the ring empty and
+         * pads silence.
+         */
+        const val DEFAULT_RING_CAPACITY_FRAMES = 8_192
 
         /** How long a write waits for the output to drain before dropping the rest of a buffer. */
         const val DEFAULT_WRITE_STALL_TIMEOUT_NANOS = 2_000_000_000L
