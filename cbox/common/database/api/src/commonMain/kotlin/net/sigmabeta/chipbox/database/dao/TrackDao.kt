@@ -48,9 +48,10 @@ interface TrackDao {
     @Query("SELECT * FROM track WHERE id = :trackId")
     suspend fun getTrackSync(trackId: Long): TrackEntity?
 
-    // Cross-game reconciliation: a content-addressed extracted path can move between games when its
-    // source folder is renamed or replaced. Used only when inserting a new game, to adopt a stale
-    // row (keeping its id) instead of colliding with the unique (path, trackNumber) index.
+    // Rows by path, whichever game owns them. A new game uses it to adopt a stale row (keeping its id)
+    // instead of colliding with the unique (path, trackNumber) index: a content-addressed extracted
+    // path can move between games when its source folder is renamed or replaced. Rescans also
+    // use it to re-read the rows they are about to rewrite.
     @Query("SELECT * FROM track WHERE path IN (:paths)")
     suspend fun getTracksForPaths(paths: List<String>): List<TrackEntity>
 
@@ -69,23 +70,36 @@ interface TrackDao {
     @Update
     suspend fun updateAll(tracks: List<TrackEntity>)
 
-    // The two loop-search writes. The length_source guard is in the SQL so that no caller can replace
-    // a real length; the names are TrackLengthSource's. Each returns the number of rows changed.
+    // The two loop-search writes. The guards are in the SQL: length_source (TrackLengthSource's names)
+    // so that no caller can replace a real length, and file_stamp so that a search of an older version
+    // of the file isn't saved over a newer one. Each returns the number of rows changed.
     @Query(
         "UPDATE track SET trackLengthMs = :lengthMs, length_source = 'DETECTED', " +
             "loop_detector_version = :detectorVersion " +
-            "WHERE id = :trackId AND length_source IN ('DEFAULT', 'DETECTED')"
+            "WHERE id = :trackId AND length_source IN ('DEFAULT', 'DETECTED') " +
+            "AND file_stamp = :expectedFileStamp"
     )
-    suspend fun saveDetectedLength(trackId: Long, lengthMs: Long, detectorVersion: Int): Int
+    suspend fun saveDetectedLength(
+        trackId: Long,
+        expectedFileStamp: String,
+        lengthMs: Long,
+        detectorVersion: Int,
+    ): Int
 
     // A length an earlier detector version found is withdrawn: it goes back to :defaultLengthMs.
     @Query(
         "UPDATE track SET " +
             "trackLengthMs = CASE length_source WHEN 'DETECTED' THEN :defaultLengthMs ELSE trackLengthMs END, " +
             "length_source = 'DEFAULT', loop_detector_version = :detectorVersion " +
-            "WHERE id = :trackId AND length_source IN ('DEFAULT', 'DETECTED')"
+            "WHERE id = :trackId AND length_source IN ('DEFAULT', 'DETECTED') " +
+            "AND file_stamp = :expectedFileStamp"
     )
-    suspend fun saveNoLoopFound(trackId: Long, defaultLengthMs: Long, detectorVersion: Int): Int
+    suspend fun saveNoLoopFound(
+        trackId: Long,
+        expectedFileStamp: String,
+        defaultLengthMs: Long,
+        detectorVersion: Int,
+    ): Int
 
     @Query("DELETE FROM track WHERE id IN (:ids)")
     suspend fun deleteByIds(ids: List<Long>)

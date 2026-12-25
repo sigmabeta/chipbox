@@ -272,7 +272,12 @@ class RemoteRepository(
     override suspend fun pruneGames(keptFolderKeys: Set<String>): List<String> =
         error("Server-side only — scans run on the server, not in the browser.")
 
-    override suspend fun saveLoopSearch(trackId: Long, detectorVersion: Int, detectedLengthMs: Long?): Boolean =
+    override suspend fun saveLoopSearch(
+        trackId: Long,
+        expectedFileStamp: String,
+        detectorVersion: Int,
+        detectedLengthMs: Long?,
+    ): Boolean =
         error("Server-side only — track lengths are stored on the server, not in the browser.")
 
     override suspend fun clearLibrary() =

@@ -13,4 +13,5 @@ data class MemoryTrack(
     val artists: List<MemoryArtist>,
     var lengthSource: TrackLengthSource,
     var loopDetectorVersion: Int,
+    val fileStamp: String,
 )

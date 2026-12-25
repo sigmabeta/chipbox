@@ -322,9 +322,6 @@ class DatabaseRepository(
             }
         }
         if (toAdopt.isNotEmpty()) {
-            // The rows now belong to this game; rebuild their artist links from this scan so a
-            // changed m3u credit does not leave the old joins behind.
-            trackArtistDao.deleteForTracks(toAdopt.map { it.id })
             rewriteTracks(toAdopt, now)
         }
         // One batched insert for the remaining tracks (a single transaction / commit); the returned
@@ -335,7 +332,9 @@ class DatabaseRepository(
             }
             toInsert.forEachIndexed { index, raw -> idByTrackKey[raw.trackKey()] = trackIds[index] }
         }
-        linkArtists(gameId, rawGame, idByTrackKey, artistsByName)
+        // Adopted rows now belong to this game; replacing their links means a changed m3u credit does
+        // not leave the old joins behind.
+        linkArtists(gameId, rawGame, idByTrackKey, artistsByName, relinkedTrackIds = toAdopt.map { it.id })
         invalidateCaches()
         return gameId
     }
@@ -395,13 +394,11 @@ class DatabaseRepository(
         }
 
         // Rebuild this game's artist links from scratch (joins are tiny, so a diff isn't worth it).
-        trackArtistDao.deleteForTracks(idByTrackKey.values.toList())
-        gameArtistDao.deleteForGame(gameId)
-        linkArtists(gameId, rawGame, idByTrackKey, artistsByName)
+        linkArtists(gameId, rawGame, idByTrackKey, artistsByName, relinkedTrackIds = idByTrackKey.values.toList())
 
         // "Meaningfully changed" = the title/photo moved, or a track was added, updated, or removed.
-        // A touched mtime with identical bytes moves only the signature and the tracks' file stamps,
-        // and reports UNCHANGED.
+        // A touched mtime with identical bytes moves only the signature and the tracks' file stamps, and
+        // reports UNCHANGED, unless the new stamp drops a track's saved loop search: that is a change.
         val changed = metadataChanged ||
             removedIds.isNotEmpty() ||
             tracksChanged ||
@@ -480,25 +477,29 @@ class DatabaseRepository(
             artistWriteMutex.withLock { resolveArtists(rawGame.tracks) }
         }
 
+    // Links [rawGame]'s tracks and game to their artists, replacing any links the game and
+    // [relinkedTrackIds] have. A save can make an open artist flow reload at any point of a scan, so
+    // existing links must never be missing, not even briefly.
     private suspend fun linkArtists(
         gameId: Long,
         rawGame: RawGame,
         idByTrackKey: Map<Pair<String, Int>, Long>,
         artistsByName: Map<String, ArtistEntity>,
+        relinkedTrackIds: List<Long>,
     ) {
         val trackArtistJoins = rawGame.tracks.flatMap { track ->
             val trackId = idByTrackKey.getValue(track.trackKey())
             track.artistNames().map { name -> TrackArtistJoin(trackId, artistsByName.getValue(name).id) }
         }.distinct()
         traceAsync(TRACE_LINK_ARTISTS, nextCookie()) {
-            trackArtistDao.insertAll(trackArtistJoins)
+            trackArtistDao.replaceForTracks(relinkedTrackIds, trackArtistJoins)
         }
 
         val gameArtistJoins = artistsByName.values
             .distinctBy { it.id }
             .map { artist -> GameArtistJoin(gameId, artist.id) }
         traceAsync(TRACE_INSERT_GAME_ARTISTS, nextCookie()) {
-            gameArtistDao.insertAll(gameArtistJoins)
+            gameArtistDao.replaceForGame(gameId, gameArtistJoins)
         }
     }
 
@@ -512,7 +513,12 @@ class DatabaseRepository(
         return removable.map { it.title }
     }
 
-    override suspend fun saveLoopSearch(trackId: Long, detectorVersion: Int, detectedLengthMs: Long?): Boolean {
+    override suspend fun saveLoopSearch(
+        trackId: Long,
+        expectedFileStamp: String,
+        detectorVersion: Int,
+        detectedLengthMs: Long?,
+    ): Boolean {
         require(detectorVersion > 0) { "Detector version must be positive, was $detectorVersion." }
         require(detectedLengthMs == null || detectedLengthMs > 0L) {
             "Detected length must be positive, was $detectedLengthMs."
@@ -521,9 +527,9 @@ class DatabaseRepository(
             // Once the write starts, a cancelled caller must not leave the caches and flows behind it.
             withContext(NonCancellable) {
                 val changedRows = if (detectedLengthMs != null) {
-                    trackDao.saveDetectedLength(trackId, detectedLengthMs, detectorVersion)
+                    trackDao.saveDetectedLength(trackId, expectedFileStamp, detectedLengthMs, detectorVersion)
                 } else {
-                    trackDao.saveNoLoopFound(trackId, DEFAULT_LENGTH_MS, detectorVersion)
+                    trackDao.saveNoLoopFound(trackId, expectedFileStamp, DEFAULT_LENGTH_MS, detectorVersion)
                 }
                 val changed = changedRows > 0
                 if (changed) {
@@ -605,6 +611,7 @@ class DatabaseRepository(
         artistJp = artistJp,
         lengthSource = TrackLengthSource.valueOf(lengthSource),
         loopDetectorVersion = loopDetectorVersion,
+        fileStamp = fileStamp,
     )
 
     /**

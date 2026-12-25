@@ -20,11 +20,12 @@ the `@Dao` interfaces directly (not the Room `@Database`), so it builds for the
   content-addressed row that outlived its game when a folder was renamed so its
   id survives, persisting each track's scanner/reader version, keeping a loop
   search's result while the track still has no length of its own and its
-  `fileStamp` is unchanged, and rebuilding artist links), `pruneGames`,
+  `fileStamp` is unchanged, and replacing artist links in one transaction), `pruneGames`,
   `folderSnapshots` (signature + track count + per-extension reader versions),
   `clearLibrary` — is traced with `traceAsync` (from `:cbox:common:perf:api`) and
   serializes artist get-or-create through a `Mutex`. `saveLoopSearch` stores a
-  search's result; when a version finds no loop on a track an earlier one did
+  search's result, but only while the track still has the `fileStamp` read before
+  the search; when a version finds no loop on a track an earlier one did
   measure, the track goes back to the default length. Open flows that hydrate
   track lists re-emit after a save. A second `Mutex` keeps a save and a scan's
   rewrite of existing track rows apart, so neither overwrites the other.

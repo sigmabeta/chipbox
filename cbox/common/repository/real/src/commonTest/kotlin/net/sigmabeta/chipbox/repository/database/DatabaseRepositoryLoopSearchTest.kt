@@ -52,7 +52,7 @@ class DatabaseRepositoryLoopSearchTest {
     fun `a found loop replaces a default length and leaves the fade alone`() = runTest {
         val id = scanOne(raw())
 
-        assertTrue(repo.saveLoopSearch(id, detectorVersion = 2, detectedLengthMs = 97_000L))
+        assertTrue(repo.saveLoopSearch(id, STAMP, detectorVersion = 2, detectedLengthMs = 97_000L))
 
         val track = db.tracks.getValue(id)
         assertLength(track, 97_000L, TrackLengthSource.DETECTED, version = 2)
@@ -63,7 +63,7 @@ class DatabaseRepositoryLoopSearchTest {
     fun `no loop found marks the track searched and keeps its default length`() = runTest {
         val id = scanOne(raw())
 
-        assertTrue(repo.saveLoopSearch(id, detectorVersion = 2, detectedLengthMs = null))
+        assertTrue(repo.saveLoopSearch(id, STAMP, detectorVersion = 2, detectedLengthMs = null))
 
         assertLength(db.tracks.getValue(id), DEFAULT_LENGTH_MS, TrackLengthSource.DEFAULT, version = 2)
     }
@@ -71,9 +71,9 @@ class DatabaseRepositoryLoopSearchTest {
     @Test
     fun `no loop found by a newer version withdraws an older version's length`() = runTest {
         val id = scanOne(raw())
-        repo.saveLoopSearch(id, detectorVersion = 1, detectedLengthMs = 97_000L)
+        repo.saveLoopSearch(id, STAMP, detectorVersion = 1, detectedLengthMs = 97_000L)
 
-        assertTrue(repo.saveLoopSearch(id, detectorVersion = 2, detectedLengthMs = null))
+        assertTrue(repo.saveLoopSearch(id, STAMP, detectorVersion = 2, detectedLengthMs = null))
 
         val track = db.tracks.getValue(id)
         assertLength(track, DEFAULT_LENGTH_MS, TrackLengthSource.DEFAULT, version = 2)
@@ -86,12 +86,26 @@ class DatabaseRepositoryLoopSearchTest {
             val id = scanOne(raw(length = 60_000L, source = source))
             val before = db.tracks.getValue(id)
 
-            assertFalse(repo.saveLoopSearch(id, detectorVersion = 1, detectedLengthMs = 97_000L))
-            assertFalse(repo.saveLoopSearch(id, detectorVersion = 1, detectedLengthMs = null))
+            assertFalse(repo.saveLoopSearch(id, STAMP, detectorVersion = 1, detectedLengthMs = 97_000L))
+            assertFalse(repo.saveLoopSearch(id, STAMP, detectorVersion = 1, detectedLengthMs = null))
 
             assertEquals(before, db.tracks.getValue(id))
         }
-        assertFalse(repo.saveLoopSearch(trackId = 999L, detectorVersion = 1, detectedLengthMs = 97_000L))
+        assertFalse(repo.saveLoopSearch(999L, STAMP, detectorVersion = 1, detectedLengthMs = 97_000L))
+    }
+
+    @Test
+    fun `a search of an older version of the file changes nothing`() = runTest {
+        val id = scanOne(raw(stamp = STAMP))
+        val searched = repo.getTrack(id)!!.fileStamp
+        repo.upsertGame(game(raw(stamp = "changed")))
+        val rescanned = db.tracks.getValue(id)
+
+        assertFalse(repo.saveLoopSearch(id, searched, detectorVersion = 1, detectedLengthMs = 97_000L))
+        assertFalse(repo.saveLoopSearch(id, searched, detectorVersion = 1, detectedLengthMs = null))
+        assertEquals(rescanned, db.tracks.getValue(id))
+
+        assertTrue(repo.saveLoopSearch(id, repo.getTrack(id)!!.fileStamp, 1, 97_000L))
     }
 
     @Test
@@ -99,10 +113,10 @@ class DatabaseRepositoryLoopSearchTest {
         val id = scanOne(raw())
         val before = db.tracks.getValue(id)
 
-        assertFailsWith<IllegalArgumentException> { repo.saveLoopSearch(id, 0, 97_000L) }
-        assertFailsWith<IllegalArgumentException> { repo.saveLoopSearch(id, 0, null) }
-        assertFailsWith<IllegalArgumentException> { repo.saveLoopSearch(id, 1, 0L) }
-        assertFailsWith<IllegalArgumentException> { repo.saveLoopSearch(id, 1, -1L) }
+        assertFailsWith<IllegalArgumentException> { repo.saveLoopSearch(id, STAMP, 0, 97_000L) }
+        assertFailsWith<IllegalArgumentException> { repo.saveLoopSearch(id, STAMP, 0, null) }
+        assertFailsWith<IllegalArgumentException> { repo.saveLoopSearch(id, STAMP, 1, 0L) }
+        assertFailsWith<IllegalArgumentException> { repo.saveLoopSearch(id, STAMP, 1, -1L) }
 
         assertEquals(before, db.tracks.getValue(id))
     }
@@ -119,7 +133,7 @@ class DatabaseRepositoryLoopSearchTest {
         assertEquals(DEFAULT_LENGTH_MS, gameLength())
         assertEquals(DEFAULT_LENGTH_MS, artistLength())
 
-        repo.saveLoopSearch(id, detectorVersion = 1, detectedLengthMs = 97_000L)
+        repo.saveLoopSearch(id, STAMP, detectorVersion = 1, detectedLengthMs = 97_000L)
 
         assertEquals(97_000L, gameLength())
         assertEquals(97_000L, artistLength())
@@ -140,7 +154,7 @@ class DatabaseRepositoryLoopSearchTest {
             }
         }
 
-        repo.saveLoopSearch(id, detectorVersion = 1, detectedLengthMs = 97_000L)
+        repo.saveLoopSearch(id, STAMP, detectorVersion = 1, detectedLengthMs = 97_000L)
 
         assertEquals(DEFAULT_LENGTH_MS, lengths.first())
         assertEquals(97_000L, lengths.last())
@@ -162,7 +176,7 @@ class DatabaseRepositoryLoopSearchTest {
             save.cancel()
             yield() // as a real query does, notice the cancellation on the way back
         }
-        save = launch(start = CoroutineStart.LAZY) { repo.saveLoopSearch(id, 1, 97_000L) }
+        save = launch(start = CoroutineStart.LAZY) { repo.saveLoopSearch(id, STAMP, 1, 97_000L) }
 
         save.join()
 
@@ -177,7 +191,7 @@ class DatabaseRepositoryLoopSearchTest {
 
     @Test
     fun `a touched file with the same content is unchanged but its new stamp is stored`() = runTest {
-        val id = scanOne(raw(stamp = "10-20"))
+        val id = scanOne(raw(stamp = STAMP))
         db.tracks[id] = db.tracks.getValue(id).copy(dateAdded = 1, dateLastUpdated = 1)
         val gameId = db.games.keys.single()
         db.games[gameId] = db.games.getValue(gameId).copy(dateAdded = 1, dateLastUpdated = 1)
@@ -192,8 +206,8 @@ class DatabaseRepositoryLoopSearchTest {
 
     @Test
     fun `a touched file that drops a search that found no loop is a change`() = runTest {
-        val id = scanOne(raw(stamp = "10-20"))
-        repo.saveLoopSearch(id, detectorVersion = 1, detectedLengthMs = null)
+        val id = scanOne(raw(stamp = STAMP))
+        repo.saveLoopSearch(id, STAMP, detectorVersion = 1, detectedLengthMs = null)
 
         val outcome = repo.upsertGame(game(raw(stamp = "10-30")))
 
@@ -223,8 +237,8 @@ class DatabaseRepositoryLoopSearchTest {
 
     @Test
     fun `a rescan that drops a search saved after it read the rows reports a change`() = runTest {
-        val id = scanOne(raw(stamp = "10-20"))
-        trackDao.afterRead = { repo.saveLoopSearch(id, detectorVersion = 1, detectedLengthMs = 97_000L) }
+        val id = scanOne(raw(stamp = STAMP))
+        trackDao.afterRead = { repo.saveLoopSearch(id, STAMP, detectorVersion = 1, detectedLengthMs = 97_000L) }
 
         // Against the rows as first read, only the stamp differs.
         val outcome = repo.upsertGame(game(raw(stamp = "10-30")))
@@ -236,7 +250,7 @@ class DatabaseRepositoryLoopSearchTest {
     @Test
     fun `a rescan keeps a detected length and reports the game unchanged`() = runTest {
         val id = scanOne(raw())
-        repo.saveLoopSearch(id, detectorVersion = 2, detectedLengthMs = 97_000L)
+        repo.saveLoopSearch(id, STAMP, detectorVersion = 2, detectedLengthMs = 97_000L)
         val before = db.tracks.getValue(id)
 
         val outcome = repo.upsertGame(game(raw(), signature = "another file changed"))
@@ -248,7 +262,7 @@ class DatabaseRepositoryLoopSearchTest {
     @Test
     fun `a rescan keeps the marker of a search that found no loop`() = runTest {
         val id = scanOne(raw())
-        repo.saveLoopSearch(id, detectorVersion = 2, detectedLengthMs = null)
+        repo.saveLoopSearch(id, STAMP, detectorVersion = 2, detectedLengthMs = null)
 
         val outcome = repo.upsertGame(game(raw()))
 
@@ -259,7 +273,7 @@ class DatabaseRepositoryLoopSearchTest {
     @Test
     fun `a rescan that changes other metadata still keeps the detected length`() = runTest {
         val id = scanOne(raw())
-        repo.saveLoopSearch(id, detectorVersion = 2, detectedLengthMs = 97_000L)
+        repo.saveLoopSearch(id, STAMP, detectorVersion = 2, detectedLengthMs = 97_000L)
 
         val outcome = repo.upsertGame(game(raw().copy(title = "From a new m3u")))
 
@@ -271,7 +285,7 @@ class DatabaseRepositoryLoopSearchTest {
     @Test
     fun `a changed file drops the old search`() = runTest {
         val id = scanOne(raw())
-        repo.saveLoopSearch(id, detectorVersion = 2, detectedLengthMs = 97_000L)
+        repo.saveLoopSearch(id, STAMP, detectorVersion = 2, detectedLengthMs = 97_000L)
 
         val outcome = repo.upsertGame(game(raw(stamp = "changed")))
 
@@ -282,7 +296,7 @@ class DatabaseRepositoryLoopSearchTest {
     @Test
     fun `an empty file stamp never counts as unchanged`() = runTest {
         val id = scanOne(raw(stamp = ""))
-        repo.saveLoopSearch(id, detectorVersion = 2, detectedLengthMs = 97_000L)
+        assertTrue(repo.saveLoopSearch(id, "", detectorVersion = 2, detectedLengthMs = 97_000L))
 
         repo.upsertGame(game(raw(stamp = "")))
 
@@ -292,7 +306,7 @@ class DatabaseRepositoryLoopSearchTest {
     @Test
     fun `a length of the file's own replaces a detected one`() = runTest {
         val id = scanOne(raw())
-        repo.saveLoopSearch(id, detectorVersion = 2, detectedLengthMs = 97_000L)
+        repo.saveLoopSearch(id, STAMP, detectorVersion = 2, detectedLengthMs = 97_000L)
 
         // The stamp is the same: the length can come from an m3u added beside the file.
         repo.upsertGame(game(raw(length = 60_000L, source = TrackLengthSource.FILE)))
@@ -303,7 +317,7 @@ class DatabaseRepositoryLoopSearchTest {
     @Test
     fun `a track adopted by a renamed folder keeps its search unless its file changed`() = runTest {
         val id = scanOne(raw())
-        repo.saveLoopSearch(id, detectorVersion = 2, detectedLengthMs = 97_000L)
+        repo.saveLoopSearch(id, STAMP, detectorVersion = 2, detectedLengthMs = 97_000L)
 
         val renamed = repo.upsertGame(game(raw(), folder = "/library/renamed"))
 
@@ -325,7 +339,7 @@ class DatabaseRepositoryLoopSearchTest {
         // Not awaited: a save has to be free to wait for the scan's write.
         hook {
             save = launch(start = CoroutineStart.UNDISPATCHED) {
-                assertTrue(repo.saveLoopSearch(id, detectorVersion = 1, detectedLengthMs = 97_000L))
+                assertTrue(repo.saveLoopSearch(id, STAMP, detectorVersion = 1, detectedLengthMs = 97_000L))
             }
         }
 
@@ -356,8 +370,13 @@ class DatabaseRepositoryLoopSearchTest {
             delegate.updateAll(tracks)
         }
 
-        override suspend fun saveDetectedLength(trackId: Long, lengthMs: Long, detectorVersion: Int): Int =
-            delegate.saveDetectedLength(trackId, lengthMs, detectorVersion).also { afterSave?.invoke() }
+        override suspend fun saveDetectedLength(
+            trackId: Long,
+            expectedFileStamp: String,
+            lengthMs: Long,
+            detectorVersion: Int,
+        ): Int = delegate.saveDetectedLength(trackId, expectedFileStamp, lengthMs, detectorVersion)
+            .also { afterSave?.invoke() }
 
         private suspend fun runAfterRead() {
             val hook = afterRead
@@ -391,7 +410,7 @@ class DatabaseRepositoryLoopSearchTest {
     private fun raw(
         length: Long = DEFAULT_LENGTH_MS,
         source: TrackLengthSource = TrackLengthSource.DEFAULT,
-        stamp: String = "10-20",
+        stamp: String = STAMP,
     ) = RawTrack(
         path = "/library/game/track.nsf",
         source = "test",
@@ -408,5 +427,6 @@ class DatabaseRepositoryLoopSearchTest {
 
     private companion object {
         const val FADE_MS = 6_000L
+        const val STAMP = "10-20"
     }
 }

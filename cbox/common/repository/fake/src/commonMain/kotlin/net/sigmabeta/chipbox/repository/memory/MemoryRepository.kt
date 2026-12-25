@@ -341,13 +341,20 @@ open class MemoryRepository(
 
     override suspend fun pruneGames(keptFolderKeys: Set<String>): List<String> = emptyList()
 
-    override suspend fun saveLoopSearch(trackId: Long, detectorVersion: Int, detectedLengthMs: Long?): Boolean {
+    override suspend fun saveLoopSearch(
+        trackId: Long,
+        expectedFileStamp: String,
+        detectorVersion: Int,
+        detectedLengthMs: Long?,
+    ): Boolean {
         require(detectorVersion > 0) { "Detector version must be positive, was $detectorVersion." }
         require(detectedLengthMs == null || detectedLengthMs > 0L) {
             "Detected length must be positive, was $detectedLengthMs."
         }
         val searchable = setOf(TrackLengthSource.DEFAULT, TrackLengthSource.DETECTED)
-        val track = tracksById[trackId]?.takeIf { it.lengthSource in searchable } ?: return false
+        val track = tracksById[trackId]
+            ?.takeIf { it.lengthSource in searchable && it.fileStamp == expectedFileStamp }
+            ?: return false
         if (detectedLengthMs != null) {
             track.trackLengthMs = detectedLengthMs
             track.lengthSource = TrackLengthSource.DETECTED
@@ -488,6 +495,7 @@ open class MemoryRepository(
             trackArtists,
             lengthSource,
             loopDetectorVersion,
+            fileStamp,
         )
     }
 
@@ -508,6 +516,7 @@ open class MemoryRepository(
         gameId = game?.id ?: 0L,
         lengthSource = lengthSource,
         loopDetectorVersion = loopDetectorVersion,
+        fileStamp = fileStamp,
     )
 
     private fun MemoryGame.toGame(withTracks: Boolean = false, withArtists: Boolean = false): Game = Game(

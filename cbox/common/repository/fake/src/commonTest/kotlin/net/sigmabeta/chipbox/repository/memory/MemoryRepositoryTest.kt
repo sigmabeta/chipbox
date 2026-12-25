@@ -211,20 +211,24 @@ class MemoryRepositoryTest {
     @Test
     fun `saveLoopSearch changes only a default or detected length`() = runTest {
         val repo = MemoryRepository(UnconfinedTestDispatcher(testScheduler))
-        val madeUp = rawTrack("Made up", length = DEFAULT_LENGTH_MS).copy(lengthSource = TrackLengthSource.DEFAULT)
+        val madeUp = rawTrack("Made up", length = DEFAULT_LENGTH_MS).copy(
+            lengthSource = TrackLengthSource.DEFAULT,
+            fileStamp = "10-20",
+        )
         val real = rawTrack("Real").copy(lengthSource = TrackLengthSource.FILE)
         repo.upsertGame(rawGame("Game", listOf(madeUp, real)))
         val ids = (repo.getAllTracks().first { it !is Data.Loading } as Data.Succeeded).data
             .associate { it.title to it.id }
         val madeUpId = ids.getValue("Made up")
 
-        assertFalse(repo.saveLoopSearch(ids.getValue("Real"), 1, 97_000L))
-        assertTrue(repo.saveLoopSearch(madeUpId, 1, 97_000L))
+        assertFalse(repo.saveLoopSearch(ids.getValue("Real"), "", 1, 97_000L))
+        assertFalse(repo.saveLoopSearch(madeUpId, "another version", 1, 97_000L))
+        assertTrue(repo.saveLoopSearch(madeUpId, "10-20", 1, 97_000L))
         val found = assertNotNull(repo.getTrack(madeUpId))
         assertEquals(97_000L, found.trackLengthMs)
         assertEquals(TrackLengthSource.DETECTED, found.lengthSource)
 
-        assertTrue(repo.saveLoopSearch(madeUpId, 2, null))
+        assertTrue(repo.saveLoopSearch(madeUpId, "10-20", 2, null))
         val withdrawn = assertNotNull(repo.getTrack(madeUpId))
         assertEquals(DEFAULT_LENGTH_MS, withdrawn.trackLengthMs)
         assertEquals(TrackLengthSource.DEFAULT, withdrawn.lengthSource)

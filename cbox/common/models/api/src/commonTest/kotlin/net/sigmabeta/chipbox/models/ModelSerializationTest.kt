@@ -48,6 +48,7 @@ class ModelSerializationTest {
             platform = Platform.NES,
             lengthSource = TrackLengthSource.DETECTED,
             loopDetectorVersion = 2,
+            fileStamp = "10-20",
         )
         val encoded = json.encodeToString(track)
         assertTrue(encoded.contains("\"platform\":\"NES\""), "Platform should serialize as enum name")
@@ -62,6 +63,7 @@ class ModelSerializationTest {
         )
         assertEquals(TrackLengthSource.UNKNOWN, track.lengthSource)
         assertEquals(0, track.loopDetectorVersion)
+        assertEquals("", track.fileStamp)
     }
 
     @Test

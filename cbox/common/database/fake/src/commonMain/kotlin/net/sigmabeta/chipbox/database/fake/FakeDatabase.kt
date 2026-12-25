@@ -254,12 +254,22 @@ class FakeDatabase(private val random: Random = Random(0)) {
             tracks.forEach { this@FakeDatabase.tracks[it.id] = it }
             bump()
         }
-        override suspend fun saveDetectedLength(trackId: Long, lengthMs: Long, detectorVersion: Int): Int =
-            updateSearchable(trackId) {
+        override suspend fun saveDetectedLength(
+            trackId: Long,
+            expectedFileStamp: String,
+            lengthMs: Long,
+            detectorVersion: Int,
+        ): Int =
+            updateSearchable(trackId, expectedFileStamp) {
                 it.copy(trackLengthMs = lengthMs, lengthSource = "DETECTED", loopDetectorVersion = detectorVersion)
             }
-        override suspend fun saveNoLoopFound(trackId: Long, defaultLengthMs: Long, detectorVersion: Int): Int =
-            updateSearchable(trackId) {
+        override suspend fun saveNoLoopFound(
+            trackId: Long,
+            expectedFileStamp: String,
+            defaultLengthMs: Long,
+            detectorVersion: Int,
+        ): Int =
+            updateSearchable(trackId, expectedFileStamp) {
                 it.copy(
                     trackLengthMs = if (it.lengthSource == "DETECTED") defaultLengthMs else it.trackLengthMs,
                     lengthSource = "DEFAULT",
@@ -267,9 +277,16 @@ class FakeDatabase(private val random: Random = Random(0)) {
                 )
             }
 
-        // Mirrors `WHERE id = :trackId AND length_source IN ('DEFAULT', 'DETECTED')`.
-        private fun updateSearchable(trackId: Long, change: (TrackEntity) -> TrackEntity): Int {
-            val track = tracks[trackId]?.takeIf { it.lengthSource in setOf("DEFAULT", "DETECTED") } ?: return 0
+        // Mirrors `WHERE id = :trackId AND length_source IN ('DEFAULT', 'DETECTED')
+        // AND file_stamp = :expectedFileStamp`.
+        private fun updateSearchable(
+            trackId: Long,
+            expectedFileStamp: String,
+            change: (TrackEntity) -> TrackEntity,
+        ): Int {
+            val track = tracks[trackId]
+                ?.takeIf { it.lengthSource in setOf("DEFAULT", "DETECTED") && it.fileStamp == expectedFileStamp }
+                ?: return 0
             tracks[trackId] = change(track)
             bump()
             return 1
@@ -288,6 +305,13 @@ class FakeDatabase(private val random: Random = Random(0)) {
 
     val gameArtistDao: GameArtistDao = object : GameArtistDao {
         override suspend fun insertAll(gameArtistJoins: List<GameArtistJoin>) {
+            this@FakeDatabase.gameArtistJoins += gameArtistJoins
+            bump()
+        }
+
+        // A transaction in Room, so observers see one change.
+        override suspend fun replaceForGame(gameId: Long, gameArtistJoins: List<GameArtistJoin>) {
+            this@FakeDatabase.gameArtistJoins.removeAll { it.gameId == gameId }
             this@FakeDatabase.gameArtistJoins += gameArtistJoins
             bump()
         }
@@ -330,6 +354,14 @@ class FakeDatabase(private val random: Random = Random(0)) {
 
     val trackArtistDao: TrackArtistDao = object : TrackArtistDao {
         override suspend fun insertAll(trackArtistJoins: List<TrackArtistJoin>) {
+            this@FakeDatabase.trackArtistJoins += trackArtistJoins
+            bump()
+        }
+
+        // A transaction in Room, so observers see one change.
+        override suspend fun replaceForTracks(trackIds: List<Long>, trackArtistJoins: List<TrackArtistJoin>) {
+            val idSet = trackIds.toSet()
+            this@FakeDatabase.trackArtistJoins.removeAll { it.trackId in idSet }
             this@FakeDatabase.trackArtistJoins += trackArtistJoins
             bump()
         }

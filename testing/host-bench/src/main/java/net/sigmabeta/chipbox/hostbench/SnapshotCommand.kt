@@ -146,7 +146,12 @@ private class SnapshotRepository : Repository {
 
     override suspend fun getGameAtIndex(index: Int) = read()
 
-    override suspend fun saveLoopSearch(trackId: Long, detectorVersion: Int, detectedLengthMs: Long?) = read()
+    override suspend fun saveLoopSearch(
+        trackId: Long,
+        expectedFileStamp: String,
+        detectorVersion: Int,
+        detectedLengthMs: Long?,
+    ) = read()
 
     override suspend fun clearLibrary() = read()
 
