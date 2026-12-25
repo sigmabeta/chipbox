@@ -13,7 +13,7 @@ the `@Dao` interfaces directly (not the Room `@Database`), so it builds for the
 
 - **Repository impl** —   `DatabaseRepository.kt`: the full `Repository`
   implementation. Reads return `Flow<Data<...>>` built by `setupFlow`
-  (`Loading` → `Succeeded`/`Empty`, `Failed` on error, on `ioDispatcher`).
+  (`Loading` → `Succeeded`/`Empty`, `Failed` on error, on the injected disk dispatcher, `SageDispatchers.disk`).
   Hydration (`withTracks`/`withGames`/`withArtists`) fans out per-row DAO calls
   via a `suspendMap` helper. The scan write path — `upsertGame` (insert-new vs
   update-existing, reconciling tracks by `(path, trackNumber)`, adopting a
@@ -34,8 +34,9 @@ the `@Dao` interfaces directly (not the Room `@Database`), so it builds for the
 - **Tests** (`commonTest`, drive the impl over `:cbox:common:database:fake`):
   `DatabaseRepositoryTest` (general reads/writes/reconciliation),
   `DatabaseRepositoryArtistCacheTest` (artist hydration caching),
-  `DatabaseRepositoryTracksByIdsTest` (`getTracksByIds`), and `LruCacheTest`
-  (the cache itself).
+  `DatabaseRepositoryTracksByIdsTest` (`getTracksByIds`),
+  `DatabaseRepositoryTrackIdsTest` (`getAllTrackIds` order and length filter),
+  and `LruCacheTest` (the cache itself).
 
 ## Why depend on this module
 
@@ -65,6 +66,6 @@ repository.getAllGames(withArtists = true)
 - **Targets:** Android + JVM; JS (Node) when built with `-Psage.js`
 - **Source set:** `commonMain` (tests in `commonTest`)
 - **SAGE/module dependencies:** `api`s `:cbox:common:repository:api` and
-  `:cbox:common:database:api`; `implementation`s `:cbox:common:perf:api`,
-  `:cbox:common:utils:api`, and `sage.common.logging` (`Hatchet`). Tests add
+  `:cbox:common:database:api`; `implementation`s `:cbox:common:perf:api`
+  and `sage.common.logging` (`Hatchet`). Tests add
   `:cbox:common:database:fake`.

@@ -19,7 +19,7 @@
 #   android-release  release APK from scratch: R8 + packaging, plus all nine CMake cores with --with-native
 #
 # WHAT IT DELIBERATELY DISABLES, so the number reflects the machine and not the network or history:
-#   * the build cache (--no-build-cache): the remote cache at gradle.sebacloud.org is NOT read, so two
+#   * the build cache (--no-build-cache): the remote cache (GRADLE_CACHE_URL) is NOT read, so two
 #     machines can't differ by cache luck. Local cache is off for the same reason.
 #   * stale outputs: cold scenarios rm the affected build/ trees (and the CMake/native dirs) first and
 #     then pass --rerun-tasks.

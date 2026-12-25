@@ -210,6 +210,15 @@ class FakeDatabase(private val random: Random = Random(0)) {
                 .drop(offset)
             if (limit < 0) fromOffset else fromOffset.take(limit)
         }
+        override fun getAllIds(): Flow<List<Long>> = observe {
+            tracks.values.sortedWith(compareBy({ it.title }, { it.id })).map { it.id }
+        }
+        override fun getAllIdsMinLength(minLengthMs: Long): Flow<List<Long>> = observe {
+            tracks.values
+                .filter { it.trackLengthMs >= minLengthMs }
+                .sortedWith(compareBy({ it.title }, { it.id }))
+                .map { it.id }
+        }
         override fun getTracksForGame(gameId: Long): Flow<List<TrackEntity>> = observe {
             tracks.values.filter { it.gameId == gameId }
         }

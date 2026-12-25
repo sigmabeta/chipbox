@@ -22,6 +22,12 @@ kotlin {
         namespace = "net.sigmabeta.chipbox.history.real"
     }
 
+    // Room's @ConstructedBy generates a per-target `actual` for the constructor's `expect object`;
+    // that generated expect/actual class is what the Beta warning is about.
+    compilerOptions {
+        freeCompilerArgs.add("-Xexpect-actual-classes")
+    }
+
     sourceSets {
         named("commonMain") {
             dependencies {
@@ -31,6 +37,10 @@ kotlin {
                 implementation(projects.cbox.common.models.api)
                 implementation(projects.cbox.common.player.director.api)
                 implementation(projects.cbox.common.player.common.api)
+                // The library lookup that hydrates a track's game and artists for its pseudonyms.
+                implementation(projects.cbox.common.repository.api)
+                // A Recorded play goes out as a play Event; Pseudonyms builds the names it carries.
+                implementation(projects.cbox.common.telemetry)
                 implementation(libs.kotlinx.coroutines.core)
                 implementation(libs.sage.common.logging)
             }
@@ -50,6 +60,8 @@ kotlin {
             dependencies {
                 implementation(projects.cbox.common.player.director.fake)
                 implementation(projects.cbox.common.history.fake)
+                implementation(projects.cbox.common.repository.fake)
+                implementation(libs.sage.testing.testSupport)
             }
         }
     }

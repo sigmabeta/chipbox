@@ -2,6 +2,6 @@
 <SmellBaseline>
   <ManuallySuppressedIssues/>
   <CurrentIssues>
-    <ID>MaxLineLength:FakePcmTrackSource.kt$FakePcmTrackSource$override suspend fun seek(framePosition: Long): Unit</ID>
+    <ID>MaxLineLength:FakePcmTrackSource.kt:FakePcmTrackSource$override suspend fun seek: Unit</ID>
   </CurrentIssues>
 </SmellBaseline>

@@ -1,5 +1,7 @@
 package net.sigmabeta.chipbox.player.common
 
+import net.sigmabeta.sage.audio.gain.FrameEnvelope
+import net.sigmabeta.sage.audio.gain.GainProcessor
 import net.sigmabeta.sage.logging.Hatchet
 import kotlin.concurrent.Volatile
 import kotlin.concurrent.atomics.AtomicReference
@@ -26,20 +28,28 @@ import kotlin.math.roundToInt
  *     pre-gain) can be added under their own keys without touching existing ones.
  *
  * The product of every registered modification is the *target* gain. The processor does not
- * jump to it: it keeps a private *actual* gain that, applied per frame, steps toward the
- * target by at most [MAX_GAIN_CHANGE_PER_FRAME] each frame. So any external gain change
- * (ducking, master volume, normalization) fades in/out over ~`1 / MAX_GAIN_CHANGE_PER_FRAME`
- * frames rather than clicking. The actual gain persists across buffers, so the ramp continues
- * seamlessly from one [process] call to the next.
+ * jump to it: a SAGE [GainProcessor] keeps the *actual* gain that, applied per frame, steps toward
+ * the target by at most [MAX_GAIN_CHANGE_PER_FRAME_UP] (rising) or
+ * [MAX_GAIN_CHANGE_PER_FRAME_DOWN] (falling) each frame. So any external gain change (ducking,
+ * master volume, normalization) fades in/out rather than clicking. The actual gain persists across
+ * buffers, so the ramp continues seamlessly from one [process] call to the next.
  *
  * The effective per-frame gain is that smoothed actual gain times the positional fade gain
- * (the fade is already a per-frame ramp and is left un-smoothed). Each modification is itself
- * capped at [MAX_GAIN]x; results are rounded and clamped to the signed 16-bit range, so a
- * boost (e.g. 150%) is supported without integer wrap-around.
+ * (the fade is already a per-frame ramp and is left un-smoothed; it is handed to the
+ * [GainProcessor] as a [FrameEnvelope]). Each modification is itself capped at [MAX_GAIN]x;
+ * results are rounded and clamped to the signed 16-bit range, so a boost (e.g. 150%) is supported
+ * without integer wrap-around.
+ *
+ * Chipbox keeps what is specific to it: the fade-out window, the start-of-track fade-in toggle,
+ * normalization (derived from the measured loudness), the duck/master/normalization keys and the
+ * debug snapshot. The ramp, the per-frame application and the 16-bit clamp are SAGE's.
  *
  * A single instance is shared for the lifetime of a [net.sigmabeta.chipbox.player.speaker.Speaker]
  * and mutated from arbitrary threads (audio-focus callbacks land on the main thread; [process]
- * runs on the speaker coroutine), hence the thread-safe registry.
+ * runs on the speaker coroutine), hence the thread-safe registry. Writers only touch [modifications]
+ * (compare-and-set, so two writers on different threads can't lose each other's update); [process]
+ * copies a changed registry into the [GainProcessor]'s stages on the speaker coroutine, so the
+ * [GainProcessor] has exactly one writer.
  */
 @OptIn(ExperimentalAtomicApi::class)
 class VolumeProcessor(private val hatchet: Hatchet) {
@@ -63,11 +73,22 @@ class VolumeProcessor(private val hatchet: Hatchet) {
     }
 
     /**
-     * Smoothed gain actually applied to audio. Chases the target ([combinedGain]) by at most
-     * [MAX_GAIN_CHANGE_PER_FRAME] per frame. Only touched from [process] and [resetGain], both
-     * driven by the single speaker coroutine, so it needs no synchronization of its own.
+     * Applies the smoothed gain. Its applied gain chases the target ([combinedGain]) by the
+     * asymmetric per-frame steps. Only touched from [process] and [resetGain], both driven by the
+     * single speaker coroutine, so it needs no synchronization of its own. Starts at
+     * [STARTING_GAIN] so a fresh processor fades in, as a new track does.
      */
-    private var actualGain: Double = STARTING_GAIN
+    private val gain = GainProcessor(
+        maxGain = MAX_GAIN,
+        rampUpStep = MAX_GAIN_CHANGE_PER_FRAME_UP,
+        rampDownStep = MAX_GAIN_CHANGE_PER_FRAME_DOWN,
+    ).apply { resetGain(STARTING_GAIN) }
+
+    /**
+     * The registry last copied into [gain]'s stages. Compared by identity: every write swaps in a
+     * new map, so a different reference means the stages need refreshing. Speaker coroutine only.
+     */
+    private var syncedModifications: Map<String, Double> = emptyMap()
 
     /**
      * When false, [setNormalization] is a no-op and any active normalization gain is cleared, so
@@ -104,7 +125,7 @@ class VolumeProcessor(private val hatchet: Hatchet) {
      * starts at unity (no ramp); otherwise it starts at [STARTING_GAIN] and ramps up.
      */
     fun resetGain() {
-        actualGain = if (fadeInEnabled) STARTING_GAIN else 1.0
+        gain.resetGain(if (fadeInEnabled) STARTING_GAIN else 1.0)
     }
 
     /**
@@ -138,11 +159,11 @@ class VolumeProcessor(private val hatchet: Hatchet) {
      * unchanged; `0.5` halves it; `1.5` boosts it by 50%. Clamped to `[0.0, MAX_GAIN]` — a
      * negative scale becomes silence and a boost is capped at [MAX_GAIN]x so a runaway
      * normalization of a near-silent track (or a stray API call) can't blow the output up.
-     * Independent of every other key. A change is logged with the resulting combined gain.
+     * Independent of every other key.
      */
     fun setModification(key: String, scale: Double) {
         val clamped = scale.coerceIn(0.0, MAX_GAIN)
-        mutateModifications { it + (key to clamped) }[key]
+        mutateModifications { it + (key to clamped) }
     }
 
     /** Remove the modification under [key], if any. Other modifications are unaffected. */
@@ -151,7 +172,7 @@ class VolumeProcessor(private val hatchet: Hatchet) {
         if (previous != null) {
             hatchet.d(
                 "Volume: cleared '$key' (was ${fmt(previous)}; " +
-                    "target gain ${fmt(combinedGain())}, actual gain ${fmt(actualGain)})."
+                    "target gain ${fmt(combinedGain())}, actual gain ${fmt(gain.appliedGain)})."
             )
         }
     }
@@ -167,7 +188,7 @@ class VolumeProcessor(private val hatchet: Hatchet) {
      */
     fun debugSnapshot(): VolumeDebugInfo = VolumeDebugInfo(
         targetGain = combinedGain(),
-        actualGain = actualGain,
+        actualGain = gain.appliedGain,
         maxGain = MAX_GAIN,
         modifications = modifications.load(),
     )
@@ -233,7 +254,7 @@ class VolumeProcessor(private val hatchet: Hatchet) {
         fadeStartMillis: Double,
         fadeLengthMillis: Double,
     ) {
-        val targetGain = combinedGain()
+        syncStages()
 
         val audioInputLengthMillis = audioInput
             .size
@@ -243,57 +264,44 @@ class VolumeProcessor(private val hatchet: Hatchet) {
         val fadeActive = fadeLengthMillis > 0 &&
             inputStartMillis + audioInputLengthMillis >= fadeStartMillis
 
-        // Nothing modifies the audio and there's no ramp in progress: leave the buffer as-is.
-        if (!fadeActive && targetGain == 1.0 && actualGain == 1.0) return
-
-        val inputStartFrames = inputStartMillis.millisToFrames(sampleRate)
-        val fadeStartFrames = fadeStartMillis.millisToFrames(sampleRate)
-        val fadeLengthFrames = fadeLengthMillis.millisToFrames(sampleRate)
-
-        for (sampleIndex in audioInput.indices step SHORTS_PER_FRAME) {
-            val fadeGain = if (fadeActive) {
-                val currentFrame = sampleIndex.samplesToFrames() + inputStartFrames
-                val fadeFramesRemaining = fadeStartFrames
-                    .plus(fadeLengthFrames)
-                    .minus(currentFrame)
-                    .toDouble()
-                if (fadeFramesRemaining > 0) fadeFramesRemaining / fadeLengthFrames else 0.0
-            } else {
-                1.0
-            }
-
-            val gain = actualGain * fadeGain
-            audioInput[sampleIndex] = scaleSample(audioInput[sampleIndex], gain)
-            audioInput[sampleIndex + 1] = scaleSample(audioInput[sampleIndex + 1], gain)
-
-            // Step the smoothed gain toward the target after applying this frame. The ramp is
-            // asymmetric — slow attack, fast decay — so the per-frame step depends on whether
-            // gain is rising or falling. See MAX_GAIN_CHANGE_PER_FRAME_UP/DOWN below.
-            actualGain = approach(actualGain, targetGain)
+        // With no fade the GainProcessor leaves the buffer as-is when nothing modifies the audio
+        // and there's no ramp in progress.
+        val fade = if (fadeActive) {
+            fadeEnvelope(
+                inputStartFrames = inputStartMillis.millisToFrames(sampleRate),
+                fadeStartFrames = fadeStartMillis.millisToFrames(sampleRate),
+                fadeLengthFrames = fadeLengthMillis.millisToFrames(sampleRate),
+            )
+        } else {
+            null
         }
+
+        gain.processPcm16(audioInput, channels = SHORTS_PER_FRAME, envelope = fade)
     }
 
-    /** [current] moved toward [target] by an asymmetric per-frame step — UP when rising,
-     *  DOWN when falling — and snapped exactly to [target] once within one step so the ramp
-     *  terminates cleanly (no float drift). */
-    private fun approach(current: Double, target: Double): Double {
-        val delta = target - current
-
-        val maxStepUp = MAX_GAIN_CHANGE_PER_FRAME_UP
-        val maxStepDown = MAX_GAIN_CHANGE_PER_FRAME_DOWN
-
-        return when {
-            delta > maxStepUp -> current + maxStepUp
-            delta < -maxStepDown -> current - maxStepDown
-            else -> target
+    /**
+     * The end-of-track fade-out for a buffer starting at [inputStartFrames]: 1.0 down to 0.0
+     * across the fade window, and 0.0 past its end. `frame` is relative to the buffer's start.
+     */
+    private fun fadeEnvelope(inputStartFrames: Int, fadeStartFrames: Int, fadeLengthFrames: Int) =
+        FrameEnvelope { frame ->
+            val fadeFramesRemaining = fadeStartFrames
+                .plus(fadeLengthFrames)
+                .minus(frame + inputStartFrames)
+                .toDouble()
+            if (fadeFramesRemaining > 0) fadeFramesRemaining / fadeLengthFrames else 0.0
         }
-    }
 
-    private fun scaleSample(sample: Short, gain: Double): Short =
-        (sample * gain)
-            .roundToInt()
-            .coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt())
-            .toShort()
+    /** Copy a changed [modifications] registry into [gain]'s stages. Speaker coroutine only. */
+    private fun syncStages() {
+        val current = modifications.load()
+        if (current === syncedModifications) return
+        for (key in syncedModifications.keys) {
+            if (key !in current) gain.clearStage(key)
+        }
+        for ((key, scale) in current) gain.setStage(key, scale)
+        syncedModifications = current
+    }
 
     /** Immutable (LUFS, dBTP) pair, stored atomically so the speaker-thread writer and
      *  director-thread reader always see a consistent measurement. */

@@ -27,7 +27,8 @@ import net.sigmabeta.sage.ui.StringProvider
  * Hidden only when nothing falls inside the window — even a single fresh game surfaces, so small
  * library updates aren't swallowed.
  */
-class RecentlyAddedGamesHomeModule @Inject constructor(
+@Inject
+class RecentlyAddedGamesHomeModule(
     private val repository: Repository,
     private val scanner: Scanner,
     private val stringProvider: StringProvider,

@@ -2,6 +2,6 @@
 <SmellBaseline>
   <ManuallySuppressedIssues/>
   <CurrentIssues>
-    <ID>MaxLineLength:FolderPickerViewModelTest.kt$FolderPickerViewModelTest$fun</ID>
+    <ID>MaxLineLength:FolderPickerViewModelTest.kt:FolderPickerViewModelTest$fun</ID>
   </CurrentIssues>
 </SmellBaseline>

@@ -23,7 +23,7 @@ Related docs:
   the module's files, shared helpers and test conventions.
 - [`cbox/common/scanner/real/README.md`](../../cbox/common/scanner/real/README.md) —
   how a scan dispatches files and reports skips.
-- [`testing/perfbench/README.md`](../../testing/perfbench/README.md) — the
+- [`testing/host-bench/README.md`](../../testing/host-bench/README.md) — the
   dev-only parity harness.
 
 ## The Reader contract
@@ -377,7 +377,7 @@ we cannot read yet" from "a `.txt`/`.gif` in the folder":
 ## Dev-only parity harness
 
 The corpus check is not CI and needs no native library. It lives in
-`:testing:perfbench` as `reader-parity`.
+`:testing:host-bench` as `reader-parity`.
 
 Capture a reference TSV from a **pre-cutover** library database — columns
 `id, path, trackNumber, trackLengthMs, extension, title`, tab-separated, no
@@ -395,7 +395,7 @@ done > /tmp/all618.tsv
 Run the registered readers against it:
 
 ```sh
-./gradlew :testing:perfbench:run --args="reader-parity --reference /tmp/all618.tsv"
+./gradlew :testing:host-bench:run --args="reader-parity --reference /tmp/all618.tsv"
 # rows=618 exact=618 mismatch=0 unparsed=0
 #   adx: exact=4  genh: 112  gms: 239  sad: 1  strm: 62  xa: 200
 ```

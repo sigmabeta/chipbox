@@ -30,10 +30,11 @@ exempt.
 Judgement decides what is user-facing: anything a person reads on screen (or
 hears through a screen reader) is user-facing, even in a debug-only tool.
 
-The mechanical part is `scripts/ci/check-user-facing-strings.sh`, run by CI's
-`static-analysis` job and by `scripts/ci/verify.sh static-analysis`. It fails on a
-literal first argument to `SageEvent.ShowSnackbar(...)` in a main source set
-and reports `file:line`; the script header lists its exclusions (tests,
+The mechanical part is `sage/scripts/check-user-facing-strings.sh` (SAGE's, run with
+`--string-id-type ChipboxStringId`), run by CI's `static-analysis` job and by
+`scripts/ci/verify.sh static-analysis`. It fails on a literal user-text argument to
+a SAGE event (`SageEvent.ShowSnackbar`, `UpdateTitle`, `SnackbarActionDetails`) in a
+main source set and reports `file:line`; the script header lists its exclusions (tests,
 screenshots/previews, logs). Other user-facing shapes (`Notif(description = …)`,
 error strings, empty states) are not checked mechanically yet — the rule still
 applies to them.
@@ -44,6 +45,28 @@ When fixing a bug, revert the production fix locally and confirm the new test
 fails. A test that passes with and without the fix guards nothing. This applies
 to boundary/ordering tests too: check that the fixture actually exercises the
 broken case rather than passing by accident.
+
+## UI follows the shared SAGE guidelines
+
+Every Compose screen follows [`sage/docs/ui-guidelines.md`](sage/docs/ui-guidelines.md): the SAGE
+scaffold and top bar, the shared settings screen reached from the top-bar menu, low-detail
+`*NameCaption*` rows with one datum per field, shared components and theme, and the immersive
+exception. A new UI component belongs in SAGE when another app could need it; see the guidelines'
+"Reuse existing SAGE UI components first".
+
+Chipbox has two documented exceptions to the shared guidelines:
+
+- **Now Playing chrome** — Now Playing keeps its own in-content top bar (session type, source
+  name and back caret) and hides the shell top bar and mini-player overlay while keeping the nav
+  bar, instead of following the scaffold/top-bar rules or the immersive-chrome exception.
+- **Joined captions on low-detail rows** — pre-existing rows that combine several data keep their
+  captions instead of one datum per field: Error Log (`time · tag · thread`) and Crash Log
+  (`exception · timestamp`, `build · flavor · thread`) diagnostic captions; comma-joined artist
+  names in Game Detail track rows, Now Playing, Player Status, the Home now-playing card and
+  Playback Status; and Scan Status / Rescan Status change rows (`kind · N tracks`).
+
+These exceptions are intentional; keep them documented here if they change. Everything else
+follows the shared guidelines.
 
 ## Module READMEs track the public surface
 

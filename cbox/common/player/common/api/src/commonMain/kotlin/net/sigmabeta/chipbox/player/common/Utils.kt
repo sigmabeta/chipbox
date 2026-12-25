@@ -26,11 +26,7 @@ fun Int.samplesToBytes() = (this * BYTES_PER_SAMPLE)
 
 fun Int.bytesToSamples() = (this / BYTES_PER_SAMPLE)
 
-fun Double.toShortValue() = this.toInt().toShort()
-
 fun Int.rateInMillis() = this / MILLIS_PER_SECOND
-
-fun Double.rateInMillis() = this / MILLIS_PER_SECOND
 
 fun Double.millisToSeconds() = this / MILLIS_PER_SECOND
 

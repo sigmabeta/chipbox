@@ -1,6 +1,5 @@
 package net.sigmabeta.chipbox.common.appui.api
 
-import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dev.zacsweers.metro.ContributesIntoMap
@@ -17,6 +16,7 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
 import net.sigmabeta.chipbox.debug.DebugSettingsManager
 import net.sigmabeta.chipbox.debug.ImageLoaderSource
 import net.sigmabeta.chipbox.settings.ChipboxSettingsManager
@@ -25,15 +25,20 @@ import net.sigmabeta.sage.appcomm.SageEvent
 import net.sigmabeta.sage.appinfo.AppInfo
 import net.sigmabeta.sage.di.AppScope
 import net.sigmabeta.sage.logging.Hatchet
+import net.sigmabeta.sage.settings.GeneralSettingsManager
 import net.sigmabeta.sage.settings.ThemeMode
+import net.sigmabeta.sage.telemetry.ScreenViewRecorder
 
 @ContributesIntoMap(AppScope::class, binding = binding<ViewModel>())
 @ViewModelKey
-class ChipboxAppUiViewModel @Inject constructor(
+@Inject
+class ChipboxAppUiViewModel(
     settingsManager: ChipboxSettingsManager,
+    generalSettingsManager: GeneralSettingsManager,
     debugSettingsManager: DebugSettingsManager,
     appInfo: AppInfo,
     private val hatchet: Hatchet,
+    screenViewRecorder: ScreenViewRecorder,
 ) : ViewModel() {
     /**
      * Whether this is a debug build. Drives `ChipboxTheme`'s primary/secondary swap so debug
@@ -43,7 +48,7 @@ class ChipboxAppUiViewModel @Inject constructor(
     val isDebugBuild: Boolean = appInfo.isDebug
 
     /** The user's persisted theme choice; drives `ChipboxTheme`'s light/dark scheme. */
-    val themeMode: StateFlow<ThemeMode> = settingsManager.getThemeMode()
+    val themeMode: StateFlow<ThemeMode> = generalSettingsManager.getThemeMode()
         .stateIn(viewModelScope, SharingStarted.Eagerly, ThemeMode.DEFAULT)
 
     /** The user's persisted brand/plain typefaces, applied by `ChipboxTheme`. */
@@ -68,14 +73,12 @@ class ChipboxAppUiViewModel @Inject constructor(
     private val _currentRoute = MutableStateFlow<String?>(null)
 
     /**
-     * The route the user is currently looking at — pushed in by the shell's TabNavigator/
-     * Navigator scope via [setCurrentRoute]. The value is the Voyager route key in the form
-     * `"<tab key>/<deep screen key>"` (e.g. `"LibraryTab/GameDetail:42"`) or just `"<tab key>"`
-     * while the tab root is the active screen. `null` until the first tab Navigator registers.
+     * The route the user is currently looking at — pushed in by the tab shell's route reports via
+     * [setCurrentRoute]: `"<tab key>"` at a tab root (e.g. `"LibraryTab"`) or
+     * `"<tab key>/<screen key>"` above it (e.g. `"LibraryTab/GameDetail:42"`). `null` until the
+     * shell reports its first route.
      *
-     * Lets cross-cutting policy in this VM (e.g. deciding whether to honour a
-     * [net.sigmabeta.chipbox.appcomm.ChipboxEvent.RequestMiniPlayerVisibility] from one screen
-     * while another is on top) consult what's actually on screen without having to know
+     * Lets cross-cutting policy in this VM consult what's actually on screen without having to know
      * about Voyager.
      */
     val currentRoute: StateFlow<String?> = _currentRoute.asStateFlow()
@@ -90,6 +93,23 @@ class ChipboxAppUiViewModel @Inject constructor(
         _currentRoute.value = key
     }
 
+    private val shownScreen = MutableStateFlow<Any?>(null)
+
+    init {
+        viewModelScope.launch { screenViewRecorder.follow(shownScreen) }
+    }
+
+    /**
+     * Tells Telemetry which screen the shell now shows, named by its route key: a tab root as its
+     * tab's (`Home`, `Library`, `Search`), a pushed screen as the one that produced it, and null for a
+     * screen without one. [ScreenViewRecorder] records a `screen_view` once the screen has stayed, so
+     * the tabs a deep link or a restored route passes through don't count. Only the route key's class
+     * name is sent, never its arguments.
+     */
+    fun onScreenShown(destination: Any?) {
+        shownScreen.value = destination
+    }
+
     private val _effects = MutableSharedFlow<SageEvent>(
         replay = 0,
         extraBufferCapacity = EFFECTS_BUFFER,
@@ -97,10 +117,10 @@ class ChipboxAppUiViewModel @Inject constructor(
     )
 
     /**
-     * Events the host (`ChipboxAppUi`) should apply — navigation, snackbars, chrome
-     * mutations, etc. Populated by [handleEvent] after running any policy. A simple
+     * Events the host (`ChipboxAppUi`) should apply — navigation, snackbars, clipboard,
+     * etc. Populated by [handleEvent] after running any policy. A simple
      * pass-through today; the indirection means future cross-cutting decisions
-     * (e.g. "ignore RequestMiniPlayerVisibility while NowPlaying is on top") live
+     * (e.g. "drop snackbars while NowPlaying is on top") live
      * here, in one place, instead of in the host's event-application layer.
      */
     val effects: SharedFlow<SageEvent> = _effects.asSharedFlow()
@@ -127,14 +147,3 @@ class ChipboxAppUiViewModel @Inject constructor(
 }
 
 private const val EFFECTS_BUFFER = 64
-
-/**
- * Exposes the singleton [ChipboxAppUiViewModel] to descendants of [ChipboxAppUi] —
- * specifically the shell ([ChipboxTabsScreen]), which lives inside Voyager and so resolves
- * its own [androidx.lifecycle.ViewModelStoreOwner]; without this local a `metroViewModel<…>()`
- * call from inside the shell would construct a *different* VM instance against that nested
- * store. Provided once in [ChipboxAppUi].
- */
-internal val LocalChipboxAppUiViewModel = staticCompositionLocalOf<ChipboxAppUiViewModel> {
-    error("LocalChipboxAppUiViewModel not provided")
-}

@@ -16,30 +16,37 @@ import net.sigmabeta.sage.components.NameCaptionListModel
 import net.sigmabeta.sage.components.SingleTextListModel
 import net.sigmabeta.sage.settings.ThemeMode
 import net.sigmabeta.sage.testing.FakeStringProvider
+import net.sigmabeta.sage.ui.settings.SageSettingsAction
+import net.sigmabeta.sage.ui.settings.SageSettingsState
 
 /** Pins the dropdown rows [SettingsState] renders: their options, order, selection and actions. */
 class SettingsDropdownsTest {
 
     @Test
-    fun `the theme dropdown lists every mode in order and selects the current one`() {
-        val dropdown = dropdown(SettingsState(themeMode = ThemeMode.DARK), ChipboxStringId.SETTINGS_LABEL_THEME.name)
+    fun `the shared theme dropdown lists every mode in order and selects the current one`() {
+        val dropdown = dropdown(testSettingsState(themeMode = ThemeMode.DARK), "sage.settings.theme")
 
-        assertEquals(listOf("SETTINGS_THEME_LIGHT", "SETTINGS_THEME_DARK", "SETTINGS_THEME_SYSTEM"), dropdown.labels())
-        assertEquals(ThemeMode.DARK.ordinal, dropdown.selectedPosition)
+        assertEquals(listOf("THEME_SYSTEM", "THEME_LIGHT", "THEME_DARK"), dropdown.labels())
+        assertEquals("LABEL_THEME", dropdown.name)
+        assertEquals(2, dropdown.selectedPosition)
         assertEquals(
-            ThemeMode.entries.map { SettingsAction.ThemeModeSelected(it) },
+            listOf(ThemeMode.SYSTEM, ThemeMode.LIGHT, ThemeMode.DARK).map { SageSettingsAction.ThemeSelected(it) },
             dropdown.optionActions(),
         )
         assertEquals(
-            listOf(false, true, false),
+            listOf(false, false, true),
             dropdown.options.map { (it.second as SingleTextListModel).active },
+        )
+        assertEquals(
+            SageSettingsAction.DropdownExpandClicked("sage.settings.theme"),
+            dropdown.onExpandClicked,
         )
     }
 
     @Test
     fun `the resampler dropdown lists every mode in order and selects the current one`() {
         val dropdown = dropdown(
-            SettingsState(resamplerMode = ResamplerMode.CUBIC),
+            testSettingsState(SettingsState(resamplerMode = ResamplerMode.CUBIC)),
             ChipboxStringId.SETTINGS_LABEL_RESAMPLER.name,
         )
 
@@ -56,7 +63,10 @@ class SettingsDropdownsTest {
 
     @Test
     fun `a font dropdown shows every font with its description, and the default when none is stored`() {
-        val dropdown = dropdown(SettingsState(brandFont = null), ChipboxStringId.SETTINGS_LABEL_BRAND_FONT.name)
+        val dropdown = dropdown(
+            testSettingsState(SettingsState(brandFont = null)),
+            ChipboxStringId.SETTINGS_LABEL_BRAND_FONT.name,
+        )
 
         assertEquals(ChipboxFont.entries.map { it.fontName }, dropdown.labels())
         assertEquals(ChipboxFont.entries.indexOf(ChipboxFont.DEFAULT_BRAND), dropdown.selectedPosition)
@@ -70,7 +80,7 @@ class SettingsDropdownsTest {
     fun `a font dropdown selects the stored font`() {
         val stored = ChipboxFont.entries.last()
         val dropdown = dropdown(
-            SettingsState(plainFont = stored.name),
+            testSettingsState(SettingsState(plainFont = stored.name)),
             ChipboxStringId.SETTINGS_LABEL_PLAIN_FONT.name,
         )
 
@@ -83,7 +93,10 @@ class SettingsDropdownsTest {
 
     @Test
     fun `the debug source dropdowns keep their labels and apply the picked source`() {
-        val state = SettingsState(shouldShowDebug = true, repositorySource = RepositorySource.MEMORY)
+        val state = testSettingsState(
+            SettingsState(repositorySource = RepositorySource.MEMORY),
+            developerVisible = true,
+        )
 
         val repository = dropdown(state, "debug.repository_source")
         assertEquals(listOf("Real", "Memory", "Random"), repository.labels())
@@ -103,16 +116,16 @@ class SettingsDropdownsTest {
 
     @Test
     fun `only the dropdown whose id is expanded renders expanded, and its header toggles it`() {
-        val id = ChipboxStringId.SETTINGS_LABEL_THEME.name
-        val state = SettingsState(expandedDropdownId = id)
+        val id = ChipboxStringId.SETTINGS_LABEL_RESAMPLER.name
+        val state = testSettingsState(expandedDropdownId = id)
 
-        val theme = dropdown(state, id)
-        assertTrue(theme.expanded)
-        assertEquals(SettingsAction.DropdownExpandClicked(id), theme.onExpandClicked)
-        assertFalse(dropdown(state, ChipboxStringId.SETTINGS_LABEL_RESAMPLER.name).expanded)
+        val resampler = dropdown(state, id)
+        assertTrue(resampler.expanded)
+        assertEquals(SageSettingsAction.DropdownExpandClicked(id), resampler.onExpandClicked)
+        assertFalse(dropdown(state, "sage.settings.theme").expanded)
     }
 
-    private fun dropdown(state: SettingsState, settingId: String): DropdownSettingListModel =
+    private fun dropdown(state: SageSettingsState<SettingsState>, settingId: String): DropdownSettingListModel =
         state.toListItems(FakeStringProvider.ids())
             .filterIsInstance<DropdownSettingListModel>()
             .single { it.settingId == settingId }

@@ -7,6 +7,7 @@ import net.sigmabeta.chipbox.player.common.Session
 import net.sigmabeta.chipbox.player.common.SessionType
 import net.sigmabeta.chipbox.player.director.ChipboxPlaybackState
 import net.sigmabeta.chipbox.player.director.PlayerState
+import net.sigmabeta.chipbox.player.director.playbackErrorStringId
 import net.sigmabeta.chipbox.strings.api.ChipboxStringId
 import net.sigmabeta.sage.components.NameCaptionValueListModel
 import net.sigmabeta.sage.components.TitleBarModel
@@ -17,9 +18,10 @@ import net.sigmabeta.sage.time.formatClock
 import net.sigmabeta.sage.ui.StringProvider
 import kotlin.time.Duration.Companion.milliseconds
 
-/** A resolved setlist slot: the director's stable [slotId] and [active] flag paired with the
- *  hydrated [track]. The slot id — not the track id — is the row's identity, so a duplicated track
- *  yields two distinct rows. */
+/** A resolved setlist slot: its stable UI row [slotId] and [active] flag paired with the hydrated
+ *  [track]. The row id — not the track id — is the row's identity, so a duplicated track yields two
+ *  distinct rows; it also survives shuffle re-mints of the director's slot ids, keeping the list's
+ *  lazy keys stable. */
 data class SetlistRowData(
     val slotId: Long,
     val active: Boolean,
@@ -92,10 +94,11 @@ data class NowPlayingState(
         // Offer "add setlist to playlist" for any finite session — but not All Tracks (the whole
         // library isn't a meaningful list to capture) and not an empty queue.
         canAddSetlistToPlaylist = session?.type != SessionType.ALL_TRACKS && setlistSlots.isNotEmpty(),
-        // Only a fatal ERROR carries a message; its presence drives the transport warning icon.
+        // Only a fatal ERROR carries an error; its presence drives the transport warning icon.
         errorMessage = playback
             ?.takeIf { it.state == PlayerState.ERROR }
-            ?.errorMessage,
+            ?.error
+            ?.let { stringProvider.getString(playbackErrorStringId(it.reason)) },
         errors = errors,
     )
 

@@ -1,6 +1,6 @@
 # `:cbox:android:player:speaker:di`
 
-> Metro wiring that constructs and selects the `Speaker` (real `AudioTrack` / file / text), with output-rate and resampler resolution.
+> Metro wiring that constructs and selects the `Speaker` (real Oboe output / file / text), with output-rate and resampler resolution.
 
 DI module (`:di`): a Metro `@BindingContainer` that builds the `RealSpeaker` (opening at the
 device's preferred output sample rate and applying the chosen resampler), plus the `FileSpeaker`

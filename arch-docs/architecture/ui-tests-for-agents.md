@@ -34,6 +34,9 @@ relaxing one to get a green run destroys that signal.
   (`RandomMemoryRepository`, seed 1234 → 10 games / 50 tracks / 5 artists), a
   `FakeDirector` that records `SessionRequest`s, the real string provider, and the
   **fake image loader** (deterministic gradients, no network/Coil).
+- `runChipboxUiTest(deepLink = "chipbox://...") { ... }` offers a launch link
+  before the shell opens, as Android does for a new intent and desktop for a
+  launch argument; an unlinkable link leaves Home showing.
 
 ## Writing a new test
 
@@ -58,7 +61,15 @@ class BrowseByArtistTest {
 
 ### The DSL verbs
 
-- **Launch / navigate:** `startAtScreen(routeKey)`.
+- **Launch / navigate:** `startAtScreen(routeKey)` builds the route's real
+  `chipbox://` link text (including the scheme), decodes it with `ChipboxDeepLink`,
+  and offers the shell target as a running Android app does for a new intent.
+  Destinations with no link on purpose — admin and debug-only screens, picker-mode
+  `Playlists` — or whose link the native parser refuses (the Error Log) are offered
+  directly as their shell target through the same source: the production entry point,
+  only skipping the text form. The host capability
+  check (`allowsNavigation`) still applies and fails clearly if it refuses the
+  destination.
 - **Click:** `clickWideItem(name)`, `clickNameCaptionValueItem(name)`,
   `click(text)` (generic), `clickFirstCardInHomeSection(name)` (Home carousels).
 - **Assert content (prefer the typed verbs):** `assertWideItemDisplayed`,
@@ -73,7 +84,8 @@ class BrowseByArtistTest {
 - **Assert playback:** `assertDirectorReceived(SessionRequest.X)` or
   `assertDirectorReceived<SessionRequest.Start>()`.
 - **Assert accessibility:** `assertContentDescription(testTag, text)` — checks the
-  content description an icon-only control announces (e.g. a play/pause button).
+  content description an icon-only control announces (e.g. a play/pause button);
+  `assertTabSelected(label)` checks the selected bottom-bar/rail tab.
 - **Text input:** `typeSearch(query)`.
 
 ### Base test content on what the repository actually provides

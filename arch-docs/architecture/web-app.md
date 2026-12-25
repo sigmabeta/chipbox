@@ -26,8 +26,9 @@ browser (apps/js)                         chipbox-server (apps/server)
 
 The browser and the server share the Compose screens, the repository/model
 types, the playback chain, and the emulator wrappers. Platform differences live
-in `apps/js` (browser services, WASM bindings, localStorage) and `apps/server`
-(headless scan, HTTP routes, static bundle).
+in `apps/js` (browser services, localStorage), `cbox/web/emulators` (the WASM
+emulators, their bindings and loader) and `apps/server` (headless scan, HTTP
+routes, static bundle).
 
 ## Library lifecycle
 
@@ -231,13 +232,49 @@ saved snapshot, and reloading a tab restores that snapshot.
   checks `window.isSecureContext` at startup and posts a one-time `ERROR`
   notification on Home; LAN deployments must terminate TLS or use an SSH tunnel
   to localhost (see `docs/build.md`).
-- The cache and staging file system is in-memory (`FakeFileSystem`); a reload
-  re-renders tracks. There is no persistent PCM cache on web.
+- The page's file system is in memory; a reload re-renders tracks. There is no
+  persistent PCM cache on web. `PathRoutingFileSystem` sends the PCM cache
+  directory to a `MemoryFileSystem` (64 KiB blocks, so a growing cache file is
+  never copied) and everything else to the page's okio `FakeFileSystem`.
+  Track-file staging happens in the emulator worker, which writes the files
+  (transferred from the page) into its own in-memory `FakeFileSystem`; the page
+  never stages a track file. Samples convert to and from the file's bytes
+  through typed-array views (`PcmBytes`), not a per-sample loop.
 - The Web Media Session exposes play/pause/next/previous/seek and metadata.
   Handler registration, metadata writes, and position writes are wrapped in
   `runCatching`: an unsupported action (Safari `NotSupportedError`) must not
   abort app startup or kill the playback collector.
-- Emulation runs on the Kotlin/JS event loop; there is no Worker offload.
+- Emulation runs in a dedicated Web Worker, not on the page's main thread. On a
+  cache miss, `WorkerRenderLauncher` (`cbox/web/emulators`) loads the core in the emulator
+  worker, `chipbox-worker.js` (`apps/js-worker`), and opens a **worker render**:
+  the worker stages the track's files (transferred from the page), runs the same
+  `Wasm*Emulator` classes, puts each 4096-frame buffer through the shared
+  `RenderCommitGate` (silence end + loudness, as the in-process writer does) and
+  posts committed PCM back in transferred 65536-frame chunks. The page only
+  appends chunks to the cache file. A credit window of 2 unacknowledged chunks
+  bounds the worker's lead and memory. Cache hits render nothing in the worker.
+  The page never loads a core module itself: even emulator selection, which
+  needs vgmstream's extension list (readable only from its native library), asks
+  the worker (`list-extensions`) instead of loading vgmstream on the main thread,
+  so the first track with a vgmstream-only extension starts the worker even when
+  it is a cache hit.
+- The app's own bundle cannot start in a worker (Skiko writes to `window` as it
+  loads), so the worker has a bundle with no Compose, Skiko, Coil, Ktor or Metro.
+  The shared loader runs in both scopes: a `<script>` on the page,
+  `importScripts` plus a `locateFile` pointing at `/wasm/` in the worker.
+- There is no main-thread fallback: a worker that cannot start or dies fails the
+  playback with an error (`Writer crash: …`), and the next play restarts it.
+  The page checks each render's chunks arrive in order (`seq`); a gap, or a
+  message that names a render but does not decode, fails that render and aborts
+  its cache file rather than keep a file with audio missing. While a render is
+  open the page pings a quiet worker every second and replaces one that leaves a
+  ping unanswered for 4 s; a request (core load, track load) is bounded by its
+  own timeout instead, which also replaces the worker.
+  `scripts/ci/web-worker-smoke.mjs` is a manual headless-Chrome check (not part
+  of CI): run it by hand against a built server distribution to play a track
+  through the app and assert the worker rendered it.
+- Resampling, the speaker's sink writes and `playbackState` updates still run on
+  the main thread.
 
 ## Navigation and UI surface
 
@@ -307,7 +344,7 @@ saved snapshot, and reloading a tab restores that snapshot.
   --no-parallel` (Isolated Projects cannot be combined with the Kotlin/JS npm
   model, and `--no-configuration-cache` is impossible with Isolated Projects
   off). The configuration cache stays enabled.
-- Toolchain is pinned in `docker/`: Node `22.14.0` (`node-version`), Yarn
+- Toolchain is pinned in `docker/`: Node `22.23.5` (`node-version`), Yarn
   `1.22.22` (`yarn-version`), emsdk `4.0.7` (`emsdk-version`); CI and the image
   read the same files. A system Node/Yarn is mandatory (Kotlin's downloads are
   disabled). `gradle/wrapper` is the Gradle version. Base images are pinned by
@@ -317,6 +354,12 @@ saved snapshot, and reloading a tab restores that snapshot.
   The recorded index/per-platform digests and the bump procedure live in
   `docs/build.md` ("Pinned base images"); `scripts/ci/verify-docker-release.sh`
   rejects a tag-only `FROM`.
+- The distributions carry the emulator worker bundle, `chipbox-worker.js`, next to
+  `chipbox.js`: `apps/js` resolves it as a variant of `apps/js-worker` (production
+  or development to match) and adds it at the distribution `Sync` and to the dev
+  server, because `sage.server.web` serves one browser app's distribution.
+  `verifyWebBundle`, `scripts/ci/verify-web-bundle.sh` and
+  `scripts/ci/web-image-smoke.sh` require it.
 - The bundle build includes all nine WASM emulator outputs; they are not
   committed. `jsProcessResources` depends on `copyEmulatorWasm`, so every bundle
   path (production bundle, dev server, `installDist`) ships them. `checkEmsdk`
@@ -334,15 +377,22 @@ saved snapshot, and reloading a tab restores that snapshot.
 - `apps/server` bundles the production JS for `installDist`/`distZip`/`distTar`
   (requires `-Psage.js=true`). It ships no native library: scanning parses
   file headers in pure Kotlin, and the server does not play audio.
-- The Docker image (`/Dockerfile`, `/.dockerignore`) is multi-stage:
-  - `web` (BUILDPLATFORM): JDK 21, Node 22 + Yarn, pinned emsdk, CMake → WASM,
-    bundle, bundle assertion, and the server distribution (`-Pchipbox.skipNative`,
-    so no Android SDK is needed).
-  - `runtime` (TARGETPLATFORM): JRE 21 on Ubuntu/glibc, non-root uid 10001,
+- The Docker image (`/Dockerfile`, `/.dockerignore`) is multi-stage, with two
+  targets on a shared base (SAGE's build-once convention):
+  - `build` (BUILDPLATFORM, release path only): JDK 25, Node 22 + Yarn, pinned
+    emsdk, CMake → WASM, bundle, bundle assertion, and the server distribution
+    (`-Pchipbox.skipNative`, so no Android SDK is needed).
+  - `runtime-base` (TARGETPLATFORM): JRE 25 on Ubuntu/glibc, non-root uid 10001,
     `/music` (read-only library) and `/data` (DB + work dir, persistent), `curl`
-    healthcheck. It also asserts at build time that the packaged server jar
-    carries `index.html` and all nine WASM loader/WASM pairs (the list is
-    `apps/js/wasm-emulators.txt`).
+    healthcheck. No distribution.
+  - `smoke`: `runtime-base` + the `dist` build context (an `installDist` built
+    outside Docker). CI only; never starts `build`.
+  - `runtime` (last, the default target): `runtime-base` + the `build` stage's
+    distribution.
+  `scripts/ci/web-image-smoke.sh` asserts that the packaged server jar carries
+  `index.html` and all nine WASM loader/WASM pairs (the list is
+  `apps/js/wasm-emulators.txt`); CI runs it on the smoke image and the release job
+  on the amd64 and arm64 images.
   ```sh
   git submodule update --init --recursive   # sage is a build input
   docker build -t chipbox-server:dev .
@@ -372,24 +422,44 @@ saved snapshot, and reloading a tab restores that snapshot.
   on the runner (no registry, no credentials, no uploaded artifact), smokes the
   loaded amd64 image, and inspects the cross-loaded arm64 image's contents
   without QEMU. `publish` needs `web-image`, so a failed image blocks a release.
-  `.dockerignore` excludes `.git`, so `generateWebBuildInfo` takes deterministic
-  `CHIPBOX_BUILD_*` build args (resolved from the checkout by CI) before falling
+  `.dockerignore` excludes `.git`, so in the `build` stage `generateWebBuildInfo`
+  takes deterministic `CHIPBOX_BUILD_*` build args (resolved from the checkout by
+  the release job) before falling
   back to git locally; the image therefore reports the real version, commit,
   branch, and build time.
   `scripts/ci/verify-docker-release.sh` statically pins the platform stages,
   both-arch release wiring, no-push/no-artifact rule, build-identity args,
   digest-pinned base images, and native-lib architecture check.
-- CI: the `web` job (after `static-analysis`) sets up JDK 21, Node 22 + the pinned
-  Yarn, a cached pinned emsdk, and the Gradle cache; it builds WASM + the bundle +
-  the server, runs `scripts/ci/verify-web-bundle.sh` and `jsNodeTest`, builds the
-  amd64 image **without pushing**, and smokes `/api/health`, `/`, `/chipbox.js`,
-  all nine `/wasm` loader/WASM pairs, and the bundled native library via
-  `scripts/ci/web-image-smoke.sh`. `static-analysis` also runs
+- CI: the `js-lint` job lints the JS-only modules (`:apps:js`, `:apps:js-worker`,
+  `:cbox:web:emulators`) with `-Psage.js=true`, which `static-analysis` never enables, and
+  uploads its reports. The `web` job (after `static-analysis`) calls SAGE's reusable `web.yml`.
+  It sets up JDK 25, Node + Yarn from `docker/`, a cached pinned emsdk
+  (`~/emsdk`, installed by `scripts/ci/install-emsdk.sh`), and the Gradle cache;
+  one Gradle run builds WASM + the bundle + the server distribution; on pushes to
+  `main` and `workflow_dispatch` it also runs `jsNodeTest`. The server tests are
+  plain JVM and run in the `unit-test` job and `scripts/ci/verify.sh`'s
+  `unit-test` task. Pull requests run `jsNodeTest` only for the two modules
+  with JS-only tests (`:cbox:web:emulators` and `:cbox:common:player:cache:real`): every other one re-runs `commonTest` that the unit-test job's `jvmTest`
+  already covers, and linking the 32 JS test executables takes about two
+  thirds of a cold web build; the main-push run right after merge keeps the
+  Kotlin/JS-platform coverage. Both daemons stay at the 4 GB cap from
+  `gradle.properties` in CI too; instead the job's extra Gradle args cap
+  concurrent JS test-executable links at two through SAGE's link service
+  (`-Psage.js.testLinkParallelism=2`; two links hold ~1.5-2 GB of live heap,
+  about half the ~3-3.5 GB peak with four) and turn off Kotlin/JS IR incremental linking
+  (`-Pkotlin.incremental.js.ir=false`; a fresh runner never reuses
+  per-executable caches). Locally `gradle.properties` stays at 4 GB with
+  incremental linking on. Then `scripts/ci/verify-web-bundle.sh` (which also rejects a
+  `chipbox-worker.js` containing Skiko, keeping Compose/Skiko out of the worker bundle),
+  an upload of the distribution, the Dockerfile's `smoke` target built from that
+  distribution for amd64 **without pushing**, and `scripts/ci/web-image-smoke.sh`
+  (`/api/health`, `/`, `/chipbox.js`, all nine `/wasm` loader/WASM pairs, and the
+  jar contents). `static-analysis` also runs
   `scripts/ci/verify-docker-release.sh` (platform stages, release wiring, no push,
   native-lib arch, pinned toolchain, digest-pinned base images). Locally,
-  `scripts/ci/verify.sh --web` mirrors the bundle/tests and `--web-image` adds
-  the image build + smoke; both are opt-in and SKIP (not fail) when the
-  toolchain/daemon is missing.
+  `scripts/ci/verify.sh --web` mirrors the main-push job (including
+  `jsNodeTest`) and `--web-image` adds the image build + smoke; both are opt-in
+  and SKIP (not fail) when the toolchain/daemon is missing.
 
 ## Testing
 
@@ -415,13 +485,17 @@ saved snapshot, and reloading a tab restores that snapshot.
   the loopback-bind predicate. Overlapping-library-root scenarios (nested,
   duplicate, disjoint, single) run end-to-end through the real okio source and a
   write-counting repository in `OverlappingRootsTest`.
-- No Playwright or other browser automation. UI and audio are verified manually.
-- `scripts/ci/verify.sh --web` mirrors the CI web job and SKIPs cleanly when
-  emsdk/node/yarn are unavailable; it is opt-in because the Kotlin/JS test
-  compile is slow and only reliable in CI. `--web-image` adds the Docker build +
+- No Playwright or other browser automation suite. UI and audio acceptance are still verified
+  manually; `scripts/benchmark/web-scroll.sh` is a headless-Chrome scroll measurement that
+  compares an emulator render window against a matched playing-from-cache baseline window over
+  the same rows (paused and idle windows are information only) — a measurement tool, not a gate.
+- `scripts/ci/verify.sh --web` mirrors the main-push CI web job (including
+  `jsNodeTest`) and SKIPs cleanly when emsdk/node/yarn are unavailable; it is
+  opt-in because the Kotlin/JS test compile is slow and only reliable in CI.
+  `--web-image` adds the `smoke`-target image build from that distribution + the
   smoke. A default `scripts/ci/verify.sh` run does neither — CI's `web` job is
   the gate for web changes.
-- `scripts/ci/verify.sh` and the PR `web` job must pass before a push.
+- `scripts/ci/verify.sh` and the `web` job must pass before a push.
 
 ## v1 acceptance checklist
 
@@ -493,4 +567,5 @@ and Safari. A failure blocks "usable".
 - File watcher or periodic rescans.
 - PWA, service worker, offline playback.
 - Mobile browser gating.
-- Playwright or other browser automation.
+- Playwright or other browser automation for UI/audio acceptance (the headless-Chrome scroll
+  measurement script is not a gate).

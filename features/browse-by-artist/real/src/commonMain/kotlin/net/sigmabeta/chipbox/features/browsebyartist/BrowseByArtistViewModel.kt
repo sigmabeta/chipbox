@@ -25,7 +25,8 @@ import net.sigmabeta.sage.ui.StringProvider
 
 @ContributesIntoMap(AppScope::class, binding = binding<ViewModel>())
 @ViewModelKey
-class BrowseByArtistViewModel @Inject constructor(
+@Inject
+class BrowseByArtistViewModel(
     private val repository: Repository,
     stringProvider: StringProvider,
     hatchet: Hatchet,

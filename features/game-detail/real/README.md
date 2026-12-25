@@ -14,9 +14,9 @@ other features depend on `:api` to reach it.
 
 | File | What it is |
 | --- | --- |
-| `GameDetailViewModel.kt` | `@AssistedInject GameDetailViewModel : ChipboxListViewModel<GameDetailState>` with `@Assisted gameId: Long`, plus `Repository`, `Director`, `FavoritesRepository`, `StringProvider`, `Hatchet`. Loads the game with tracks+artists, observes `director.metadataState()` and `favorites.isGameFavorite`; `handleAction` starts `GAME` playback sessions, toggles favorite, and navigates to `ArtistDetail` / the `Playlists` picker. Nested `@AssistedFactory @ContributesIntoMap(AppScope) Factory`. |
+| `GameDetailViewModel.kt` | `@AssistedInject GameDetailViewModel : ChipboxListViewModel<GameDetailState>` with `@Assisted gameId: Long`, plus `Repository`, `Director`, `FavoritesRepository`, `StringProvider`, `Hatchet`. Loads the game with tracks+artists, observes `director.metadataState()` and `favorites.isGameFavorite`; `handleAction` starts `GAME` playback sessions, toggles favorite (reporting `favorite_toggled` with `kind=game` once the write succeeded), and navigates to `ArtistDetail` / the `Playlists` picker. Nested `@AssistedFactory @ContributesIntoMap(AppScope) Factory`. |
 | `GameDetailRoute.kt` | `@Composable GameDetailRoute(gameId, onEvent, modifier)` — resolves the VM via `assistedMetroViewModel<…, Factory> { create(gameId) }` and renders `ChipboxListEntry`. |
-| `GameDetailViewModelTest.kt` | `commonTest`: covers the Data→LCE fan-out across the three slots, `notFound` semantics, `playingTrackId`, and action routing using `repository.fake` / `favorites.fake` / `player.director.fake`. |
+| `GameDetailViewModelTest.kt` | `commonTest`: covers the Data→LCE fan-out across the three slots, `notFound` semantics, `playingTrackId`, action routing using `repository.fake` / `favorites.fake` / `player.director.fake`, the `favorite_toggled` Event, and that pagination sends no action Event. |
 
 The `gameId` is taken as `@Assisted` directly because the AndroidX-nav
 `SavedStateHandle` was removed; Voyager pushes typed `Screen` instances, so the
@@ -45,4 +45,4 @@ emit(NavigateTo(GameDetail(id)))
 - **Plugin:** `chipbox.plugins.feature.real` + `chipbox.plugins.kmp.test`
 - **Targets:** Android + JVM; JS (Node) when built with `-Psage.js`
 - **Source set:** `commonMain` (+ `commonTest`)
-- **SAGE/module dependencies:** `api` `:features:game-detail:api`; `implementation` `:cbox:common:ui:list:api`, `:cbox:common:appcomm:api`, `:cbox:common:strings:api`, `:cbox:common:repository:api`, `:cbox:common:favorites:api`, `:cbox:common:models:api`, `:cbox:common:player:common:api`, `:cbox:common:player:director:api`, `:features:artist-detail:api`, `:features:playlists:api`. `commonTest`: `:cbox:common:repository:fake`, `:cbox:common:favorites:fake`, `:cbox:common:player:director:fake`.
+- **SAGE/module dependencies:** `api` `:features:game-detail:api`; `implementation` `:cbox:common:ui:list:api`, `:cbox:common:appcomm:api`, `:cbox:common:strings:api`, `:cbox:common:repository:api`, `:cbox:common:favorites:api`, `:cbox:common:models:api`, `:cbox:common:player:common:api`, `:cbox:common:player:director:api`, `:cbox:common:telemetry`, `:features:artist-detail:api`, `:features:playlists:api`. `commonTest`: `:cbox:common:repository:fake`, `:cbox:common:favorites:fake`, `:cbox:common:player:director:fake`.

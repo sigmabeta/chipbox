@@ -19,7 +19,7 @@ object DatabaseModule {
             ChipboxDatabase::class.java,
             "chipbox-room-database"
         )
-        .addMigrations(MIGRATION_11_12)
-        .fallbackToDestructiveMigration()
+        .addMigrations(MIGRATION_11_12, MIGRATION_12_13)
+        .fallbackToDestructiveMigration(dropAllTables = true)
         .build()
 }

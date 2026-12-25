@@ -2,6 +2,6 @@
 <SmellBaseline>
   <ManuallySuppressedIssues/>
   <CurrentIssues>
-    <ID>NestedBlockDepth:BaseSpeaker.kt$BaseSpeaker$private suspend fun runConsumeLoop()</ID>
+    <ID>NestedBlockDepth:BaseSpeaker.kt:BaseSpeaker$private suspend fun runConsumeLoop</ID>
   </CurrentIssues>
 </SmellBaseline>

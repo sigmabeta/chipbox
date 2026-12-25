@@ -21,7 +21,8 @@ import net.sigmabeta.chipbox.services.api.transformers.toMediaItem
 import net.sigmabeta.sage.logging.Hatchet
 import net.sigmabeta.sage.ui.StringProvider
 
-class LibraryBrowser @Inject constructor(
+@Inject
+class LibraryBrowser(
     private val repository: Repository,
     private val stringProvider: StringProvider,
     private val hatchet: Hatchet,

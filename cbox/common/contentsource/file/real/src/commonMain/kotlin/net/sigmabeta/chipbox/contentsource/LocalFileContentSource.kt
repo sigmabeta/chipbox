@@ -9,6 +9,7 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.update
 import okio.FileMetadata
 import okio.FileSystem
+import okio.IOException
 import okio.Path
 import okio.Path.Companion.toPath
 
@@ -98,11 +99,14 @@ class LocalFileContentSource(
         }
 
     private fun persistLocations() {
-        runCatching {
+        // Best effort: the in-memory list already changed, so a failed write (read-only volume,
+        // full disk) must not take the caller down. It is retried on the next change.
+        try {
             locationsFile.parent?.let { fileSystem.createDirectories(it) }
             fileSystem.write(locationsFile) {
                 writeUtf8(_locations.value.joinToString("\n") { it.identifier })
             }
+        } catch (_: IOException) {
         }
     }
 

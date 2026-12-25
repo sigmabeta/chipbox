@@ -5,7 +5,8 @@
 # The gate exists because webpack happily bundles a web app with no emulator modules: the WASM
 # copy used to be a manual, unwired step, so `jsBrowserDistribution` could "succeed" while shipping
 # an app that cannot play anything. The build now wires the copy + an execution-time emsdk check;
-# this script independently verifies the *produced artifact* (used by CI and the Dockerfile).
+# this script independently verifies the *produced artifact* (used by CI and the Dockerfile),
+# including that the emulator worker bundle carries no Skiko.
 #
 # Usage:
 #   scripts/ci/verify-web-bundle.sh [bundle-dir]
@@ -52,6 +53,10 @@ check_file() {
 
 check_file "index.html"
 check_file "chipbox.js"
+check_file "build-info.js"
+check_file "telemetry-config.js"
+# The emulator worker bundle (apps/js-worker), which the distribution Sync adds next to chipbox.js.
+check_file "chipbox-worker.js"
 
 emulator_count=0
 while IFS='|' read -r dir output display; do
@@ -76,4 +81,9 @@ if [ "${#missing[@]}" -ne 0 ]; then
   exit 1
 fi
 
-echo "Web bundle OK: $BUNDLE_DIR ($emulator_count loader/WASM pairs + index.html + chipbox.js)"
+if grep -qi 'skiko' "$BUNDLE_DIR/chipbox-worker.js"; then
+  echo "FAILED: chipbox-worker.js contains Skiko; the emulator worker bundle must stay free of Compose/Skiko" >&2
+  exit 1
+fi
+
+echo "Web bundle OK: $BUNDLE_DIR ($emulator_count loader/WASM pairs + index.html + chipbox.js + build-info.js + telemetry-config.js + chipbox-worker.js without Skiko)"

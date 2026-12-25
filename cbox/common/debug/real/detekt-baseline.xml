@@ -2,10 +2,10 @@
 <SmellBaseline>
   <ManuallySuppressedIssues/>
   <CurrentIssues>
-    <ID>MaxLineLength:RealDebugSettingsManager.kt$RealDebugSettingsManager$override fun getFavoritesSource(): Flow&lt;FavoritesSource&gt;</ID>
-    <ID>MaxLineLength:RealDebugSettingsManager.kt$RealDebugSettingsManager$override fun getGeneratorSource(): Flow&lt;GeneratorSource&gt;</ID>
-    <ID>MaxLineLength:RealDebugSettingsManager.kt$RealDebugSettingsManager$override fun getImageLoaderSource(): Flow&lt;ImageLoaderSource&gt;</ID>
-    <ID>MaxLineLength:RealDebugSettingsManager.kt$RealDebugSettingsManager$override fun getPlaylistsSource(): Flow&lt;PlaylistsSource&gt;</ID>
-    <ID>MaxLineLength:RealDebugSettingsManager.kt$RealDebugSettingsManager$override fun getRepositorySource(): Flow&lt;RepositorySource&gt;</ID>
+    <ID>MaxLineLength:RealDebugSettingsManager.kt:RealDebugSettingsManager$override fun getFavoritesSource: Flow&lt;FavoritesSource&gt;</ID>
+    <ID>MaxLineLength:RealDebugSettingsManager.kt:RealDebugSettingsManager$override fun getGeneratorSource: Flow&lt;GeneratorSource&gt;</ID>
+    <ID>MaxLineLength:RealDebugSettingsManager.kt:RealDebugSettingsManager$override fun getImageLoaderSource: Flow&lt;ImageLoaderSource&gt;</ID>
+    <ID>MaxLineLength:RealDebugSettingsManager.kt:RealDebugSettingsManager$override fun getPlaylistsSource: Flow&lt;PlaylistsSource&gt;</ID>
+    <ID>MaxLineLength:RealDebugSettingsManager.kt:RealDebugSettingsManager$override fun getRepositorySource: Flow&lt;RepositorySource&gt;</ID>
   </CurrentIssues>
 </SmellBaseline>

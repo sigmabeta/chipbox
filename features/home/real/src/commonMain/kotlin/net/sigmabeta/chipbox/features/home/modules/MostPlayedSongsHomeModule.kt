@@ -27,7 +27,8 @@ import net.sigmabeta.sage.ui.StringProvider
  * library's tracks (for title + game art). Hidden until at least [MIN_ITEMS] tracks have been
  * played more than once.
  */
-class MostPlayedSongsHomeModule @Inject constructor(
+@Inject
+class MostPlayedSongsHomeModule(
     private val repository: Repository,
     private val historyRepository: PlaybackHistoryRepository,
     private val scanner: Scanner,

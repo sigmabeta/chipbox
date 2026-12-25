@@ -3,6 +3,7 @@ package net.sigmabeta.chipbox.abrender
 import java.io.File
 import kotlinx.coroutines.runBlocking
 import net.sigmabeta.chipbox.player.common.EbuR128
+import net.sigmabeta.chipbox.player.common.SHORTS_PER_FRAME
 import net.sigmabeta.chipbox.player.emulators.Emulator
 import net.sigmabeta.chipbox.player.emulators.EmulatorSelector
 import net.sigmabeta.chipbox.player.emulators.gba.GbaEmulator
@@ -16,7 +17,6 @@ import net.sigmabeta.chipbox.player.emulators.vgm.VgmEmulator
 import net.sigmabeta.chipbox.player.emulators.vgmstream.VgmstreamEmulator
 
 private const val BUFFER_FRAMES = 4096
-private const val SHORTS_PER_FRAME = 2
 
 /** A track resolved from the library, flattened to exactly what a render needs. */
 data class SelectedTrack(
@@ -94,7 +94,9 @@ class EmulatorBank {
             // A bad track must never abort an unattended 400-game run; record and move on.
             failure(track, wavFile.name, "exception: ${t.message ?: t.javaClass.simpleName}")
         } finally {
-            if (loaded) runCatching { emulator.teardownInternal() }
+            if (loaded) {
+                val _ = runCatching { emulator.teardownInternal() }
+            }
         }
     }
 

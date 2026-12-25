@@ -47,10 +47,14 @@ Notes on host portability (the Android NDK build is unaffected):
 
 ```bash
 ./gradlew :apps:jvm:run
+./gradlew :apps:jvm:run --args="chipbox://game/42"
 ```
 
-Opens the Compose Desktop window. Scan a library via Settings → Add
-folder; play via Library → Browse by … → tap a track. WAV-rendering
+Opens the Compose Desktop window. The first launch argument that decodes as a
+Chipbox link (`chipbox://game/42`, or a bare `/game/42` desktop path; parsed by
+`:cbox:common:webroutes`' `ChipboxDeepLink`) opens that screen; other arguments
+are ignored. A link only navigates; it never starts playback. Scan a library via
+Settings → Add folder; play via Library → Browse by … → tap a track. WAV-rendering
 CLI modes that used to live here (`scan` / `play` / single-file) were
 removed when this became a gui-only app.
 
@@ -62,6 +66,39 @@ stored data; the default is 800 × 600) and `DesktopMain.kt` wires Escape/Backsp
 (`BackKeyHandler`) and opens links with `openUrl`. Only a floating window's size is saved, so a
 maximized session does not make the next launch screen-sized. `DesktopWindowTest` pins the keys,
 the default, the restore and that rule.
+
+## Packages
+
+The published packages are built with Compose's release tasks (`packageReleaseDeb`, `packageReleaseRpm`,
+`packageReleaseMsi`, `packageReleaseDmg`), which shrink the app with ProGuard; the plain local tasks
+(`packageDeb`, …) package it unshrunk. `proguard-rules.pro` keeps what dbus-java looks up by name for the
+Linux media controls. `./gradlew :apps:jvm:runRelease` runs the shrunk app without packaging it. See
+[SAGE's releasing doc](../../sage/docs/releasing.md#shrunk-desktop-packages).
+
+## Version
+
+Versioning comes from SAGE: the module applies `sage.desktop.app` (the `sageDesktopApp { }`
+block in `build.gradle.kts`), which reads the latest git tag (`git describe --tags --long`).
+
+- The installers' `packageVersion` is the tag's numeric `MAJOR.MINOR.PATCH` (jpackage rejects
+  a pre-release label). The plugin sets it on the jpackage tasks; the build script doesn't.
+- `generateDesktopBuildInfo` generates `net.sigmabeta.chipbox.jvm.DesktopBuildInfo`:
+  `VERSION_NAME` (`<tag>.<commits>`), `VERSION_CODE` (platform digit 2), `BUILD_TIME_MS` (the
+  commit's time), `BUILD_BRANCH` and `BUILD_COMMIT`. `JvmAppInfoModule` builds `AppInfo` (shown
+  in Settings) from it.
+- Builds without `.git` can pass the values as `CHIPBOX_BUILD_VERSION`, `_VERSION_CODE`,
+  `_BRANCH`, `_COMMIT`, `_TIME_MS` (or `-Pchipbox.build.*`). Without either the version is
+  `0.0.0` / `0` (package `1.0.0`), the branch `desktop`, and the build logs a warning.
+
+## Telemetry
+
+`Main.kt` calls `startTelemetry()` as soon as the graph exists, the same launch Android uses
+([`:cbox:common:telemetry`](../../cbox/common/telemetry/README.md)): crash handler, reporter, error
+forwarding, then the crashes recorded since the last launch. `di/JvmTelemetryBindings.kt` provides
+what is the desktop's own: the OkHttp engine, the queue in `<appDataDir>/telemetry/queue.jsonl` and
+the crash files in `<appDataDir>/crashes`. The endpoint and write token are compiled in by SAGE's
+plugin (`telemetryEndpoint = true`) from `SAGE_TELEMETRY_BUILD_URL` / `SAGE_TELEMETRY_BUILD_TOKEN`.
+Without them the app sends nothing and keeps no queue. See `PRIVACY.md`.
 
 ## Verification status (host, x86-64 Linux)
 

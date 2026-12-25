@@ -30,7 +30,8 @@ import net.sigmabeta.sage.ui.StringProvider
 
 @ContributesIntoMap(AppScope::class, binding = binding<ViewModel>())
 @ViewModelKey
-class FavoritesViewModel @Inject constructor(
+@Inject
+class FavoritesViewModel(
     private val repository: Repository,
     private val favorites: FavoritesRepository,
     private val director: Director,

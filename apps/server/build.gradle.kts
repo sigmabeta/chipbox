@@ -7,9 +7,16 @@ plugins {
     application
 }
 
+sageJvm {
+    // Server only: the Ktor server, which no Android module depends on.
+    androidApiCheck = false
+}
+
 application {
     mainClass.set("net.sigmabeta.chipbox.server.MainKt")
     applicationName = "chipbox-server"
+    // Bundled SQLite loads a native library, which Java 24 and newer warn about at every start.
+    applicationDefaultJvmArgs = listOf("--enable-native-access=ALL-UNNAMED")
 }
 
 // Headless HTTP server that serves the apps/js bundle + JSON library API. Reuses the entire
@@ -43,6 +50,8 @@ dependencies {
     // organizer / Mordant CLI bits this server doesn't need).
     implementation(projects.cbox.common.scanner.real)
     implementation(projects.cbox.common.scanner.api)
+    // RealScanner's optional `telemetry` parameter: its type must be visible to use the default.
+    implementation(libs.sage.common.telemetry)
     implementation(projects.cbox.common.repository.real)
     implementation(projects.cbox.common.repository.api)
     implementation(projects.cbox.common.database.real)
@@ -53,6 +62,7 @@ dependencies {
     implementation(projects.cbox.common.utils.api)
     implementation(projects.cbox.common.strings.real)
     implementation(libs.sage.common.ui.strings)
+    implementation(libs.sage.common.ui.stringResources)
     implementation(libs.sqlite.bundled)
     implementation(libs.kotlinx.coroutines.core)
     implementation(libs.sage.common.logging)

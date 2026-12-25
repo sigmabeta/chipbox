@@ -4,37 +4,31 @@
 # device-setup.sh, over SAGE's sage/testing/perfbench/scripts/device-common.sh) without a phone or a
 # build.
 #
-# Runs the real wrappers and the real SAGE engine in a throwaway app root, under /bin/bash (macOS's is
-# 3.2, the oldest they must run on), against SAGE's stub `adb` and `gradlew`
-# (sage/testing/perfbench/scripts/test/stubs/) wrapped by thin chipbox stubs: the gradlew one answers
-# `perfbench snapshot` and writes the cache probe's TSV, the adb one can fail a device's push. All
-# devices and serials are fake. SAGE's own tests cover the engine (compare, record, refusals, exit
-# codes); these cover what chipbox adds: the corpus argument, the per-device staging hook, the
-# snapshot scan, and the cache probe's TSV.
+# Uses SAGE's shared script-test harness (sage/scripts/app-test) for the scratch directory, the
+# throwaway HOME and the assertions, and runs the real wrappers and the real SAGE engine in a
+# throwaway app root under /bin/bash (macOS's is 3.2, the oldest they must run on), against SAGE's
+# stub `adb` and `gradlew` (sage/testing/perfbench/scripts/test/stubs/) wrapped by thin chipbox stubs:
+# the gradlew one answers `host-bench snapshot` and writes the cache probe's TSV, the adb one can fail
+# a device's push. All devices and serials are fake. SAGE's own tests cover the engine (measuring,
+# refusals, exit codes); these cover what chipbox adds: the corpus argument, the per-device staging
+# hook, the snapshot scan, and the cache probe's TSV.
 #
-# Usage: /bin/bash scripts/tests/benchmark-scripts-test.sh   (also `./gradlew :testing:perfbench:benchmarkScriptTest`)
+# Usage: /bin/bash scripts/tests/benchmark-scripts-test.sh   (also `./gradlew :testing:host-bench:benchmarkScriptTest`)
 set -uo pipefail
 
-REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-SAGE_STUBS="$REPO/sage/testing/perfbench/scripts/test/stubs"
-TMP="$(mktemp -d)"
-trap 'rm -rf "$TMP"' EXIT
-TMP="$(cd "$TMP" && pwd)"
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+REPO="$(cd "$HERE/../.." && pwd)"
+# shellcheck source=/dev/null
+. "$REPO/sage/scripts/app-test/harness.sh"
 
-PASSED=0
-FAILED=0
-ok() { PASSED=$((PASSED + 1)); }
-bad() { FAILED=$((FAILED + 1)); echo "FAIL: $*" >&2; }
-assert_eq() { if [ "$2" = "$3" ]; then ok; else bad "$1: expected '$2', got '$3'"; fi; }
-assert_contains() { case "$2" in *"$3"*) ok ;; *) bad "$1: expected to contain '$3' in:"$'\n'"$2" ;; esac; }
-assert_not_contains() { case "$2" in *"$3"*) bad "$1: expected NOT to contain '$3' in:"$'\n'"$2" ;; *) ok ;; esac; }
-assert_file() { if [ -f "$2" ]; then ok; else bad "$1: missing file $2"; fi; }
-assert_no_file() { if [ -e "$2" ]; then bad "$1: unexpected file $2"; else ok; fi; }
+app_test_init "$REPO"
+
+SAGE_STUBS="$APP_TEST_SAGE/testing/perfbench/scripts/test/stubs"
 
 # new_case <name>: a fresh app root holding the real wrappers and SAGE engine, stub adb + gradlew, and
 # a two-file corpus. No devices until add_device.
 new_case() {
-  CASE_DIR="$TMP/$1"
+  CASE_DIR="$APP_TEST_TMP/$1"
   APP="$CASE_DIR/app"
   CORPUS="$CASE_DIR/corpus"
   export STUB_DIR="$CASE_DIR/stub"
@@ -45,15 +39,14 @@ new_case() {
   : >"$STUB_DIR/gradle.log"
   echo spc >"$CORPUS/Game/a.spc"
   echo nsf >"$CORPUS/Game/b.nsf"
-  cp "$REPO"/scripts/benchmark/*.sh "$APP/scripts/benchmark/"
-  cp "$REPO/sage/testing/perfbench/scripts/device-common.sh" "$APP/sage/testing/perfbench/scripts/"
+  cp "$APP_TEST_ROOT"/scripts/benchmark/*.sh "$APP/scripts/benchmark/"
+  cp "$APP_TEST_SAGE/testing/perfbench/scripts/device-common.sh" "$APP/sage/testing/perfbench/scripts/"
   cp "$SAGE_STUBS/adb" "$CASE_DIR/bin/sage-adb"
   cp "$SAGE_STUBS/gradlew" "$APP/sage-gradlew"
   write_stubs
-  export STUB_ADDITIONAL_OUT="$APP/benchmark/build/outputs/connected_android_test_additional_output"
+  export STUB_ADDITIONAL_OUT="$APP/device-bench/build/outputs/connected_android_test_additional_output"
   export STUB_AXIS=ui
-  export CHIPBOX_PERF_BASELINE="$CASE_DIR/baselines"
-  unset STUB_RESULT_SERIALS STUB_DIFF STUB_SNAPSHOT_RC STUB_PUSH_FAIL STUB_BENCH_RC
+  unset STUB_RESULT_SERIALS STUB_SNAPSHOT_RC STUB_PUSH_FAIL STUB_BENCH_RC
 }
 
 write_stubs() {
@@ -69,7 +62,7 @@ exec "$(dirname "$0")/sage-adb" "$@"
 EOF
   cat >"$APP/gradlew" <<'EOF'
 #!/usr/bin/env bash
-# chipbox's gradlew stub: answers `:testing:perfbench:run snapshot` (writes --out, or fails with
+# chipbox's gradlew stub: answers `:testing:host-bench:run snapshot` (writes --out, or fails with
 # $STUB_SNAPSHOT_RC), and adds the cache probe's TSV beside each result; the rest is SAGE's stub.
 snapshot=0
 for a in "$@"; do
@@ -119,16 +112,20 @@ run_axis() {
 count() { printf '%s\n' "$1" | grep -c -- "$2"; }
 
 # ---- the wrapper shape sagefarm reads ----------------------------------------
-# sagefarm tells SAGE's harness from chipbox's earlier one by the wrapper's literal `source` line, and
-# reads ADDITIONAL_OUT and BASELINE_ENV_VAR as plain assignments (a variable in them is refused).
+# sagefarm tells SAGE's harness from chipbox's earlier one by the wrapper's literal `source` line
+# (the farm runner's source-line pattern), and resolves ADDITIONAL_OUT from the wrapper's plain
+# assignment. SAGE's defaults name a `:benchmark` module, so every wrapper names chipbox's
+# `:device-bench` task and output folder itself.
+FARM_SOURCE='^[[:space:]]*(source|\.)[[:space:]]+["'"'"']?[^[:space:]]*sage/testing/perfbench/scripts/device-common\.sh'
 for axis in audio ui startup cache; do
-  w="$REPO/scripts/benchmark/device-$axis.sh"
-  assert_eq "$axis wrapper sources SAGE's engine by its literal path" 1 \
-    "$(grep -cx 'source "$ROOT/sage/testing/perfbench/scripts/device-common.sh"' "$w")"
-  assert_eq "$axis wrapper ADDITIONAL_OUT is a plain assignment" 1 \
-    "$(grep -cx 'ADDITIONAL_OUT="benchmark/build/outputs/connected_android_test_additional_output"' "$w")"
-  assert_eq "$axis wrapper BASELINE_ENV_VAR is a plain assignment" 1 \
-    "$(grep -cx 'BASELINE_ENV_VAR="CHIPBOX_PERF_BASELINE"' "$w")"
+  w="$APP_TEST_ROOT/scripts/benchmark/device-$axis.sh"
+  assert_eq "$axis wrapper sources SAGE's engine by a line sagefarm recognises" 1 \
+    "$(grep -cE "$FARM_SOURCE" "$w")"
+  assert_eq "$axis wrapper names the device-bench output folder" 1 \
+    "$(grep -cxF 'ADDITIONAL_OUT="device-bench/build/outputs/connected_android_test_additional_output"' "$w")"
+  assert_eq "$axis wrapper names the device-bench task" 1 \
+    "$(grep -cxF 'BENCHMARK_TASK=":device-bench:connectedBenchmarkAndroidTest"' "$w")"
+  assert_eq "$axis wrapper sets no Baseline variable" 0 "$(grep -c 'BASELINE' "$w")"
 done
 
 # ---- the corpus argument ----------------------------------------------------
@@ -153,10 +150,10 @@ run_axis audio --help
 assert_eq "help: exit" 0 "$RC"
 assert_contains "help: corpus usage" "$OUT" "scripts/benchmark/device-audio.sh <corpus-dir> [options]"
 assert_contains "help: SAGE options" "$OUT" "--scenario <id>"
-assert_contains "help: baseline variable" "$OUT" "CHIPBOX_PERF_BASELINE"
+assert_not_contains "help: no Baseline options" "$OUT" "--record"
 assert_eq "help: no adb" "" "$ADB_LOG"
 
-# ---- a first run: scan once, stage every device, record --------------------
+# ---- a first run: scan once, stage every device, measure --------------------
 new_case first_run
 add_device S1 "Pixel 7" arm64-v8a
 add_device S2 "Pixel 6a" arm64-v8a
@@ -165,7 +162,7 @@ run_axis ui "$CORPUS"
 assert_eq "first run: exit" 0 "$RC"
 assert_eq "first run: one scan for two devices" 1 "$(count "$GRADLE_LOG" "snapshot --dir")"
 assert_contains "first run: scan of the absolute corpus" "$GRADLE_LOG" \
-  ":testing:perfbench:run --args=snapshot --dir $CORPUS --out $APP/build/perfbench-device/ui/library-snapshot.json"
+  ":testing:host-bench:run --args=snapshot --dir $CORPUS --out $APP/build/perfbench-device/ui/library-snapshot.json"
 SNAP="$APP/build/perfbench-device/ui/library-snapshot.json"
 for s in S1 S2; do
   assert_contains "first run: $s corpus cleared" "$ADB_LOG" "adb -s $s shell rm -rf /sdcard/Music/chipbox-test/corpus"
@@ -176,25 +173,30 @@ for s in S1 S2; do
 done
 assert_contains "first run: test class" "$GRADLE_LOG" \
   "-Pandroid.testInstrumentationRunnerArguments.class=net.sigmabeta.chipbox.benchmark.UiScrollBenchmark"
-assert_contains "first run: benchmark task" "$GRADLE_LOG" ":benchmark:connectedBenchmarkAndroidTest"
-assert_contains "first run: SAGE's CLI records" "$GRADLE_LOG" ":sage:testing:perfbench:run --args=baseline"
+assert_contains "first run: benchmark task" "$GRADLE_LOG" ":device-bench:connectedBenchmarkAndroidTest"
+assert_not_contains "first run: no SAGE CLI call" "$GRADLE_LOG" ":sage:testing:perfbench:run"
 assert_file "first run: result" "$APP/build/perfbench-device/ui/current/Pixel_7-arm64-v8a/results-ui.json"
 assert_file "first run: second result" "$APP/build/perfbench-device/ui/current/Pixel_6a-arm64-v8a/results-ui.json"
-assert_file "first run: baseline under CHIPBOX_PERF_BASELINE" "$CASE_DIR/baselines/Pixel_7-arm64-v8a/results-ui.json"
-assert_contains "first run: verdict" "$OUT" "recorded 2 ui baseline(s)"
+assert_eq "first run: one measured line per device" 2 \
+  "$(printf '%s\n' "$OUT" | grep -c -E '^[[:space:]]*(Pixel_7|Pixel_6a)-arm64-v8a[[:space:]]+measured[[:space:]]*$')"
+assert_no_file "first run: no Baseline directory" "$APP/build/perfbench-baseline"
+assert_no_file "first run: no diff document" "$APP/build/perfbench-device/ui/current/Pixel_7-arm64-v8a/diff-ui.json"
 
-# The next run scans again (a snapshot left by an earlier run is never reused) and gates.
-export STUB_DIFF=regressed
-run_axis ui --threshold 0.9 "$CORPUS" --iterations 3
-assert_eq "gate: exit" 1 "$RC"
-assert_eq "gate: rescanned" 1 "$(count "$GRADLE_LOG" "snapshot --dir")"
-assert_contains "gate: verdict" "$OUT" "REGRESSION"
-assert_contains "gate: iterations passed on" "$GRADLE_LOG" \
+# The next run scans again (a snapshot left by an earlier run is never reused) and passes options on.
+run_axis ui "$CORPUS" --iterations 3
+assert_eq "second run: exit" 0 "$RC"
+assert_eq "second run: rescanned" 1 "$(count "$GRADLE_LOG" "snapshot --dir")"
+assert_contains "second run: iterations passed on" "$GRADLE_LOG" \
   "-Pandroid.testInstrumentationRunnerArguments.net.sigmabeta.sage.perfbench.iterations=3"
-assert_contains "gate: SAGE's CLI diffs" "$GRADLE_LOG" ":sage:testing:perfbench:run --args=diff"
-assert_file "gate: diff document" "$APP/build/perfbench-device/ui/current/Pixel_7-arm64-v8a/diff-ui.json"
 
-export STUB_DIFF=held
+# SAGE's options for the removed comparison are unknown now: refused before anything runs.
+for opt in --record --threshold; do
+  run_axis ui "$CORPUS" "$opt"
+  assert_eq "$opt: exit" 2 "$RC"
+  assert_contains "$opt: SAGE's refusal" "$OUT" "unknown option: $opt"
+  assert_not_contains "$opt: nothing measured" "$GRADLE_LOG" "connectedBenchmarkAndroidTest"
+done
+
 run_axis ui "--corpus=$CORPUS" --scenario ui.home_scroll
 assert_eq "scenario: exit" 0 "$RC"
 assert_contains "scenario: --corpus= form scans the corpus" "$GRADLE_LOG" "snapshot --dir $CORPUS --out"
@@ -240,5 +242,4 @@ assert_contains "cache: test class" "$GRADLE_LOG" "class=net.sigmabeta.chipbox.b
 run_axis cache
 assert_eq "cache without corpus: exit" 2 "$RC"
 
-echo "benchmark-scripts-test: $PASSED passed, $FAILED failed"
-[ "$FAILED" -eq 0 ]
+app_test_summary

@@ -24,13 +24,15 @@ import net.sigmabeta.chipbox.models.Track
 import net.sigmabeta.chipbox.player.buffer.AudioBuffer
 import net.sigmabeta.chipbox.player.buffer.ProducerBufferManager
 import net.sigmabeta.chipbox.player.cache.PcmTrackSource
+import net.sigmabeta.chipbox.player.common.NO_AUDIO_ERROR_MESSAGE
+import net.sigmabeta.chipbox.player.common.PlaybackErrorReason
 import net.sigmabeta.chipbox.player.common.SHORTS_PER_FRAME
-import net.sigmabeta.chipbox.player.common.STALL_TIMEOUT_MS
+import net.sigmabeta.chipbox.player.common.SilenceDecision
+import net.sigmabeta.chipbox.player.common.SilenceTracker
 import net.sigmabeta.chipbox.player.common.firstAudibleFrame
 import net.sigmabeta.chipbox.player.common.framesToMillis
 import net.sigmabeta.chipbox.player.common.isBufferSilent
 import net.sigmabeta.chipbox.repository.Repository
-import net.sigmabeta.chipbox.utils.ioDispatcher
 import net.sigmabeta.sage.logging.Hatchet
 
 /**
@@ -44,7 +46,8 @@ import net.sigmabeta.sage.logging.Hatchet
  * a [Repository] / [ContentSourceRegistry] / [ProducerBufferManager] into their fixtures.
  *
  * ### Threading
- * The generation loop runs as a single coroutine on [dispatcher] (default [Dispatchers.IO]).
+ * The generation loop runs as a single coroutine on [dispatcher] (the graph passes `SageDispatchers.disk`:
+ * the blocking-I/O pool on JVM/Android, the default pool in the browser).
  * [play], [pause], [stop], and [seek] manipulate that job; calls from any thread are safe but
  * non-atomic with respect to each other.
  *
@@ -59,7 +62,7 @@ abstract class BaseGenerator(
     protected val contentSourceRegistry: ContentSourceRegistry,
     private val bufferManager: ProducerBufferManager,
     protected val hatchet: Hatchet,
-    dispatcher: CoroutineDispatcher = ioDispatcher
+    dispatcher: CoroutineDispatcher
 ) : Generator {
     private val generatorScope = CoroutineScope(SupervisorJob() + dispatcher)
 
@@ -92,9 +95,9 @@ abstract class BaseGenerator(
      *  leading silence is trimmed; once true the rest of the track passes through untouched. */
     private var audibleStarted: Boolean = false
 
-    /** Frames of leading silence dropped so far for the current track. Drives the
-     *  "no audio within the first N seconds" abort. */
-    private var silentLeadFrames: Int = 0
+    /** The shared silence rule over the current track's leading silence, created on its first
+     *  buffer. Drives the "no audio within the first N seconds" abort. */
+    private var leadingSilence: SilenceTracker? = null
 
     private val eventSink = MutableSharedFlow<GeneratorEvent>(
         replay = 0,
@@ -318,11 +321,11 @@ abstract class BaseGenerator(
                 yield()
             }
 
-            if (error != null) {
-                val errorEvent = GeneratorEvent.Error(error)
-                updateDebug { it.copy(lastEvent = errorEvent, lastError = error) }
-                eventSink.emit(errorEvent)
-            }
+            // Every way out of the loop above sets `error` first, so it is never null here.
+            val failure = checkNotNull(error) { "Generator loop ended without an error." }
+            val errorEvent = GeneratorEvent.Error(failure, failureReason(failure))
+            updateDebug { it.copy(lastEvent = errorEvent, lastError = failure) }
+            eventSink.emit(errorEvent)
 
             teardownHelper()
         } catch (e: CancellationException) {
@@ -378,7 +381,7 @@ abstract class BaseGenerator(
 
         currentTrack = newTrack
         audibleStarted = false
-        silentLeadFrames = 0
+        leadingSilence = null
         val pcmSource = pcmSourceFactory.open(newTrack, bytes)
         currentSource = pcmSource
 
@@ -416,7 +419,7 @@ abstract class BaseGenerator(
                 // process-wide singleton; close() tears it down (after joining the render-ahead
                 // writer). stop() calls this before the director starts the next track, so if we
                 // didn't wait, the outgoing track's native teardown (free) would race the incoming
-                // track's load on another ioDispatcher worker — a use-after-free that crashed the
+                // track's load on another disk-dispatcher worker — a use-after-free that crashed the
                 // PSF core (SIGSEGV in r3000_setreg) on skip. Bounded by one in-flight buffer decode.
                 source.close()
             } catch (t: Throwable) {
@@ -429,7 +432,7 @@ abstract class BaseGenerator(
         lastSilenceState = null
         lastSilenceTrackId = null
         audibleStarted = false
-        silentLeadFrames = 0
+        leadingSilence = null
         updateDebug {
             GeneratorDebugInfo(
                 looping = false,
@@ -480,7 +483,10 @@ abstract class BaseGenerator(
      * the freed space refilled so the buffer stays a full, contiguous block (the pipeline
      * always plays the whole array).
      *
-     * Aborts via [TrimResult.Aborted] if no audio appears within [STALL_TIMEOUT_MS].
+     * Aborts via [TrimResult.Aborted] when the shared [SilenceTracker] rule finds no audio
+     * within its timeout. Only the leading half of the rule lives here: the cache writer already
+     * cut every played track at its trailing silent run, and on a cached file this re-check is
+     * a no-op because the writer only keeps a leading run shorter than the timeout.
      */
     private suspend fun trimLeadingSilence(
         source: PcmTrackSource,
@@ -488,12 +494,17 @@ abstract class BaseGenerator(
         initialFrames: Int,
         sampleRate: Int,
     ): TrimResult {
+        val tracker = leadingSilence ?: SilenceTracker(sampleRate).also { leadingSilence = it }
         var frames = initialFrames
         var result: TrimResult? = null
         while (result == null) {
+            val decision = if (frames > 0) tracker.onBuffer(buffer, frames) else null
             val firstAudible = if (frames > 0) firstAudibleFrame(buffer, frames) else 0
             when {
                 frames <= 0 -> result = TrimResult.PassThrough(frames)
+
+                // The silent run (whole buffers plus this one's silent prefix) reached the timeout.
+                decision is SilenceDecision.NoAudio -> result = TrimResult.Aborted(NO_AUDIO_ERROR_MESSAGE)
 
                 firstAudible == 0 -> result = TrimResult.Audible(frames, 0)
 
@@ -511,21 +522,13 @@ abstract class BaseGenerator(
                 }
 
                 else -> {
-                    // Whole buffer silent.
-                    silentLeadFrames += frames
-                    val silenceTimeoutFrames = sampleRate.toLong() * STALL_TIMEOUT_MS / MILLIS_PER_SECOND
+                    // Whole buffer silent, still under the timeout.
                     when {
-                        silentLeadFrames.toLong() >= silenceTimeoutFrames ->
-                            result = TrimResult.Aborted(
-                                "Track produced no audio within the first " +
-                                    "${STALL_TIMEOUT_MS / MILLIS_PER_SECOND} seconds."
-                            )
-
                         source.isOver -> result = TrimResult.PassThrough(frames)
 
                         else -> {
                             yield()
-                            frames = source.readFrames(buffer)
+                            frames = readWaitingForRender(source, buffer)
                         }
                     }
                 }
@@ -591,6 +594,12 @@ abstract class BaseGenerator(
         }
         return filledShorts / SHORTS_PER_FRAME
     }
+
+    /** The user-facing reason for a loop failure. The silence rule's verdict arrives as the shared
+     *  [NO_AUDIO_ERROR_MESSAGE] whether this generator or a caching source applied it; anything
+     *  else is the track failing to load or render. */
+    private fun failureReason(failure: String): PlaybackErrorReason =
+        if (failure == NO_AUDIO_ERROR_MESSAGE) PlaybackErrorReason.NO_AUDIO else PlaybackErrorReason.TRACK_FAILED
 
     companion object {
         private const val MILLIS_PER_SECOND = 1_000L

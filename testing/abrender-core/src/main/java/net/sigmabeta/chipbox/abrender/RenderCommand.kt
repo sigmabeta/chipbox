@@ -152,7 +152,7 @@ private fun startWatchdog(watch: RenderWatch, maxWallMillis: Long) {
     val deadlineMillis = maxWallMillis + WATCHDOG_GRACE_MILLIS
     val watchdog = Thread {
         // A thrown InterruptedException (JVM shutting down) just ends the daemon quietly.
-        runCatching {
+        val _ = runCatching {
             while (true) {
                 Thread.sleep(WATCHDOG_POLL_MILLIS)
                 val track = watch.track

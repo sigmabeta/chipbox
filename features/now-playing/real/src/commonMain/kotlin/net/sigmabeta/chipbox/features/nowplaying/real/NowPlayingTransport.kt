@@ -21,6 +21,7 @@ import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.SliderState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -39,7 +40,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import net.sigmabeta.chipbox.strings.api.playPauseContentDescription
+import net.sigmabeta.chipbox.common.ui.components.api.playPauseContentDescription
 import net.sigmabeta.sage.appcomm.ActionSink
 import net.sigmabeta.sage.time.ClockHours
 import net.sigmabeta.sage.time.formatClock
@@ -124,11 +125,13 @@ internal fun ColumnScope.ProgressSection(
         contentAlignment = Alignment.Center,
         modifier = Modifier.fillMaxWidth(),
     ) {
+        val sliderState = remember(maxValue) { SliderState(displayValue, trackRange = 0f..maxValue) }
+        sliderState.value = displayValue
         Slider(
+            state = sliderState,
             colors = SliderDefaults.colors(
                 thumbColor = MaterialTheme.colorScheme.secondary,
             ),
-            value = displayValue,
             onValueChange = { dragValue = it },
             onValueChangeFinished = {
                 val finalValue = dragValue
@@ -137,7 +140,6 @@ internal fun ColumnScope.ProgressSection(
                     actionSink.sendAction(NowPlayingAction.SeekRequested(finalValue.toLong()))
                 }
             },
-            valueRange = 0f..maxValue,
             enabled = model.lengthMs > 0L,
         )
 

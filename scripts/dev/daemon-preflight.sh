@@ -82,9 +82,8 @@ fi
 prop="$(sed -n 's/^kotlin\.daemon\.jvmargs=//p' "$ROOT/gradle.properties" 2>/dev/null | head -1)"
 echo "kotlin.daemon.jvmargs: ${prop:-<unset>}"
 case "$prop" in
-  *-Xmx[0-9]*[gG]*) : ;;
   '') echo "warning: no kotlin.daemon.jvmargs; Kotlin/JS test compilation may OOM" ;;
-  *) echo "note: raise kotlin.daemon.jvmargs to -Xmx6144m if jsNodeTest OOMs" ;;
+  *) echo "note: kotlin.daemon.jvmargs is copied verbatim from sage/gradle.properties; if jsNodeTest OOMs, lower --max-workers rather than raising the heap" ;;
 esac
 
 if [ "$STRICT" -eq 1 ] && [ "$low" -eq 1 ]; then

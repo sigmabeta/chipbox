@@ -1,5 +1,6 @@
 package net.sigmabeta.chipbox.scanner.real
 
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import net.sigmabeta.chipbox.contentsource.LibraryLocationInfo
@@ -94,7 +95,6 @@ class OverlappingLocationsScanTest {
         )
 
         assertIs<ScannerState.Complete>(scan(source, RecordingRepository(), RecordingHatchet()))
-        Unit
     }
 
     private suspend fun scan(
@@ -107,6 +107,7 @@ class OverlappingLocationsScanTest {
             librarySource = source,
             readers = Readers(hatchet),
             hatchet = hatchet,
+            dispatcher = Dispatchers.Default,
         )
         scanner.startScan()
         return scanner.state().first { it is ScannerState.Complete || it is ScannerState.Failed }

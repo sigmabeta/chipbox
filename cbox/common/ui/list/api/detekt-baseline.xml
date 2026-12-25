@@ -2,6 +2,6 @@
 <SmellBaseline>
   <ManuallySuppressedIssues/>
   <CurrentIssues>
-    <ID>MaxLineLength:ChipboxListViewModelTest.kt$ChipboxListViewModelTest.RecordingViewModel$private</ID>
+    <ID>MaxLineLength:ChipboxListViewModelTest.kt:ChipboxListViewModelTest.RecordingViewModel$private</ID>
   </CurrentIssues>
 </SmellBaseline>

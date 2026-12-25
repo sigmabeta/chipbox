@@ -12,6 +12,7 @@ kotlin {
         named("commonMain") {
             dependencies {
                 api(projects.cbox.common.player.resampler.api)
+                implementation(projects.cbox.common.player.common.api)
             }
         }
 

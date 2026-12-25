@@ -23,7 +23,7 @@ class NowPlayingTransportTest {
             playbackState = PlayerState.PLAYING,
         )
         startAtScreen(NowPlaying)
-        waitForContent(track.title)
+        waitForContentDescription(NOW_PLAYING_PLAY_PAUSE_BUTTON_TAG, PAUSE_DESCRIPTION)
 
         assertContentDescription(NOW_PLAYING_PLAY_PAUSE_BUTTON_TAG, PAUSE_DESCRIPTION)
 

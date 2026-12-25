@@ -43,16 +43,24 @@ import net.sigmabeta.sage.appcomm.SageAction
 import net.sigmabeta.sage.appcomm.SageEvent
 import net.sigmabeta.sage.appinfo.AppInfo
 import net.sigmabeta.sage.components.EditTextListModel
+import net.sigmabeta.sage.components.LabelValueListModel
 import net.sigmabeta.sage.components.NameCaptionListModel
+import net.sigmabeta.sage.coroutines.SageDispatchers
 import net.sigmabeta.sage.logging.BluntHatchet
+import net.sigmabeta.sage.settings.DebugSettingsManager as SageDebugSettingsManager
+import net.sigmabeta.sage.settings.GeneralSettingsManager
 import net.sigmabeta.sage.settings.ThemeMode
+import net.sigmabeta.sage.testing.FakeStorage
 import net.sigmabeta.sage.testing.FakeStringProvider
+import net.sigmabeta.sage.testing.FakeTelemetry
+import net.sigmabeta.sage.testing.FakeTelemetryConsent
+import net.sigmabeta.sage.testing.single
+import net.sigmabeta.sage.ui.settings.SageSettingsAction
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
-import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -84,45 +92,51 @@ class SettingsViewModelTest {
     // ---- init-time wire-up ----
 
     @Test
-    fun `init seeds appInfo and a formatted build date from the injected AppInfo`() = runTest {
+    fun `init seeds appInfo and the shared About rows from the injected AppInfo`() = runTest {
         val info = appInfoOf(buildTimeMs = 1_700_000_000_000L)
         val vm = newViewModel(appInfo = info)
         val state = vm.state.first { it.appInfo != null }
         assertEquals(info, state.appInfo)
-        // We don't assert the exact formatted string — its format is platform-dependent (the
-        // jvmMain formatLongDate uses java.time, jsMain returns a stub). All we need is that
-        // SOMETHING was formatted: the field flipped off null.
-        assertNotNull(state.formattedBuildDate)
+        // We don't assert the exact formatted string — its format is platform-dependent (SAGE's
+        // JVM formatting uses java.time). Both standard rows render with a Build date value.
+        val aboutRows = state.toListItems(FakeStringProvider.prefixed(joiner = ","))
+            .filterIsInstance<LabelValueListModel>()
+        assertEquals(listOf("LABEL_VERSION", "LABEL_BUILD_DATE"), aboutRows.map { it.label })
+        assertTrue(aboutRows.last().value != null)
     }
 
     @Test
     fun `init mirrors brand, plain, theme, debug and library-folder flows into state`() = runTest {
         val settings = FakeChipboxSettingsManager(
-            initialThemeMode = ThemeMode.DARK,
             initialBrandFont = "Earthbound",
             initialPlainFont = "Open Dyslexic",
         )
-        val debug = FakeDebugSettingsManager(initialShouldShowDebug = true)
+        val storage = FakeStorage(
+            mapOf("setting.general.theme" to "DARK", "setting.debug.visible" to "true"),
+        )
         val library = FakeLibrarySource(initial = listOf(LibraryLocationInfo("/lib", "Library")))
 
-        val vm = newViewModel(settings = settings, debug = debug, librarySource = library)
+        val vm = newViewModel(settings = settings, storage = storage, librarySource = library)
 
-        val state = vm.state.first { it.brandFont != null }
-        assertEquals("Earthbound", state.brandFont)
-        assertEquals("Open Dyslexic", state.plainFont)
+        val state = vm.state.first {
+            it.appState.brandFont != null && it.themeMode == ThemeMode.DARK && it.developerVisible == true
+        }
+        assertEquals("Earthbound", state.appState.brandFont)
+        assertEquals("Open Dyslexic", state.appState.plainFont)
         assertEquals(ThemeMode.DARK, state.themeMode)
-        assertEquals(true, state.shouldShowDebug)
-        assertTrue(state.hasLibraryFolders)
+        assertEquals(true, state.developerVisible)
+        assertTrue(state.appState.hasLibraryFolders)
     }
 
     // ---- preference-writing actions ----
 
     @Test
-    fun `ThemeModeSelected writes the new mode through to the settings manager`() = runTest {
-        val settings = FakeChipboxSettingsManager()
-        val vm = newViewModel(settings = settings)
-        vm.sendAction(SettingsAction.ThemeModeSelected(ThemeMode.LIGHT))
-        assertEquals(listOf(ThemeMode.LIGHT), settings.setThemeModeCalls)
+    fun `ThemeSelected writes the new mode through the shared general settings manager`() = runTest {
+        val storage = FakeStorage()
+        val vm = newViewModel(storage = storage)
+        vm.sendAction(SageSettingsAction.ThemeSelected(ThemeMode.LIGHT))
+        assertEquals("LIGHT", storage.raw("setting.general.theme"))
+        assertEquals(ThemeMode.LIGHT, vm.state.value.themeMode)
     }
 
     @Test
@@ -172,7 +186,7 @@ class SettingsViewModelTest {
         assertEquals(1, scanner.startCount)
         assertTrue(event is ChipboxEvent.NavigateTo)
         assertEquals(RescanStatus, event.destination)
-        val rescan = vm.state.value.rescanStatus
+        val rescan = vm.state.value.appState.rescanStatus
         assertTrue(rescan is LCE.Loading)
         assertEquals("settings.rescan", rescan.operationName)
     }
@@ -186,12 +200,12 @@ class SettingsViewModelTest {
         val vm = newViewModel(scanner = scanner)
 
         scanner.pushState(ScannerState.Scanning())
-        val scanning = vm.state.first { it.rescanStatus is LCE.Loading }
-        assertEquals("settings.rescan", (scanning.rescanStatus as LCE.Loading).operationName)
+        val scanning = vm.state.first { it.appState.rescanStatus is LCE.Loading }
+        assertEquals("settings.rescan", (scanning.appState.rescanStatus as LCE.Loading).operationName)
 
         scanner.pushState(ScannerState.Idle)
-        val idle = vm.state.first { it.rescanStatus !is LCE.Loading }
-        assertEquals(LCE.Uninitialized, idle.rescanStatus)
+        val idle = vm.state.first { it.appState.rescanStatus !is LCE.Loading }
+        assertEquals(LCE.Uninitialized, idle.appState.rescanStatus)
     }
 
     @Test
@@ -202,7 +216,7 @@ class SettingsViewModelTest {
         val vm = newViewModel(repository = FakeRepository(emptyMap()))
         val event = collectAndDispatch(vm, SettingsAction.ClearLibraryClicked)
 
-        val status = vm.state.value.clearLibraryStatus
+        val status = vm.state.value.appState.clearLibraryStatus
         assertTrue(status is LCE.Content)
         assertTrue(event is SageEvent.ShowSnackbar)
         assertEquals("${ChipboxStringId.SETTINGS_SNACKBAR_LIBRARY_CLEARED}", event.message)
@@ -219,7 +233,7 @@ class SettingsViewModelTest {
         val vm = newViewModel(repository = repository)
         val event = collectAndDispatch(vm, SettingsAction.ClearLibraryClicked)
 
-        val status = vm.state.value.clearLibraryStatus
+        val status = vm.state.value.appState.clearLibraryStatus
         assertTrue(status is LCE.Error)
         assertEquals("settings.clear_library", status.operationName)
         assertEquals("disk full", status.error.message)
@@ -254,7 +268,7 @@ class SettingsViewModelTest {
 
     @Test
     fun `rescan CTA is shown when idle and the in-progress row is not`() {
-        val actions = SettingsState(rescanStatus = LCE.Uninitialized)
+        val actions = testSettingsState(SettingsState(rescanStatus = LCE.Uninitialized))
             .toListItems(FakeStringProvider.prefixed(joiner = ","))
             .filterIsInstance<NameCaptionListModel>()
             .map { it.clickAction }
@@ -264,7 +278,7 @@ class SettingsViewModelTest {
 
     @Test
     fun `rescan CTA is hidden while a scan is running, replaced by the in-progress row`() {
-        val actions = SettingsState(rescanStatus = LCE.Loading("settings.rescan"))
+        val actions = testSettingsState(SettingsState(rescanStatus = LCE.Loading("settings.rescan")))
             .toListItems(FakeStringProvider.prefixed(joiner = ","))
             .filterIsInstance<NameCaptionListModel>()
             .map { it.clickAction }
@@ -274,7 +288,7 @@ class SettingsViewModelTest {
 
     @Test
     fun `PlaybackStatusClicked navigates to PlaybackStatus`() = runTest {
-        val vm = newViewModel()
+        val vm = newViewModel(storage = FakeStorage(mapOf("setting.debug.visible" to "true")))
         val event = collectAndDispatch(vm, SettingsAction.PlaybackStatusClicked)
         assertTrue(event is ChipboxEvent.NavigateTo)
         assertEquals(PlaybackStatus, event.destination)
@@ -299,83 +313,79 @@ class SettingsViewModelTest {
         assertEquals("https://github.com/sigmabeta/chipbox", event.url)
     }
 
-    // ---- debug-tap threshold ----
+    // ---- debug-tap threshold (owned by the shared settings ViewModel) ----
 
     @Test
     fun `BuildDateClicked under the threshold only bumps the click counter`() = runTest {
-        val debug = FakeDebugSettingsManager()
-        val vm = newViewModel(debug = debug)
+        val storage = FakeStorage()
+        val vm = newViewModel(storage = storage)
 
-        repeat(4) { vm.sendAction(SettingsAction.BuildDateClicked) }
+        repeat(4) { vm.sendAction(SageSettingsAction.BuildDateClicked) }
 
-        assertEquals(4, vm.state.value.debugClickCount)
-        assertTrue(debug.setShouldShowDebugCalls.isEmpty(), "shouldn't toggle until the 5th tap")
+        assertEquals(4, vm.state.value.buildDateTaps)
+        assertNull(storage.raw("setting.debug.visible"), "shouldn't toggle until the 5th tap")
     }
 
     @Test
-    fun `BuildDateClicked at the threshold toggles shouldShowDebug and resets the counter`() = runTest {
-        // First 5 taps flip the debug flag on; next 5 flip it back off. The counter resets to 0
-        // after each toggle so the gesture is repeatable.
-        val debug = FakeDebugSettingsManager(initialShouldShowDebug = false)
-        val vm = newViewModel(debug = debug)
+    fun `BuildDateClicked at the threshold toggles developer visibility and resets the counter`() = runTest {
+        val storage = FakeStorage()
+        val vm = newViewModel(storage = storage)
 
-        repeat(5) { vm.sendAction(SettingsAction.BuildDateClicked) }
-        assertEquals(0, vm.state.value.debugClickCount)
-        assertEquals(listOf(true), debug.setShouldShowDebugCalls)
+        repeat(5) { vm.sendAction(SageSettingsAction.BuildDateClicked) }
+        assertEquals(0, vm.state.value.buildDateTaps)
+        assertEquals("true", storage.raw("setting.debug.visible"))
+        assertEquals(true, vm.state.value.developerVisible)
 
-        repeat(5) { vm.sendAction(SettingsAction.BuildDateClicked) }
-        assertEquals(0, vm.state.value.debugClickCount)
-        assertEquals(listOf(true, false), debug.setShouldShowDebugCalls)
+        repeat(5) { vm.sendAction(SageSettingsAction.BuildDateClicked) }
+        assertEquals(0, vm.state.value.buildDateTaps)
+        assertEquals("false", storage.raw("setting.debug.visible"))
+        assertEquals(false, vm.state.value.developerVisible)
     }
 
     @Test
-    fun `BuildDateClicked uses false as the seed when shouldShowDebug is still null`() = runTest {
-        // shouldShowDebug starts as `null` (the "not yet known" sentinel) but the toggle treats
-        // null as false. Without this, 5 taps would race the debug flow and could read `null`
-        // first → !(null ?: false) = true. Lock that in.
-        val debug = FakeDebugSettingsManager(initialShouldShowDebug = false)
-        val vm = newViewModel(debug = debug)
-        // Pre-bump state.shouldShowDebug back to null to simulate the race where taps land before
-        // the init collect has emitted.
-        assertNull(SettingsState().shouldShowDebug, "sanity check: initial sentinel is null")
+    fun `BuildDateClicked treats an unknown developer visibility as off`() = runTest {
+        val storage = FakeStorage()
+        val vm = newViewModel(storage = storage)
 
-        repeat(5) { vm.sendAction(SettingsAction.BuildDateClicked) }
-        assertEquals(listOf(true), debug.setShouldShowDebugCalls)
+        repeat(5) { vm.sendAction(SageSettingsAction.BuildDateClicked) }
+        assertEquals("true", storage.raw("setting.debug.visible"))
     }
 
     @Test
     fun `init reports hasLibraryFolders as false when the library source is empty`() = runTest {
         val vm = newViewModel(librarySource = FakeLibrarySource())
-        assertFalse(vm.state.first().hasLibraryFolders)
+        assertFalse(vm.state.first().appState.hasLibraryFolders)
     }
 
     // ---- debug snapshot import ----
 
     @Test
     fun `ImportSnapshotClicked reveals the inline path field and toggles closed again`() = runTest {
-        val vm = newViewModel(debug = FakeDebugSettingsManager(initialShouldShowDebug = true))
+        val vm = newViewModel(storage = FakeStorage(mapOf("setting.debug.visible" to "true")))
 
         vm.sendAction(SettingsAction.ImportSnapshotClicked)
-        assertTrue(vm.state.value.snapshotImportVisible)
+        assertTrue(vm.state.value.appState.snapshotImportVisible)
         assertTrue(
             vm.state.value.toListItems(FakeStringProvider.prefixed(joiner = ",")).filterIsInstance<EditTextListModel>()
                 .any { it.id == SettingsState.SNAPSHOT_IMPORT_EDIT_ID },
         )
 
         vm.sendAction(SettingsAction.ImportSnapshotClicked)
-        assertFalse(vm.state.value.snapshotImportVisible)
+        assertFalse(vm.state.value.appState.snapshotImportVisible)
     }
 
     @Test
-    fun `the snapshot-import row is rendered only when the debug toggle is on`() {
-        val hidden = SettingsState(shouldShowDebug = false).toListItems(FakeStringProvider.prefixed(joiner = ","))
+    fun `the snapshot-import row is rendered only when developer options are visible`() {
+        val hidden = testSettingsState(developerVisible = false)
+            .toListItems(FakeStringProvider.prefixed(joiner = ","))
         assertFalse(
             hidden.filterIsInstance<NameCaptionListModel>()
                 .any { it.clickAction == SettingsAction.ImportSnapshotClicked },
         )
         assertFalse(hidden.any { it is EditTextListModel })
 
-        val shown = SettingsState(shouldShowDebug = true).toListItems(FakeStringProvider.prefixed(joiner = ","))
+        val shown = testSettingsState(developerVisible = true)
+            .toListItems(FakeStringProvider.prefixed(joiner = ","))
         assertTrue(
             shown.filterIsInstance<NameCaptionListModel>()
                 .any { it.clickAction == SettingsAction.ImportSnapshotClicked },
@@ -384,11 +394,11 @@ class SettingsViewModelTest {
 
     @Test
     fun `EditTextCancelled with the import id closes the field`() = runTest {
-        val vm = newViewModel(debug = FakeDebugSettingsManager(initialShouldShowDebug = true))
+        val vm = newViewModel(storage = FakeStorage(mapOf("setting.debug.visible" to "true")))
         vm.sendAction(SettingsAction.ImportSnapshotClicked)
 
         vm.sendAction(SageAction.EditTextCancelled(SettingsState.SNAPSHOT_IMPORT_EDIT_ID))
-        assertFalse(vm.state.value.snapshotImportVisible)
+        assertFalse(vm.state.value.appState.snapshotImportVisible)
     }
 
     @Test
@@ -433,27 +443,62 @@ class SettingsViewModelTest {
         assertEquals("${ChipboxStringId.SETTINGS_SNACKBAR_SNAPSHOT_NOT_FOUND}:/missing.json", event.message)
     }
 
+    // ---- debug telemetry checks ----
+
+    @Test
+    fun `LogTestErrorClicked logs one error through the hatchet when the debug section is shown`() = runTest {
+        val hatchet = BluntHatchet()
+        val vm = newViewModel(storage = FakeStorage(mapOf("setting.debug.visible" to "true")), hatchet = hatchet)
+
+        vm.sendAction(SettingsAction.LogTestErrorClicked)
+
+        assertEquals(listOf("Test error from the debug section"), hatchet.recentErrors.map { it.message })
+    }
+
+    @Test
+    fun `ForceCrashClicked fires the crash trigger once when the debug section is shown`() = runTest {
+        var crashes = 0
+        val vm = newViewModel(
+            storage = FakeStorage(mapOf("setting.debug.visible" to "true")),
+            crashTrigger = CrashTrigger { crashes++ },
+        )
+
+        vm.sendAction(SettingsAction.ForceCrashClicked)
+
+        assertEquals(1, crashes)
+    }
+
     // ---- helpers ----
 
     private fun newViewModel(
         settings: FakeChipboxSettingsManager = FakeChipboxSettingsManager(),
         debug: FakeDebugSettingsManager = FakeDebugSettingsManager(),
+        storage: FakeStorage = FakeStorage(),
+        capabilities: AppCapabilities = AppCapabilities(),
         repository: Repository = FakeRepository(emptyMap()),
         playbackHistoryRepository: FakePlaybackHistoryRepository = FakePlaybackHistoryRepository(),
         scanner: CountingScanner = CountingScanner(),
         librarySource: LibrarySource = FakeLibrarySource(),
         appInfo: AppInfo = appInfoOf(),
+        hatchet: BluntHatchet = BluntHatchet(),
+        crashTrigger: CrashTrigger = CrashTrigger { error("unexpected crash trigger") },
     ) = SettingsViewModel(
-        capabilities = AppCapabilities(),
+        capabilities = capabilities,
         settingsManager = settings,
         debugSettingsManager = debug,
         repository = repository,
         playbackHistoryRepository = playbackHistoryRepository,
         scanner = scanner,
         librarySource = librarySource,
-        appInfo = appInfo,
+        telemetryConsent = FakeTelemetryConsent(),
+        telemetry = FakeTelemetry(),
+        hatchet = hatchet,
         stringProvider = FakeStringProvider.prefixed(joiner = ","),
-        hatchet = BluntHatchet(),
+        dispatchers = SageDispatchers.single(),
+        generalSettingsManager = GeneralSettingsManager(storage),
+        sageDebugSettingsManager = SageDebugSettingsManager(storage),
+        appInfo = appInfo,
+        crashTrigger = crashTrigger,
     )
 
     private fun appInfoOf(buildTimeMs: Long? = null): AppInfo = AppInfo(
@@ -467,7 +512,7 @@ class SettingsViewModelTest {
     private suspend fun CoroutineScope.collectAndDispatch(
         vm: SettingsViewModel,
         action: SageAction,
-    ): SageEvent = async(start = CoroutineStart.UNDISPATCHED) { vm.events.first() }
+    ): SageEvent = async(start = CoroutineStart.UNDISPATCHED) { vm.uiEvents.first() }
         .also { vm.sendAction(action) }
         .await()
 }

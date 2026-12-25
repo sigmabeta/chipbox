@@ -4,11 +4,13 @@ import kotlinx.coroutines.CoroutineDispatcher
 import net.sigmabeta.chipbox.contentsource.ContentSourceRegistry
 import net.sigmabeta.chipbox.player.buffer.ProducerBufferManager
 import net.sigmabeta.chipbox.player.cache.PcmTrackSource
+import net.sigmabeta.chipbox.player.cache.real.InProcessRenderLauncher
+import net.sigmabeta.chipbox.player.cache.real.LiveRenderLauncher
 import net.sigmabeta.chipbox.player.cache.real.RealPcmTrackSourceFactory
 import net.sigmabeta.chipbox.player.emulators.Emulator
 import net.sigmabeta.chipbox.player.generator.BaseGenerator
 import net.sigmabeta.chipbox.repository.Repository
-import net.sigmabeta.chipbox.utils.ioDispatcher
+import net.sigmabeta.chipbox.utils.emulatorDispatcher
 import net.sigmabeta.sage.logging.Hatchet
 import okio.FileSystem
 import okio.Path
@@ -24,6 +26,10 @@ import okio.Path
  * the JVM app passes a work dir and the same system filesystem. The old Android-only twin's
  * `Context` parameter was never a platform seam — just these two dirs — so one `sage.kmp`
  * module serves both variants.
+ *
+ * [renderLauncher] decides where a cache miss's emulator runs; it defaults to
+ * [InProcessRenderLauncher] (in process, on the emulator thread), which is what Android and
+ * desktop use. The web app passes its emulator-worker launcher.
  */
 class RealGenerator(
     repository: Repository,
@@ -34,7 +40,8 @@ class RealGenerator(
     pcmCacheDir: Path,
     fileSystem: FileSystem,
     hatchet: Hatchet,
-    dispatcher: CoroutineDispatcher = ioDispatcher
+    dispatcher: CoroutineDispatcher,
+    renderLauncher: LiveRenderLauncher = InProcessRenderLauncher(fileSystem, hatchet, emulatorDispatcher),
 ) : BaseGenerator(repository, contentSourceRegistry, bufferManager, hatchet, dispatcher) {
 
     override val pcmSourceFactory: PcmTrackSource.Factory = RealPcmTrackSourceFactory(
@@ -44,5 +51,7 @@ class RealGenerator(
         fileSystem = fileSystem,
         contentSourceRegistry = contentSourceRegistry,
         hatchet = hatchet,
+        diskDispatcher = dispatcher,
+        renderLauncher = renderLauncher,
     )
 }

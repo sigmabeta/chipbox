@@ -2,6 +2,8 @@ package net.sigmabeta.chipbox.jvm
 
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -12,8 +14,9 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.graphics.painter.BitmapPainter
+import androidx.compose.ui.graphics.toComposeImageBitmap
 import androidx.compose.ui.platform.LocalFocusManager
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.application
 import dev.zacsweers.metrox.viewmodel.LocalMetroViewModelFactory
@@ -27,6 +30,7 @@ import net.sigmabeta.sage.ui.desktopwindow.BackKeyHandler
 import net.sigmabeta.sage.ui.desktopwindow.OpenUrlResult
 import net.sigmabeta.sage.ui.desktopwindow.openUrl
 import net.sigmabeta.sage.ui.perf.LocalLogger
+import net.sigmabeta.sage.ui.tabshell.ShellDeepLinkSource
 import java.awt.Toolkit
 import java.awt.datatransfer.StringSelection
 
@@ -44,7 +48,7 @@ import java.awt.datatransfer.StringSelection
  * `expect`/`actual` `SettingsRoute`'s job, and the JVM actual lives in
  * `features/settings/real/src/jvmMain` (uses `javax.swing.JFileChooser`).
  */
-fun runDesktop(graph: JvmChipboxGraph) = application {
+fun runDesktop(graph: JvmChipboxGraph, deepLinks: ShellDeepLinkSource? = null) = application {
     // Window-level key handling so Escape/Backspace navigate back whenever the window is focused,
     // not only after a focusable child is clicked. SAGE's BackKeyHandler is the bubble-phase handler
     // (it sees only keys the focused composable didn't consume, so the Search text field keeps
@@ -58,12 +62,21 @@ fun runDesktop(graph: JvmChipboxGraph) = application {
     // matching the primary/secondary palette swap ChipboxAppUi applies on the same flag.
     val isDebug = graph.appInfo.isDebug
     val windowState = rememberChipboxWindowState(graph.storage)
+    // The launcher icon ships as a classpath resource; decode it directly, since the
+    // painterResource(String) overload is deprecated in favour of the Compose resources library.
+    val windowIcon = remember(isDebug) {
+        val name = if (isDebug) "ic_launcher_debug.webp" else "ic_launcher.webp"
+        val stream = Thread.currentThread().contextClassLoader?.getResourceAsStream(name)
+            ?: ClassLoader.getSystemResourceAsStream(name)
+            ?: return@remember null
+        BitmapPainter(org.jetbrains.skia.Image.makeFromEncoded(stream.use { it.readBytes() }).toComposeImageBitmap())
+    }
 
     Window(
         onCloseRequest = ::exitApplication,
         state = windowState,
         title = if (isDebug) "Chipbox Debug" else "Chipbox",
-        icon = painterResource(if (isDebug) "ic_launcher_debug.webp" else "ic_launcher.webp"),
+        icon = windowIcon,
         onKeyEvent = backKeys::onKeyEvent,
     ) {
         backKeys.TrackWindowFocus()
@@ -71,7 +84,11 @@ fun runDesktop(graph: JvmChipboxGraph) = application {
         // content first composes — the real UI is up. getSplashScreen() is null when no splash
         // was launched (IDE run without the flag, headless), so this is a safe, idempotent no-op.
         LaunchedEffect(Unit) { SplashScreen.getSplashScreen()?.close() }
-        ProvideChipboxText(stringProvider = graph.stringProvider) {
+        val showListItemOverlay by graph.listItemOverlayProvider.showListItemOverlayFlow.collectAsState()
+        ProvideChipboxText(
+            stringProvider = graph.stringProvider,
+            showListItemDebugOverlay = showListItemOverlay,
+        ) {
             CompositionLocalProvider(
                 LocalMetroViewModelFactory provides graph.metroViewModelFactory,
                 LocalLogger provides graph.hatchet,
@@ -104,6 +121,7 @@ fun runDesktop(graph: JvmChipboxGraph) = application {
                         onOpenUrl = { url -> openLink(url, graph.hatchet) },
                         onCopyToClipboard = { _, text -> copyToClipboard(text) },
                         backKeyEvents = backKeyEvents,
+                        deepLinks = deepLinks,
                     )
                 }
             }

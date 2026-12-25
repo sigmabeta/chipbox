@@ -36,13 +36,18 @@ regression, so it is deliberately skipped.
   `LPOFF=1` while still surfacing them, so the gate is the format, not `lpoff`.
   SCSP never applies the filter, so its per-sample advance was dead work. Output is
   bit-identical; an upstream sync would reintroduce the advance on the SSF path.
-- **SSF sorts channels only when modulation links exist in `yam.c`** — the existing
-  `version == 1` priority scan sets `sort_needed` when any channel's `mdxsl` or
-  `mdysl` is nonzero. With no link, `qsort` and `render_priority_compare` are
-  skipped and the render loop uses identity order. Equal-key `qsort` was
-  identity-preserving on the measured platforms, but channel order is observable
-  through the shared `randseed` (noise sampler / LFO modes), so a resync that
-  restores the unconditional sort can change audio on noise-heavy tracks.
+- **SSF sorts channels only when modulation links exist, with a total-order comparator in
+  `yam.c`** — the existing `version == 1` priority scan sets `sort_needed` when any
+  channel's `mdxsl` or `mdysl` is nonzero. With no link, `qsort` and
+  `render_priority_compare` are skipped and the render loop uses identity order.
+  `render_priority_compare` orders by `priority_level` descending and breaks ties by
+  ascending `channel_number`, so the result does not depend on the platform `qsort`'s
+  stability: channel order is observable through the shared `randseed` (noise sampler /
+  LFO modes), and an unstable `qsort` reorders equal-priority channels. A resync must
+  keep the tie-break, or renders change on platforms whose `qsort` is unstable.
+  `yam_render_priority_compare_for_test` exposes the comparator to
+  `SsfChannelOrderTest` in `:testing:abrender`; both are chipbox test-seam additions,
+  not upstream code.
 - **Portable DSP microprogram predecode in `yam.c`** — `struct DSP_OP dsp_ops[128]`
   plus `dsp_build_ops()` cache each microprogram step (resolved operand indices,
   constants, addresses, flags, and merged empty-instruction runs) as plain data;
@@ -69,12 +74,33 @@ regression, so it is deliberately skipped.
   block live — past the arm64 register budget, spilling seven values to the stack
   and costing ~3% of DSF render time, while SCSP gained nothing from them. The
   host (x86_64) does not spill, so this only shows up on a device.
+- **ARM7 shifts by 32 or more and rotate by 0 in `arm.c`** — data-processing
+  register and immediate shifts and single-data-transfer offsets now use
+  `arm_lsl` / `arm_lsr` / `arm_asr` / `arm_ror` static inline helpers, so LSL
+  and LSR by 32 or more give 0, ASR by 32 or more replicates bit 31, and a
+  rotate by 0 returns the value without shifting by 32 (undefined in C).
+  `arm_execute_for_test` in `arm.c`/`arm.h` and its JNI seam expose one encoded
+  instruction to `SsfArmShiftTest` in `:testing:abrender`; both are chipbox
+  test-seam additions, not upstream code.
+- **ARM7 immediate-operand carry in `arm.c`** — a logical data-processing
+  instruction (`AND`, `EOR`, `TST`, `TEQ`, `ORR`, `MOV`, `BIC`, `MVN`) with the
+  `S` bit and a non-zero immediate rotate sets `C` to bit 31 of the rotated
+  constant. A zero rotate leaves `C` unchanged, non-`S` forms leave the CPSR
+  unchanged, and arithmetic instructions still use the old `C`. Pinned by
+  `SsfArmShiftTest` in `:testing:abrender`.
 - **DSF ARM fetch-region retention across local branches in `arm.c`** —
   `renew_fetch_region` records `fetchstart` / `fetchvalid`; `branch_pc_changed()`
   keeps a pointer-mapped region across a same-region `B` / `BL` instead of clearing
   `maxpc`, and never retains a callback-mapped region. Cross-region branches,
   exception entry, block entry, non-branch PC writes (`LDR`/`LDM`/`MUL`/data-proc)
   and `hw_sync` still invalidate exactly as before.
+- **SCSP interrupt level handed to Musashi as one line in `satsound.c`** — Musashi's
+  `m68k_set_irq` keeps one virtual line per level and takes the highest asserted, but the
+  SCSP drives a single level. The `USE_M68K` path now releases the previous level before
+  asserting the new one. Before, a drop from one nonzero level to a lower one (Timer A at
+  level 3 acknowledged while Timer B waits at level 2) left level 3 held, the CPU re-entered
+  the level-3 handler forever, and drivers like Lunar: Silver Star Story's rendered silence.
+  Pinned by `SsfInterruptLevelTest` in `:testing:abrender`.
 - **Portability adaptations** (needed to build for Android/JVM, non-x86):
   - `yam.c`, `c68k/core.h`: x86 `regparm(3)` / `__fastcall` FASTCALL paths
     disabled.

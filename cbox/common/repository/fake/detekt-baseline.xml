@@ -2,11 +2,11 @@
 <SmellBaseline>
   <ManuallySuppressedIssues/>
   <CurrentIssues>
-    <ID>MaxLineLength:FakeRepository.kt$FakeRepository$override fun getAllArtists(withTracks: Boolean, withGames: Boolean, limit: Int?, offset: Int): Flow&lt;Data&lt;List&lt;Artist&gt;&gt;&gt;</ID>
-    <ID>MaxLineLength:FakeRepository.kt$FakeRepository$override fun getAllGames(withTracks: Boolean, withArtists: Boolean, limit: Int?, offset: Int): Flow&lt;Data&lt;List&lt;Game&gt;&gt;&gt;</ID>
-    <ID>MaxLineLength:FakeRepository.kt$FakeRepository$override fun getAllTracks(withGame: Boolean, withArtists: Boolean, limit: Int?, offset: Int): Flow&lt;Data&lt;List&lt;Track&gt;&gt;&gt;</ID>
-    <ID>MaxLineLength:FakeRepository.kt$FakeRepository$override suspend</ID>
-    <ID>MaxLineLength:MemoryRepositoryTest.kt$MemoryRepositoryTest$val outcome = repo.upsertGame(rawGame("Chrono Trigger", listOf(rawTrack("Schala", artist = "Yasunori Mitsuda"))))</ID>
-    <ID>ReturnCount:RandomMemoryRepository.kt$private fun distinctNames(random: Random, count: Int, first: List&lt;String&gt;, second: List&lt;String&gt;): List&lt;String&gt;</ID>
+    <ID>MaxLineLength:FakeRepository.kt:FakeRepository$override fun getAllArtists: Flow&lt;Data&lt;List&lt;Artist&gt;&gt;&gt;</ID>
+    <ID>MaxLineLength:FakeRepository.kt:FakeRepository$override fun getAllGames: Flow&lt;Data&lt;List&lt;Game&gt;&gt;&gt;</ID>
+    <ID>MaxLineLength:FakeRepository.kt:FakeRepository$override fun getAllTracks: Flow&lt;Data&lt;List&lt;Track&gt;&gt;&gt;</ID>
+    <ID>MaxLineLength:FakeRepository.kt:FakeRepository$override suspend</ID>
+    <ID>MaxLineLength:MemoryRepositoryTest.kt:MemoryRepositoryTest$val outcome = repo.upsertGame(rawGame("Chrono Trigger", listOf(rawTrack("Schala", artist = "Yasunori Mitsuda"))))</ID>
+    <ID>ReturnCount:RandomMemoryRepository.kt:private fun distinctNames: List&lt;String&gt;</ID>
   </CurrentIssues>
 </SmellBaseline>

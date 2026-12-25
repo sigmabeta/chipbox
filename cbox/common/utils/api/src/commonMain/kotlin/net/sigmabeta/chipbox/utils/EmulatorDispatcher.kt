@@ -13,5 +13,9 @@ import kotlinx.coroutines.CoroutineDispatcher
  * single-threaded access the [net.sigmabeta.chipbox.player.emulators.Emulator] contract already
  * assumes. A real OS thread (not just [CoroutineDispatcher.limitedParallelism]`(1)`) because some
  * cores keep thread-local state. JS has a single event-loop thread already, so no confinement.
+ *
+ * App-local on purpose: SAGE's injected `SageDispatchers` (which carries disk, computation and main
+ * work) has no slot for a confinement thread, and a pool slot limited to one at a time would not
+ * keep thread-local core state on one thread.
  */
 expect val emulatorDispatcher: CoroutineDispatcher

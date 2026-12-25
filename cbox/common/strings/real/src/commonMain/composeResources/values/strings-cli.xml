@@ -1,0 +1,93 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="cli_main_title">Chipbox</string>
+    <string name="cli_main_view_library">View library</string>
+    <string name="cli_main_rescan_library">Rescan library</string>
+    <string name="cli_main_organize_library">Organize library</string>
+    <string name="cli_main_get_cover_art">Get cover art</string>
+    <string name="cli_main_link_game">Link a game to an IGDB ID</string>
+    <string name="cli_main_add_location">Add library location</string>
+    <string name="cli_main_remove_location">Remove library location</string>
+    <string name="cli_main_remove_title">Remove which location?</string>
+    <string name="cli_main_location_added">Added %1$s to the library.</string>
+    <string name="cli_main_location_removed">Removed %1$s from the library.</string>
+    <string name="cli_main_no_locations">No library locations to remove.</string>
+    <string name="cli_main_non_tty">Can't show the menu: %1$s. Run the installed CLI in a real terminal — apps/cli/build/install/chipbox-cli/bin/chipbox-cli.</string>
+
+    <string name="cli_library_title">Chipbox library</string>
+    <string name="cli_library_quit">Quit</string>
+    <string name="cli_library_more_items">… %1$d more not shown</string>
+    <string name="cli_library_section_games">Games</string>
+    <string name="cli_library_section_artists">Artists</string>
+    <string name="cli_library_section_platforms">Platforms</string>
+    <string name="cli_library_section_all_tracks">All tracks</string>
+    <string name="cli_section_count">%1$s (%2$s)</string>
+
+    <string name="cli_folder_picker_title">Choose your library folder — %1$s</string>
+    <string name="cli_folder_picker_parent">.. (parent)</string>
+    <string name="cli_folder_picker_use">[ Use this folder ]</string>
+
+    <string name="cli_scan_locations_header">Scanning %1$d saved library location(s):</string>
+    <string name="cli_indented_line">  %1$s</string>
+    <string name="cli_scan_game_line">  %1$s %2$s %3$s</string>
+    <string name="cli_scan_track_count">(%1$d tracks)</string>
+    <string name="cli_scan_complete">Scan complete: %1$d games, %2$d tracks (%3$d failed, %4$d skipped) in %5$ds.</string>
+    <string name="cli_scan_failed">Scan failed at %1$s.</string>
+
+    <string name="cli_organize_proposal_title">Proposed layout — choose Commit to apply</string>
+    <string name="cli_organize_destination_title">Choose destination library location</string>
+    <string name="cli_organize_commit_row">✓ Commit organization</string>
+    <string name="cli_organize_confirm_no">No, cancel</string>
+    <string name="cli_organize_confirm_yes">Yes — I have a backup, move the files</string>
+    <string name="cli_organize_confirm_title">Move %1$d folder(s) now? Back up your library first — this can't be undone.</string>
+    <string name="cli_organize_nothing">Nothing to organize.</string>
+    <string name="cli_organize_done">Organized %1$s folder(s)%2$s.</string>
+    <string name="cli_organize_failed_suffix">, %1$s failed</string>
+    <string name="cli_organize_refreshing">Refreshing the database with the new paths…</string>
+
+    <string name="cli_cover_art_no_games">No games in the library yet — scan one first.</string>
+    <string name="cli_cover_art_missing_config">IGDB credentials not found.</string>
+    <string name="cli_cover_art_config_hint">Add your Twitch client_id / client_secret to:</string>
+    <string name="cli_cover_art_register_hint">Register an app at %1$s, then run this again.</string>
+    <string name="cli_cover_art_searching">Searching IGDB for cover art for %1$d game(s)...</string>
+    <string name="cli_cover_art_ctrl_c_hint">Press Ctrl-C to stop early and see a summary of what's done.</string>
+    <string name="cli_cover_art_detail_arrow">→ %1$s</string>
+    <string name="cli_cover_art_up_to_date">(up to date)</string>
+    <string name="cli_cover_art_no_match">(no match)</string>
+    <string name="cli_cover_art_no_cover">(no cover art)</string>
+    <string name="cli_cover_art_no_folder">(no folder on disk)</string>
+    <string name="cli_cover_art_failed">failed</string>
+    <string name="cli_cover_art_summary_stopped">Stopped early after</string>
+    <string name="cli_cover_art_summary_done">Done —</string>
+    <string name="cli_cover_art_summary_processed">%1$s %2$d game(s) processed:</string>
+    <string name="cli_cover_art_summary_downloaded">%1$d cover(s) downloaded</string>
+    <string name="cli_cover_art_summary_up_to_date">%1$d already up to date</string>
+    <string name="cli_cover_art_summary_no_match">%1$d not found on IGDB</string>
+    <string name="cli_cover_art_summary_no_cover">%1$d matched but had no cover art</string>
+    <string name="cli_cover_art_summary_skipped">%1$d skipped (no folder on disk)</string>
+    <string name="cli_cover_art_summary_failed">%1$d failed</string>
+    <string name="cli_cover_art_summary_from_cache">%1$d served from cache (no IGDB query)</string>
+
+    <string name="cli_override_link_which_title">Link which game?</string>
+    <string name="cli_override_list_row">List games without a cover link</string>
+    <string name="cli_override_search_row">Search by name</string>
+    <string name="cli_override_select_title">Select a game</string>
+    <string name="cli_override_all_linked">Every game already has an IGDB cover link.</string>
+    <string name="cli_override_unlinked_count">%1$d game(s) without a cover link.</string>
+    <string name="cli_override_search_prompt">Find a game (type part of its name)</string>
+    <string name="cli_override_no_match">No games match “%1$s”.</string>
+    <string name="cli_override_current">Current override: IGDB “%1$s” (#%2$s).</string>
+    <string name="cli_override_id_prompt">IGDB id or slug for “%1$s” (blank to cancel, 'clear' to remove)</string>
+    <string name="cli_override_removed">Removed the override for “%1$s”.</string>
+    <string name="cli_override_none_to_remove">No override to remove for “%1$s”.</string>
+    <string name="cli_override_lookup_failed">IGDB lookup failed: %1$s</string>
+    <string name="cli_override_not_found">No IGDB game found for “%1$s”.</string>
+    <string name="cli_override_no_cover">IGDB “%1$s” has no cover art.</string>
+    <string name="cli_override_linked">Linked “%1$s” → IGDB “%2$s”.</string>
+    <string name="cli_override_saved_cover">Saved cover → %1$s.</string>
+    <string name="cli_override_cover_up_to_date">Cover already up to date (%1$s).</string>
+    <string name="cli_override_no_folder">This game has no folder on disk.</string>
+    <string name="cli_override_download_failed">Download failed: %1$s.</string>
+    <string name="cli_override_no_cover_available">No cover available.</string>
+    <string name="cli_override_game_label">%1$s  ·  %2$s</string>
+</resources>

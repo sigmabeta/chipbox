@@ -43,4 +43,4 @@ CrashLog -> CrashLogScreen        // CrashLogRoute(onEvent = LocalChipboxEventSi
 - **Plugin:** `chipbox.feature.real` + `chipbox.kmp.test`
 - **Targets:** Android + JVM; JS (Node) when built with `-Psage.js`
 - **Source set:** `commonMain` (VM, route); `commonTest` for `CrashLogViewModelTest`. The state and timestamp formatter live in `:api`.
-- **SAGE/module dependencies:** `:features:crash-log:api`; `:cbox:common:appcomm:api`, `:cbox:common:ui:list:api`, `:cbox:common:strings:api`, `:cbox:common:crash:api`; `sage.common.ui.components`, `kotlinx.collections.immutable`
+- **SAGE/module dependencies:** `:features:crash-log:api`; `:cbox:common:appcomm:api`, `:cbox:common:ui:list:api`, `:cbox:common:strings:api`, SAGE's `sage.common.crash`; `sage.common.ui.components`, `kotlinx.collections.immutable`

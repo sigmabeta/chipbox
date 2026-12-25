@@ -16,14 +16,15 @@ kotlin {
         named("commonMain") {
             dependencies {
                 api(projects.cbox.common.strings.api)
-                implementation(libs.sage.common.ui.strings)
                 implementation(libs.jetbrains.compose.resources)
             }
         }
 
-        named("commonTest") {
+        named("jvmTest") {
             dependencies {
                 implementation(kotlin("test"))
+                implementation(libs.sage.common.ui.stringResources)
+                implementation(libs.sage.testing.testSupport)
             }
         }
     }

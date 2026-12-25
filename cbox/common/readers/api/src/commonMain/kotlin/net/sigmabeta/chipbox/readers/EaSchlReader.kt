@@ -109,7 +109,7 @@ class EaSchlReader(private val hatchet: Hatchet) : Reader() {
         while (offset + BLOCK_HEADER_SIZE <= reader.size.toLong()) {
             val blockId = reader.s32be(offset) ?: return null
             val blockSize = reader.blockSize(offset) ?: return null
-            if (blockSize < BLOCK_HEADER_SIZE.toLong() || offset + blockSize > reader.size.toLong()) {
+            if (blockSize < BLOCK_HEADER_SIZE || offset + blockSize > reader.size.toLong()) {
                 return null
             }
             if (isAudioHeaderId(blockId)) headers += AudioHeaderBlock(offset, blockSize.toInt())

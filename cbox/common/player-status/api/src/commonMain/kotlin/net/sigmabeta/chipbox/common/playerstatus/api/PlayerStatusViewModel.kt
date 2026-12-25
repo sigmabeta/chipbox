@@ -21,7 +21,8 @@ import net.sigmabeta.sage.logging.Hatchet
 
 @ContributesIntoMap(AppScope::class, binding = binding<ViewModel>())
 @ViewModelKey
-class PlayerStatusViewModel @Inject constructor(
+@Inject
+class PlayerStatusViewModel(
     private val director: Director,
     private val hatchet: Hatchet,
 ) : ViewModel(),
@@ -63,8 +64,9 @@ class PlayerStatusViewModel @Inject constructor(
         when (action) {
             PlayerStatusAction.PlayPauseClicked -> togglePlayPause()
 
-            // Navigating to Now Playing is the host's job (it pushes onto the active tab's
-            // navigator via the onClick callback in ChipboxNavHost); here we only log it.
+            // Navigating to Now Playing is the host's job (ChipboxShell's MiniPlayer pushes
+            // NowPlayingScreen onto the active tab's navigator via PlayerStatus's onClick); here
+            // we only log it.
             PlayerStatusAction.CardClicked -> Unit
 
             else -> Unit

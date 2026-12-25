@@ -9,6 +9,7 @@ import net.sigmabeta.chipbox.player.persistence.PlaybackSessionPersister
 import net.sigmabeta.chipbox.player.persistence.PlaybackSessionStore
 import net.sigmabeta.chipbox.player.persistence.real.RealPlaybackSessionPersister
 import net.sigmabeta.chipbox.player.persistence.real.RealPlaybackSessionStore
+import net.sigmabeta.sage.coroutines.SageDispatchers
 import net.sigmabeta.sage.di.AppScope
 import net.sigmabeta.sage.logging.Hatchet
 import net.sigmabeta.sage.storage.common.Storage
@@ -27,5 +28,11 @@ object PlaybackSessionModule {
         director: Director,
         store: PlaybackSessionStore,
         hatchet: Hatchet,
-    ): PlaybackSessionPersister = RealPlaybackSessionPersister(director, store, hatchet)
+        dispatchers: SageDispatchers,
+    ): PlaybackSessionPersister = RealPlaybackSessionPersister(
+        director = director,
+        store = store,
+        hatchet = hatchet,
+        dispatcher = dispatchers.computation,
+    )
 }

@@ -2,7 +2,7 @@
 <SmellBaseline>
   <ManuallySuppressedIssues/>
   <CurrentIssues>
-    <ID>NestedBlockDepth:FileSpeaker.kt$FileSpeaker$private fun getOutputFile(): Path</ID>
-    <ID>TooGenericExceptionCaught:FileSpeaker.kt$FileSpeaker$ex: Exception</ID>
+    <ID>NestedBlockDepth:FileSpeaker.kt:FileSpeaker$private fun getOutputFile: Path</ID>
+    <ID>TooGenericExceptionCaught:FileSpeaker.kt:FileSpeaker$ex: Exception</ID>
   </CurrentIssues>
 </SmellBaseline>

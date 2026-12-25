@@ -3,6 +3,8 @@ plugins {
     // (bundle `chipbox.js`), ktlint + detekt over jsMain with the root configs, the generated
     // `WebBuildInfo` object and the bundle variants `sage.server.web` consumes in apps/server.
     alias(libs.plugins.sage.js.app)
+    // The Emscripten WASM emulator builds; configured in the `sageJsEmscripten` block below.
+    alias(libs.plugins.sage.js.emscripten)
     alias(libs.plugins.compose.compiler)
     alias(libs.plugins.compose.multiplatform)
     alias(libs.plugins.metro)
@@ -12,17 +14,68 @@ plugins {
     alias(libs.plugins.kotlin.serialization)
 }
 
+// The emulator worker bundle (`chipbox-worker.js`, built by apps/js-worker) ships inside this app's
+// distributions, because `sage.server.web` serves exactly one browser app's distribution. It is
+// resolved as a variant of apps/js-worker (production for jsBrowserDistribution, development for the
+// development distribution and the dev server), so this project holds no reference to that
+// project's tasks or build directory, and it joins at the distribution Sync, after webpack, so the
+// compile and webpack tasks stay cacheable. The names and attributes match the consumable
+// configurations in apps/js-worker/build.gradle.kts.
+val emulatorWorkerBundleUsage = objects.named<Usage>("chipbox-emulator-worker-bundle")
+val emulatorWorkerBundleFlavour = Attribute.of("net.sigmabeta.chipbox.emulatorWorker.flavour", String::class.java)
+val emulatorWorker = configurations.dependencyScope("emulatorWorker") {
+    description = "The emulator worker project, whose bundles the distributions resolve."
+}
+dependencies {
+    emulatorWorker(projects.apps.jsWorker)
+}
+val emulatorWorkerBundles = listOf("production", "development").associateWith { flavour ->
+    configurations.resolvable("${flavour}EmulatorWorkerBundle") {
+        description = "The $flavour emulator worker bundle, from apps/js-worker."
+        extendsFrom(emulatorWorker.get())
+        attributes {
+            attribute(Usage.USAGE_ATTRIBUTE, emulatorWorkerBundleUsage)
+            attribute(emulatorWorkerBundleFlavour, flavour)
+        }
+    }
+}
+// Only the bundle and its source map: the worker's distribution holds nothing else worth serving.
+val emulatorWorkerFiles = listOf("chipbox-worker.js", "chipbox-worker.js.map")
+tasks.named { it == "jsBrowserDistribution" }.configureEach {
+    (this as Sync).from(emulatorWorkerBundles.getValue("production")) { include(emulatorWorkerFiles) }
+}
+tasks.named { it == "jsBrowserDevelopmentExecutableDistribution" }.configureEach {
+    (this as Sync).from(emulatorWorkerBundles.getValue("development")) { include(emulatorWorkerFiles) }
+}
+// The dev server serves the development worker bundle from its own directory, as sage.js.app does
+// for build-info.js. Captures only a FileCollection and the task, so it is configuration-cache safe.
+tasks.named<org.jetbrains.kotlin.gradle.targets.js.webpack.KotlinWebpack>("jsBrowserDevelopmentRun") {
+    val workerBundle: FileCollection = files(emulatorWorkerBundles.getValue("development"))
+    inputs.files(workerBundle).withPropertyName("emulatorWorkerBundle")
+    doFirst {
+        val devServer = devServerProperty.orNull
+            ?: error("$name has no devServer configuration, so chipbox-worker.js would not be served.")
+        devServer.static(workerBundle.singleFile.absolutePath)
+    }
+}
+
 // Build identity for the browser app. The Settings/About rows read `AppInfo`, which on JS comes from
-// the generated `WebBuildInfo` object (the twin of Android's BuildConfig fields), regenerated on every
-// build from git describe/commit count/branch/short commit/commit time. A checkout without `.git` (the
-// Docker build context, a source tarball) passes the identity in instead: CHIPBOX_BUILD_VERSION,
-// _VERSION_CODE, _BRANCH, _COMMIT, _TIME_MS, else -Pchipbox.build.version, .versionCode, .branch,
-// .commit, .timeMs; without either it falls back to 0.0.0-web / 0 / unknown / unknown.
+// the generated `WebBuildInfo` object (the twin of Android's BuildConfig fields). Its values aren't
+// compiled in: it reads them at runtime from `build-info.js`, which SAGE generates on every build into
+// the distribution and index.html loads before chipbox.js, so the compile and webpack stay cacheable
+// across commits. The version comes from SAGE: the latest git tag's `<tag>.<commits>` name and standard-layout
+// code (platform 3), plus branch/short commit/commit time. A checkout without `.git` (the Docker build
+// context, a source tarball) passes the identity in instead: CHIPBOX_BUILD_VERSION, _VERSION_CODE,
+// _BRANCH, _COMMIT, _TIME_MS, else -Pchipbox.build.version, .versionCode, .branch, .commit, .timeMs;
+// without either it falls back to SAGE's 0.0.0 / 0 and unknown / unknown.
 sageJsApp {
     outputFileName.set("chipbox.js")
     buildInfoPackage.set("net.sigmabeta.chipbox.js")
     overrideEnvironmentPrefix.set("CHIPBOX_BUILD")
     overridePropertyPrefix.set("chipbox.build")
+    // telemetry-config.js: where a published bundle sends Telemetry. Blank, and the app silent, unless
+    // the build was given SAGE_TELEMETRY_BUILD_URL and SAGE_TELEMETRY_BUILD_TOKEN.
+    telemetryEndpoint = true
 }
 
 // Sister to apps/jvm + apps/android, but browser-only. sage.kmp / sage.compose.kmp aren't applied
@@ -35,221 +88,52 @@ sageJsApp {
 // from configuring Kotlin/JS at all (it's incompatible with configure-on-demand). Any apps/js or
 // apps/server bundle task must pass it.
 
-// ---------------------------------------------------------------------------------------------
-// WASM emulator builds (Emscripten). Each chiptune emulator's `cbox/native/<name>` directory
-// has a CMakeLists with an EMSCRIPTEN branch that emits a `.js` loader + `.wasm` blob via
-// emcmake/emmake. Output lands in `build/wasm/<name>/`; the `copyEmulatorWasm` task fans it into
-// `src/jsMain/resources/wasm/` so the webpack bundle ships them at `/wasm/<name>.wasm` runtime.
+// WASM emulator builds (Emscripten), wired by SAGE's `sage.js.emscripten`: per emulator
+// `configure<Dir>Wasm` (emcmake cmake) and `build<Dir>Wasm` (emmake make, build-cached), then
+// `checkEmsdk` and `copyEmulatorWasm`, which fans the `.js` loader + `.wasm` pairs into
+// `src/jsMain/resources/wasm/` so the bundle serves them at `/wasm/<name>.{js,wasm}`. The SDK comes
+// from `-Psage.js.emsdk=/path/to/emsdk`, else `$EMSDK`; a missing SDK fails those tasks when they run,
+// never configuration, so `compileKotlinJs` works without it. Don't add actions (doFirst/doLast) to
+// `build*Wasm`: an action from this script would put the script's class in the cache key, and every
+// edit here would rebuild all nine emulators.
 //
-// emsdk discovery: explicit `-Psage.js.emsdk=/path/to/emsdk` first, then `$EMSDK` env var.
-// Tasks fail at execution (not configuration) if neither is present, so running unrelated tasks
-// (`compileKotlinJs` etc.) on a dev box without emsdk still works. Every WASM-dependent task also
-// depends on `checkEmsdk`, so a bundle build fails up front instead of quietly copying nothing.
-//
-// The validation is inlined into each `doFirst` (rather than calling a script-level helper) because
-// a helper reference captures the Kotlin build script object, which the configuration cache refuses
-// to serialize.
-val emsdkDir: Provider<String> = providers.gradleProperty("sage.js.emsdk")
-    .orElse(providers.environmentVariable("EMSDK"))
-val emsdkMissingMessage =
-    "Emscripten SDK not found. The web bundle needs the WASM emulators: install emsdk and set " +
-        "\$EMSDK, or pass -Psage.js.emsdk=/path/to/emsdk. (Unrelated Kotlin/JS compile tasks still " +
-        "work without it.)"
-
-val wasmResourcesDirPath: String =
-    layout.projectDirectory.dir("src/jsMain/resources/wasm").asFile.absolutePath
-// isolated.rootProject (not rootProject.layout) keeps this root-relative lookup Isolated-Projects-safe.
-val nativeRootDir: String = isolated.rootProject.projectDirectory.dir("cbox/native").asFile.absolutePath
-val wasmBuildRootDir: String = layout.buildDirectory.dir("wasm").get().asFile.absolutePath
-
-// Each emulator that ships a WASM build is one line in `wasm-emulators.txt` (shared with the
-// bundle-verification script so the two cannot drift). The CMakeLists in `cbox/native/<dir>/` must
-// have an `if(EMSCRIPTEN)` branch that produces a target named `chipbox_<output>` (Emscripten
-// emits `.js` + `.wasm` for executable targets). The Kotlin side loads each via a
-// `<Capitalized>Wasm.kt` module-loader file. New emulator → one entry there, one CMake branch, one
-// `<Name>_Web.cpp` wrapper, one `Wasm<Name>Emulator.kt` subclass.
-data class WasmEmulator(val dir: String, val output: String, val displayName: String)
-val wasmEmulators: List<WasmEmulator> = providers
-    .fileContents(layout.projectDirectory.file("wasm-emulators.txt"))
-    .asText.get()
-    .lineSequence()
-    .map(String::trim)
-    .filter { it.isNotEmpty() && !it.startsWith("#") }
-    .map { line ->
-        val fields = line.split('|').map(String::trim)
-        check(fields.size == 3) { "wasm-emulators.txt: expected dir|output|display, got '$line'" }
-        WasmEmulator(fields[0], fields[1], fields[2])
-    }
-    .toList()
-check(wasmEmulators.isNotEmpty()) { "wasm-emulators.txt listed no emulators." }
-
-val checkEmsdk = tasks.register("checkEmsdk") {
-    description = "Fails fast (at execution) when the Emscripten SDK needed for the WASM emulators " +
-        "is missing. The web bundle cannot be assembled without it."
-    group = "wasm"
-    val capturedEmsdk = emsdkDir
-    val missingMessage = emsdkMissingMessage
-    doFirst {
-        val emsdk = capturedEmsdk.orNull ?: error(missingMessage)
-        require(File(emsdk, "emsdk_env.sh").isFile) {
-            "EMSDK=$emsdk does not look like an emsdk checkout (no emsdk_env.sh)."
-        }
-        require(File(emsdk, "upstream/emscripten/emcc").isFile) {
-            "emsdk at $emsdk has no activated compiler (upstream/emscripten/emcc); run " +
-                "`./emsdk install <version> && ./emsdk activate <version>`."
-        }
-    }
-}
-
-val buildTaskNames = wasmEmulators.map { emu ->
-    val cap = emu.dir.replaceFirstChar { it.uppercaseChar() }
-    val srcDir = "$nativeRootDir/${emu.dir}"
-    val buildDir = "$wasmBuildRootDir/${emu.dir}"
-
-    val configureTask = tasks.register<Exec>("configure${cap}Wasm") {
-        description = "Configures the Emscripten WASM build for ${emu.displayName}. Needs " +
-            "\$EMSDK or -Psage.js.emsdk."
-        group = "wasm"
-        dependsOn(checkEmsdk)
-        inputs.file(File(srcDir, "CMakeLists.txt"))
-        // Shared psflib/psf-io sources + their CMakeLists are part of this emulator's build.
-        inputs.file(File("$nativeRootDir/native-common", "CMakeLists.txt"))
-        outputs.file(File(buildDir, "CMakeCache.txt"))
-
-        val capturedEmsdk = emsdkDir
-        val missingMessage = emsdkMissingMessage
-        val buildDirLocal = buildDir
-        val srcDirLocal = srcDir
-        doFirst {
-            val emsdk = capturedEmsdk.orNull ?: error(missingMessage)
-            require(File(emsdk, "emsdk_env.sh").isFile) {
-                "EMSDK=$emsdk does not look like an emsdk checkout (no emsdk_env.sh)."
-            }
-            require(File(emsdk, "upstream/emscripten/emcc").isFile) {
-                "emsdk at $emsdk has no activated compiler (upstream/emscripten/emcc); run " +
-                    "`./emsdk install <version> && ./emsdk activate <version>`."
-            }
-            File(buildDirLocal).mkdirs()
-            val envScript = File(emsdk, "emsdk_env.sh").absolutePath
-            commandLine(
-                "bash",
-                "-c",
-                "source '$envScript' >/dev/null 2>&1 && " +
-                    "emcmake cmake -B '$buildDirLocal' -S '$srcDirLocal' -DCMAKE_BUILD_TYPE=Release",
-            )
-        }
-    }
-
-    val buildTask = tasks.register<Exec>("build${cap}Wasm") {
-        description = "Builds ${emu.output}.wasm + ${emu.output}.js via Emscripten."
-        group = "wasm"
-        dependsOn(configureTask)
-        // Source-tree inputs that should trigger a rebuild. The entire native dir minus the
-        // build dir would be most robust, but per-emulator we only need to retrigger when the
-        // C/C++ sources or the Web wrapper change — Gradle's `inputs.dir` recurses anyway.
-        inputs.dir(srcDir).withPathSensitivity(PathSensitivity.RELATIVE)
-        inputs.dir("$nativeRootDir/native-common").withPathSensitivity(PathSensitivity.RELATIVE)
-        outputs.file(File(buildDir, "${emu.output}.wasm"))
-        outputs.file(File(buildDir, "${emu.output}.js"))
-
-        val capturedEmsdk = emsdkDir
-        val missingMessage = emsdkMissingMessage
-        val buildDirLocal = buildDir
-        doFirst {
-            val emsdk = capturedEmsdk.orNull ?: error(missingMessage)
-            require(File(emsdk, "emsdk_env.sh").isFile) {
-                "EMSDK=$emsdk does not look like an emsdk checkout (no emsdk_env.sh)."
-            }
-            require(File(emsdk, "upstream/emscripten/emcc").isFile) {
-                "emsdk at $emsdk has no activated compiler (upstream/emscripten/emcc); run " +
-                    "`./emsdk install <version> && ./emsdk activate <version>`."
-            }
-            val envScript = File(emsdk, "emsdk_env.sh").absolutePath
-            commandLine(
-                "bash",
-                "-c",
-                "source '$envScript' >/dev/null 2>&1 && emmake make -C '$buildDirLocal' -j",
-            )
-        }
-    }
-
-    buildTask.name
-}
-
-val copyEmulatorWasm = tasks.register<Copy>("copyEmulatorWasm") {
-    description = "Copies every built emulator WASM blob into apps/js resources so webpack " +
-        "bundles them with the JS app (served at /wasm/<name>.{js,wasm} runtime)."
-    group = "wasm"
-    dependsOn(checkEmsdk)
-    dependsOn(buildTaskNames)
-    wasmEmulators.forEach { emu ->
-        from("$wasmBuildRootDir/${emu.dir}") {
-            include("${emu.output}.js", "${emu.output}.wasm")
-        }
-    }
-    into(wasmResourcesDirPath)
-    // A Copy that copied nothing would otherwise succeed silently. This is the last line of
-    // defence behind `checkEmsdk`: the bundle must receive all nine loader/WASM pairs.
-    val expectedFiles = wasmEmulators.flatMap { emu ->
-        listOf("${emu.output}.js", "${emu.output}.wasm")
-    }
-    val targetDir = wasmResourcesDirPath
-    doLast {
-        val missing = expectedFiles.filterNot { File(targetDir, it).isFile }
-        check(missing.isEmpty()) {
-            "Emulator WASM copy incomplete in $targetDir; missing: ${missing.joinToString()}"
-        }
-    }
-}
-
-// Matching (not named) because the Kotlin/JS plugin registers these tasks after this script is
-// evaluated. Order: jsProcessResources → copyEmulatorWasm → the executable sync / webpack tasks.
-// The webpack tasks own the bundle, so they depend on the copy. The executable sync tasks consume
-// the same processed-resource tree but are ALSO in the plain compile graph
-// (`compileProductionExecutableKotlinJs` depends on the sync), so they only `mustRunAfter` the
-// copy: that orders them when a bundle is being built without pulling the WASM/emsdk toolchain
-// into a plain compile.
-tasks.matching {
-    it.name == "jsBrowserProductionWebpack" || it.name == "jsBrowserDevelopmentWebpack"
-}.configureEach {
-    dependsOn(copyEmulatorWasm)
-}
-tasks.matching {
-    it.name == "jsProductionExecutableCompileSync" || it.name == "jsDevelopmentExecutableCompileSync"
-}.configureEach {
-    mustRunAfter(copyEmulatorWasm)
-}
-
-// `jsProcessResources` reads `src/jsMain/resources`, which `copyEmulatorWasm` has just written.
-// Gradle's implicit-dependency validation rejects a task that reads another task's output unless
-// the dependency is declared; a warm local/CI cache can hide this, but a clean image build fails.
-// Declare it only when a bundle/verify task is in the graph, so a plain `compileKotlinJs` still
-// does not pull the emsdk toolchain in.
-val bundleRequested = gradle.startParameter.taskNames.any { requested ->
-    requested.contains("verifyWebBundle") ||
-        requested.contains("Webpack") ||
-        requested.contains("Distribution")
-}
-if (bundleRequested) {
-    tasks.matching { it.name == "jsProcessResources" }.configureEach {
-        dependsOn(copyEmulatorWasm)
-    }
+// Each emulator is one `dir|output|display` line in `wasm-emulators.txt` (shared with
+// scripts/ci/verify-web-bundle.sh so the two cannot drift). The CMakeLists in `cbox/native/<dir>/`
+// must have an `if(EMSCRIPTEN)` branch producing a target named `<output>`. New emulator → one entry
+// there, one CMake branch, one `<Name>_Web.cpp` wrapper, one `Wasm<Name>Emulator.kt` subclass.
+sageJsEmscripten {
+    // isolated.rootProject (not rootProject.layout) keeps these root-relative lookups Isolated-Projects-safe.
+    nativeRoot.set(isolated.rootProject.projectDirectory.dir("cbox/native"))
+    // The shared psflib/psf-io sources are part of every emulator's build.
+    sharedSources.from(isolated.rootProject.projectDirectory.dir("cbox/native/native-common"))
+    // The pinned emsdk version: a compiler bump invalidates every cache entry.
+    sdkVersionFile.set(isolated.rootProject.projectDirectory.file("docker/emsdk-version"))
+    // `verifyWebBundle` (below) builds the bundle too, so requesting it must also make
+    // jsProcessResources wait for copyEmulatorWasm. This extends SAGE's defaults, which cover the
+    // webpack, distribution and dev server tasks.
+    bundleTaskNameParts.add("verifyWebBundle")
+    modulesFrom(layout.projectDirectory.file("wasm-emulators.txt"))
 }
 
 // Assert the *distribution* (not just the source resources) contains all nine loader/WASM pairs
 // plus the app entry points. Runs as a normal Gradle task and mirrors
 // scripts/ci/verify-web-bundle.sh, which CI/Docker invoke directly.
 tasks.register("verifyWebBundle") {
-    description = "Asserts the production web bundle contains index.html, chipbox.js, and all " +
-        "nine emulator loader/WASM pairs."
+    description = "Asserts the production web bundle contains index.html, chipbox.js, build-info.js, " +
+        "telemetry-config.js, the emulator worker bundle chipbox-worker.js (without Skiko), and " +
+        "all nine emulator loader/WASM pairs."
     group = "verification"
     dependsOn("jsBrowserDistribution")
     val distDir = layout.buildDirectory.dir("dist/js/productionExecutable")
-    val emulatorCount = wasmEmulators.size
+    val emulators = sageJsEmscripten.modules.toList()
+    val emulatorCount = emulators.size
     val requiredFiles = buildList {
         add("index.html")
         add("chipbox.js")
-        wasmEmulators.forEach {
+        add("build-info.js")
+        add("telemetry-config.js")
+        add("chipbox-worker.js")
+        emulators.forEach {
             add("wasm/${it.output}.js")
             add("wasm/${it.output}.wasm")
         }
@@ -258,7 +142,14 @@ tasks.register("verifyWebBundle") {
         val dir = distDir.get().asFile
         val missing = requiredFiles.filterNot { File(dir, it).isFile }
         check(missing.isEmpty()) { "Web bundle at $dir is missing: ${missing.joinToString()}" }
-        logger.lifecycle("Web bundle OK: index.html + chipbox.js + $emulatorCount loader/WASM pairs.")
+        val worker = File(dir, "chipbox-worker.js")
+        check(!worker.readText().contains("skiko", ignoreCase = true)) {
+            "chipbox-worker.js contains Skiko; the emulator worker bundle must stay free of Compose/Skiko"
+        }
+        logger.lifecycle(
+            "Web bundle OK: index.html + chipbox.js + build-info.js + telemetry-config.js + chipbox-worker.js + " +
+                "$emulatorCount loader/WASM pairs.",
+        )
     }
 }
 
@@ -275,6 +166,7 @@ kotlin {
                 implementation(projects.cbox.common.strings.real)
                 implementation(projects.cbox.common.strings.api)
                 implementation(libs.sage.common.ui.strings)
+                implementation(libs.sage.common.ui.stringResources)
 
                 // Library data comes from the chipbox-server JSON API via RemoteRepository (see
                 // jsMain/.../repository/RemoteRepository.kt). The other fakes stay because the
@@ -309,6 +201,8 @@ kotlin {
                 implementation(projects.cbox.common.player.persistence.api)
                 implementation(projects.cbox.common.player.persistence.real)
                 implementation(projects.cbox.common.player.emulators.api)
+                // The WASM emulators and their module loader, shared with the emulator worker.
+                implementation(projects.cbox.web.emulators)
                 implementation(projects.cbox.common.player.buffer.api)
                 implementation(projects.cbox.common.player.buffer.real)
                 implementation(projects.cbox.common.player.generator.real)
@@ -319,11 +213,13 @@ kotlin {
                 implementation(projects.cbox.common.player.resampler.real)
                 implementation(projects.cbox.common.settings.api)
                 implementation(projects.cbox.common.settings.real)
+                implementation(libs.sage.common.settings.general)
                 implementation(projects.cbox.common.notif.api)
                 implementation(projects.cbox.common.notif.real)
-                implementation(projects.cbox.common.crash.api)
+                implementation(libs.sage.common.crash)
                 implementation(projects.cbox.common.debug.api)
                 implementation(projects.cbox.common.debug.real)
+                implementation(libs.sage.common.debug)
                 // sage's `Storage` interface — SAGE's `LocalStorageStorage` implements it for the
                 // browser so the commonMain `RealChipboxSettingsManager` / `RealDebugSettingsManager`
                 // drop in unchanged. Persistence is `window.localStorage`.
@@ -367,6 +263,8 @@ kotlin {
                 implementation(libs.sage.common.viewmodel.factory)
                 implementation(libs.sage.common.coroutines.bindings)
                 implementation(libs.sage.common.analytics)
+                // Telemetry, minus the browser's own parts (WebTelemetryBindings).
+                implementation(projects.cbox.common.telemetry)
                 implementation(libs.sage.common.logging)
                 implementation(libs.sage.common.appinfo)
                 implementation(libs.sage.common.ui.perfCompose)
@@ -385,7 +283,7 @@ kotlin {
                 // FakeFileSystem construction). `os-browserify` is the canonical empty-ish stub
                 // — provides tmpdir/homedir/platform/EOL with browser-safe defaults. Wired into
                 // the webpack `resolve.fallback.os` in `webpack.config.d/okio-node-polyfills.js`.
-                implementation(npm("os-browserify", "0.3.0"))
+                npm("os-browserify", "0.3.0")
 
                 // Ktor JS HTTP client + JSON content negotiation — RemoteRepository fans every
                 // Repository call out to GET/POST/DELETE against chipbox-server. The same client

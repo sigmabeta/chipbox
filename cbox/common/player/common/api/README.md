@@ -21,9 +21,29 @@ common language. It is a pure types/utilities module: there is **no** matching
   `CHANNELS_STEREO`/`BYTES_PER_FRAME`/`SHORTS_PER_FRAME` constants and small
   `ShortArray`/`Long`/`Int` extensions). "Frame" = one stereo time slice;
   "sample" = one channel value.
-- **Silence detection** — `SilenceDetection.kt` (`SILENCE_THRESHOLD_AMPLITUDE`,
-  `isBufferSilent`, `firstAudibleFrame`, `maxAmplitude`) for trimming the run of
-  silence many rips open with.
+- **Silence detection & shared rule** — `SilenceDetection.kt`
+  (`SILENCE_THRESHOLD_AMPLITUDE`, `isBufferSilent`, `firstAudibleFrame`,
+  `lastAudibleFrame`, `maxAmplitude`) for detecting digital silence, and
+  `SilenceRule.kt` (`SilenceTracker`, `SilenceDecision`, `NO_AUDIO_ERROR_MESSAGE`):
+  the one "5 s of continuous digital silence means no more audio" rule. It counts
+  true continuous silence (the silent edges of audible buffers too), so verdicts
+  don't depend on buffer size. The cache writer applies all of it (no-audio abort
+  and trailing cut), the generator the leading abort, host-bench's uncached drain
+  mirrors the writer.
+- **Cache commit rule** — `RenderCommitGate.kt` (`RenderCommitGate`,
+  `RenderCommit`): what the PCM cache writer commits for each rendered buffer —
+  `SilenceTracker` decisions turned into frames to write (held silence written
+  back as zeros, trimmed tails dropped) plus the running EBU R 128 measurement,
+  trimming before measuring. Shared so the in-process writer and the web app's
+  emulator worker commit identical files. `RenderStop.kt` (`renderStopError`)
+  is the shared end-of-render rule: a core that stops producing frames with no
+  error, not over and with no audio committed yet fails with
+  `NO_AUDIO_ERROR_MESSAGE` instead of sealing an empty cache entry; a declared
+  end or a stop after committed audio finishes normally.
+- **Playback errors** — `PlaybackError.kt` (`PlaybackErrorReason`, `PlaybackError`):
+  a failure's user-facing reason plus its diagnostic `detail` for logs. The player
+  never carries user-facing wording; the UI resolves the reason through the
+  director API's `playbackErrorStringId`.
 - **Loudness measurement** — `EbuR128.kt` (BS.1770-4 / EBU R 128 integrated
   loudness in LUFS and 4× oversampled true peak in dBTP; internal `Biquad` and
   `TruePeak` helpers). One instance per measurement, not thread-safe.
@@ -31,10 +51,12 @@ common language. It is a pure types/utilities module: there is **no** matching
   `NORMALIZATION_TRUE_PEAK_CEILING_DBTP`, `normalizationGain` — the single
   source of truth for loudness gain, shared by the report log and the speaker).
 - **Volume application** — `VolumeProcessor.kt` (in-place fade-out + keyed,
-  smoothed gain registry for duck/master/normalization) and `VolumeDebugInfo.kt`
-  (its observational snapshot).
+  smoothed gain registry for duck/master/normalization; the ramp, per-frame
+  application and 16-bit clamp are SAGE's `GainProcessor`, with the fade-out
+  passed in as a `FrameEnvelope`) and `VolumeDebugInfo.kt` (its observational
+  snapshot).
 - **Timeouts** — `PlaybackTimeouts.kt` (`STALL_TIMEOUT_MS` — the one patience
-  knob shared by the director's stall guard and the generator's silence abort).
+  knob shared by the director's stall guard and the `SilenceTracker` rule).
 
 ## Why depend on this module
 
@@ -44,8 +66,9 @@ vocabulary: the director consumes `Session`/`SessionType`/`RepeatMode` and
 and silence helpers, the cache integrates `EbuR128` during render-ahead, and the
 speaker applies `VolumeProcessor` + `normalizationGain`. It is a leaf `:api` with
 no `:real`/`:di` of its own — the types and utilities are used directly, so
-there's nothing to wire. Its only dependency is `sage.common.logging`
-(`VolumeProcessor` takes a `Hatchet`).
+there's nothing to wire. Its dependencies are `sage.common.logging`
+(`VolumeProcessor` takes a `Hatchet`) and SAGE's `:common:audio:gain`
+(`VolumeProcessor`'s gain stage).
 
 ## Using it
 
@@ -72,5 +95,6 @@ volume.process(buffer, sampleRate, inputStartMillis, fadeStartMillis, fadeLength
 - **Plugin:** `sage.kmp` + `sage.kmp.js`
 - **Targets:** Android + JVM; JS (Node) when built with `-Psage.js`
 - **Source set:** `commonMain`
-- **SAGE/module dependencies:** `sage.common.logging` (`api`); none on other
-  project modules (leaf within the pipeline)
+- **SAGE/module dependencies:** `sage.common.logging` (`api`),
+  `sage.common.audio.gain` (`implementation`); none on other project modules
+  (leaf within the pipeline)

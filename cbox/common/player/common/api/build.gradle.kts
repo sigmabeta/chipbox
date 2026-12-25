@@ -12,6 +12,8 @@ kotlin {
         named("commonMain") {
             dependencies {
                 api(libs.sage.common.logging)
+                // VolumeProcessor's ramp, per-frame application and 16-bit clamp.
+                implementation(libs.sage.common.audio.gain)
             }
         }
 

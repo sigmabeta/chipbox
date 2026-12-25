@@ -13,7 +13,8 @@ import net.sigmabeta.sage.ui.StringProvider
 
 @ContributesIntoMap(AppScope::class, binding = binding<ViewModel>())
 @ViewModelKey
-class ErrorLogViewModel @Inject constructor(
+@Inject
+class ErrorLogViewModel(
     stringProvider: StringProvider,
     hatchet: Hatchet,
 ) : ChipboxListViewModel<ErrorLogState>(

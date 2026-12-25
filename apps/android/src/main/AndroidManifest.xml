@@ -11,23 +11,36 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
 
-    <!-- For Crashlytics -->
+    <!-- Telemetry only: the library and its artwork are on the device. A build without an endpoint sends nothing. -->
     <uses-permission android:name="android.permission.INTERNET"/>
 
     <application
-        android:label="@string/app_name"
+        android:label="${appLabel}"
         android:icon="@mipmap/ic_launcher"
+        android:roundIcon="@mipmap/ic_launcher_round"
         android:name=".ChipboxApplication"
         android:supportsRtl="true"
         android:theme="@style/Theme.Chipbox.Starting">
 
         <activity
             android:name=".MainActivity"
-            android:label="@string/app_name"
-            android:exported="true">
+            android:configChanges="allKnown"
+            android:exported="true"
+            android:launchMode="singleTop">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <!--
+                Native deep links: chipbox://<route>, where the authority is the route's first
+                segment (chipbox://game/42). `:cbox:common:webroutes`' ChipboxDeepLink decides
+                whether a URI names an app destination, so this filter only claims the scheme.
+            -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="chipbox" />
             </intent-filter>
         </activity>
 

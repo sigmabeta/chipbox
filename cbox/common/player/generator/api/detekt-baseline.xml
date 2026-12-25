@@ -2,11 +2,11 @@
 <SmellBaseline>
   <ManuallySuppressedIssues/>
   <CurrentIssues>
-    <ID>LongMethod:BaseGenerator.kt$BaseGenerator$private suspend fun loop()</ID>
-    <ID>LoopWithTooManyJumpStatements:BaseGenerator.kt$BaseGenerator$while</ID>
-    <ID>NestedBlockDepth:BaseGenerator.kt$BaseGenerator$private suspend fun loop()</ID>
-    <ID>ReturnCount:BaseGenerator.kt$BaseGenerator$private suspend fun loadNextTrack(trackId: Long?): String?</ID>
-    <ID>TooGenericExceptionCaught:BaseGenerator.kt$BaseGenerator$e: Throwable</ID>
-    <ID>TooGenericExceptionCaught:BaseGenerator.kt$BaseGenerator$t: Throwable</ID>
+    <ID>LongMethod:BaseGenerator.kt:BaseGenerator$private suspend fun loop</ID>
+    <ID>LoopWithTooManyJumpStatements:BaseGenerator.kt:BaseGenerator$while</ID>
+    <ID>NestedBlockDepth:BaseGenerator.kt:BaseGenerator$private suspend fun loop</ID>
+    <ID>ReturnCount:BaseGenerator.kt:BaseGenerator$private suspend fun loadNextTrack: String?</ID>
+    <ID>TooGenericExceptionCaught:BaseGenerator.kt:BaseGenerator$e: Throwable</ID>
+    <ID>TooGenericExceptionCaught:BaseGenerator.kt:BaseGenerator$t: Throwable</ID>
   </CurrentIssues>
 </SmellBaseline>

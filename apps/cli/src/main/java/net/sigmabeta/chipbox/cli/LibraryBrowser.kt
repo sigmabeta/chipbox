@@ -2,17 +2,25 @@ package net.sigmabeta.chipbox.cli
 
 import com.github.ajalt.mordant.input.interactiveSelectList
 import com.github.ajalt.mordant.terminal.Terminal
+import net.sigmabeta.chipbox.strings.api.ChipboxStringId
+import net.sigmabeta.sage.tui.TuiListItem
+import net.sigmabeta.sage.tui.TuiListState
+import net.sigmabeta.sage.tui.TuiStringId
+import net.sigmabeta.sage.ui.StringProvider
 
 /**
  * Mordant-driven menu navigator over a tree of [MenuNode]s. A node with children opens a new
  * screen; a node with an [MenuNode.onSelect] action runs it (and may end navigation); a plain leaf
  * does nothing. Back / q / Esc returns one level — at the top level it returns to the caller.
  */
-class LibraryBrowser(private val terminal: Terminal) {
+class LibraryBrowser(
+    private val terminal: Terminal,
+    private val strings: StringProvider = cliStringProvider,
+) {
     fun browse(
         root: List<MenuNode>,
-        title: String = LIBRARY_TITLE,
-        exitLabel: String = QUIT_ROW,
+        title: String = strings.getString(ChipboxStringId.CLI_LIBRARY_TITLE),
+        exitLabel: String = strings.getString(ChipboxStringId.CLI_LIBRARY_QUIT),
     ) = showMenu(title, root, exitLabel)
 
     private fun showMenu(title: String, nodes: List<MenuNode>, exitRow: String) {
@@ -35,7 +43,7 @@ class LibraryBrowser(private val terminal: Terminal) {
         val action = node?.onSelect
         if (action != null) return action()
         val children = node?.children
-        if (children != null) showMenu(node.label, children(), BACK_ROW)
+        if (children != null) showMenu(node.label, children(), strings.getString(TuiStringId.BACK))
         return false
     }
 
@@ -43,19 +51,38 @@ class LibraryBrowser(private val terminal: Terminal) {
     // the remainder rather than overflowing the screen.
     private fun buildRows(exitRow: String, labels: List<String>): List<String> {
         val maxItems = (terminal.size.height - RESERVED_ROWS).coerceAtLeast(MIN_VISIBLE_ITEMS)
-        val shown = labels.take(maxItems)
-        val overflow = labels.size - shown.size
-        val moreNote = if (overflow > 0) "… $overflow more not shown" else null
-        return listOf(exitRow) + shown + listOfNotNull(moreNote)
+        return libraryRows(exitRow, labels, maxItems, strings)
     }
 
     private companion object {
-        const val LIBRARY_TITLE = "Chipbox library"
-        const val QUIT_ROW = "Quit"
-        const val BACK_ROW = "← Back"
         const val RESERVED_ROWS = 6
         const val MIN_VISIBLE_ITEMS = 5
     }
+}
+
+/**
+ * Builds one browser screen's rows: the exit row, the first page of [labels] for a window of
+ * [maxItems] rows (SAGE's shared [TuiListState] page window), and an app-styled overflow note when
+ * the remainder does not fit.
+ */
+internal fun libraryRows(
+    exitRow: String,
+    labels: List<String>,
+    maxItems: Int,
+    strings: StringProvider,
+): List<String> {
+    val state = TuiListState(
+        items = labels.mapIndexed { index, label -> TuiListItem(id = index.toString(), label = label) },
+        pageSize = maxItems,
+    )
+    val shown = state.visible().map { it.label }
+    val overflow = state.filtered().size - shown.size
+    val moreNote = if (overflow > 0) {
+        strings.getStringOneInt(ChipboxStringId.CLI_LIBRARY_MORE_ITEMS, overflow)
+    } else {
+        null
+    }
+    return listOf(exitRow) + shown + listOfNotNull(moreNote)
 }
 
 /**

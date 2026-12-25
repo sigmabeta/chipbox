@@ -2,7 +2,7 @@
 <SmellBaseline>
   <ManuallySuppressedIssues/>
   <CurrentIssues>
-    <ID>ReturnCount:RealPlaybackSessionPersister.kt$RealPlaybackSessionPersister$override fun snapshotNow(teardown: Boolean)</ID>
-    <ID>TooGenericExceptionCaught:RealPlaybackSessionPersister.kt$RealPlaybackSessionPersister$t: Throwable</ID>
+    <ID>ReturnCount:RealPlaybackSessionPersister.kt:RealPlaybackSessionPersister$override fun snapshotNow</ID>
+    <ID>TooGenericExceptionCaught:RealPlaybackSessionPersister.kt:RealPlaybackSessionPersister$t: Throwable</ID>
   </CurrentIssues>
 </SmellBaseline>

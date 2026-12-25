@@ -9,7 +9,7 @@ import coil3.size.Dimension
 import coil3.util.Logger
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.js.Js
-import net.sigmabeta.sage.analytics.Analytics
+import net.sigmabeta.sage.analytics.NoopAnalytics
 import net.sigmabeta.sage.components.GridImageSize
 import net.sigmabeta.sage.images.coil.HatchetCoilLogger
 import net.sigmabeta.sage.logging.Hatchet
@@ -32,7 +32,6 @@ fun buildWebImageLoader(
     context: PlatformContext,
     baseUrl: String,
     hatchet: Hatchet,
-    analytics: Analytics,
 ): ImageLoader =
     ImageLoader.Builder(context)
         .components {
@@ -40,8 +39,9 @@ fun buildWebImageLoader(
             add(KtorNetworkFetcherFactory(httpClient = { HttpClient(Js) }))
         }
         // Warn, not Verbose: Coil logs every cache check and pipeline stage at Verbose, which piles up
-        // visibly in the console during grid scroll. Failures still reach Hatchet and Analytics.
-        .logger(HatchetCoilLogger(hatchet, analytics, minLevel = Logger.Level.Warn))
+        // visibly in the console during grid scroll. Failures still reach Hatchet, never Analytics:
+        // its only reporter would send the error's text off the device.
+        .logger(HatchetCoilLogger(hatchet, NoopAnalytics(hatchet), minLevel = Logger.Level.Warn))
         .build()
 
 /**

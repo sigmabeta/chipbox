@@ -35,12 +35,15 @@ This is a large module; files are grouped by role.
   `ChipboxListEntry`). `HomeViewModel` also handles SAGE's
   `SageAction.NotifClearClicked` by removing the notification from `NotifManager`.
 - **Module abstraction** (in `:api`) — `module/HomeModule.kt`: the `HomeModule` interface
-  (`id`, `priority`, `showHeader`, `state(): Flow<LCE<HomeModuleSection>>`) and
+  (`id`, `priority`, `showHeader`, `state(): Flow<LCE<HomeModuleSection>>`, and
+  `onAction(action)`, which `HomeViewModel` calls with every action it handles) and
   the `HomeModuleSection` row type (title + pre-built `ListModel`s).
 - **Card modules** — `modules/*HomeModule.kt`, one `HomeModule` per Home row,
   ordered by `priority`: `NotifHomeModule` (-100, the in-app notification /
   error-message row backed by `NotifManager`; hidden when empty),
-  `NowPlayingHomeModule` (0, headerless hero card),
+  `NowPlayingHomeModule` (0, headerless hero card; takes every playback tick only
+  while the card is on screen, from its appear/disappear actions, and otherwise
+  rebuilds only on a track or play-state change),
   `ScanStatusHomeModule` (50, live scan-progress card off the `Scanner` flows,
   throttled to the injected `module/ScanRefreshInterval` — app graphs pass the
   production cadence, the UI-test graph passes `0` to disable the `sample` throttle
@@ -64,8 +67,9 @@ This is a large module; files are grouped by role.
 ## Why depend on this module
 
 The app (`apps/android`, `apps/jvm`) depends on `:features:home:real` so the Home
-screen and its ViewModel get contributed into the `AppScope` graph and can be
-rendered by `ChipboxScreens.screenFor(Home)`. To merely *navigate* to Home,
+screen and its ViewModel get contributed into the `AppScope` graph and are rendered
+by the shell's Home tab, which Home selects through `tabKeyFor` (Home is a tab root,
+not a screen: `ChipboxScreens.screenFor(Home)` throws). To merely *navigate* to Home,
 depend on `:features:home:api` instead — `:real` `api`-exposes `:api`, so it pulls
 the route key along transitively. Adding a new Home card means adding a
 `HomeModule` here and binding it in `HomeModuleBindings`; nothing else needs to

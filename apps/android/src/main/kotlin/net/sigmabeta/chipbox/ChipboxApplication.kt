@@ -7,6 +7,9 @@ import net.sigmabeta.chipbox.artworkprovider.api.ArtworkProviderGraph
 import net.sigmabeta.chipbox.artworkprovider.api.ArtworkUris
 import net.sigmabeta.chipbox.di.ChipboxAppGraph
 import net.sigmabeta.chipbox.services.api.ChipboxServiceGraph
+import net.sigmabeta.chipbox.telemetry.startTelemetry
+import net.sigmabeta.sage.appinfo.readAppInfo
+import net.sigmabeta.sage.telemetry.androidTelemetryEndpoint
 import net.sigmabeta.sage.ui.perf.isPerfMeasurementEnabled
 
 class ChipboxApplication :
@@ -28,12 +31,13 @@ class ChipboxApplication :
         // so release composition is not paying for two System.nanoTime() calls per item.
         // (Was a compile-time `BuildConfig.DEBUG` const-fold pre-M9 — AGP 9's KMP Android
         // Library DSL doesn't expose buildConfig generation, so it's a runtime toggle now.)
-        isPerfMeasurementEnabled = BuildConfig.DEBUG
+        isPerfMeasurementEnabled = BuildFlags.DEBUG
 
-        // Install the fatal-exception handler as early as possible so a crash during startup is
-        // still serialized. Touching appGraph here forces the lazy graph to build now, which is
-        // fine — onCreate runs once and the graph is reused by every later Activity/Service.
-        appGraph.crashReporter.install()
+        // Before anything reads or writes them.
+        moveTelemetryFilesOutOfBackup(filesDir, noBackupFilesDir)
+        // As early as possible, so that a crash while the app starts is kept too. Touching appGraph
+        // forces the lazy graph to build now, which is fine: every later Activity and Service reuses it.
+        appGraph.startTelemetry()
 
         // Watch for scan failures for the process's life so they show up as Home notifications.
         appGraph.scanFailureNotifRecorder.observe()
@@ -55,7 +59,11 @@ class ChipboxApplication :
      * that take `Context` get the Context from `provideAppContext`.
      */
     val appGraph: ChipboxAppGraph by lazy {
-        createGraphFactory<ChipboxAppGraph.Factory>().create(this)
+        createGraphFactory<ChipboxAppGraph.Factory>().create(
+            application = this,
+            appInfo = readAppInfo(this, isDebug = BuildFlags.DEBUG),
+            telemetryEndpoint = androidTelemetryEndpoint(this),
+        )
     }
 
     // ArtworkProvider + ChipboxPlaybackService live in cbox/* modules and can't see
@@ -68,4 +76,5 @@ class ChipboxApplication :
     override fun hatchet() = appGraph.hatchet
     override fun playbackSessionPersister() = appGraph.playbackSessionPersister
     override fun playbackHistoryRecorder() = appGraph.playbackHistoryRecorder
+    override fun stringProvider() = appGraph.stringProvider
 }

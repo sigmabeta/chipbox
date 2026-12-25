@@ -8,6 +8,7 @@ import net.sigmabeta.chipbox.coverart.COVER_ART_TTL_DAYS
 import net.sigmabeta.chipbox.coverart.CoverLookup
 import net.sigmabeta.chipbox.models.Platform
 import okio.FileSystem
+import okio.IOException
 import okio.Path
 
 /**
@@ -53,7 +54,12 @@ class IgdbLinkFile(private val fileSystem: FileSystem) {
     ) {
         val body = bodyLines(title, platforms, match)
         for (folder in folders) {
-            runCatching { writeOne(folder / FILE_NAME, body, refreshDate, now) }
+            // A folder we cannot write to (read-only, gone) is skipped; the others still get the
+            // descriptor and the cover download is unaffected.
+            try {
+                writeOne(folder / FILE_NAME, body, refreshDate, now)
+            } catch (_: IOException) {
+            }
         }
     }
 

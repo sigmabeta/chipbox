@@ -6,15 +6,16 @@ import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.binding
 import dev.zacsweers.metrox.viewmodel.ViewModelKey
 import net.sigmabeta.chipbox.common.ui.list.api.ChipboxListViewModel
-import net.sigmabeta.chipbox.crash.CrashReportStore
 import net.sigmabeta.sage.appcomm.SageAction
+import net.sigmabeta.sage.crash.CrashReportStore
 import net.sigmabeta.sage.di.AppScope
 import net.sigmabeta.sage.logging.Hatchet
 import net.sigmabeta.sage.ui.StringProvider
 
 @ContributesIntoMap(AppScope::class, binding = binding<ViewModel>())
 @ViewModelKey
-class CrashLogViewModel @Inject constructor(
+@Inject
+class CrashLogViewModel(
     stringProvider: StringProvider,
     hatchet: Hatchet,
     crashReportStore: CrashReportStore,

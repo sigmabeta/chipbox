@@ -12,7 +12,24 @@
 # NO AUTHENTICATION. This image is for loopback or a trusted-LAN deployment only. It must not be
 # published to a registry or exposed to the internet until an auth story exists (ADR-0003).
 #
-# Build prerequisites: the sage submodule must be checked out — this is a Gradle build input:
+# One Dockerfile, two targets that differ only in where /opt/chipbox comes from (SAGE's
+# .github/README.md, "The web image: build once"):
+#
+#   runtime  the last stage, so the default target. Builds from source in the `build` stage.
+#            Release images, and anyone building with no setup (the commands above).
+#   smoke    copies a server distribution built outside Docker, passed as the `dist` build
+#            context. Never compiles; BuildKit does not start the `build` stage. CI's web job
+#            (SAGE's web workflow) builds it from the runner's installDist:
+#              docker build --target smoke \
+#                --build-context dist=apps/server/build/install/chipbox-server -t chipbox-server:ci .
+#
+# Both finish on `runtime-base`, which holds everything the running image needs besides the
+# distribution; `smoke` and `runtime` are one COPY each, so the image CI smokes is the image a
+# release ships. The image-contents check (server jar carries index.html + all nine WASM pairs)
+# lives in scripts/ci/web-image-smoke.sh, which CI and the release job run against the image.
+#
+# Build prerequisites for the default target: the sage submodule must be checked out — it is a
+# Gradle build input:
 #   git submodule update --init --recursive
 #
 # Toolchain pins live in docker/{node,yarn,emsdk}-version (shared with the CI web job). Every base
@@ -24,17 +41,17 @@
 #
 # Multi-arch: the expensive, architecture-independent half (Kotlin/JS + all nine Emscripten builds)
 # plus the server distribution runs once on $BUILDPLATFORM, so Gradle and emsdk never run under
-# QEMU. Only the runtime stage is per-arch (JRE + distribution copy). The server ships no native
+# QEMU. Only runtime-base and the distribution copy are per-arch. The server ships no native
 # library — scanning is pure Kotlin — so there is no per-arch native build.
 
 # ---------------------------------------------------------------------------------------------
-# web: Kotlin/JS bundle + Emscripten emulators + server distribution.
+# build: the release path only. Kotlin/JS bundle + Emscripten emulators + server distribution.
 # Runs on the build platform (BUILDPLATFORM): Kotlin/JS and emsdk are architecture-independent, so
 # a multi-arch build must not run this expensive stage under QEMU.
 # ---------------------------------------------------------------------------------------------
-FROM --platform=$BUILDPLATFORM eclipse-temurin:21-jdk-jammy@sha256:742daacb9316be4b6fc60258f6e4ac2a11882f6c597373c92290a57bfad0d2e0 AS web
+FROM --platform=$BUILDPLATFORM eclipse-temurin:25-jdk-jammy@sha256:511b1bc3d37a73f53a66a5bb38f15ec4564214eb4db3ecc3dad364352e7429e5 AS build
 
-ARG NODE_VERSION=22.14.0
+ARG NODE_VERSION=22.23.5
 ARG YARN_VERSION=1.22.22
 ARG EMSDK_VERSION=4.0.7
 
@@ -46,6 +63,13 @@ ARG CHIPBOX_BUILD_VERSION_CODE=""
 ARG CHIPBOX_BUILD_COMMIT=""
 ARG CHIPBOX_BUILD_BRANCH=""
 ARG CHIPBOX_BUILD_TIME_MS=""
+
+# Telemetry endpoint and write token for the browser app's telemetry-config.js. Release CI passes
+# them; empty locally and in PR builds, which ships a bundle that sends nothing. They only reach the
+# build stage: the runtime image carries the generated script, not the build args. The token is
+# write-only and is public by design once served to browsers.
+ARG SAGE_TELEMETRY_BUILD_URL=""
+ARG SAGE_TELEMETRY_BUILD_TOKEN=""
 
 SHELL ["/bin/bash", "-c"]
 
@@ -68,13 +92,15 @@ RUN set -eux; \
     npm install -g "yarn@${YARN_VERSION}"; \
     node --version; yarn --version
 
-# emsdk: pinned tag, installed + activated once in the image.
+# emsdk: pinned tag, installed + activated once in the image, with the zlib port prebuilt because
+# vgm's CMake configure needs it (see scripts/ci/install-emsdk.sh).
 RUN set -eux; \
     git clone --depth 1 --branch "${EMSDK_VERSION}" \
         https://github.com/emscripten-core/emsdk.git /opt/emsdk; \
     /opt/emsdk/emsdk install "${EMSDK_VERSION}"; \
     /opt/emsdk/emsdk activate "${EMSDK_VERSION}"; \
-    test -x /opt/emsdk/upstream/emscripten/emcc
+    test -x /opt/emsdk/upstream/emscripten/emcc; \
+    /opt/emsdk/upstream/emscripten/embuilder build zlib
 ENV EMSDK=/opt/emsdk
 
 WORKDIR /src
@@ -84,7 +110,7 @@ RUN test -f sage/settings.gradle.kts \
     || { echo "sage submodule missing in build context; run: git submodule update --init --recursive" >&2; exit 1; }
 
 # The Gradle build reads these pins too: the CI job builds the same emsdk, and the bundle assertion
-# below is the same script CI runs. -Pchipbox.skipNative keeps the web stage free of an Android SDK
+# below is the same script CI runs. -Pchipbox.skipNative keeps the build stage free of an Android SDK
 # (the server distribution ships no host native library).
 # The Gradle WASM tasks source $EMSDK/emsdk_env.sh in their own subshells, so the image's PATH
 # keeps the pinned Node 22 (emsdk's bundled Node must not shadow it).
@@ -100,58 +126,25 @@ RUN ./gradlew \
 RUN scripts/ci/verify-web-bundle.sh
 
 # ---------------------------------------------------------------------------------------------
-# runtime: JRE 21 (Ubuntu/glibc). Explicit $TARGETPLATFORM so the JRE matches every single- and
-# multi-arch build.
+# runtime-base: everything both targets share; no distribution yet. JRE 25 (Ubuntu/glibc).
+# Explicit $TARGETPLATFORM so the JRE matches every single- and multi-arch build.
 # ---------------------------------------------------------------------------------------------
-FROM --platform=$TARGETPLATFORM eclipse-temurin:21-jre-jammy@sha256:affcab5356e1270ac35d2361ee83135af2f03e8d580eca78a6d5d6fdbf048db0 AS runtime
+FROM --platform=$TARGETPLATFORM eclipse-temurin:25-jre-jammy@sha256:61902da0fe68cdaaf5f17c467b2caefad3fe5c82c8de7bc5a994b6d3cb32c9d0 AS runtime-base
 
 LABEL org.opencontainers.image.title="chipbox-server" \
       org.opencontainers.image.description="Chipbox self-hosted web client. NO AUTHENTICATION: loopback or trusted LAN only." \
       net.sigmabeta.chipbox.auth="none" \
       net.sigmabeta.chipbox.intended-use="loopback-or-trusted-lan-only"
 
-# curl is the healthcheck; unzip exists only for the build-time contents assertion below and is
-# purged in the same layer. /music is intentionally not writable (mount it read-only); /data is the
+# curl is the healthcheck. /music is intentionally not writable (mount it read-only); /data is the
 # persistent DB + RSN extraction work dir and must be writable by uid 10001.
-RUN apt-get update && apt-get install -y --no-install-recommends curl unzip \
+RUN apt-get update && apt-get install -y --no-install-recommends curl \
     && rm -rf /var/lib/apt/lists/* \
     && groupadd --gid 10001 chipbox \
     && useradd --uid 10001 --gid chipbox --home-dir /data --no-create-home \
         --shell /usr/sbin/nologin chipbox \
     && mkdir -p /opt/chipbox /data /music \
     && chown chipbox:chipbox /data
-
-COPY --from=web /src/apps/server/build/install/chipbox-server /opt/chipbox
-# The canonical nine-emulator list (also consumed by the bundle assertion and the smoke script).
-COPY --from=web /src/apps/js/wasm-emulators.txt /tmp/wasm-emulators.txt
-
-# Build-time proof that this architecture's image is deployable: the server jar actually carries
-# index.html + every WASM loader/WASM pair (the web stage asserted the bundle on disk; this asserts
-# what installDist packaged).
-RUN set -eux; \
-    jar=""; \
-    for candidate in /opt/chipbox/lib/*.jar; do \
-        if unzip -l "$candidate" 2>/dev/null | grep -q 'static/index.html'; then jar="$candidate"; break; fi; \
-    done; \
-    test -n "$jar"; \
-    unzip -l "$jar" > /tmp/jar-contents.txt; \
-    grep -q 'static/index.html' /tmp/jar-contents.txt; \
-    grep -q 'static/chipbox.js' /tmp/jar-contents.txt; \
-    count=0; \
-    while IFS='|' read -r dir output display; do \
-        dir="$(echo "$dir" | xargs)"; \
-        output="$(echo "$output" | xargs)"; \
-        [ -z "$dir" ] && continue; \
-        case "$dir" in \#*) continue ;; esac; \
-        grep -q "static/wasm/$output.js" /tmp/jar-contents.txt; \
-        grep -q "static/wasm/$output.wasm" /tmp/jar-contents.txt; \
-        count=$((count + 1)); \
-    done < /tmp/wasm-emulators.txt; \
-    test "$count" -eq 9; \
-    rm -f /tmp/wasm-emulators.txt /tmp/jar-contents.txt; \
-    apt-get purge -y unzip; \
-    apt-get autoremove -y; \
-    rm -rf /var/lib/apt/lists/*
 
 ENV CHIPBOX_LIBRARY_DIR=/music \
     CHIPBOX_WORK_DIR=/data \
@@ -170,3 +163,15 @@ HEALTHCHECK --interval=10s --timeout=3s --start-period=30s --retries=5 \
     CMD curl -fsS "http://127.0.0.1:${CHIPBOX_PORT}/api/health" || exit 1
 
 ENTRYPOINT ["/opt/chipbox/bin/chipbox-server"]
+
+# ---------------------------------------------------------------------------------------------
+# smoke: the distribution from the `dist` build context. CI only; needs --build-context dist=...
+# ---------------------------------------------------------------------------------------------
+FROM runtime-base AS smoke
+COPY --from=dist . /opt/chipbox
+
+# ---------------------------------------------------------------------------------------------
+# runtime: the distribution from the `build` stage. Last, so it is the default target.
+# ---------------------------------------------------------------------------------------------
+FROM runtime-base AS runtime
+COPY --from=build /src/apps/server/build/install/chipbox-server /opt/chipbox

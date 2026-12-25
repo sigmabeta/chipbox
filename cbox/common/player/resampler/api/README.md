@@ -22,8 +22,8 @@ Depend on `:resampler:api` when your code converts a track's native sample rate
 to the sink's fixed output rate — handing the OS sink a non-standard rate (e.g.
 an N64 rip's 32006 Hz) drives the platform mixer onto its arbitrary-ratio path,
 which underruns a minimal sink buffer. The `Resampler` is emulator-agnostic (it
-sees only PCM and rates), so every fixed-rate sink — Android `AudioTrack`, the
-JVM `SourceDataLine`, the web `AudioWorklet` — shares one tested kernel. Depend
+sees only PCM and rates), so every fixed-rate sink — the Android Oboe output, the
+JVM `SourceDataLine` output, the web `AudioWorklet` — shares one tested kernel. Depend
 on `:api` for the interface; the app gets the concrete `LinearResampler`/
 `CubicResampler` kernels from `:real` wired through `:di`.
 

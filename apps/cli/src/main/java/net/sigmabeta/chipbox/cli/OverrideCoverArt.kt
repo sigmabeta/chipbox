@@ -7,22 +7,28 @@ import com.github.ajalt.mordant.rendering.TextColors.gray
 import com.github.ajalt.mordant.rendering.TextColors.yellow
 import com.github.ajalt.mordant.terminal.Terminal
 import com.github.ajalt.mordant.terminal.prompt
+import io.ktor.client.HttpClient
+import io.ktor.client.engine.okhttp.OkHttp
 import kotlinx.coroutines.runBlocking
 import net.sigmabeta.chipbox.coverart.CoverArtOutcome
 import net.sigmabeta.chipbox.coverart.CoverArtResult
 import net.sigmabeta.chipbox.coverart.CoverLookup
-import net.sigmabeta.chipbox.coverart.IgdbCredentials
 import net.sigmabeta.chipbox.coverart.OverrideEntry
 import net.sigmabeta.chipbox.coverart.real.CoverArtCache
-import net.sigmabeta.chipbox.coverart.real.CoverArtConfig
 import net.sigmabeta.chipbox.coverart.real.CoverArtFetcher
 import net.sigmabeta.chipbox.coverart.real.CoverArtHttp
+import net.sigmabeta.chipbox.coverart.real.CoverArtIgdb
 import net.sigmabeta.chipbox.coverart.real.CoverArtOverrides
-import net.sigmabeta.chipbox.coverart.real.IgdbClient
-import net.sigmabeta.chipbox.coverart.real.OkHttpCoverArtHttp
+import net.sigmabeta.chipbox.coverart.real.KtorCoverArtHttp
 import net.sigmabeta.chipbox.models.Game
 import net.sigmabeta.chipbox.models.Platform
-import okhttp3.OkHttpClient
+import net.sigmabeta.chipbox.strings.api.ChipboxStringId
+import net.sigmabeta.sage.igdb.IgdbClient
+import net.sigmabeta.sage.igdb.IgdbCredentials
+import net.sigmabeta.sage.igdb.IgdbCredentialsFile
+import net.sigmabeta.sage.tui.TuiStringId
+import net.sigmabeta.sage.tui.pick
+import net.sigmabeta.sage.ui.StringProvider
 import okio.FileSystem
 
 /**
@@ -35,13 +41,14 @@ import okio.FileSystem
 class OverrideCoverArt(
     private val terminal: Terminal,
     private val library: ChipboxLibrary,
+    private val strings: StringProvider = cliStringProvider,
 ) {
     fun run() {
-        val credentials = CoverArtConfig.load(FileSystem.SYSTEM, library.coverArtConfigFile)
+        val credentials = IgdbCredentialsFile.load(FileSystem.SYSTEM, library.coverArtConfigFile)
         val games = if (credentials == null) emptyList() else runBlocking { library.gamesWithTracks() }
         when {
             credentials == null -> reportMissingConfig()
-            games.isEmpty() -> terminal.println("No games in the library yet — scan one first.")
+            games.isEmpty() -> terminal.println(strings.getString(ChipboxStringId.CLI_COVER_ART_NO_GAMES))
             else -> chooseAndLink(credentials, games)
         }
     }
@@ -58,10 +65,16 @@ class OverrideCoverArt(
     }
 
     private fun pickGame(games: List<Game>, cache: CoverArtCache, overrides: CoverArtOverrides): Game? {
-        val choice = terminal.interactiveSelectList(listOf(LIST_ROW, SEARCH_ROW, CANCEL), title = "Link which game?")
+        val listRow = strings.getString(ChipboxStringId.CLI_OVERRIDE_LIST_ROW)
+        val searchRow = strings.getString(ChipboxStringId.CLI_OVERRIDE_SEARCH_ROW)
+        val cancel = strings.getString(TuiStringId.CANCEL)
+        val choice = terminal.interactiveSelectList(
+            listOf(listRow, searchRow, cancel),
+            title = strings.getString(ChipboxStringId.CLI_OVERRIDE_LINK_WHICH_TITLE),
+        )
         return when (choice) {
-            LIST_ROW -> pickUnlinked(games, cache, overrides)
-            SEARCH_ROW -> pickByName(games)
+            listRow -> pickUnlinked(games, cache, overrides)
+            searchRow -> pickByName(games)
             else -> null
         }
     }
@@ -69,30 +82,36 @@ class OverrideCoverArt(
     private fun pickUnlinked(games: List<Game>, cache: CoverArtCache, overrides: CoverArtOverrides): Game? {
         val unlinked = games.filter { !isLinked(it, cache, overrides) }.sortedBy { it.title.lowercase() }
         if (unlinked.isEmpty()) {
-            terminal.println("Every game already has an IGDB cover link.")
+            terminal.println(strings.getString(ChipboxStringId.CLI_OVERRIDE_ALL_LINKED))
             return null
         }
-        terminal.println(gray("${unlinked.size} game(s) without a cover link."))
+        terminal.println(gray(strings.getStringOneInt(ChipboxStringId.CLI_OVERRIDE_UNLINKED_COUNT, unlinked.size)))
         return selectFrom(unlinked)
     }
 
     private fun pickByName(games: List<Game>): Game? {
-        val query = terminal.prompt("Find a game (type part of its name)")?.trim().orEmpty()
+        val query = terminal.prompt(strings.getString(ChipboxStringId.CLI_OVERRIDE_SEARCH_PROMPT))?.trim().orEmpty()
         val matches = games.filter { it.title.contains(query, ignoreCase = true) }
             .sortedBy { it.title.lowercase() }
         return when {
             query.isEmpty() -> null
-            matches.isEmpty() -> null.also { terminal.println("No games match “$query”.") }
+
+            matches.isEmpty() -> {
+                terminal.println(strings.getStringOneArg(ChipboxStringId.CLI_OVERRIDE_NO_MATCH, query))
+                null
+            }
+
             else -> selectFrom(matches)
         }
     }
 
-    private fun selectFrom(games: List<Game>): Game? {
-        // Ordinal prefixes keep every row unique, so the selected string maps back unambiguously.
-        val labels = games.mapIndexed { index, game -> "${index + 1}. ${gameLabel(game)}" }
-        val choice = terminal.interactiveSelectList(labels + CANCEL, title = "Select a game")
-        return if (choice == null || choice == CANCEL) null else games[labels.indexOf(choice)]
-    }
+    private fun selectFrom(games: List<Game>): Game? =
+        terminal.pick(
+            strings,
+            games,
+            title = strings.getString(ChipboxStringId.CLI_OVERRIDE_SELECT_TITLE),
+            label = { gameLabel(it) },
+        )
 
     // A game is "linked" if the user has pinned it or the cache already holds an IGDB cover for it.
     private fun isLinked(game: Game, cache: CoverArtCache, overrides: CoverArtOverrides): Boolean {
@@ -111,9 +130,17 @@ class OverrideCoverArt(
     ): Boolean {
         val platforms = platformsOf(game)
         overrides.get(game.title, platforms)?.let {
-            terminal.println(gray("Current override: IGDB “${it.igdbName}” (#${it.igdbId})."))
+            terminal.println(
+                gray(
+                    strings.getStringTwoArgs(
+                        ChipboxStringId.CLI_OVERRIDE_CURRENT,
+                        it.igdbName,
+                        it.igdbId,
+                    ),
+                ),
+            )
         }
-        val question = "IGDB id or slug for “${game.title}” (blank to cancel, 'clear' to remove)"
+        val question = strings.getStringOneArg(ChipboxStringId.CLI_OVERRIDE_ID_PROMPT, game.title)
         val input = terminal.prompt(question)?.trim().orEmpty()
         return when {
             input.isEmpty() -> false
@@ -128,12 +155,12 @@ class OverrideCoverArt(
     }
 
     private fun clear(overrides: CoverArtOverrides, game: Game, platforms: Set<Platform>) {
-        val message = if (overrides.clear(game.title, platforms)) {
-            "Removed the override for “${game.title}”."
+        val id = if (overrides.clear(game.title, platforms)) {
+            ChipboxStringId.CLI_OVERRIDE_REMOVED
         } else {
-            "No override to remove for “${game.title}”."
+            ChipboxStringId.CLI_OVERRIDE_NONE_TO_REMOVE
         }
-        terminal.println(message)
+        terminal.println(strings.getStringOneArg(id, game.title))
     }
 
     private fun apply(
@@ -144,41 +171,49 @@ class OverrideCoverArt(
         platforms: Set<Platform>,
         idOrSlug: String,
     ): Boolean {
-        val httpClient = OkHttpClient()
+        val httpClient = HttpClient(OkHttp)
         try {
-            val http = OkHttpCoverArtHttp(httpClient)
-            val igdb = IgdbClient(credentials, http)
+            val http = KtorCoverArtHttp(httpClient)
+            val igdb = CoverArtIgdb(IgdbClient(credentials, httpClient))
             val info = runCatching { runBlocking { igdb.fetchGame(idOrSlug) } }.getOrElse { error ->
-                terminal.println(brightRed("IGDB lookup failed: ${error.message}"))
+                val failure = strings.getStringOneArg(
+                    ChipboxStringId.CLI_OVERRIDE_LOOKUP_FAILED,
+                    error.message.toString(),
+                )
+                terminal.println(brightRed(failure))
                 return false
             }
             val imageId = info?.imageId
             return when {
                 info == null -> {
-                    terminal.println(yellow("No IGDB game found for “$idOrSlug”."))
+                    terminal.println(
+                        yellow(strings.getStringOneArg(ChipboxStringId.CLI_OVERRIDE_NOT_FOUND, idOrSlug)),
+                    )
                     false
                 }
 
                 imageId == null -> {
-                    terminal.println(yellow("IGDB “${info.name}” has no cover art."))
+                    terminal.println(
+                        yellow(strings.getStringOneArg(ChipboxStringId.CLI_OVERRIDE_NO_COVER, info.name)),
+                    )
                     false
                 }
 
                 else -> {
                     overrides.set(game.title, platforms, OverrideEntry(info.id, info.name, imageId, info.slug))
-                    terminal.println(brightGreen("Linked “${game.title}” → IGDB “${info.name}”."))
+                    val linked = strings.getStringTwoArgs(ChipboxStringId.CLI_OVERRIDE_LINKED, game.title, info.name)
+                    terminal.println(brightGreen(linked))
                     downloadNow(igdb, overrides, cache, game, http)
                     true
                 }
             }
         } finally {
-            httpClient.dispatcher.executorService.shutdown()
-            httpClient.connectionPool.evictAll()
+            httpClient.close()
         }
     }
 
     private fun downloadNow(
-        igdb: IgdbClient,
+        igdb: CoverArtIgdb,
         overrides: CoverArtOverrides,
         cache: CoverArtCache,
         game: Game,
@@ -192,35 +227,56 @@ class OverrideCoverArt(
 
     private fun report(result: CoverArtResult) {
         val message = when (result.outcome) {
-            CoverArtOutcome.DOWNLOADED -> brightGreen("Saved cover → ${result.detail}.")
-            CoverArtOutcome.UP_TO_DATE -> "Cover already up to date (${result.detail})."
-            CoverArtOutcome.NO_FOLDER -> yellow("This game has no folder on disk.")
-            CoverArtOutcome.FAILED -> brightRed("Download failed: ${result.detail}.")
-            CoverArtOutcome.NO_MATCH, CoverArtOutcome.NO_COVER -> yellow("No cover available.")
+            CoverArtOutcome.DOWNLOADED -> {
+                brightGreen(
+                    strings.getStringOneArg(ChipboxStringId.CLI_OVERRIDE_SAVED_COVER, result.detail.toString()),
+                )
+            }
+
+            CoverArtOutcome.UP_TO_DATE -> {
+                strings.getStringOneArg(ChipboxStringId.CLI_OVERRIDE_COVER_UP_TO_DATE, result.detail.toString())
+            }
+
+            CoverArtOutcome.NO_FOLDER -> yellow(strings.getString(ChipboxStringId.CLI_OVERRIDE_NO_FOLDER))
+
+            CoverArtOutcome.FAILED -> {
+                brightRed(
+                    strings.getStringOneArg(ChipboxStringId.CLI_OVERRIDE_DOWNLOAD_FAILED, result.detail.toString()),
+                )
+            }
+
+            CoverArtOutcome.NO_MATCH, CoverArtOutcome.NO_COVER -> {
+                yellow(strings.getString(ChipboxStringId.CLI_OVERRIDE_NO_COVER_AVAILABLE))
+            }
         }
         terminal.println(message)
     }
 
     private fun reportMissingConfig() {
-        CoverArtConfig.writeTemplate(FileSystem.SYSTEM, library.coverArtConfigFile)
-        terminal.println(yellow("IGDB credentials not found."))
-        terminal.println("Add your Twitch client_id / client_secret to:")
-        terminal.println("  ${gray(library.coverArtConfigFile.toString())}")
-        terminal.println("Register an app at ${gray("https://dev.twitch.tv")}, then run this again.")
+        IgdbCredentialsFile.writeTemplate(FileSystem.SYSTEM, library.coverArtConfigFile)
+        terminal.println(yellow(strings.getString(ChipboxStringId.CLI_COVER_ART_MISSING_CONFIG)))
+        terminal.println(strings.getString(ChipboxStringId.CLI_COVER_ART_CONFIG_HINT))
+        terminal.println(
+            strings.getStringOneArg(ChipboxStringId.CLI_INDENTED_LINE, gray(library.coverArtConfigFile.toString())),
+        )
+        terminal.println(
+            strings.getStringOneArg(ChipboxStringId.CLI_COVER_ART_REGISTER_HINT, gray("https://dev.twitch.tv")),
+        )
     }
 
     private fun gameLabel(game: Game): String {
         val platforms = platformsOf(game).map { it.name }.sorted().joinToString(", ")
-        return if (platforms.isEmpty()) game.title else "${game.title}  ·  $platforms"
+        return if (platforms.isEmpty()) {
+            game.title
+        } else {
+            strings.getStringTwoArgs(ChipboxStringId.CLI_OVERRIDE_GAME_LABEL, game.title, platforms)
+        }
     }
 
     private fun platformsOf(game: Game): Set<Platform> =
         game.tracks.orEmpty().map { it.platform }.toSet()
 
     private companion object {
-        const val LIST_ROW = "List games without a cover link"
-        const val SEARCH_ROW = "Search by name"
         const val CLEAR = "clear"
-        const val CANCEL = "← Cancel"
     }
 }

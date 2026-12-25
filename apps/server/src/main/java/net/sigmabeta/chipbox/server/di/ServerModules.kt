@@ -9,7 +9,6 @@ import dev.zacsweers.metro.Provides
 import dev.zacsweers.metro.SingleIn
 import net.sigmabeta.sage.ui.MapStringProvider
 import java.io.File
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import net.sigmabeta.chipbox.contentsource.ContentSource
 import net.sigmabeta.chipbox.contentsource.ContentSourceRegistry
@@ -17,6 +16,7 @@ import net.sigmabeta.chipbox.contentsource.LibrarySource
 import net.sigmabeta.chipbox.contentsource.LocalFileContentSource
 import net.sigmabeta.chipbox.database.ChipboxDatabase
 import net.sigmabeta.chipbox.database.MIGRATION_11_12
+import net.sigmabeta.chipbox.database.MIGRATION_12_13
 import net.sigmabeta.chipbox.readers.Readers
 import net.sigmabeta.chipbox.repository.Repository
 import net.sigmabeta.chipbox.repository.database.DatabaseRepository
@@ -24,7 +24,11 @@ import net.sigmabeta.chipbox.scanner.RsnExtractor
 import net.sigmabeta.chipbox.scanner.Scanner
 import net.sigmabeta.chipbox.scanner.real.RealScanner
 import net.sigmabeta.chipbox.server.scanner.ServerRsnExtractor
-import net.sigmabeta.chipbox.strings.real.loadChipboxStrings
+import net.sigmabeta.chipbox.common.strings.real.generated.resources.Res
+import net.sigmabeta.chipbox.common.strings.real.generated.resources.allStringResources
+import net.sigmabeta.chipbox.strings.api.chipboxStringIds
+import net.sigmabeta.sage.ui.strings.loadStringTable
+import net.sigmabeta.sage.coroutines.SageDispatchers
 import net.sigmabeta.sage.di.AppScope
 import net.sigmabeta.sage.logging.Hatchet
 import net.sigmabeta.sage.logging.RoutedHatchet
@@ -68,18 +72,29 @@ object ServerStringsModule {
     // Single multiplatform source: cbox/common/strings/real's composeResources, preloaded once.
     // The scanner pulls localized platform names through StringProvider when bucketing tracks.
     @Provides @SingleIn(AppScope::class)
-    fun provideStringProvider(): StringProvider = runBlocking { MapStringProvider(loadChipboxStrings()) }
+    fun provideStringProvider(): StringProvider =
+        runBlocking {
+            MapStringProvider(
+                loadStringTable(
+                    chipboxStringIds,
+                    Res.allStringResources,
+                ),
+            )
+        }
 }
 
 @BindingContainer
 @ContributesTo(AppScope::class)
 object ServerDatabaseModule {
     @Provides @SingleIn(AppScope::class)
-    fun provideDatabase(@Named("dbPath") path: String): ChipboxDatabase = Room
+    fun provideDatabase(
+        @Named("dbPath") path: String,
+        dispatchers: SageDispatchers,
+    ): ChipboxDatabase = Room
         .databaseBuilder<ChipboxDatabase>(name = path)
         .setDriver(BundledSQLiteDriver())
-        .setQueryCoroutineContext(Dispatchers.IO)
-        .addMigrations(MIGRATION_11_12)
+        .setQueryCoroutineContext(dispatchers.disk)
+        .addMigrations(MIGRATION_11_12, MIGRATION_12_13)
         // Library is a derived cache; unhandled schema bumps rebuild on the next scan.
         .fallbackToDestructiveMigration(dropAllTables = true)
         .build()
@@ -89,7 +104,11 @@ object ServerDatabaseModule {
 @ContributesTo(AppScope::class)
 object ServerRepositoryModule {
     @Provides @SingleIn(AppScope::class)
-    fun provideDatabaseRepository(database: ChipboxDatabase, hatchet: Hatchet): DatabaseRepository =
+    fun provideDatabaseRepository(
+        database: ChipboxDatabase,
+        hatchet: Hatchet,
+        dispatchers: SageDispatchers,
+    ): DatabaseRepository =
         DatabaseRepository(
             database.artistDao(),
             database.gameDao(),
@@ -98,6 +117,7 @@ object ServerRepositoryModule {
             database.trackArtistDao(),
             database.searchHistoryDao(),
             hatchet,
+            dispatchers.disk,
         )
 
     @Provides @SingleIn(AppScope::class)
@@ -143,11 +163,13 @@ object ServerScannerModule {
         readers: Readers,
         hatchet: Hatchet,
         rsnExtractor: RsnExtractor,
+        dispatchers: SageDispatchers,
     ): RealScanner = RealScanner(
         repository,
         librarySource,
         readers,
         hatchet,
+        dispatcher = dispatchers.disk,
         rsnExtractor = rsnExtractor,
     )
 

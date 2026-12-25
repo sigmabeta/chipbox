@@ -38,9 +38,10 @@ import net.sigmabeta.sage.ui.StringProvider
 
 @ContributesIntoMap(AppScope::class, binding = binding<ViewModel>())
 @ViewModelKey
-class HomeViewModel @Inject constructor(
+@Inject
+class HomeViewModel(
     private val capabilities: AppCapabilities,
-    modules: Set<HomeModule>,
+    private val modules: Set<HomeModule>,
     private val repository: Repository,
     private val director: Director,
     private val librarySource: LibrarySource,
@@ -136,8 +137,8 @@ class HomeViewModel @Inject constructor(
             HomeAction.NowPlayingPlayPauseClicked -> togglePlayPause()
 
             // The VM doesn't decide what "card visible" means for the rest of the app — it
-            // just publishes the request. Someone upstream listens and chooses whether to
-            // honour it (in practice, the chrome controller in ChipboxAppUi).
+            // just publishes the request. The screen's own sink (buildScreenSink in
+            // ChipboxScreens) listens and hides or shows the shell's bottom overlay.
             HomeAction.NowPlayingCardAppeared ->
                 emit(ChipboxEvent.RequestMiniPlayerVisibility(visible = false))
 
@@ -146,6 +147,8 @@ class HomeViewModel @Inject constructor(
 
             else -> Unit
         }
+        // Modules hear every action too, so a module can tell when its own items are on screen.
+        modules.forEach { it.onAction(action) }
     }
 
     private fun togglePlayPause() = viewModelScope.launch {

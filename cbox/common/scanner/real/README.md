@@ -61,7 +61,7 @@ never report. The bump forces one re-read of every existing library.
 
 | File | What it is |
 | --- | --- |
-| `RealScanner.kt` | The scanner. Refuses an overlapping library-location list up front (nested/duplicate roots would emit the same folder twice and race the parallel readers on the unique `game.folder_key` index): the scan ends `Failed` with a path-free message, the log names both roots, and nothing is written or pruned. Streams folders from the content source and reads them concurrently with discovery (bounded parallel), skips unchanged folders via a SHA-256 folder signature *and* matching per-track scanner/reader versions (so a reader fix re-reads old folders), emits live `Scanning` progress + per-folder/per-file/per-game events, counts streamed files with no Kotlin reader, and prunes games whose folders vanished. An optional trailing `rsnExtractor` (server-only, default null) rewrites RSN tracks to extracted `.spc` files after m3u/title fallbacks and prunes orphaned extraction output after a fully successful scan. `version = 2` is the reader cutover: it forces one re-read of libraries written by the native-prober era. |
+| `RealScanner.kt` | The scanner. Refuses an overlapping library-location list up front (nested/duplicate roots would emit the same folder twice and race the parallel readers on the unique `game.folder_key` index): the scan ends `Failed` with a path-free message, the log names both roots, and nothing is written or pruned. Streams folders from the content source and reads them concurrently with discovery (bounded parallel), skips unchanged folders via a SHA-256 folder signature *and* matching per-track scanner/reader versions (so a reader fix re-reads old folders), emits live `Scanning` progress + per-folder/per-file/per-game events, counts streamed files with no Kotlin reader, and prunes games whose folders vanished. An optional trailing `rsnExtractor` (server-only, default null) rewrites RSN tracks to extracted `.spc` files after m3u/title fallbacks and prunes orphaned extraction output after a fully successful scan. `version = 2` is the reader cutover: it forces one re-read of libraries written by the native-prober era. An optional trailing `telemetry` reports each scan where it runs: `rescan_started` once the scan has passed its abort checks, and `recordRescanFinished(...)` with the `ScannerState.Complete` counts when the walk completes, so every entry point counts one scan exactly once. A scan that never walked — no location configured, or overlapping locations refused — reports neither Event; a walk that throws leaves `rescan_started` unpaired (the Scanner logs the exception, which makes an `error` Event), and a cancelled walk sends no Event. |
 | `FolderVersionCheck.kt` | `FolderSnapshot.isUpToDate(...)` — the pure version gate: a folder is current only when all its tracks carry the current scanner version and the current reader version for their format. |
 | `AvailableProcessors.kt` | `expect fun availableProcessors()` sizing scan parallelism — JVM/Android read `Runtime`; the enforcement-only JS actual returns 1. |
 
@@ -73,9 +73,12 @@ is constructed with the library `Repository`, a `LibrarySource`, the format
 `Readers`, and a `Hatchet` logger — no native probe is injected, and the module
 does not depend on `:cbox:common:player:emulators:api` at all. The server
 additionally passes an optional `RsnExtractor`; every other target omits it and
-keeps archive staging. The scanner passes a folder+filename `source` to
-`extract()`; a `DuplicateRsnContentException` becomes a per-file failure (the
-archive's tracks are dropped, the scan still completes).
+keeps archive staging. A graph that has Telemetry passes it as `telemetry` so a
+scan reports `rescan_started` / `rescan_finished` as a pair; the CLI, the server
+and host-bench pass nothing, and a build with no endpoint gets an inert telemetry —
+either way the scan runs the same. The scanner passes a folder+filename
+`source` to `extract()`; a `DuplicateRsnContentException` becomes a per-file
+failure (the archive's tracks are dropped, the scan still completes).
 
 ## Library locations must be disjoint
 
@@ -107,5 +110,5 @@ scanner.startScan()   // walks librarySource, persists RawGames, emits state()/s
 - **Plugin:** `sage.kmp` + `sage.kmp.js`
 - **Targets:** Android + JVM; JS (Node) when built with `-Psage.js`
 - **Source set:** `commonMain` (with per-target `availableProcessors` actuals in `src/main/java` and `src/jsMain`)
-- **Tests:** `commonTest` — folder-version gate, and the overlapping-locations refusal (`OverlappingLocationsScanTest`, against `contentsource:fake` + `repository:fake`); `jvmTest` — the unchanged-folder skip gate plus the skipped-file reporting seam (`RealScannerSkipTest`: a known streamed extension with no reader, and a registered reader that yields no supported stream, both counted and reported live).
-- **SAGE/module dependencies:** `:cbox:common:scanner:api`, `:cbox:common:repository:api`, `:cbox:common:contentsource:api`, `:cbox:common:readers:api`, `:cbox:common:perf:api`, `:cbox:common:utils:api`, `okio`, `sage.common.logging`
+- **Tests:** `commonTest` — folder-version gate, the overlapping-locations refusal (`OverlappingLocationsScanTest`, against `contentsource:fake` + `repository:fake`), and the scan's Telemetry reporting (`RealScannerTelemetryTest`: started once and finished once with the `Complete` counts; an empty library and a refused overlapping configuration report neither); `jvmTest` — the unchanged-folder skip gate plus the skipped-file reporting seam (`RealScannerSkipTest`: a known streamed extension with no reader, and a registered reader that yields no supported stream, both counted and reported live).
+- **SAGE/module dependencies:** `:cbox:common:scanner:api`, `:cbox:common:repository:api`, `:cbox:common:contentsource:api`, `:cbox:common:readers:api`, `:cbox:common:perf:api`, `:cbox:common:utils:api`, `:cbox:common:telemetry`, `okio`, `sage.common.logging`

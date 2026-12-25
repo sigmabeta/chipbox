@@ -63,20 +63,31 @@ On a macOS host the cores build natively to `.dylib`, so `./gradlew :apps:jvm:ru
 works as on Linux. Package an installer image with jpackage:
 
 ```sh
-./gradlew :apps:jvm:packageDmg
+./gradlew :apps:jvm:packageReleaseDmg
 ```
+
+This is the shrunk package that releases publish; `packageDmg` builds it unshrunk.
 
 The `.dmg` is Apple Silicon (arm64) only and currently ships **unsigned** —
 Gatekeeper will warn on first launch (right-click → Open, or
 `xattr -dr com.apple.quarantine`). Signing and notarization are still a TODO.
 
+## Release signing
+
+Release and nightly builds are signed with `chipbox.jks` (committed) when the
+`CHIPBOX_KEY_ALIAS`, `CHIPBOX_KEYSTORE_PASSWORD`, and `CHIPBOX_KEY_PASSWORD`
+environment variables are set (GitHub Actions secrets). A release or nightly build
+without them fails in `preReleaseBuild`, naming what is missing, rather than ship a
+development-signed APK; a dev build (local, CI checks) falls back to debug signing.
+
 ## Web app (Docker)
 
 The self-hosted browser app ships as a multi-stage image: the Kotlin/JS bundle and
-all nine Emscripten emulators are built on `$BUILDPLATFORM`, and a non-root glibc
-JRE 21 runtime serves both on `$TARGETPLATFORM`. The server ships no host native
-library — scanning parses headers in pure Kotlin and the server does not play
-audio. The `sage` submodule is a build input:
+all nine Emscripten emulators are built on `$BUILDPLATFORM` (the `build` stage),
+and a non-root glibc JRE 25 runtime (`runtime-base`) serves both on
+`$TARGETPLATFORM`. The server ships no host native library — scanning parses
+headers in pure Kotlin and the server does not play audio. The `sage` submodule
+is a build input:
 
 ```sh
 git submodule update --init --recursive
@@ -115,13 +126,42 @@ ssh -L 8080:127.0.0.1:8080 your-nas
 
 Do not expose the plain-HTTP port beyond the trusted LAN.
 
+### Two targets: build once in CI
+
+The `Dockerfile` follows SAGE's build-once convention (SAGE's `.github/README.md`,
+"The web image: build once"). `runtime-base` holds everything the running image
+needs except the server distribution; two targets add it with one `COPY` each:
+
+- `runtime` (the last stage, so the default target) copies the distribution from
+  the `build` stage, which compiles everything from source. Releases and every
+  plain `docker build .` use it.
+- `smoke` copies a distribution built outside Docker, passed as the `dist` build
+  context. BuildKit never starts the `build` stage for it. CI's `web` job (SAGE's
+  reusable `web.yml`) builds the WASM, the bundle and `installDist` once on the
+  runner, then builds this target from that output and smokes it, instead of
+  rebuilding everything inside Docker with a cold Gradle cache.
+
+To reproduce CI's image locally from an existing `installDist`:
+
+```sh
+docker buildx build --target smoke \
+  --build-context dist=apps/server/build/install/chipbox-server \
+  --platform linux/amd64 --load -t chipbox-server:ci .
+scripts/ci/web-image-smoke.sh chipbox-server:ci --platform linux/amd64
+```
+
+(`scripts/ci/verify.sh --web-image` does the Gradle build and these two steps.)
+The check that the server jar carries `index.html` and all nine WASM pairs lives
+in `web-image-smoke.sh`, which runs against both targets: CI's smoke image and the
+release job's amd64 and arm64 images.
+
 ### Both architectures (no registry)
 
 `--load` accepts one platform at a time, so a two-arch build is written as an OCI
 archive. On an amd64 host, register arm64 binfmt once (Docker Desktop already
-does this); the arm64 runtime stage then runs the small JRE + distribution layer
-under QEMU, while the expensive Gradle/emsdk stage still runs once on the build
-host:
+does this); the arm64 `runtime-base` then runs the small JRE + distribution layer
+under QEMU, while the expensive Gradle/emsdk `build` stage still runs once on the
+build host:
 
 ```sh
 docker run --privileged --rm tonistiigi/binfmt --install arm64
@@ -161,7 +201,8 @@ docker buildx build --platform linux/arm64 --load -t chipbox-server:arm64 .
 The OCI-index build above remains the CI/release equivalent; both packaging forms
 contain the same per-arch images.
 
-The image is built for amd64 on PRs and both architectures on release, but it is
+The image is built for amd64 on PRs (the `smoke` target) and both architectures
+on release (the default `runtime` target, from source), but it is
 **not published** to any registry, and the multi-arch OCI archive is not uploaded
 as a workflow artifact either; there is **no public distribution** in v1. The
 release job verifies the archive's index on the runner, and `publish` needs the
@@ -179,7 +220,7 @@ from the network). Every `FROM` in the `Dockerfile` keeps its human-readable tag
 and adds the **manifest-list (OCI image index)** digest:
 
 ```dockerfile
-FROM --platform=$BUILDPLATFORM eclipse-temurin:21-jdk-jammy@sha256:742daacb… AS web
+FROM --platform=$BUILDPLATFORM eclipse-temurin:25-jdk-jammy@sha256:511b1bc3… AS build
 ```
 
 One index digest covers both `linux/amd64` and `linux/arm64`; the tag stays so
@@ -187,17 +228,17 @@ the pin is reviewable and so a human can tell which line to bump. Each base
 image is pinned once, and `verify-docker-release.sh` fails a half-applied bump
 that leaves the same tag on two different digests.
 
-Recorded **2026-10-18** (index digest = `Dockerfile` pin; per-platform manifests
+Recorded **2026-12-22** (index digest = `Dockerfile` pin; per-platform manifests
 come from the index):
 
-- `eclipse-temurin:21-jdk-jammy`
-  - index `sha256:742daacb9316be4b6fc60258f6e4ac2a11882f6c597373c92290a57bfad0d2e0`
-  - `linux/amd64` manifest `sha256:074d6f95f1e69965dbd23750a37ec3b234025d0864e9821e0b1fba0763a3e853`
-  - `linux/arm64` manifest `sha256:e33a8f4ed06638221c62b6211ee90b86dca83d71a3a6d6488bf62895fbc81f10`
-- `eclipse-temurin:21-jre-jammy`
-  - index `sha256:affcab5356e1270ac35d2361ee83135af2f03e8d580eca78a6d5d6fdbf048db0`
-  - `linux/amd64` manifest `sha256:8ecbec1f32912979c15b86aaf98f7082a77d318a7f92af3d9fe2c0fd2723df10`
-  - `linux/arm64` manifest `sha256:900b7ac325b25c3a7b67351d6595403eba379e7d35babed3cebbb0a9fdc54112`
+- `eclipse-temurin:25-jdk-jammy`
+  - index `sha256:511b1bc3d37a73f53a66a5bb38f15ec4564214eb4db3ecc3dad364352e7429e5`
+  - `linux/amd64` manifest `sha256:ac257baf5be3e7e9ab51027ee084651c90340449a0f33975867317fdab95981c`
+  - `linux/arm64` manifest `sha256:07d8e3fa0ad52c4a4e1055f2a71e36f1e92a74c2bf6bf43633b02b9d1b519801`
+- `eclipse-temurin:25-jre-jammy`
+  - index `sha256:61902da0fe68cdaaf5f17c467b2caefad3fe5c82c8de7bc5a994b6d3cb32c9d0`
+  - `linux/amd64` manifest `sha256:065e253e1737ad6b1591f5ff7db9495fcb0d81c1a10ccb55991c346fc245e401`
+  - `linux/arm64` manifest `sha256:e6d9a4dcb326027d5a57eea96cdcfe83f34a26e5892f4a0b6a7b47b237e19316`
 
 The per-platform digests are recorded for audit/comparison, not used in the
 `Dockerfile`: the index digest is what buildx resolves per target platform.
@@ -210,7 +251,7 @@ Manual, in one commit (there is no automated digest bot):
    registry. No Docker daemon is required (Docker Hub anonymous token flow):
 
    ```sh
-   tag=21-jdk-jammy   # or 21-jre-jammy
+   tag=25-jdk-jammy   # or 25-jre-jammy
    token=$(curl -fsSL \
      "https://auth.docker.io/token?service=registry.docker.io&scope=repository:library/eclipse-temurin:pull" \
      | jq -r .token)
@@ -242,14 +283,19 @@ Manual, in one commit (there is no automated digest bot):
 
 ### Build identity
 
-`.dockerignore` excludes `.git`, so the image cannot run `git describe`. Pass the
-checkout's identity as build args (CI does this automatically); without them the
-image reports the neutral `0.0.0-web` dev version:
+`.dockerignore` excludes `.git`, so the from-source `build` stage cannot read its
+version from git. Pass the checkout's identity as build args (the release job does
+this automatically); without them the image reports the neutral `0.0.0` dev
+version. CI's `smoke` image needs none: its distribution was built on the runner,
+from the full checkout. The version name and code are SAGE's
+web version (`<tag>.<commits>` and the standard code with platform digit 3), which
+`printAppVersion` prints without configuring any Kotlin/JS:
 
 ```sh
+eval "$(./gradlew -q :apps:jvm:printAppVersion --platform=web | grep -E '^(name|code)=')"
 docker build -t chipbox-server:dev \
-  --build-arg CHIPBOX_BUILD_VERSION="$(git describe --tags --always --dirty)" \
-  --build-arg CHIPBOX_BUILD_VERSION_CODE="$(git rev-list --count HEAD)" \
+  --build-arg CHIPBOX_BUILD_VERSION="$name" \
+  --build-arg CHIPBOX_BUILD_VERSION_CODE="$code" \
   --build-arg CHIPBOX_BUILD_COMMIT="$(git rev-parse --short HEAD)" \
   --build-arg CHIPBOX_BUILD_BRANCH="$(git rev-parse --abbrev-ref HEAD)" \
   --build-arg CHIPBOX_BUILD_TIME_MS="$(( $(git log -1 --format=%ct) * 1000 ))" .

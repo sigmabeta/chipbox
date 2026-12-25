@@ -28,7 +28,8 @@ import net.sigmabeta.sage.ui.StringProvider
  * ([Repository.getAllTracks] with `limit = 1`) rather than load the catalog, and re-emit as the
  * library fills or empties.
  */
-class RngTakeTheWheelHomeModule @Inject constructor(
+@Inject
+class RngTakeTheWheelHomeModule(
     private val repository: Repository,
     private val scanner: Scanner,
     private val stringProvider: StringProvider,

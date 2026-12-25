@@ -100,6 +100,15 @@ class RemoteRepository(
             }.bodyOrThrow()
         }
 
+    // Id-only list, optionally filtered by minimum length server-side — avoids transferring and
+    // decoding every track for callers that only need ids (e.g. an All Tracks session).
+    override fun getAllTrackIds(minLengthMs: Long?): Flow<Data<List<Long>>> =
+        listFlow {
+            client.get("$baseUrl/api/tracks/ids") {
+                if (minLengthMs != null) parameter("minLengthMs", minLengthMs)
+            }.bodyOrThrow()
+        }
+
     // Server-side id filter (`?ids=…`) so only the requested rows come over the wire, not the
     // whole list.
     override fun getTracksByIds(ids: List<Long>, withGame: Boolean, withArtists: Boolean): Flow<Data<List<Track>>> =

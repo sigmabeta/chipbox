@@ -1,22 +1,45 @@
+import dev.detekt.gradle.Detekt
+import dev.detekt.gradle.DetektCreateBaselineTask
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 plugins {
     `kotlin-dsl`
+    alias(libs.plugins.detekt)
+    alias(libs.plugins.ktlint)
 }
 
 group = "net.sigmabeta.chipbox.buildlogic"
 
-// Build-logic runs inside the Gradle daemon (JDK 21); targeting 21 lets the convention classpath
-// consume Gradle plugins published for Java 21 (e.g. Paparazzi 2.0.0-alpha). Module targets are
-// still JVM 17 (set by the SAGE base plugins these chipbox plugins layer on).
+// Lint as the app modules are linted (SAGE's configureDetekt()/configureKtlint(), which a kotlin-dsl
+// project can't apply): the catalog's ktlint engine, and detekt on its defaults, then SAGE's shared
+// rules, then chipbox's detekt-config.yml, over every Kotlin file under src. The same block is in
+// ../git/build.gradle.kts; isolated projects rule out configuring both from one place.
+ktlint {
+    version.set(libs.versions.ktlintTool)
+}
+detekt {
+    config.setFrom(
+        "../../sage/sage-build-logic/convention/src/main/resources/net/sigmabeta/sage/detekt/sage-detekt-config.yml",
+        "../../detekt-config.yml",
+    )
+    buildUponDefaultConfig.set(true)
+    baseline.set(layout.projectDirectory.file("detekt-baseline.xml"))
+}
+val lintedKotlin = layout.projectDirectory.dir("src").asFileTree.matching { include("**/*.kt") }
+tasks.withType<Detekt>().configureEach { setSource(lintedKotlin) }
+tasks.withType<DetektCreateBaselineTask>().configureEach { setSource(lintedKotlin) }
+
+// The build logic's own level, the same as SAGE's: it runs inside the Gradle daemon and depends on SAGE's
+// convention plugins, so Gradle needs this Java or newer. What modules compile to is set by the SAGE base
+// plugins these chipbox plugins layer on.
 java {
-    sourceCompatibility = JavaVersion.VERSION_21
-    targetCompatibility = JavaVersion.VERSION_21
+    sourceCompatibility = JavaVersion.VERSION_25
+    targetCompatibility = JavaVersion.VERSION_25
 }
 
 kotlin {
     compilerOptions {
-        jvmTarget = JvmTarget.JVM_21
+        jvmTarget = JvmTarget.JVM_25
     }
 }
 
@@ -33,6 +56,7 @@ dependencies {
     implementation(libs.kotlin.serialization.gradlePlugin)
     // ChipboxFeatureRealPlugin applies Metro and configures MetroPluginExtension (KT-82395 gate).
     implementation(libs.metro.gradlePlugin)
+    testImplementation(libs.kotlin.test.junit)
 }
 
 gradlePlugin {

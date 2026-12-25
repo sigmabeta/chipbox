@@ -3,6 +3,12 @@
 // and TYPESAFE_PROJECT_ACCESSORS. A settings plugin can only come from a build included through
 // pluginManagement, and that build is its own (sage-settings), separate from sage-build-logic.
 pluginManagement {
+    // Listed here because sage.settings itself brings the Android and Kotlin plugins, before it can add repositories.
+    repositories {
+        google()
+        mavenCentral()
+        gradlePluginPortal()
+    }
     includeBuild("sage/sage-build-logic/sage-settings")
 }
 
@@ -16,10 +22,10 @@ sageSettings {
     // root build owns the scan and the sage submodule's own Develocity plugin defers to it.
     publishBuildScansOnCi()
 
-    // The self-hosted gradle/build-cache-node behind Caddy (TLS) at sebacloud.org. Everyone reads
-    // anonymously; only CI pushes, and only with GRADLE_CACHE_PASSWORD set. GRADLE_CACHE_USER is
-    // optional: unset or blank means the node's write user, "ci". The local cache stays on (default).
-    remoteBuildCache("https://gradle.sebacloud.org/cache/")
+    // The remote build cache needs no call here: sage.settings turns it on when GRADLE_CACHE_URL (env)
+    // or the sage.buildCache.url Gradle property is set. Everyone reads anonymously; only CI pushes,
+    // and only with GRADLE_CACHE_PASSWORD set. GRADLE_CACHE_USER is optional: unset or blank means the
+    // node's write user, "ci". The local cache stays on (default).
 }
 
 includeBuild("build-logic")
@@ -49,8 +55,12 @@ rootProject.name = "Chipbox"
 // only when the flag is set — an unconditional include made a no-flag sync fail to resolve its
 // JS-only project deps (e.g. :cbox:common:appui:api exposes no JS variant without the flag).
 // apps:server's web-bundle wiring is gated to match (see apps/server/build.gradle.kts).
+// The emulator worker (apps/js-worker) and the browser-only emulator library it shares with apps/js
+// (cbox/web/emulators) are JS-only too, so they sit behind the same gate.
 if (providers.gradleProperty("sage.js").orNull.toBoolean()) {
     include(":apps:js")
+    include(":apps:js-worker")
+    include(":cbox:web:emulators")
 }
 
 include(
@@ -59,13 +69,13 @@ include(
     ":apps:jvm",
     ":apps:cli",
     ":apps:server",
-    ":benchmark",
+    ":device-bench",
 
     // Test systems — measurement/golden harnesses run on the host JVM and on a device, not shipped.
     ":testing:abrender",
     ":testing:abrender-core",
-    ":testing:perfbench",
-    ":testing:perfbench-core",
+    ":testing:host-bench",
+    ":testing:bench-results",
 
     ":cbox:common:appui:api",
     ":cbox:android:artworkprovider:api",
@@ -165,8 +175,6 @@ include(
     ":cbox:common:player:director:di",
     ":cbox:common:player:director:fake",
     ":cbox:common:player:director:real",
-    ":cbox:common:crash:api",
-    ":cbox:common:crash:real",
     ":cbox:common:player:emulators:api",
     ":cbox:common:player:emulators:di",
     ":cbox:common:player:emulators:fake",
@@ -194,6 +202,8 @@ include(
     ":cbox:common:settings:real",
     ":cbox:common:strings:api",
     ":cbox:common:strings:real",
+    ":cbox:common:telemetry",
+    ":cbox:common:telemetry:fake",
     ":cbox:common:ui:fonts:api",
     ":cbox:common:ui:fonts:real",
     ":cbox:common:ui:theme:api",
@@ -265,6 +275,8 @@ include(
     ":features:search:screenshot",
     ":features:settings:api",
     ":features:settings:real",
+    ":features:settings:route",
+    ":features:settings:screenshot",
 )
 
 // 2sf starts with a digit — map to a valid project name. :real moved to cbox/common; :native stays in cbox/android.

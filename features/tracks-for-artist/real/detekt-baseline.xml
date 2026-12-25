@@ -2,8 +2,8 @@
 <SmellBaseline>
   <ManuallySuppressedIssues/>
   <CurrentIssues>
-    <ID>MaxLineLength:TracksForArtistViewModelTest.kt$TracksForArtistViewModelTest.&lt;no name provided&gt;$override suspend</ID>
-    <ID>MaxLineLength:TracksForArtistViewModelTest.kt$TracksForArtistViewModelTest.&lt;no name provided&gt;$override suspend fun getTracksForArtist(id: Long, withGame: Boolean, withArtists: Boolean): List&lt;Track&gt;</ID>
-    <ID>TooGenericExceptionCaught:TracksForArtistViewModel.kt$TracksForArtistViewModel$ex: Exception</ID>
+    <ID>MaxLineLength:TracksForArtistViewModelTest.kt:TracksForArtistViewModelTest.&lt;no name provided&gt;$override suspend</ID>
+    <ID>MaxLineLength:TracksForArtistViewModelTest.kt:TracksForArtistViewModelTest.&lt;no name provided&gt;$override suspend fun getTracksForArtist: List&lt;Track&gt;</ID>
+    <ID>TooGenericExceptionCaught:TracksForArtistViewModel.kt:TracksForArtistViewModel$ex: Exception</ID>
   </CurrentIssues>
 </SmellBaseline>

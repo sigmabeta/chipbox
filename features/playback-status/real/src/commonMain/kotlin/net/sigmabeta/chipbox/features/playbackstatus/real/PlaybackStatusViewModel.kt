@@ -18,7 +18,8 @@ import net.sigmabeta.sage.ui.StringProvider
 
 @ContributesIntoMap(AppScope::class, binding = binding<ViewModel>())
 @ViewModelKey
-class PlaybackStatusViewModel @Inject constructor(
+@Inject
+class PlaybackStatusViewModel(
     private val debugInfoManager: DebugInfoManager,
     stringProvider: StringProvider,
     private val hatchet: Hatchet,

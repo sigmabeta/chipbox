@@ -1,6 +1,7 @@
 package net.sigmabeta.chipbox.player.resampler
 
 import kotlin.math.roundToInt
+import net.sigmabeta.chipbox.player.common.SHORTS_PER_FRAME
 
 /**
  * Shared streaming machinery for the interpolating [Resampler]s. Subclasses supply only the
@@ -129,8 +130,6 @@ abstract class StreamingResampler(
         roundToInt().coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt()).toShort()
 
     private companion object {
-        const val SHORTS_PER_FRAME = 2
-
         /** Slack over the ideal output count to absorb the carried fractional phase + rounding. */
         const val OUTPUT_HEADROOM_FRAMES = 2
     }

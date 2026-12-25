@@ -17,7 +17,7 @@ sealed interface CoverLookup {
     /**
      * A matched game that has cover art with this IGDB [imageId]. The id (not a full URL) is the
      * stable, size-independent identity of the cover; the sized download URL is derived from it via
-     * `IgdbClient.coverUrl`, so changing the image size doesn't invalidate cached lookups.
+     * `CoverArtIgdb.coverUrl`, so changing the image size doesn't invalidate cached lookups.
      */
     data class Found(
         val imageId: String,

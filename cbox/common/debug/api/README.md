@@ -5,15 +5,15 @@
 The `:api` module for Chipbox debug settings: it declares
 `DebugSettingsManager` plus the enums that pick which implementation of each
 swappable component the app injects (repository, generator, speaker, image
-loader, favorites, history, playlists), and the master "show debug UI" toggle.
-These drive the in-app debug menu. Depend on this for the types; the app wires
-`:real` via `:di`.
+loader, favorites, history, playlists). These drive the in-app debug menu. The
+developer-options visibility flag is SAGE's shared `DebugSettingsManager`. Depend
+on this for the types; the app wires `:real` via `:di`.
 
 ## Contents
 
 | File | What it is |
 | --- | --- |
-| `DebugSettingsManager.kt` | The debug-settings interface: `getShouldShowDebug()`/`set…` plus a `get*Source()`/`set*Source()` pair per swappable component, each as a `Flow`. |
+| `DebugSettingsManager.kt` | The debug-settings interface: a `get*Source()`/`set*Source()` pair per swappable component, each as a `Flow`. |
 | `RepositorySource.kt` | `REAL` / `MEMORY` / `RANDOM` — which `Repository` serves data (default `REAL`). |
 | `GeneratorSource.kt` | `REAL` (real chip emulation) / `FAKE` (procedural synth) `Generator` (default `REAL`). |
 | `SpeakerSource.kt` | `REAL` (audio out) / `FILE` (WAV) / `TEXT` (log frames) `Speaker` (default `REAL`). |

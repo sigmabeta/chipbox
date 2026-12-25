@@ -17,13 +17,14 @@ service + its session/browse glue", not a KMP interface.
   starts session persistence + history recording. Defines the media-root IDs.
 - `ChipboxServiceGraph.kt` — narrow interface the app's `Application` implements so the service
   can pull `libraryBrowser`/`director`/`hatchet`/`playbackSessionPersister`/
-  `playbackHistoryRecorder` off the Metro graph without a cycle back into `apps/android`.
+  `playbackHistoryRecorder`/`stringProvider` off the Metro graph without a cycle back into `apps/android`.
 - `ChipboxLibrarySessionCallback.kt` — `MediaLibrarySession.Callback`; serves the library root
   and children via `LibraryBrowser`.
 
 **Player adapter:**
 - `DirectorPlayer.kt` — a `SimpleBasePlayer` that maps Media3 player commands ↔ the `Director`
-  pipeline and observes `ChipboxPlaybackState`.
+  pipeline and observes `ChipboxPlaybackState`. It reports a playback error to Media3 with the
+  reason's string-resource text, not the diagnostic detail.
 - `AudioFocusHelper.kt` — audio-focus request/abandon with a `Callbacks` interface.
 - `BecomingNoisyReceiver.kt` — pauses on `ACTION_AUDIO_BECOMING_NOISY` (e.g. headphones unplugged).
 
@@ -53,7 +54,7 @@ via `api`.
 class ChipboxApplication : Application(), ChipboxServiceGraph {
     override fun director(): Director = appGraph.director
     override fun libraryBrowser(): LibraryBrowser = appGraph.libraryBrowser
-    // ...hatchet(), playbackSessionPersister(), playbackHistoryRecorder()
+    // ...hatchet(), playbackSessionPersister(), playbackHistoryRecorder(), stringProvider()
 }
 ```
 

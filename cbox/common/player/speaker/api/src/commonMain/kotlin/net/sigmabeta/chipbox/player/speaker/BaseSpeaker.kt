@@ -3,7 +3,6 @@ package net.sigmabeta.chipbox.player.speaker
 import kotlin.concurrent.Volatile
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
@@ -28,7 +27,7 @@ import net.sigmabeta.sage.logging.Hatchet
  * Production base class for [Speaker]. Owns the consume loop, the [VolumeProcessor] applied to
  * every buffer, the normalisation gain bookkeeping, and the buffer recycling. Subclasses only
  * implement [onAudioReceived] (where to write each buffer) and [teardown] (release the sink);
- * sinks include Android's `AudioTrack`
+ * sinks include SAGE's Oboe output on Android
  * ([net.sigmabeta.chipbox.player.speaker.real.RealSpeaker]), a WAV file
  * ([net.sigmabeta.chipbox.player.speaker.file.FileSpeaker]), or stdout
  * ([net.sigmabeta.chipbox.player.speaker.text.TextSpeaker]).
@@ -49,7 +48,7 @@ import net.sigmabeta.sage.logging.Hatchet
 abstract class BaseSpeaker(
         private val bufferManager: ConsumerBufferManager,
         protected val hatchet: Hatchet,
-        dispatcher: CoroutineDispatcher = Dispatchers.Default
+        dispatcher: CoroutineDispatcher
 ) : Speaker {
     private val speakerScope = CoroutineScope(SupervisorJob() + dispatcher)
 
@@ -138,7 +137,7 @@ abstract class BaseSpeaker(
 
     /**
      * Publish the platform sink's in-app resampler state for the debug PlaybackStatus screen.
-     * The resampler lives in the platform subclass (Android `AudioTrack`, web `AudioWorklet`), so
+     * The resampler lives in the platform subclass (Android/desktop `AudioOutputSpeaker`, web `AudioWorklet`), so
      * those sinks call this when they (re)build it on a rate/mode change and pass null on teardown.
      * Sinks that never resample leave it untouched (it stays null).
      */
@@ -212,7 +211,7 @@ abstract class BaseSpeaker(
      * Suspend until the underlying sink has room for more audio. The consume loop calls this
      * after [onAudioReceived] so the next iteration's `emitTrackChangeIfNeeded` / `Playing`
      * events stay aligned with actual playback. Default no-op for sinks whose `onAudioReceived`
-     * already provides natural backpressure (e.g. `SourceDataLine.write` blocks on JVM).
+     * already provides natural backpressure (e.g. `AudioOutputSpeaker` waits for room in its queue).
      */
     protected open suspend fun awaitSinkCapacity() = Unit
 
@@ -231,7 +230,7 @@ abstract class BaseSpeaker(
      */
     protected open suspend fun awaitSinkReady(): Boolean = true
 
-    /** Discard any audio buffered inside the sink itself (e.g. AudioTrack's hardware buffer)
+    /** Discard any audio buffered inside the sink itself (e.g. an audio output's queued frames)
      *  so a seek isn't preceded by stale frames already on the way to the speaker. Subclasses
      *  that don't buffer downstream audio (test/debug sinks) should leave this as a no-op. */
     open fun flushSink() = Unit
@@ -348,7 +347,7 @@ abstract class BaseSpeaker(
                 onAudioReceived(audioBuffer)
                 bufferManager.recycleShortArray(audioBuffer.data)
                 // Throttle the loop to actual playback rate. Sinks whose `onAudioReceived` already
-                // blocks (e.g. SourceDataLine.write) leave this as a no-op; sinks with an
+                // blocks (e.g. AudioOutputSpeaker's queue write) leave this as a no-op; sinks with an
                 // unbounded downstream queue (WebAudioSpeaker → AudioWorklet via postMessage)
                 // override it to suspend until the queue drains below a threshold. Without this,
                 // `emitTrackChangeIfNeeded` fires when we *pull* the next track's first buffer,

@@ -1,0 +1,17 @@
+<?xml version="1.0" ?>
+<SmellBaseline>
+  <ManuallySuppressedIssues/>
+  <CurrentIssues>
+    <ID>StringShouldBeRawString:CacheCommand.kt:"${result.path}\t\t\t\t\t\t\t\t\t\t\t${result.error}"</ID>
+    <ID>StringShouldBeRawString:CacheCommand.kt:"${result.path}\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t${result.error}"</ID>
+    <ID>StringShouldBeRawString:CacheCommand.kt:"path\tframes\tsample_rate\tcold_wall_s\tcold_ttff_s\tcold_loads\tcold_teardowns\tcold_source\t" + "warm_opens\twarm_wall_median_s\twarm_wall_min_s\twarm_wall_max_s\t" + "warm_ttff_median_s\twarm_loads_per_open\twarm_teardowns_per_open\twarm_source\terror"</ID>
+    <ID>StringShouldBeRawString:CacheCommand.kt:"path\tframes\tsample_rate\topens\twall_median_s\twall_min_s\twall_max_s\t" + "ttff_median_s\tloads_per_open\tteardowns_per_open\tsource\terror"</ID>
+    <ID>StringShouldBeRawString:ReaderParityCommandTest.kt:ReaderParityCommandTest$"1\t${adx.absolutePath}\t1\t5000\tadx\tA\n" + "2\t${xa.absolutePath}\t1\t5000\txa\tB\n"</ID>
+    <ID>StringShouldBeRawString:ReaderParityCommandTest.kt:ReaderParityCommandTest$"1\t${inside.absolutePath}\t1\t5000\tadx\tInside\n" + "2\t${outside.absolutePath}\t1\t5000\tadx\tOutside\n"</ID>
+    <ID>StringShouldBeRawString:ReaderParityCommandTest.kt:ReaderParityCommandTest$"1\t/music/a.strm\t1\t1000"</ID>
+    <ID>StringShouldBeRawString:ReaderParityCommandTest.kt:ReaderParityCommandTest$"1\t/music/a.strm\t1\tnot-a-number\tstrm\tTitle"</ID>
+    <ID>StringShouldBeRawString:ReaderParityCommandTest.kt:ReaderParityCommandTest$"7\t${file.absolutePath}\t1\t5000\tnoreader\tTakeoff\n"</ID>
+    <ID>StringShouldBeRawString:SnapshotCommandTest.kt:SnapshotCommandTest$"_lib=lib.psflib\ntitle=Takeoff\ngame=PilotWings\n"</ID>
+    <ID>StringShouldBeRawString:SnapshotRoundTripTest.kt:SnapshotRoundTripTest$"_lib=lib.psflib\ntitle=Takeoff\ngame=PilotWings\nartist=Koji Kondo\n"</ID>
+  </CurrentIssues>
+</SmellBaseline>

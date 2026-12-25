@@ -6,14 +6,13 @@ import dev.zacsweers.metro.ContributesIntoMap
 import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.binding
 import dev.zacsweers.metrox.viewmodel.ViewModelKey
-import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 import kotlinx.serialization.decodeFromString
 import net.sigmabeta.chipbox.appcomm.ChipboxEvent
 import net.sigmabeta.chipbox.capabilities.AppCapabilities
 import net.sigmabeta.chipbox.contentsource.LibrarySource
-import net.sigmabeta.chipbox.debug.DebugSettingsManager
-import net.sigmabeta.chipbox.features.componentlibrary.ComponentLibrary
+import net.sigmabeta.chipbox.debug.DebugSettingsManager as ChipboxDebugSettingsManager
 import net.sigmabeta.chipbox.features.crashlog.CrashLog
 import net.sigmabeta.chipbox.features.errorlog.ErrorLog
 import net.sigmabeta.chipbox.features.managelibrary.ManageLibrary
@@ -28,129 +27,141 @@ import net.sigmabeta.chipbox.scanner.Scanner
 import net.sigmabeta.chipbox.scanner.state.ScannerState
 import net.sigmabeta.chipbox.settings.ChipboxSettingsManager
 import net.sigmabeta.chipbox.strings.api.ChipboxStringId
-import net.sigmabeta.chipbox.common.ui.list.api.ChipboxListViewModel
+import net.sigmabeta.chipbox.telemetry.ChipboxAction
+import net.sigmabeta.chipbox.telemetry.ChipboxSetting
 import net.sigmabeta.sage.appcomm.LCE
 import net.sigmabeta.sage.appcomm.SageAction
 import net.sigmabeta.sage.appcomm.SageEvent
-import net.sigmabeta.sage.components.toggleExpandedDropdown
 import net.sigmabeta.sage.appinfo.AppInfo
+import net.sigmabeta.sage.coroutines.SageDispatchers
 import net.sigmabeta.sage.di.AppScope
 import net.sigmabeta.sage.logging.Hatchet
+import net.sigmabeta.sage.settings.DebugSettingsManager as SageDebugSettingsManager
+import net.sigmabeta.sage.settings.GeneralSettingsManager
+import net.sigmabeta.sage.telemetry.Telemetry
+import net.sigmabeta.sage.telemetry.TelemetryConsent
+import net.sigmabeta.sage.telemetry.TelemetryDetail
 import net.sigmabeta.sage.ui.StringProvider
+import net.sigmabeta.sage.ui.settings.SageSettingsAction
+import net.sigmabeta.sage.ui.settings.SageSettingsViewModel
+import net.sigmabeta.sage.ui.settings.SageTelemetrySetting
 
 @ContributesIntoMap(AppScope::class, binding = binding<ViewModel>())
 @ViewModelKey
-class SettingsViewModel @Inject constructor(
+@Inject
+class SettingsViewModel(
     private val capabilities: AppCapabilities,
     private val settingsManager: ChipboxSettingsManager,
-    private val debugSettingsManager: DebugSettingsManager,
+    private val debugSettingsManager: ChipboxDebugSettingsManager,
     private val repository: Repository,
     private val playbackHistoryRepository: PlaybackHistoryRepository,
     private val scanner: Scanner,
     private val librarySource: LibrarySource,
-    private val appInfo: AppInfo,
-    stringProvider: StringProvider,
+    telemetryConsent: TelemetryConsent,
+    private val telemetry: Telemetry,
     private val hatchet: Hatchet,
-) : ChipboxListViewModel<SettingsState>(
-    SettingsState(),
-    stringProvider,
-    hatchet,
+    stringProvider: StringProvider,
+    dispatchers: SageDispatchers,
+    generalSettingsManager: GeneralSettingsManager,
+    sageDebugSettingsManager: SageDebugSettingsManager,
+    appInfo: AppInfo,
+    private val crashTrigger: CrashTrigger = BackgroundCrashTrigger,
+) : SageSettingsViewModel<SettingsState>(
+    stringProvider = stringProvider,
+    dispatchers = dispatchers,
+    generalSettingsManager = generalSettingsManager,
+    debugSettingsManager = sageDebugSettingsManager,
+    appInfo = appInfo,
+    contributionOf = ::chipboxSettingsContribution,
+    initialAppState = SettingsState(
+        canManageLibrary = capabilities.canManageLibrary,
+        showDebugSection = capabilities.showDebugSection,
+        showErrorLog = capabilities.showErrorLog,
+        appBranch = appInfo.buildBranch,
+        versionCode = appInfo.versionCode,
+    ),
+    telemetrySetting = SageTelemetrySetting(telemetryConsent, ChipboxStringId.SETTINGS_CAPTION_SHARE_TELEMETRY),
 ) {
     init {
-        updateState {
-            it.copy(
-                canManageLibrary = capabilities.canManageLibrary,
-                showDebugSection = capabilities.showDebugSection,
-                showErrorLog = capabilities.showErrorLog,
-                appInfo = appInfo,
-                formattedBuildDate = formatBuildDate(appInfo.buildTimeMs),
-            )
-        }
-
         viewModelScope.launch {
             settingsManager.getBrandFont().collect { name ->
-                updateState { it.copy(brandFont = name) }
+                updateAppState { it.copy(brandFont = name) }
             }
         }
         viewModelScope.launch {
             settingsManager.getPlainFont().collect { name ->
-                updateState { it.copy(plainFont = name) }
-            }
-        }
-        viewModelScope.launch {
-            settingsManager.getThemeMode().collect { mode ->
-                updateState { it.copy(themeMode = mode) }
+                updateAppState { it.copy(plainFont = name) }
             }
         }
         viewModelScope.launch {
             settingsManager.getResamplerMode().collect { mode ->
-                updateState { it.copy(resamplerMode = mode) }
+                updateAppState { it.copy(resamplerMode = mode) }
             }
         }
         viewModelScope.launch {
             settingsManager.getShuffleSkipsShortTracks().collect { value ->
-                updateState { it.copy(shuffleSkipsShortTracks = value) }
+                updateAppState { it.copy(shuffleSkipsShortTracks = value) }
             }
         }
         viewModelScope.launch {
             settingsManager.getVolumeNormalizationEnabled().collect { value ->
-                updateState { it.copy(normalizeVolume = value) }
+                updateAppState { it.copy(normalizeVolume = value) }
             }
         }
         viewModelScope.launch {
             settingsManager.getFadeInEnabled().collect { value ->
-                updateState { it.copy(muffleGlitchesOnStart = value) }
+                updateAppState { it.copy(muffleGlitchesOnStart = value) }
             }
         }
         viewModelScope.launch {
-            debugSettingsManager.getShouldShowDebug().collect { value ->
-                updateState { it.copy(shouldShowDebug = value) }
-            }
+            // The shared screen stores the choice. The first value is the stored one, not a change; and
+            // turning it off reports nothing, because consent is off by then.
+            telemetryConsent.enabled.drop(1).collect { reportSetting(ChipboxSetting.TELEMETRY, it) }
         }
         viewModelScope.launch {
             debugSettingsManager.getRepositorySource().collect { source ->
-                updateState { it.copy(repositorySource = source) }
+                updateAppState { it.copy(repositorySource = source) }
             }
         }
         viewModelScope.launch {
             debugSettingsManager.getGeneratorSource().collect { source ->
-                updateState { it.copy(generatorSource = source) }
+                updateAppState { it.copy(generatorSource = source) }
             }
         }
         viewModelScope.launch {
             debugSettingsManager.getSpeakerSource().collect { source ->
-                updateState { it.copy(speakerSource = source) }
+                updateAppState { it.copy(speakerSource = source) }
             }
         }
         viewModelScope.launch {
             debugSettingsManager.getImageLoaderSource().collect { source ->
-                updateState { it.copy(imageLoaderSource = source) }
+                updateAppState { it.copy(imageLoaderSource = source) }
             }
         }
         viewModelScope.launch {
             debugSettingsManager.getFavoritesSource().collect { source ->
-                updateState { it.copy(favoritesSource = source) }
+                updateAppState { it.copy(favoritesSource = source) }
             }
         }
         viewModelScope.launch {
             debugSettingsManager.getHistorySource().collect { source ->
-                updateState { it.copy(historySource = source) }
+                updateAppState { it.copy(historySource = source) }
             }
         }
         viewModelScope.launch {
             debugSettingsManager.getPlaylistsSource().collect { source ->
-                updateState { it.copy(playlistsSource = source) }
+                updateAppState { it.copy(playlistsSource = source) }
             }
         }
         viewModelScope.launch {
             librarySource.locations.collect { locations ->
-                updateState { it.copy(hasLibraryFolders = locations.isNotEmpty()) }
+                updateAppState { it.copy(hasLibraryFolders = locations.isNotEmpty()) }
             }
         }
         viewModelScope.launch {
             scanner.state().collect { scannerState ->
-                updateState { current ->
-                    val isScanning = scannerState is ScannerState.Scanning
+                val isScanning = scannerState is ScannerState.Scanning
+                updateAppState { current ->
                     val nextStatus = when {
                         isScanning -> LCE.Loading(LOAD_OP_RESCAN)
                         current.rescanStatus is LCE.Loading -> LCE.Uninitialized
@@ -162,98 +173,122 @@ class SettingsViewModel @Inject constructor(
         }
     }
 
-    override fun handleAction(action: SageAction) {
-        // Host policy, enforced at the action seam as well as in the rendered list: a stale row or
-        // a synthetic event must not reach server-owned library state or hidden debug surfaces.
-        if (!capabilities.canManageLibrary && action.requiresLibraryAdmin()) return
-        if (!capabilities.showDebugSection && action.requiresDebugSection()) return
+    /**
+     * Keeps Chipbox's action logging and host-policy guard at the same seam as the old screen, and
+     * reports theme changes to Telemetry (the shared base handles the write itself).
+     */
+    override fun sendAction(action: SageAction) {
+        hatchet.v("${this::class.simpleName} action: $action")
+        if (!isAllowed(action)) return
+        if (action is SageSettingsAction.ThemeSelected) {
+            reportSetting(ChipboxSetting.THEME, action.mode)
+        }
+        super.sendAction(action)
+    }
 
+    override fun handleAppAction(action: SageAction) {
         when (action) {
-            // At most one dropdown open at a time: re-tapping the open one closes it; tapping
-            // any other replaces it as the single expanded dropdown.
-            is SettingsAction.DropdownExpandClicked -> updateState {
-                it.copy(expandedDropdownId = toggleExpandedDropdown(it.expandedDropdownId, action.settingId))
-            }
+            is SettingsAction.ResamplerModeSelected,
+            SettingsAction.ShuffleSkipsShortTracksToggled,
+            SettingsAction.NormalizeVolumeToggled,
+            SettingsAction.MuffleGlitchesToggled,
+            -> handleAudioAction(action)
 
-            is SettingsAction.ThemeModeSelected -> {
-                settingsManager.setThemeMode(action.mode)
-                collapseDropdowns()
-            }
+            is SettingsAction.RepositorySourceSelected,
+            is SettingsAction.GeneratorSourceSelected,
+            is SettingsAction.SpeakerSourceSelected,
+            is SettingsAction.ImageLoaderSourceSelected,
+            is SettingsAction.FavoritesSourceSelected,
+            is SettingsAction.HistorySourceSelected,
+            is SettingsAction.PlaylistsSourceSelected,
+            -> handleDebugSourceAction(action)
 
+            is SettingsAction.BrandFontSelected,
+            is SettingsAction.PlainFontSelected,
+            -> handleFontAction(action)
+
+            else -> handleAppCommandAction(action)
+        }
+    }
+
+    private fun handleAudioAction(action: SageAction) {
+        when (action) {
             is SettingsAction.ResamplerModeSelected -> {
                 settingsManager.setResamplerMode(action.mode)
-                collapseDropdowns()
+                reportSetting(ChipboxSetting.RESAMPLER, action.mode)
+                collapseExpandedDropdown()
             }
 
-            SettingsAction.ShuffleSkipsShortTracksToggled ->
-                settingsManager.setShuffleSkipsShortTracks(!state.value.shuffleSkipsShortTracks)
-
-            SettingsAction.NormalizeVolumeToggled ->
-                settingsManager.setVolumeNormalizationEnabled(!state.value.normalizeVolume)
-
-            SettingsAction.MuffleGlitchesToggled ->
-                settingsManager.setFadeInEnabled(!state.value.muffleGlitchesOnStart)
-
-            is SettingsAction.RepositorySourceSelected -> {
-                debugSettingsManager.setRepositorySource(action.source)
-                collapseDropdowns()
+            SettingsAction.ShuffleSkipsShortTracksToggled -> {
+                val enabled = !state.value.appState.shuffleSkipsShortTracks
+                settingsManager.setShuffleSkipsShortTracks(enabled)
+                reportSetting(ChipboxSetting.SHUFFLE_SKIPS_SHORT_TRACKS, enabled)
             }
 
-            is SettingsAction.GeneratorSourceSelected -> {
-                debugSettingsManager.setGeneratorSource(action.source)
-                collapseDropdowns()
+            SettingsAction.NormalizeVolumeToggled -> {
+                val enabled = !state.value.appState.normalizeVolume
+                settingsManager.setVolumeNormalizationEnabled(enabled)
+                reportSetting(ChipboxSetting.NORMALIZE_VOLUME, enabled)
             }
 
-            is SettingsAction.SpeakerSourceSelected -> {
-                debugSettingsManager.setSpeakerSource(action.source)
-                collapseDropdowns()
+            SettingsAction.MuffleGlitchesToggled -> {
+                val enabled = !state.value.appState.muffleGlitchesOnStart
+                settingsManager.setFadeInEnabled(enabled)
+                reportSetting(ChipboxSetting.MUFFLE_GLITCHES, enabled)
             }
 
-            is SettingsAction.ImageLoaderSourceSelected -> {
-                debugSettingsManager.setImageLoaderSource(action.source)
-                collapseDropdowns()
-            }
+            else -> Unit
+        }
+    }
 
-            is SettingsAction.FavoritesSourceSelected -> {
-                debugSettingsManager.setFavoritesSource(action.source)
-                collapseDropdowns()
-            }
+    private fun handleDebugSourceAction(action: SageAction) {
+        when (action) {
+            is SettingsAction.RepositorySourceSelected -> debugSettingsManager.setRepositorySource(action.source)
+            is SettingsAction.GeneratorSourceSelected -> debugSettingsManager.setGeneratorSource(action.source)
+            is SettingsAction.SpeakerSourceSelected -> debugSettingsManager.setSpeakerSource(action.source)
+            is SettingsAction.ImageLoaderSourceSelected -> debugSettingsManager.setImageLoaderSource(action.source)
+            is SettingsAction.FavoritesSourceSelected -> debugSettingsManager.setFavoritesSource(action.source)
+            is SettingsAction.HistorySourceSelected -> debugSettingsManager.setHistorySource(action.source)
+            is SettingsAction.PlaylistsSourceSelected -> debugSettingsManager.setPlaylistsSource(action.source)
+            else -> Unit
+        }
+        collapseExpandedDropdown()
+    }
 
-            is SettingsAction.HistorySourceSelected -> {
-                debugSettingsManager.setHistorySource(action.source)
-                collapseDropdowns()
-            }
-
-            is SettingsAction.PlaylistsSourceSelected -> {
-                debugSettingsManager.setPlaylistsSource(action.source)
-                collapseDropdowns()
-            }
-
+    private fun handleFontAction(action: SageAction) {
+        when (action) {
             is SettingsAction.BrandFontSelected -> {
                 settingsManager.setBrandFont(action.font.name)
-                collapseDropdowns()
+                reportSetting(ChipboxSetting.LARGE_FONT, action.font)
             }
 
             is SettingsAction.PlainFontSelected -> {
                 settingsManager.setPlainFont(action.font.name)
-                collapseDropdowns()
+                reportSetting(ChipboxSetting.SMALL_FONT, action.font)
             }
 
-            SettingsAction.AddFolderClicked -> emit(ChipboxEvent.PickFolder)
+            else -> Unit
+        }
+        collapseExpandedDropdown()
+    }
 
-            SettingsAction.ManageLibraryClicked -> emit(ChipboxEvent.NavigateTo(ManageLibrary))
+    private fun handleAppCommandAction(action: SageAction) {
+        when (action) {
+            SettingsAction.AddFolderClicked -> emitEvent(ChipboxEvent.PickFolder)
+
+            SettingsAction.ManageLibraryClicked -> emitEvent(ChipboxEvent.NavigateTo(ManageLibrary))
 
             is SettingsAction.FolderPicked -> onFolderPicked(action.uri)
 
             SettingsAction.RescanLibraryClicked -> onRescanClicked()
 
-            SettingsAction.RescanStatusClicked -> emit(ChipboxEvent.NavigateTo(RescanStatus))
+            SettingsAction.RescanStatusClicked -> emitEvent(ChipboxEvent.NavigateTo(RescanStatus))
 
             SettingsAction.ClearLibraryClicked -> onClearLibraryClicked()
 
             SettingsAction.ClearPlaybackHistoryClicked -> onClearPlaybackHistoryClicked()
 
-            SettingsAction.LicensesClicked -> emit(
+            SettingsAction.LicensesClicked -> emitEvent(
                 SageEvent.ShowSnackbar(
                     stringProvider.getString(ChipboxStringId.SETTINGS_SNACKBAR_LICENSES_COMING_SOON),
                     withDismissAction = true,
@@ -261,58 +296,68 @@ class SettingsViewModel @Inject constructor(
                 )
             )
 
-            SettingsAction.GithubClicked -> emit(ChipboxEvent.OpenUrl(GITHUB_URL))
+            SettingsAction.GithubClicked -> emitEvent(ChipboxEvent.OpenUrl(GITHUB_URL))
 
-            SettingsAction.BuildDateClicked -> onBuildDateClicked()
+            SettingsAction.PlaybackStatusClicked -> emitEvent(ChipboxEvent.NavigateTo(PlaybackStatus))
 
-            SettingsAction.PlaybackStatusClicked -> emit(ChipboxEvent.NavigateTo(PlaybackStatus))
+            SettingsAction.ErrorLogClicked -> emitEvent(ChipboxEvent.NavigateTo(ErrorLog))
 
-            SettingsAction.ErrorLogClicked -> emit(ChipboxEvent.NavigateTo(ErrorLog))
+            SettingsAction.CrashLogClicked -> emitEvent(ChipboxEvent.NavigateTo(CrashLog))
 
-            SettingsAction.CrashLogClicked -> emit(ChipboxEvent.NavigateTo(CrashLog))
-
-            SettingsAction.ComponentLibraryClicked -> emit(ChipboxEvent.NavigateTo(ComponentLibrary))
-
-            SettingsAction.ImportSnapshotClicked -> updateState {
+            SettingsAction.ImportSnapshotClicked -> updateAppState {
                 it.copy(snapshotImportVisible = !it.snapshotImportVisible)
             }
+
+            // Telemetry check: the error forwarder turns this into an `error` Event whose operation
+            // is this class.
+            SettingsAction.LogTestErrorClicked -> hatchet.e(TEST_ERROR_MESSAGE)
+
+            // Telemetry check: the process dies; the next launch sends the recorded crash.
+            SettingsAction.ForceCrashClicked -> crashTrigger.crash()
 
             is SageAction.EditTextSubmitted -> if (action.id == SettingsState.SNAPSHOT_IMPORT_EDIT_ID) {
                 onSnapshotImportSubmitted(action.text)
             }
 
             is SageAction.EditTextCancelled -> if (action.id == SettingsState.SNAPSHOT_IMPORT_EDIT_ID) {
-                updateState { it.copy(snapshotImportVisible = false) }
+                updateAppState { it.copy(snapshotImportVisible = false) }
             }
 
             else -> Unit
         }
     }
 
-    // Picking an option closes the dropdown it came from; selection lives across the four
-    // *Selected actions, so collapse in one place.
-    private fun collapseDropdowns() = updateState { it.copy(expandedDropdownId = null) }
+    /** One `setting_changed` for a Settings entry whose value is an enum (a theme, a font, …). */
+    private fun reportSetting(name: ChipboxSetting, value: Enum<*>) =
+        telemetry.recordAction(ChipboxAction.SETTING_CHANGED, TelemetryDetail.of(name, value))
+
+    /** One `setting_changed` for a toggle, reported as `on` / `off`. */
+    private fun reportSetting(name: ChipboxSetting, value: Boolean) = telemetry.recordAction(
+        ChipboxAction.SETTING_CHANGED,
+        TelemetryDetail.of(name, value),
+    )
 
     private fun onFolderPicked(uri: String) {
         librarySource.addLibraryLocation(uri)
+        telemetry.recordAction(ChipboxAction.FOLDER_ADDED)
         // Adding a folder kicks off a scan and opens the live status screen (via onRescanClicked).
         onRescanClicked()
     }
 
     private fun onRescanClicked() {
-        updateState { it.copy(rescanStatus = LCE.Loading(LOAD_OP_RESCAN)) }
+        updateAppState { it.copy(rescanStatus = LCE.Loading(LOAD_OP_RESCAN)) }
         scanner.startScan()
-        emit(ChipboxEvent.NavigateTo(RescanStatus))
+        emitEvent(ChipboxEvent.NavigateTo(RescanStatus))
     }
 
     @Suppress("TooGenericExceptionCaught")
     private fun onClearLibraryClicked() {
-        updateState { it.copy(clearLibraryStatus = LCE.Loading(LOAD_OP_CLEAR)) }
+        updateAppState { it.copy(clearLibraryStatus = LCE.Loading(LOAD_OP_CLEAR)) }
         viewModelScope.launch {
             try {
                 repository.clearLibrary()
-                updateState { it.copy(clearLibraryStatus = LCE.Content(Unit)) }
-                emit(
+                updateAppState { it.copy(clearLibraryStatus = LCE.Content(Unit)) }
+                emitEvent(
                     SageEvent.ShowSnackbar(
                         stringProvider.getString(ChipboxStringId.SETTINGS_SNACKBAR_LIBRARY_CLEARED),
                         withDismissAction = true,
@@ -321,8 +366,8 @@ class SettingsViewModel @Inject constructor(
                 )
             } catch (ex: Throwable) {
                 hatchet.e("Clear library failed: ${ex.message}")
-                updateState { it.copy(clearLibraryStatus = LCE.Error(LOAD_OP_CLEAR, ex)) }
-                emit(
+                updateAppState { it.copy(clearLibraryStatus = LCE.Error(LOAD_OP_CLEAR, ex)) }
+                emitEvent(
                     SageEvent.ShowSnackbar(
                         stringProvider.getString(ChipboxStringId.SETTINGS_SNACKBAR_LIBRARY_CLEAR_FAILED),
                         withDismissAction = true,
@@ -335,12 +380,12 @@ class SettingsViewModel @Inject constructor(
 
     @Suppress("TooGenericExceptionCaught")
     private fun onClearPlaybackHistoryClicked() {
-        updateState { it.copy(clearPlaybackHistoryStatus = LCE.Loading(LOAD_OP_CLEAR_HISTORY)) }
+        updateAppState { it.copy(clearPlaybackHistoryStatus = LCE.Loading(LOAD_OP_CLEAR_HISTORY)) }
         viewModelScope.launch {
             try {
                 playbackHistoryRepository.clearHistory()
-                updateState { it.copy(clearPlaybackHistoryStatus = LCE.Content(Unit)) }
-                emit(
+                updateAppState { it.copy(clearPlaybackHistoryStatus = LCE.Content(Unit)) }
+                emitEvent(
                     SageEvent.ShowSnackbar(
                         stringProvider.getString(ChipboxStringId.SETTINGS_SNACKBAR_HISTORY_CLEARED),
                         withDismissAction = true,
@@ -349,8 +394,8 @@ class SettingsViewModel @Inject constructor(
                 )
             } catch (ex: Throwable) {
                 hatchet.e("Clear playback history failed: ${ex.message}")
-                updateState { it.copy(clearPlaybackHistoryStatus = LCE.Error(LOAD_OP_CLEAR_HISTORY, ex)) }
-                emit(
+                updateAppState { it.copy(clearPlaybackHistoryStatus = LCE.Error(LOAD_OP_CLEAR_HISTORY, ex)) }
+                emitEvent(
                     SageEvent.ShowSnackbar(
                         stringProvider.getString(ChipboxStringId.SETTINGS_SNACKBAR_HISTORY_CLEAR_FAILED),
                         withDismissAction = true,
@@ -367,12 +412,12 @@ class SettingsViewModel @Inject constructor(
     // the same capability the benchmark build seeds itself with.
     @Suppress("TooGenericExceptionCaught")
     private fun onSnapshotImportSubmitted(path: String) {
-        updateState { it.copy(snapshotImportVisible = false) }
+        updateAppState { it.copy(snapshotImportVisible = false) }
         viewModelScope.launch {
             try {
                 val bytes = librarySource.openBytes(path)
                 if (bytes == null) {
-                    emit(
+                    emitEvent(
                         SageEvent.ShowSnackbar(
                             stringProvider.getStringOneArg(
                                 ChipboxStringId.SETTINGS_SNACKBAR_SNAPSHOT_NOT_FOUND,
@@ -399,10 +444,10 @@ class SettingsViewModel @Inject constructor(
                     result.added.toString(),
                     result.updated.toString(),
                 )
-                emit(SageEvent.ShowSnackbar(summary, withDismissAction = true, source = "Settings"))
+                emitEvent(SageEvent.ShowSnackbar(summary, withDismissAction = true, source = "Settings"))
             } catch (ex: Throwable) {
                 hatchet.e("Snapshot import failed: ${ex.message}")
-                emit(
+                emitEvent(
                     SageEvent.ShowSnackbar(
                         stringProvider.getStringOneArg(
                             ChipboxStringId.SETTINGS_SNACKBAR_SNAPSHOT_IMPORT_FAILED,
@@ -416,16 +461,17 @@ class SettingsViewModel @Inject constructor(
         }
     }
 
-    private fun onBuildDateClicked() {
-        val current = state.value
-        val next = current.debugClickCount + 1
-        if (next >= DEBUG_TAP_THRESHOLD) {
-            val newShouldShow = !(current.shouldShowDebug ?: false)
-            debugSettingsManager.setShouldShowDebug(newShouldShow)
-            updateState { it.copy(debugClickCount = 0) }
-        } else {
-            updateState { it.copy(debugClickCount = next) }
-        }
+    /**
+     * Host policy, enforced at the action seam as well as in the rendered list: a stale row or a
+     * synthetic event must not reach server-owned library state or hidden debug surfaces. The
+     * telemetry checks log errors and kill the process, so they also need the five-tap toggle on:
+     * a stale row must not fire them once the section is hidden again.
+     */
+    private fun isAllowed(action: SageAction): Boolean = when {
+        !capabilities.canManageLibrary && action.requiresLibraryAdmin() -> false
+        !capabilities.showDebugSection && action.requiresDebugSection() -> false
+        action.isTelemetryCheck() && state.value.developerVisible != true -> false
+        else -> true
     }
 
     /** Actions that mutate or navigate through server-owned library administration. */
@@ -446,11 +492,14 @@ class SettingsViewModel @Inject constructor(
      * host that hides debug it stays reachable from the Diagnostics row.
      */
     private fun SageAction.requiresDebugSection(): Boolean = when (this) {
-        SettingsAction.BuildDateClicked,
+        SageSettingsAction.BuildDateClicked,
+        SageSettingsAction.ComponentLibraryClicked,
+        SageSettingsAction.ListItemOverlayToggled,
         SettingsAction.PlaybackStatusClicked,
         SettingsAction.CrashLogClicked,
-        SettingsAction.ComponentLibraryClicked,
         SettingsAction.ImportSnapshotClicked,
+        SettingsAction.LogTestErrorClicked,
+        SettingsAction.ForceCrashClicked,
         is SettingsAction.RepositorySourceSelected,
         is SettingsAction.GeneratorSourceSelected,
         is SettingsAction.SpeakerSourceSelected,
@@ -467,14 +516,14 @@ class SettingsViewModel @Inject constructor(
         else -> false
     }
 
-    private fun formatBuildDate(epochMs: Long?): String? =
-        epochMs?.let { formatLongDate(it) }
+    private fun SageAction.isTelemetryCheck(): Boolean =
+        this == SettingsAction.LogTestErrorClicked || this == SettingsAction.ForceCrashClicked
 
     private companion object {
         private const val LOAD_OP_RESCAN = "settings.rescan"
         private const val LOAD_OP_CLEAR = "settings.clear_library"
         private const val LOAD_OP_CLEAR_HISTORY = "settings.clear_history"
-        private const val DEBUG_TAP_THRESHOLD = 5
+        private const val TEST_ERROR_MESSAGE = "Test error from the debug section"
         private const val GITHUB_URL = "https://github.com/sigmabeta/chipbox"
     }
 }

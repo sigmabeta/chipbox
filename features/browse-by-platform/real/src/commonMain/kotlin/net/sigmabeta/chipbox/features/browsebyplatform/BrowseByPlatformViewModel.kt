@@ -21,7 +21,8 @@ import net.sigmabeta.sage.ui.StringProvider
 
 @ContributesIntoMap(AppScope::class, binding = binding<ViewModel>())
 @ViewModelKey
-class BrowseByPlatformViewModel @Inject constructor(
+@Inject
+class BrowseByPlatformViewModel(
     private val repository: Repository,
     stringProvider: StringProvider,
     hatchet: Hatchet,

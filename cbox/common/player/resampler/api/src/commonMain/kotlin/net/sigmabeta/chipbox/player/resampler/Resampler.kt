@@ -16,7 +16,7 @@ package net.sigmabeta.chipbox.player.resampler
  * platform mixer take its arbitrary-ratio resampler path, which underruns a minimal sink buffer.
  * Resampling to the device's output rate in our pipeline keeps the sink on a clean, standard rate.
  * It's emulator-agnostic — it sees only PCM and rates — so every fixed-rate sink (Android
- * `AudioTrack`, the JVM `SourceDataLine`, the web `AudioWorklet`) can share one tested kernel.
+ * Oboe output, the JVM `SourceDataLine` output, the web `AudioWorklet`) can share one tested kernel.
  */
 interface Resampler {
     /**

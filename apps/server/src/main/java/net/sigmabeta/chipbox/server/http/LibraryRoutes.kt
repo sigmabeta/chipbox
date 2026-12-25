@@ -1,7 +1,6 @@
 package net.sigmabeta.chipbox.server.http
 
 import io.ktor.http.HttpStatusCode
-import io.ktor.server.request.receive
 import io.ktor.server.response.respond
 import io.ktor.server.routing.Route
 import io.ktor.server.routing.get
@@ -168,6 +167,10 @@ private fun Route.trackRoutes(repository: Repository) {
                 repository.getAllTracks(withGame, withArtists, paging.limit, paging.offset).firstSettled()
             }
             call.respond(tracks.map { it.withPublicUrls() })
+        }
+        get("/ids") {
+            val minLengthMs = call.longParam("minLengthMs")
+            call.respond(repository.getAllTrackIds(minLengthMs).firstSettled())
         }
         get("/{id}") {
             val id = call.longPathParam("id") ?: return@get call.notFound()

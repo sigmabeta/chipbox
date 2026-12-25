@@ -3,14 +3,11 @@ package net.sigmabeta.chipbox.common.ui.list.api
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.v2.runComposeUiTest
 import androidx.compose.ui.unit.dp
-import net.sigmabeta.chipbox.common.ui.chrome.api.LocalTitleBarController
-import net.sigmabeta.chipbox.common.ui.chrome.api.TitleBarController
 import net.sigmabeta.sage.appcomm.SageAction
 import net.sigmabeta.sage.components.ListModel
 import net.sigmabeta.sage.components.TitleBarModel
@@ -33,10 +30,8 @@ class ChipboxListEntryTest {
         val viewModel = RowsViewModel(ColumnType.Regular(widthInDp = 1000), rowCount = 3)
 
         setContent {
-            CompositionLocalProvider(LocalTitleBarController provides TitleBarController()) {
-                Box(Modifier.width(400.dp).height(800.dp)) {
-                    ChipboxListEntry(viewModel, onEvent = {})
-                }
+            Box(Modifier.width(400.dp).height(800.dp)) {
+                ChipboxListEntry(viewModel, onEvent = {})
             }
         }
 
@@ -49,10 +44,8 @@ class ChipboxListEntryTest {
         val viewModel = PlainRowsViewModel(RowsState(ColumnType.One, rowCount = 2))
 
         setContent {
-            CompositionLocalProvider(LocalTitleBarController provides TitleBarController()) {
-                Box(Modifier.width(400.dp).height(800.dp)) {
-                    ChipboxListEntry(viewModel, onEvent = {})
-                }
+            Box(Modifier.width(400.dp).height(800.dp)) {
+                ChipboxListEntry(viewModel, onEvent = {})
             }
         }
 

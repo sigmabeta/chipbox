@@ -2,8 +2,12 @@ package net.sigmabeta.chipbox.features.home.modules
 
 import dev.zacsweers.metro.Inject
 import kotlinx.collections.immutable.persistentListOf
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChangedBy
+import kotlinx.coroutines.flow.flatMapLatest
 import net.sigmabeta.chipbox.common.ui.components.api.NowPlayingHomeCardListModel
 import net.sigmabeta.chipbox.features.home.HomeAction
 import net.sigmabeta.chipbox.features.home.module.HomeModule
@@ -14,6 +18,7 @@ import net.sigmabeta.chipbox.player.director.Director
 import net.sigmabeta.chipbox.player.director.PlayerState
 import net.sigmabeta.chipbox.strings.api.ChipboxStringId
 import net.sigmabeta.sage.appcomm.LCE
+import net.sigmabeta.sage.appcomm.SageAction
 import net.sigmabeta.sage.images.SourceInfo
 import net.sigmabeta.sage.ui.StringProvider
 
@@ -26,8 +31,15 @@ import net.sigmabeta.sage.ui.StringProvider
  * The section's `items` always has exactly one element, which means
  * [net.sigmabeta.chipbox.features.home.HomeState] renders it full-width (per the single-item
  * special case) rather than as a one-card horizontal scroller.
+ *
+ * The playback state ticks once per audio buffer, about 20 times a second. Only the card's progress
+ * bar needs every tick, so the module takes them only while the card is on screen, which it learns
+ * from the card's own appear/disappear actions (the ones that also hide the bottom mini-player).
+ * Off screen it rebuilds the section only when the track or the play state changes; when the card
+ * comes back it is rebuilt from the latest tick straight away.
  */
-class NowPlayingHomeModule @Inject constructor(
+@Inject
+class NowPlayingHomeModule(
     private val director: Director,
     private val stringProvider: StringProvider,
 ) : HomeModule {
@@ -39,14 +51,36 @@ class NowPlayingHomeModule @Inject constructor(
     // would just duplicate it. Suppress it.
     override val showHeader = false
 
+    private val cardOnScreen = MutableStateFlow(false)
+
+    override fun onAction(action: SageAction) {
+        when (action) {
+            HomeAction.NowPlayingCardAppeared -> cardOnScreen.value = true
+            HomeAction.NowPlayingCardDisappeared -> cardOnScreen.value = false
+            else -> Unit
+        }
+    }
+
     override fun state(): Flow<LCE<HomeModuleSection>> = combine(
         director.metadataState(),
-        director.playbackState(),
+        cardPlayback(),
     ) { track, playback ->
         if (track == null) {
             LCE.Uninitialized
         } else {
             LCE.Content(sectionFor(track, playback))
+        }
+    }
+
+    // Every tick while the card is on screen; off screen, only ticks that change the play state,
+    // since nothing else the card shows comes from playback. Switching back on screen re-reads the
+    // director's replayed latest tick, so the card never comes back with stale progress.
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private fun cardPlayback(): Flow<ChipboxPlaybackState> = cardOnScreen.flatMapLatest { onScreen ->
+        if (onScreen) {
+            director.playbackState()
+        } else {
+            director.playbackState().distinctUntilChangedBy { it.state }
         }
     }
 

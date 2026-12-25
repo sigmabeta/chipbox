@@ -14,10 +14,11 @@ lives in `:cbox:common:player:generator:real`; in-memory doubles in
 | File | What it is |
 | --- | --- |
 | `Generator.kt` | The producer interface the `Director` drives: `events()`/`debugInfo()` hot flows plus the transport surface `startTrack`/`play`/`pause`/`stop`/`seek`/`release`. |
-| `BaseGenerator.kt` | Production base class implementing `Generator`. Owns the single-coroutine decode loop, the 1-slot next-track `Channel`, leading-silence trimming, render-ahead wait (`Rendering` heartbeats), buffer fill/recycle, and source teardown. Subclasses supply only a `PcmTrackSource.Factory`. |
-| `GeneratorEvent.kt` | Sealed event type the loop emits: `Loading`, `Emitting(producedMs, trackId, cachedMs)`, `Rendering(cachedMs)`, `TrackChange` (a `data object`), `Error`. |
+| `BaseGenerator.kt` | Production base class implementing `Generator`. Owns the single-coroutine decode loop, the 1-slot next-track `Channel`, leading-silence trimming (with the shared `SilenceTracker` abort; the trailing cut is the cache writer's), render-ahead wait (`Rendering` heartbeats), buffer fill/recycle, and source teardown. Subclasses supply only a `PcmTrackSource.Factory`. |
+| `GeneratorEvent.kt` | Sealed event type the loop emits: `Loading`, `Emitting(producedMs, trackId, cachedMs)`, `Rendering(cachedMs)`, `TrackChange` (a `data object`), `Error(message, reason)` (diagnostic text plus the user-facing `PlaybackErrorReason`: `NO_AUDIO` for the silence rule, otherwise `TRACK_FAILED`). |
 | `GeneratorDebugInfo.kt` | Observational snapshot (current track, sample rate, `producedMs`, `looping`, last event/error, source diagnostics) for the debug PlaybackStatus screen. |
 | `BaseGeneratorTeardownTest.kt` | `commonTest` regression guard: `stop()` must await the source close (so the next track's load can't race the singleton emulator's teardown) and a cold start resets the buffer pool. |
+| `BaseGeneratorSilenceRuleTest.kt` | `commonTest` guard on a one-buffer pool: 5 s of leading silence aborts with the shared message, and a shorter mid-track gap is emitted intact. |
 
 ## Why depend on this module
 
@@ -61,4 +62,4 @@ class MyGenerator(/* deps */) : BaseGenerator(/* repo, registry, buffer, hatchet
 - **Plugin:** `sage.kmp` + `sage.kmp.js` + `chipbox.kmp.test`
 - **Targets:** Android + JVM; JS (Node) when built with `-Psage.js`
 - **Source set:** `commonMain` (+ `commonTest`)
-- **SAGE/module dependencies:** `:cbox:common:player:common:api`, `:cbox:common:player:buffer:api`, `:cbox:common:player:cache:api`, `:cbox:common:repository:api`, `:cbox:common:contentsource:api`, `kotlinx.coroutines.core`, `sage.common.logging` (all `api`); `:cbox:common:utils:api` (`implementation`); `:cbox:common:repository:fake` (`commonTest`)
+- **SAGE/module dependencies:** `:cbox:common:player:common:api`, `:cbox:common:player:buffer:api`, `:cbox:common:player:cache:api`, `:cbox:common:repository:api`, `:cbox:common:contentsource:api`, `kotlinx.coroutines.core`, `sage.common.logging` (all `api`); `:cbox:common:repository:fake` (`commonTest`)

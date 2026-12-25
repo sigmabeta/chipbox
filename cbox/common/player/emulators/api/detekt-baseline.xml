@@ -2,6 +2,6 @@
 <SmellBaseline>
   <ManuallySuppressedIssues/>
   <CurrentIssues>
-    <ID>ReturnCount:Emulator.kt$Emulator$fun generateBuffer( buffer: ShortArray ): Int</ID>
+    <ID>ReturnCount:Emulator.kt:Emulator$fun generateBuffer: Int</ID>
   </CurrentIssues>
 </SmellBaseline>

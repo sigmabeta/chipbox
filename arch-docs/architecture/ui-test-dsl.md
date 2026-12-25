@@ -53,7 +53,7 @@ necessary (test bootstrap).
 | DSL verb | Seam | Readiness |
 |---|---|---|
 | `startAtScreen(GameDetail(1980))` | Route keys are `@Serializable data class GameDetail(val id: Long)` (feature `:api`); `screenFor(key)` → Voyager `Screen`; VM built via assisted factory from a fake/in-memory repository | exists |
-| `assertTitle("Metal Slug")` | `GameDetailState.title()` → `TitleBarModel(game.title)` → real `LocalTitleBarController` | exists |
+| `assertTitle("Metal Slug")` | `GameDetailState.title()` → `TitleBarModel(game.title)` → `LocalScreenTitleReporter` → the real shell top bar | exists |
 | `clickWideItem` / `clickNameCaptionValueItem` | 16 item composables dispatched by `ListModel.Content()`'s `when(model)`; click → `ActionSink.sendAction` → `VM.handleAction`. **No testTags/semantics today.** | needs a semantics seam |
 | `assertNavigationEvent(ArtistDetail(3023))` | Central seam: every nav flows through `ChipboxAppUiViewModel.handleEvent` → `effects: SharedFlow<ChipboxEvent.NavigateTo(destination)>`, carrying the typed route key | exists |
 | `assertDirectorReceived(DirectorCommand.Play)` | `Director` is an interface of imperative methods (`play()`, `start(...)`). **No `DirectorCommand` type exists.** | net-new — deferred to Phase 4 |
@@ -69,7 +69,8 @@ Key reference points in the codebase:
   `cbox/common/appcomm/api/.../ChipboxEvent.kt`.
 - Item dispatch: `ListModel.Content()` `when(model)` in SAGE
   `common/ui/composables/.../ComposableMapping.kt`; chipbox's own rows plug in via
-  `ChipboxRenderers.contentFor` (`cbox/common/ui/components/api/.../ChipboxRenderers.kt`).
+  `chipboxRenderers(showListItemDebugOverlay).contentFor`
+  (`cbox/common/ui/components/api/.../ChipboxRenderers.kt`).
 - Click path: `ActionSink.sendAction` → `ChipboxListViewModel.sendAction` →
   `handleAction` (subclass).
 - Data seeding: `MemoryRepository.upsertGame(RawGame)` in
@@ -91,9 +92,10 @@ wiring it up is greenfield.
   `dataId`. Makes the typed selectors (`clickWideItem` vs `clickNameCaptionValueItem`)
   real and unambiguous. One shared-code touch, inert in production.
 - **Hosting fidelity: full `ChipboxAppUi` shell.** `startAtScreen` boots the entire
-  tabs shell + Voyager Navigator via a cross-platform Metro test graph and drives
-  navigation to `screenFor(route)`. Highest fidelity (real Voyager push/back, real
-  `TitleBarController`); the real DI graph means the Director slots in at Phase 4 as a
+  SAGE tab shell + Voyager Navigator via a cross-platform Metro test graph and drives
+  navigation to `screenFor(route)`. Highest fidelity (real Voyager push/back, titles
+  reported through `LocalScreenTitleReporter` to the shell's top bar via
+  `ReportShellTitle`); the real DI graph means the Director slots in at Phase 4 as a
   one-binding swap.
 
 ## Architecture
@@ -111,11 +113,11 @@ New test-support module `:cbox:common:uitest` (in `commonMain`, consumed by feat
 ## Phases
 
 **Phase 0 — Foundation (prove the rails). — DONE (2026-06-14): JVM host runs, Android
-device-test builds.** Stood up `:cbox:common:uitest` applying `sage.kmp` + the catalog-sourced
-`compose.compiler` / `compose.multiplatform` plugins (the latter is what exposes the
-`compose.uiTest` and `compose.desktop.currentOs` accessors), plus `chipbox.kmp.test`. A
-trivial "host a `Text`, assert displayed" `runComposeUiTest` test, in a shared `uiTest` source
-set that runs on both the JVM host and a real Android device.
+device-test builds.** Stood up `:cbox:common:uitest` applying `sage.kmp` + `sage.compose.uitest`
+(which applies the Compose compiler and JetBrains Compose plugins and wires the compose-test
+dependencies from the catalog), plus `chipbox.kmp.test`. A
+trivial "host a `Text`, assert displayed" `runComposeUiTest` test, with shared specs compiled
+into both the JVM host and a real Android device.
 
 Findings:
 
@@ -151,11 +153,13 @@ Across Trees"*). So the bridge is NOT `dependsOn` — instead:
   APIs (`compose.uiTest`, `compose.material3`, `kotlin.test`) available to both. (Caveat: a desktop-only
   test added to `src/jvmTest` would also compile on-device — keep this source set cross-target.)
 - The dir is kept **off `androidHostTest`** on purpose (no Android framework there → NPE).
-- Deps per tree: `jvmTest` inherits `compose.uiTest`/`compose.material3`/`kotlin.test` from
-  `commonTest` (unit-test tree) and adds `compose.desktop.currentOs`. `androidDeviceTest`
-  inherits nothing from `commonTest`, so it re-declares those three plus the device-only deps:
-  `ui-test-manifest` (empty host Activity), `androidx.test:runner` (AndroidJUnitRunner),
-  `androidx.test.ext:junit`.
+- Deps per tree: `sage.compose.uitest` puts `jetbrains-compose-ui-test` and
+  `jetbrains-compose-material3` in `commonTest` (which `jvmTest` inherits) and adds the catalog's
+  `jetbrains-compose-ui` and `jetbrains-compose-foundation` to `jvmTest`, bringing the Skia
+  natives the desktop backend renders with. `androidDeviceTest` inherits nothing from `commonTest`,
+  so the plugin re-declares `jetbrains-compose-ui-test`, `jetbrains-compose-material3` and
+  `kotlin("test")` there plus the device-only deps: `ui-test-manifest` (empty host Activity),
+  `androidx.test:runner` (AndroidJUnitRunner), `androidx.test.ext:junit`.
 
 CI: `jvmTest` is the fast host rail (runs everywhere, no device); `connectedAndroidDeviceTest`
 is the Android rail (needs a device/emulator). When the generic rails move into sage, this
@@ -170,7 +174,7 @@ Metro processes test compilations. It binds fakes (`MemoryRepository` exposed fo
 `FakeDirector`, stub `StringProvider`/`Hatchet`). `GameDetailHarnessTest` seeds a game via
 `upsertGame`, hosts the real `GameDetailRoute` in `runComposeUiTest` (providing
 `LocalMetroViewModelFactory`, a plain `LocalViewModelStoreOwner` — the app gets one from the
-Compose Window/Voyager, absent here — plus `LocalTitleBarController`/`LocalChipboxStringProvider`/
+Compose Window/Voyager, absent here — plus `LocalScreenTitleReporter`/`LocalSageStringProvider`/
 `LocalLogger`), and asserts the seeded "Metal Slug"/"Stage 1" surface. The real
 `GameDetailViewModel` (assisted) resolves through the ViewModel factory. Lives in `jvmTest` for
 now.
@@ -190,18 +194,19 @@ is composed *only* in `ChipboxTabsScreen`, and the app VM routes `NavigateTo` to
 Navigator (which unmounts the tabs scaffold), so a screen pushed that way has no title bar. Added a
 small public seam to `appui.api`: `ChipboxAppUi(activeTabDestinations: Flow<Any>? = null)` —
 route-key destinations pushed onto the **active tab's** Navigator (via `screenFor`), the same place
-an in-tab `NavigateTo` lands, so the screen renders with chrome. (This is test-support first; a
-future deep-link / session-restore could reuse it. The apps pass nothing → no behaviour change.)
+an in-tab `NavigateTo` lands, so the screen renders with chrome.
 `FullShellHarnessTest` now emits `GameDetail(id)` into that flow and asserts both the top-bar title
-("Metal Slug") and the content ("JIM"/"Stage 1").
+("Metal Slug") and the content ("JIM"/"Stage 1"). **Superseded** by the launch-link seam below;
+`activeTabDestinations` was removed once the specs migrated.
 
 Step 4 (DONE, JVM, 2026-06-14) — the DSL surface. `runChipboxUiTest { }` exposes a
 `ChipboxUiTest` receiver scope over the harness, hosting the real shell over a `TestAppGraph`
 that defaults to a populated `RandomMemoryRepository` (so screens have content out of the box).
 Verbs implemented and tested on JVM:
 
-- `startAtScreen(route)` — opens a route inside the active tab via the `activeTabDestinations`
-  seam (so the chrome is present).
+- `startAtScreen(route)` — opens a route with the shell's chrome; since the launch-link seam it
+  builds the route's `chipbox://` link and offers it, see below. A pushed screen opens on Home, as
+  native hosts do.
 - `assertTitle(text)` — the chrome's top-bar title.
 - `clickWideItem(name)` / `clickNameCaptionValueItem(name)` — select by item type + name. Backed
   by the **semantics seam**: `ListModel.Content()` tags each item with its model `simpleName`
@@ -240,15 +245,15 @@ here — no device).
 
 Generic rails moved into sage. **DONE.** `SageComposeUiTestModulePlugin` (id `sage.compose.uitest`,
 in `sage-build-logic/convention`) now owns the cross-app wiring: it applies the Compose compiler +
-JetBrains Compose plugins, declares the on-device `withDeviceTest` component, mirrors the canonical `src/jvmTest/kotlin`
-specs onto `androidDeviceTest` via `srcDir`, and carries the compose-test + instrumentation deps
-(`compose.uiTest`/`compose.material3`/`compose.desktop.currentOs` via `ComposePlugin.Dependencies`,
-plus `ui-test-manifest`/`test.runner`/`test.ext.junit`). It reads compose deps from the Compose
-Gradle plugin, so the catalog gained `compose-multiplatform-gradlePlugin`
-(`org.jetbrains.compose:compose-gradle-plugin`) on the build-logic runtime classpath. The chipbox
-`:cbox:common:uitest` build now just `alias(libs.plugins.sage.compose.uitest)` + the app-specific
-`harnessDependencies` (the DI graph's feature modules + fakes — `TestAppGraph`/`ChipboxUiTest` stay
-chipbox-specific). Verified: `jvmTest` green, `assembleAndroidDeviceTest` builds, through the plugin.
+JetBrains Compose plugins, declares the on-device `withDeviceTest` component, mirrors the canonical
+`src/jvmTest/kotlin` specs onto `androidDeviceTest` via `srcDir`, and wires the Compose and
+instrumentation deps from the catalog (`jetbrains-compose-ui-test` and `material3` into
+`commonTest`; `jetbrains-compose-ui` and `foundation` into `jvmTest` for their Skia natives; plus
+`ui-test-manifest`, `androidx-test-runner` and `androidx-test-ext-junit` for `androidDeviceTest`).
+The chipbox `:cbox:common:uitest` build now just `alias(libs.plugins.sage.compose.uitest)` + the
+app-specific `harnessDependencies` (the DI graph's feature modules + fakes —
+`TestAppGraph`/`ChipboxUiTest` stay chipbox-specific). Verified: `jvmTest` green,
+`assembleAndroidDeviceTest` builds, through the plugin.
 
 On-failure diagnostics. **DONE.** `runChipboxUiTest` wraps the spec body in a try/catch that, on any
 failure (AssertionError included), dumps two artifacts from the live scene before rethrowing
@@ -277,14 +282,31 @@ never sees host system properties) via `compilations.withType(KotlinMultiplatfor
 and device.
 
 Real strings + section-header assertions. **DONE.** The harness now binds the real
-composeResources-backed `MapStringProvider` (preloaded via `runBlocking { loadChipboxStrings() }`
-in `TestAppGraph`, exactly like the production apps — the preload happens outside composition, so
+composeResources-backed `MapStringProvider` (preloaded via SAGE's `loadStringTable` in
+`TestAppGraph`, exactly like the production apps — the preload happens outside composition, so
 `runComposeUiTest` never resolves a composeResource mid-render, which is what the old empty-string stub
 existed to avoid). Screens now render real text, so `assertSectionHeader(text)` can check the detail
 screens' headers (GameDetail → "Songs"/"Artists"; ArtistDetail → "Songs"/"Games"). The verb scrolls the
 **innermost** vertical scroller (the detail screen nests a content scroller inside an outer page
 scroller) and matches the tagged `SectionHeaderListModel` row by a *descendant* carrying the text
 (`SectionHeader` sets `heading()` but doesn't merge its title `Text` up). Verified on desktop + device.
+
+Launch links. **DONE.** `ChipboxAppUi` takes SAGE's `deepLinks: ShellDeepLinkSource?` and
+applies it with SAGE's `ShellDeepLinkEffect`; the old test-only `activeTabDestinations` seam was
+removed. `startAtScreen(route)` builds the route's real link text including the scheme (from
+`RouteUrl.encode`, e.g. `chipbox://game/53`), decodes it with `ChipboxDeepLink` as the hosts do,
+converts it with `ChipboxTarget.toShellTarget` (the same conversion the browser history bridge uses
+— with the default Home tab, since native hosts always open a pushed screen on Home, not the active
+tab) and offers it to the `MutableShellDeepLinkSource` passed to `ChipboxAppUi`, as a running
+Android app does for a new intent. When `RouteUrl.encode` returns null — admin/debug screens and
+picker-mode `Playlists` have no link on purpose — or `ChipboxDeepLink` refuses the link (the Error
+Log's web URL is browser-only), it offers `ChipboxTarget.Deep(destination).toShellTarget()` straight
+to the same source: the production entry point, only skipping the text form, after the same
+`allowsNavigation` capability check (failing clearly if refused). No existing spec changed.
+`runChipboxUiTest(deepLink = "chipbox://...")` offers a link before launch; `DeepLinkTest` covers a
+tab link (including the selected tab), a detail link with Back to Home, and an unlinkable link
+leaving Home shown; `SecondGameDetailDataTest` covers a second GameDetail reached through in-app
+clicks and the first's data after Back.
 
 Remaining (lower priority):
 - Optional: add the item `dataId` to the semantics seam for disambiguating same-name rows.
@@ -307,7 +329,7 @@ binding containers, so `MemoryRepository` is the bound `Repository` and `RealDir
 the `Director`. Host real `ChipboxAppUi` with `LocalMetroViewModelFactory` from it.
 A fixture-seeding DSL (`fixtures { game(1980, "Metal Slug") { artist(3023, "JIM");
 track("Stage 1") } }`) loads `MemoryRepository` before `startAtScreen` drives Voyager to
-the screen. `assertTitle` reads the real `TitleBarController`. Risk: every `AppScope`
+the screen. `assertTitle` reads the real shell top bar. Risk: every `AppScope`
 contribution must be KMP-safe (no Android-only binding leaking in).
 
 **Phase 2 — Semantics seam + item selectors.** Add the `Modifier.semantics`

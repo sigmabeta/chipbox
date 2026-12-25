@@ -1,16 +1,21 @@
+import net.sigmabeta.sage.plugins.versioning.VersioningMode
+import net.sigmabeta.sage.plugins.versioning.versioningMode
+
 plugins {
-    // AGP application + Compose, SDK levels, Java/Kotlin 17, detekt + ktlint (root configs, per-module
-    // baseline) and `<variant>PrintTestApk`. Everything app-specific stays below.
+    // AGP application + Compose, SDK levels, Java/Kotlin 25, detekt + ktlint (root configs, per-module
+    // baseline) and `<variant>PrintTestApk`. It also versions release builds from the strict X.Y.Z tag
+    // (SAGE's standard layout, name "<tag>.<commits>") in a release build and from SAGE_NIGHTLY_DATE
+    // in a nightly; every other build is versionCode 1 / "0.0.0-dev".
+    // Everything app-specific stays below.
     alias(libs.plugins.sage.compose.android.app)
+    // Reads this build's versioning mode (`versioningMode()`): a release or nightly is distributed, so
+    // it must be signed, and a nightly is a separate app with its own launcher label.
+    alias(libs.plugins.sage.app.versioning)
     alias(libs.plugins.metro)
-    // Derives versionCode/versionName from the latest git tag for release builds (see the
-    // appVersioning {} block below). Same plugin VGLS uses; coords live in sage's catalog.
-    alias(libs.plugins.git.version)
-    // Chipbox's version code layout (ChipboxVersioning) on SAGE's helper, for the block below.
-    id("chipbox.app.versioning")
-    // Build identity (BUILD_BRANCH) from `.git` files instead of a configuration-time git process.
-    id("chipbox.build.identity")
 }
+
+/** The build's versioning mode: a release, a nightly, or a dev build. */
+val buildMode: VersioningMode = versioningMode()
 
 // Metro's `interop.includeDagger()` keeps the compiler plugin recognising the existing
 // Dagger-shaped `@Inject` / `@Provides` / `@Module` / `@Binds` annotations on the
@@ -24,27 +29,29 @@ metro {
     }
 }
 
-// A source tarball or the Docker build context has no `.git`; the build identity readers return
-// "unknown" there instead of failing configuration. `-Pchipbox.build.branch` (or
-// `CHIPBOX_BUILD_BRANCH`) overrides the checkout when one is available.
+// Build identity as an asset, `build-info.properties`, which SAGE's `readAppInfo` reads: the branch
+// (short commit on a detached HEAD, "unknown" without git) and the commit time. SAGE resolves both when
+// the task runs and never compiles them in, so a new commit keeps the configuration cache and the Kotlin
+// compile, R8 and lint. `CHIPBOX_BUILD_BRANCH` / `_TIME_MS`, else `-Pchipbox.build.branch` / `.timeMs`,
+// override git; the desktop and web apps use the same names.
+sageAndroidApp {
+    buildInfoAsset = true
+    overrideEnvironmentPrefix = "CHIPBOX_BUILD"
+    overridePropertyPrefix = "chipbox.build"
+    // Packages telemetry.properties: where a published release sends Telemetry. Blank, and the app
+    // silent, in every other build type and unless the build was given SAGE_TELEMETRY_BUILD_URL and
+    // SAGE_TELEMETRY_BUILD_TOKEN.
+    telemetryEndpoint = true
+}
 
 android {
     namespace = "net.sigmabeta.chipbox"
 
     defaultConfig {
         applicationId = "net.sigmabeta.chipbox"
-        // Fallback values for debug builds. Release builds have these overridden from the
-        // latest git tag by the appVersioning {} block (releaseBuildOnly = true).
-        versionCode = 1
-        versionName = "0.1.0"
-
-        buildConfigField("long", "BUILD_TIME_MS", "${System.currentTimeMillis()}L")
-        // Branch from the working copy's `.git` (short commit when HEAD is detached); "unknown"
-        // without `.git`.
-        buildConfigField("String", "BUILD_BRANCH", "\"${buildIdentity.branch()}\"")
-        // True only for the benchmark build type; lets ChipboxApplication seed the library from a
-        // pushed snapshot at startup (see BenchmarkLibrarySeed) without a test-only code path.
-        buildConfigField("boolean", "BENCHMARK", "false")
+        // The launcher label: `@string/app_name`, or the nightly's own name (set below), so a nightly
+        // reads as one on the launcher rather than as the release it installs beside.
+        manifestPlaceholders["appLabel"] = "@string/app_name"
     }
 
     // Per-ABI split APKs (arm64-v8a + x86_64) plus a universal one. The release publishes all three:
@@ -90,20 +97,18 @@ android {
             applicationIdSuffix = ".debug"
         }
         getByName("release") {
-            // R8 shrink + optimize + obfuscate, plus resource shrinking. What must survive is in
-            // proguard-rules.pro (each rule explains itself); the optimize defaults already pin
-            // native-method classes/names for the JNI emulators. CI publishes the resulting
-            // mapping.txt with the release (scripts/ci/rename-release-apk.sh); see README.
-            isMinifyEnabled = true
-            isShrinkResources = true
-            proguardFiles(
-                getDefaultProguardFile("proguard-android-optimize.txt"),
-                "proguard-rules.pro",
-            )
-            // Release-signed with chipbox.jks when the CHIPBOX_* env vars are present (CI); falls back
-            // to debug signing otherwise. isNullOrBlank (not != null) to match the signingConfig above:
-            // GitHub Actions maps an undefined secret to an empty string, and selecting the "release"
-            // config when it has no storeFile fails with "missing required property storeFile".
+            // `sage.android.app` minifies and resource-shrinks `release` with R8 by default, with
+            // `proguard-android-optimize.txt`, this module's proguard-rules.pro and SAGE's shared rules.
+            // The optimize defaults already pin native-method classes/names for the JNI emulators, and
+            // what must survive is in proguard-rules.pro (each rule explains itself). CI publishes the
+            // resulting mapping.txt with the release (SAGE's collectReleaseApks task); see
+            // sage/docs/app-versioning.md.
+            // Release-signed with chipbox.jks when the CHIPBOX_* env vars are present (CI). A dev build
+            // falls back to debug signing; a release or nightly build without them never gets this far,
+            // because checkReleaseSigningForRelease fails preReleaseBuild. isNullOrBlank (not != null) to
+            // match the signingConfig above: GitHub Actions maps an undefined secret to an empty string,
+            // and selecting the "release" config when it has no storeFile fails with "missing required
+            // property storeFile".
             signingConfig = if (!System.getenv("CHIPBOX_KEY_ALIAS").isNullOrBlank()) {
                 signingConfigs.getByName("release")
             } else {
@@ -116,13 +121,92 @@ android {
             isProfileable = true
             signingConfig = signingConfigs.getByName("debug")
             matchingFallbacks += listOf("release")
-            // The only build type that seeds its library from a pushed snapshot at startup.
-            buildConfigField("boolean", "BENCHMARK", "true")
         }
     }
 
+    // No BuildConfig: AGP writes the release versionName/versionCode into it, which change with every
+    // commit, so the Kotlin compile, R8 and lint-vital would rerun per commit. Build-type constants
+    // (DEBUG, BENCHMARK) live in src/<buildType>/kotlin/.../BuildFlags.kt; the version is read from
+    // PackageManager and the build identity from the `build-info.properties` asset (see sageAndroidApp above).
     buildFeatures {
-        buildConfig = true
+        buildConfig = false
+    }
+
+    // The graph's host tests run the real logger and device facts over Android's stubs.
+    testOptions.unitTests.isReturnDefaultValues = true
+
+    lint {
+        // Library folders are read by raw path, so the app asks for All Files Access by design (see
+        // the manifest); the Play policy warning is about a store listing, not this build.
+        disable += "ScopedStorage"
+    }
+}
+
+// A nightly is a separate app: SAGE appends `.nightly` to the release variant's applicationId, so it
+// installs beside the release instead of over it, and this puts a label of its own on the launcher.
+androidComponents {
+    onVariants(selector().withBuildType("release")) { variant ->
+        if (buildMode is VersioningMode.Nightly) {
+            variant.manifestPlaceholders.put("appLabel", "Chipbox Nightly")
+        }
+    }
+}
+
+// A release or nightly build is distributed, so its release variant must be signed with chipbox.jks:
+// when the CHIPBOX_KEY_* variables are missing, building the variant fails here with a message that
+// names them, rather than shipping a development-signed APK. A dev build is not distributed and keeps
+// the debug-signing fallback below. The variant's `preReleaseBuild` depends on the task, so only a
+// build that builds the variant runs it, and it reads the variables when it runs.
+val checkReleaseSigning = tasks.register("checkReleaseSigningForRelease", CheckReleaseSigning::class.java) {
+    group = "verification"
+    description = "Fails a release or nightly build of the release variant when the signing secrets are missing."
+    mode.set(
+        when (buildMode) {
+            VersioningMode.Dev -> "dev"
+            VersioningMode.Release -> "release"
+            is VersioningMode.Nightly -> "nightly"
+        },
+    )
+    keystorePath.set(isolated.rootProject.projectDirectory.file("chipbox.jks").asFile.absolutePath)
+    keyAlias.set(providers.environmentVariable("CHIPBOX_KEY_ALIAS").orElse(""))
+    storePassword.set(providers.environmentVariable("CHIPBOX_KEYSTORE_PASSWORD").orElse(""))
+    keyPassword.set(providers.environmentVariable("CHIPBOX_KEY_PASSWORD").orElse(""))
+}
+tasks.matching { it.name == "preReleaseBuild" }.configureEach { dependsOn(checkReleaseSigning) }
+
+abstract class CheckReleaseSigning : DefaultTask() {
+    /** The build's versioning mode; a dev build signs nothing for distribution. */
+    @get:Input
+    abstract val mode: Property<String>
+
+    /** Where the keystore is, for the message. */
+    @get:Input
+    abstract val keystorePath: Property<String>
+
+    @get:Input
+    abstract val keyAlias: Property<String>
+
+    @get:Input
+    abstract val storePassword: Property<String>
+
+    @get:Input
+    abstract val keyPassword: Property<String>
+
+    @TaskAction
+    fun check() {
+        // A dev build is not distributed: it ships debug-signed, as before.
+        if (mode.get() == "dev") return
+        val missing = listOfNotNull(
+            "CHIPBOX_KEY_ALIAS".takeIf { keyAlias.get().isBlank() },
+            "CHIPBOX_KEYSTORE_PASSWORD".takeIf { storePassword.get().isBlank() },
+            "CHIPBOX_KEY_PASSWORD".takeIf { keyPassword.get().isBlank() },
+        )
+        check(missing.isEmpty()) {
+            "This is a ${mode.get()} build, so the release APK is signed with chipbox.jks, and " +
+                "${missing.joinToString(", ")} ${if (missing.size == 1) "is" else "are"} not set. " +
+                "Set ${if (missing.size == 1) "it" else "them"} for the build. The keystore is " +
+                "${keystorePath.get()}."
+        }
     }
 }
 
@@ -130,11 +214,13 @@ dependencies {
     implementation(projects.cbox.common.appui.api)
     // Host capability policy bound to the Android surface (full library + debug).
     implementation(projects.cbox.common.capabilities.api)
+    // Native launch-link parsing (chipbox://) shared with the desktop host.
+    implementation(projects.cbox.common.webroutes)
     // Pure contract module — used only for the fixed device-benchmark layout
     // (DeviceBenchmarkLayout) the `benchmark`-variant seed rebases onto.
-    implementation(projects.testing.perfbenchCore)
-    implementation(projects.cbox.common.crash.real)
+    implementation(projects.testing.benchResults)
     implementation(projects.cbox.common.strings.real)
+    implementation(libs.sage.common.ui.stringResources)
     implementation(projects.cbox.android.artworkprovider.api)
     implementation(projects.cbox.common.database.real)
     implementation(projects.cbox.android.database.di)
@@ -162,10 +248,15 @@ dependencies {
     implementation(projects.cbox.android.storage.api)
     implementation(projects.cbox.common.debug.di)
     implementation(projects.cbox.common.debugInfo.di)
+    implementation(libs.sage.common.debug)
     implementation(libs.sage.common.di)
     implementation(libs.sage.common.viewmodel.factory)
     implementation(projects.cbox.common.notif.di)
     implementation(projects.cbox.common.settings.di)
+    // Telemetry and crash reporting, minus Android's own parts (AndroidTelemetryBindings).
+    implementation(projects.cbox.common.telemetry)
+    // The engine Telemetry is sent with.
+    implementation(libs.ktor.client.okhttp)
     implementation(projects.features.settings.api)
     implementation(projects.features.settings.real)
 
@@ -187,6 +278,7 @@ dependencies {
     implementation(libs.sage.android.ui.themes)
 
     implementation(libs.androidx.core.splash)
+    implementation(libs.androidx.core.ktx)
 
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.compose.foundation)
@@ -197,24 +289,9 @@ dependencies {
 
     implementation(libs.metrox.viewmodel)
     implementation(libs.metrox.viewmodel.compose)
-}
 
-// Version code / name derived from the latest git tag, structured the same way VGLS does it:
-// the human-readable name is "<tag>.<commits-since-tag>", and the integer code packs the version
-// components into fixed place-value slots so it strictly increases across builds and branches.
-// The layout is ChipboxVersioning (build-logic/versioning) on SAGE's versioning helper.
-// Release builds only — debug keeps the defaultConfig fallbacks above so local installs don't need
-// git history / tags.
-appVersioning {
-    releaseBuildOnly.set(true)
-
-    overrideVersionCode { gitTag, providers, _ ->
-        ChipboxVersioning.versionCode(gitTag.rawTagName, gitTag.commitsSinceLatestTag, providers)
-    }
-
-    overrideVersionName { gitTag, _, _ ->
-        ChipboxVersioning.versionName(gitTag.rawTagName, gitTag.commitsSinceLatestTag)
-    }
+    testImplementation(libs.kotlin.test.junit)
+    testImplementation(projects.cbox.common.telemetry.fake)
 }
 
 // One-shot dependency warm-up for CI's `setup` job (moved here from the root build for Isolated

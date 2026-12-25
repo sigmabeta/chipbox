@@ -14,12 +14,14 @@ import kotlinx.coroutines.withTimeoutOrNull
 import net.sigmabeta.chipbox.appcomm.ChipboxEvent
 import net.sigmabeta.chipbox.features.playlistdetail.PlaylistDetail
 import net.sigmabeta.chipbox.playlists.fake.FakePlaylistsRepository
+import net.sigmabeta.chipbox.telemetry.ChipboxAction
 import net.sigmabeta.sage.appcomm.LCE
 import net.sigmabeta.sage.appcomm.SageAction
 import net.sigmabeta.sage.appcomm.SageEvent
 import net.sigmabeta.sage.logging.BluntHatchet
 import net.sigmabeta.sage.testing.FakeStringProvider
-import net.sigmabeta.sage.ui.StringProvider
+import net.sigmabeta.sage.testing.FakeTelemetry
+import net.sigmabeta.sage.testing.FakeTelemetry.Call
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
@@ -142,16 +144,76 @@ class PlaylistsViewModelTest {
         assertTrue(repo.playlists().first().isEmpty())
     }
 
+    // ---- telemetry ----
+
+    @Test
+    fun `picker mode - adding to an existing playlist reports tracks added once`() = runTest {
+        val telemetry = FakeTelemetry()
+        val repo = FakePlaylistsRepository()
+        val target = repo.seed("Existing", emptyList())
+        val vm = pickerVm(repo, pendingTrackIds = listOf(10L, 11L), telemetry = telemetry)
+
+        collectAndDispatch(vm, PlaylistsAction.PlaylistClicked(id = target))
+
+        assertEquals(listOf<Call>(Call.Action(ChipboxAction.PLAYLIST_TRACKS_ADDED, null)), telemetry.calls)
+    }
+
+    @Test
+    fun `creating an empty playlist reports the create once`() = runTest {
+        val telemetry = FakeTelemetry()
+        val vm = browseVm(FakePlaylistsRepository(), telemetry = telemetry)
+
+        collectAndDispatch(vm, PlaylistsAction.NewPlaylistClicked)
+
+        assertEquals(listOf<Call>(Call.Action(ChipboxAction.PLAYLIST_CREATED, null)), telemetry.calls)
+    }
+
+    @Test
+    fun `a create that also adds tracks reports only the create`() = runTest {
+        val telemetry = FakeTelemetry()
+        val repo = FakePlaylistsRepository()
+        val vm = pickerVm(repo, pendingTrackIds = listOf(10L, 11L), telemetry = telemetry)
+
+        collectAndDispatch(vm, PlaylistsAction.NewPlaylistClicked)
+
+        assertEquals(
+            listOf<Call>(Call.Action(ChipboxAction.PLAYLIST_CREATED, null)),
+            telemetry.calls,
+            "the tracks ride along with the create; they are not a separate add",
+        )
+    }
+
+    @Test
+    fun `a failed create reports nothing`() = runTest {
+        val telemetry = FakeTelemetry()
+        val repo = FakePlaylistsRepository().apply { failCreates = true }
+        val vm = pickerVm(repo, pendingTrackIds = listOf(10L, 11L), telemetry = telemetry)
+
+        collectOrNull(vm, PlaylistsAction.NewPlaylistClicked)
+
+        assertEquals(emptyList<Call>(), telemetry.calls)
+    }
+
     // ---- helpers ----
 
-    private fun browseVm(repo: FakePlaylistsRepository) =
-        PlaylistsViewModel(emptyList(), null, repo, FakeStringProvider.ids(), BluntHatchet())
+    private fun browseVm(
+        repo: FakePlaylistsRepository,
+        telemetry: FakeTelemetry = FakeTelemetry(),
+    ) = PlaylistsViewModel(emptyList(), null, repo, telemetry, FakeStringProvider.ids(), BluntHatchet())
 
     private fun pickerVm(
         repo: FakePlaylistsRepository,
         pendingTrackIds: List<Long>,
         suggestedName: String? = null,
-    ) = PlaylistsViewModel(pendingTrackIds, suggestedName, repo, FakeStringProvider.ids(), BluntHatchet())
+        telemetry: FakeTelemetry = FakeTelemetry(),
+    ) = PlaylistsViewModel(
+        pendingTrackIds,
+        suggestedName,
+        repo,
+        telemetry,
+        FakeStringProvider.ids(),
+        BluntHatchet(),
+    )
 
     private suspend fun CoroutineScope.collectAndDispatch(
         vm: PlaylistsViewModel,

@@ -23,10 +23,17 @@ import net.sigmabeta.chipbox.scanner.fake.CountingScanner
 import net.sigmabeta.chipbox.settings.fake.FakeChipboxSettingsManager
 import net.sigmabeta.sage.appcomm.SageAction
 import net.sigmabeta.sage.appcomm.SageEvent
-import net.sigmabeta.sage.appinfo.AppInfo
 import net.sigmabeta.sage.components.NameCaptionListModel
+import net.sigmabeta.sage.coroutines.SageDispatchers
 import net.sigmabeta.sage.logging.BluntHatchet
+import net.sigmabeta.sage.settings.DebugSettingsManager as SageDebugSettingsManager
+import net.sigmabeta.sage.settings.GeneralSettingsManager
+import net.sigmabeta.sage.testing.FakeStorage
 import net.sigmabeta.sage.testing.FakeStringProvider
+import net.sigmabeta.sage.testing.FakeTelemetry
+import net.sigmabeta.sage.testing.FakeTelemetryConsent
+import net.sigmabeta.sage.testing.single
+import net.sigmabeta.sage.ui.settings.SageSettingsAction
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
@@ -40,6 +47,7 @@ import kotlin.test.assertTrue
  * browser, so the library-administration and debug surfaces must be suppressible without changing
  * the default (desktop) output.
  */
+@OptIn(ExperimentalCoroutinesApi::class)
 class SettingsCapabilitiesTest {
 
     @BeforeTest fun setUp() {
@@ -75,11 +83,11 @@ class SettingsCapabilitiesTest {
 
     @Test
     fun `diagnostics row exposes the error log when the debug section is unavailable`() {
-        val items = SettingsState(
-            showDebugSection = false,
-            showErrorLog = true,
-            // The persisted five-tap flag must not be able to reveal the rest of the debug surface.
-            shouldShowDebug = true,
+        val items = testSettingsState(
+            appState = SettingsState(showDebugSection = false, showErrorLog = true),
+            // The real browser graph gates developer visibility off; even if it were on, the
+            // Diagnostics row is the only debug-adjacent entry point the host exposes.
+            developerVisible = false,
         ).toListItems(FakeStringProvider.ids())
 
         val actions = items.filterIsInstance<NameCaptionListModel>().map { it.clickAction }
@@ -87,7 +95,7 @@ class SettingsCapabilitiesTest {
         assertFalse(SettingsAction.ImportSnapshotClicked in actions)
         assertFalse(SettingsAction.PlaybackStatusClicked in actions)
         assertFalse(SettingsAction.CrashLogClicked in actions)
-        assertFalse(SettingsAction.ComponentLibraryClicked in actions)
+        assertFalse(SageSettingsAction.ComponentLibraryClicked in actions)
     }
 
     @Test
@@ -100,7 +108,8 @@ class SettingsCapabilitiesTest {
     @Test
     fun `the debug section honours showErrorLog independently`() {
         val actions = clickActions(
-            SettingsState(showDebugSection = true, showErrorLog = false, shouldShowDebug = true),
+            state = SettingsState(showDebugSection = true, showErrorLog = false),
+            developerVisible = true,
         )
 
         assertFalse(SettingsAction.ErrorLogClicked in actions, "showErrorLog=false must drop the row from the debug section")
@@ -109,10 +118,26 @@ class SettingsCapabilitiesTest {
 
     @Test
     fun `debug section is still absent without the persisted toggle`() {
-        val actions = clickActions(SettingsState(showDebugSection = true, shouldShowDebug = false))
+        val actions = clickActions(
+            state = SettingsState(showDebugSection = true),
+            developerVisible = false,
+        )
 
         assertFalse(SettingsAction.ErrorLogClicked in actions)
         assertFalse(SettingsAction.PlaybackStatusClicked in actions)
+    }
+
+    @Test
+    fun `the telemetry check rows render only inside the shown debug section`() {
+        val telemetryChecks = listOf(SettingsAction.LogTestErrorClicked, SettingsAction.ForceCrashClicked)
+
+        val shown = clickActions(SettingsState(showDebugSection = true), developerVisible = true)
+        val toggleOff = clickActions(SettingsState(showDebugSection = true), developerVisible = false)
+        val hostHidden = clickActions(SettingsState(showDebugSection = false), developerVisible = false)
+
+        assertTrue(shown.containsAll(telemetryChecks))
+        assertTrue(toggleOff.none { it in telemetryChecks })
+        assertTrue(hostHidden.none { it in telemetryChecks })
     }
 
     @Test
@@ -126,9 +151,9 @@ class SettingsCapabilitiesTest {
         )
 
         val state = vm.state.first()
-        assertFalse(state.canManageLibrary)
-        assertFalse(state.showDebugSection)
-        assertTrue(state.showErrorLog)
+        assertFalse(state.appState.canManageLibrary)
+        assertFalse(state.appState.showDebugSection)
+        assertTrue(state.appState.showErrorLog)
     }
 
     @Test
@@ -158,7 +183,7 @@ class SettingsCapabilitiesTest {
         assertTrue(library.addedLocations.isEmpty())
         assertEquals(0, scanner.startCount)
         assertFalse(
-            vm.state.value.clearLibraryStatus is net.sigmabeta.sage.appcomm.LCE.Loading,
+            vm.state.value.appState.clearLibraryStatus is net.sigmabeta.sage.appcomm.LCE.Loading,
             "clear-library must not start",
         )
     }
@@ -178,26 +203,63 @@ class SettingsCapabilitiesTest {
     }
 
     @Test
-    fun `five debug taps do not persist the debug toggle when the host hides debug`() = runTest {
-        val debug = FakeDebugSettingsManager()
+    fun `five debug taps do not persist developer visibility when the host hides debug`() = runTest {
+        val storage = FakeStorage()
         val vm = newViewModel(
             capabilities = AppCapabilities(showDebugSection = false),
-            debug = debug,
+            storage = storage,
         )
 
-        repeat(5) { vm.sendAction(SettingsAction.BuildDateClicked) }
+        repeat(5) { vm.sendAction(SageSettingsAction.BuildDateClicked) }
 
-        assertTrue(debug.setShouldShowDebugCalls.isEmpty())
+        assertNull(storage.raw("setting.debug.visible"))
+    }
+
+    @Test
+    fun `the telemetry checks are inert when the host hides debug`() = runTest {
+        val hatchet = BluntHatchet()
+        var crashes = 0
+        val vm = newViewModel(
+            capabilities = AppCapabilities(showDebugSection = false),
+            storage = FakeStorage(mapOf("setting.debug.visible" to "true")),
+            hatchet = hatchet,
+            crashTrigger = CrashTrigger { crashes++ },
+        )
+
+        vm.sendAction(SettingsAction.LogTestErrorClicked)
+        vm.sendAction(SettingsAction.ForceCrashClicked)
+
+        assertTrue(hatchet.recentErrors.isEmpty())
+        assertEquals(0, crashes)
+    }
+
+    @Test
+    fun `the telemetry checks are inert until the five-tap toggle reveals the debug section`() = runTest {
+        val hatchet = BluntHatchet()
+        var crashes = 0
+        val vm = newViewModel(
+            hatchet = hatchet,
+            crashTrigger = CrashTrigger { crashes++ },
+        )
+
+        vm.sendAction(SettingsAction.LogTestErrorClicked)
+        vm.sendAction(SettingsAction.ForceCrashClicked)
+
+        assertTrue(hatchet.recentErrors.isEmpty())
+        assertEquals(0, crashes)
     }
 
     private fun newViewModel(
         capabilities: AppCapabilities = AppCapabilities(),
         settings: FakeChipboxSettingsManager = FakeChipboxSettingsManager(),
         debug: FakeDebugSettingsManager = FakeDebugSettingsManager(),
+        storage: FakeStorage = FakeStorage(),
         repository: Repository = FakeRepository(emptyMap()),
         playbackHistoryRepository: FakePlaybackHistoryRepository = FakePlaybackHistoryRepository(),
         scanner: CountingScanner = CountingScanner(),
         librarySource: LibrarySource = FakeLibrarySource(),
+        hatchet: BluntHatchet = BluntHatchet(),
+        crashTrigger: CrashTrigger = CrashTrigger { error("unexpected crash trigger") },
     ) = SettingsViewModel(
         capabilities = capabilities,
         settingsManager = settings,
@@ -206,34 +268,37 @@ class SettingsCapabilitiesTest {
         playbackHistoryRepository = playbackHistoryRepository,
         scanner = scanner,
         librarySource = librarySource,
-        appInfo = AppInfo(
-            isDebug = false,
-            versionName = "test",
-            versionCode = 1,
-            buildTimeMs = null,
-            buildBranch = "test",
-        ),
+        telemetryConsent = FakeTelemetryConsent(),
+        telemetry = FakeTelemetry(),
+        hatchet = hatchet,
         stringProvider = FakeStringProvider.ids(),
-        hatchet = BluntHatchet(),
+        dispatchers = SageDispatchers.single(),
+        generalSettingsManager = GeneralSettingsManager(storage),
+        sageDebugSettingsManager = SageDebugSettingsManager(storage),
+        appInfo = testAppInfo,
+        crashTrigger = crashTrigger,
     )
 
     private suspend fun CoroutineScope.collectAndDispatch(
         vm: SettingsViewModel,
         action: SageAction,
-    ): SageEvent = async(start = CoroutineStart.UNDISPATCHED) { vm.events.first() }
+    ): SageEvent = async(start = CoroutineStart.UNDISPATCHED) { vm.uiEvents.first() }
         .also { vm.sendAction(action) }
         .await()
 
     private suspend fun collectOrNull(vm: SettingsViewModel, action: SageAction): SageEvent? =
         withTimeoutOrNull(50) {
             coroutineScope {
-                async(start = CoroutineStart.UNDISPATCHED) { vm.events.first() }
+                async(start = CoroutineStart.UNDISPATCHED) { vm.uiEvents.first() }
                     .also { vm.sendAction(action) }
                     .await()
             }
         }
 
-    private fun clickActions(state: SettingsState): List<Any?> = state
+    private fun clickActions(
+        state: SettingsState,
+        developerVisible: Boolean = false,
+    ): List<Any?> = testSettingsState(appState = state, developerVisible = developerVisible)
         .toListItems(FakeStringProvider.ids())
         .filterIsInstance<NameCaptionListModel>()
         .map { it.clickAction }

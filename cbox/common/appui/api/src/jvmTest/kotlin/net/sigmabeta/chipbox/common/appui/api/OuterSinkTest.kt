@@ -7,7 +7,9 @@ import kotlinx.coroutines.test.runTest
 import net.sigmabeta.chipbox.appcomm.ChipboxEvent
 import net.sigmabeta.chipbox.capabilities.AppCapabilities
 import net.sigmabeta.chipbox.features.home.Home
+import net.sigmabeta.chipbox.strings.api.ChipboxStringId
 import net.sigmabeta.sage.appcomm.SageEvent
+import net.sigmabeta.sage.ui.MapStringProvider
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
@@ -29,11 +31,15 @@ class OuterSinkTest {
     /** The handler every [ChipboxEvent] must reach. Exhaustive: a new subclass fails to compile. */
     private fun expectedHandler(event: ChipboxEvent): String = when (event) {
         is ChipboxEvent.NavigateTo -> "navigateTo"
+
         is ChipboxEvent.OpenUrl -> "openUrl"
+
         ChipboxEvent.PickFolder -> "snackbar"
+
         is ChipboxEvent.CopyToClipboard -> "copyToClipboard+snackbar"
-        is ChipboxEvent.RequestMiniPlayerVisibility -> "miniPlayer"
-        is ChipboxEvent.RequestTopBarVisibility -> "topBar"
+
+        // Applies to the screen that asked (its own sink); from outside a screen it is only logged.
+        is ChipboxEvent.RequestMiniPlayerVisibility -> "unhandled"
     }
 
     /** One instance of every [ChipboxEvent] subclass; [expectedHandler] names each one's handler. */
@@ -43,7 +49,6 @@ class OuterSinkTest {
         ChipboxEvent.PickFolder,
         ChipboxEvent.CopyToClipboard(label = "Path", text = "/music"),
         ChipboxEvent.RequestMiniPlayerVisibility(visible = false),
-        ChipboxEvent.RequestTopBarVisibility(visible = false),
     )
 
     @Test
@@ -55,7 +60,7 @@ class OuterSinkTest {
     }
 
     @Test
-    fun `every chipbox event reaches its handler, not the unhandled log`() {
+    fun `every chipbox event reaches the handler named for it`() {
         everyChipboxEvent.forEach { event ->
             assertEquals(listOf(expectedHandler(event)), dispatch(event), "for $event")
         }
@@ -75,6 +80,13 @@ class OuterSinkTest {
     }
 
     @Test
+    fun `a clipboard copy shows the message resolved from the string table`() {
+        dispatch(ChipboxEvent.CopyToClipboard(label = "Path", text = "/music"))
+
+        assertEquals("Path copied to clipboard", lastSnackbarMessage)
+    }
+
+    @Test
     fun `a SAGE event chipbox does not act on is logged as unhandled`() {
         assertEquals(listOf("unhandled"), dispatch(SageEvent.HideTopBar))
     }
@@ -91,13 +103,16 @@ class OuterSinkTest {
                 snackbarScope = backgroundScope,
                 // A host that does not manage its library answers PickFolder with a snackbar.
                 capabilities = AppCapabilities(canManageLibrary = false),
-                serverManagedLibraryMessage = "Managed by the server",
+                stringProvider = MapStringProvider(
+                    mapOf(
+                        ChipboxStringId.APPUI_SERVER_MANAGED_LIBRARY to "Managed by the server",
+                        ChipboxStringId.APPUI_SNACKBAR_COPIED_TO_CLIPBOARD to "%1\$s copied to clipboard",
+                    ),
+                ),
                 onNavigateTo = { hits += "navigateTo" },
                 onNavigateBack = { hits += "navigateBack" },
                 onOpenUrl = { hits += "openUrl" },
                 onCopyToClipboard = { _, _ -> hits += "copyToClipboard" },
-                onRequestMiniPlayerVisibility = { hits += "miniPlayer" },
-                onRequestTopBarVisibility = { hits += "topBar" },
                 onUnhandled = { hits += "unhandled" },
             )
 
