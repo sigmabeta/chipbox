@@ -10,8 +10,10 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import net.sigmabeta.chipbox.player.common.PlaybackErrorReason
 import net.sigmabeta.chipbox.player.common.SessionType
@@ -686,5 +688,117 @@ class RealDirectorOverlapTest {
             if (isRunning) stopping.await()
             isRunning = false
         }
+    }
+
+    // ---- a buffer still being written when the speaker is told to move ----
+
+    @Test
+    fun `a seek while a buffer is being written shows and keeps where it went`() = runTest {
+        val (harness, writing) = harnessMidWrite()
+
+        harness.request(SessionRequest.Seek(30_000L))
+        runCurrent()
+        writing.complete(Unit)
+        runCurrent()
+
+        assertEquals(30_000L, harness.playback().position)
+        harness.request(SessionRequest.Pause)
+        runCurrent()
+        assertEquals(30_000L, harness.playback().position)
+        harness.release()
+    }
+
+    @Test
+    fun `a skip while a buffer is being written starts the next track at its beginning`() = runTest {
+        val (harness, writing) = harnessMidWrite()
+
+        harness.request(SessionRequest.SkipForward)
+        runCurrent()
+        harness.load(2L)
+        runCurrent()
+        writing.complete(Unit)
+        runCurrent()
+
+        assertEquals(0L, harness.playback().position)
+        assertEquals(listOf(2L), harness.activeTrackIds())
+        harness.release()
+    }
+
+    @Test
+    fun `a stop while a buffer is being written stays stopped`() = runTest {
+        val (harness, writing) = harnessMidWrite()
+
+        harness.request(SessionRequest.Stop)
+        runCurrent()
+        writing.complete(Unit)
+        runCurrent()
+
+        assertEquals(PlayerState.STOPPED, harness.state())
+        assertEquals(0L, harness.playback().position)
+        harness.release()
+    }
+
+    @Test
+    fun `what was reported as playing just before a seek isn't its target`() = runTest {
+        val harness = DirectorHarness(this, queueingDispatcher = StandardTestDispatcher(testScheduler))
+        runCurrent()
+        harness.startPlayingQueued(1L)
+        harness.speaker.currentPositionMsValue = 5_000L
+
+        harness.request(SessionRequest.Seek(30_000L))
+        harness.emit(SpeakerEvent.Playing(5_000L))
+        runCurrent()
+
+        assertEquals(30_000L, harness.playback().position)
+        harness.release()
+    }
+
+    @Test
+    fun `a track change reported just before a seek still shows the track`() = runTest {
+        val harness = DirectorHarness(this, queueingDispatcher = StandardTestDispatcher(testScheduler))
+        runCurrent()
+        harness.startPlayingQueued(1L, 2L)
+        harness.request(SessionRequest.SkipForward)
+        runCurrent()
+        harness.load(2L)
+        runCurrent()
+
+        harness.request(SessionRequest.Seek(30_000L))
+        harness.emit(SpeakerEvent.TrackChange(2L))
+        runCurrent()
+
+        assertEquals(2L, harness.metadataTrackId())
+        harness.release()
+    }
+
+    /** Track 1 of two is playing at 5 s, and the consume loop is in the middle of a write. */
+    private suspend fun TestScope.harnessMidWrite(): Pair<DirectorHarness, CompletableDeferred<Unit>> {
+        val buffers = QueuedBuffers()
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val harness = DirectorHarness(
+            scope = this,
+            queueingDispatcher = dispatcher,
+            wrapSpeaker = { PlayingSpeaker(buffers, dispatcher, positionMs = 5_000L) },
+        )
+        runCurrent()
+        harness.startPlayingQueued(1L, 2L)
+        buffers.queue(trackId = 1L, frameIndex = 0L)
+        runCurrent()
+        assertEquals(5_000L, harness.playback().position)
+        val writing = CompletableDeferred<Unit>()
+        buffers.writing = writing
+        buffers.queue(trackId = 1L, frameIndex = 2_048L)
+        runCurrent()
+        return harness to writing
+    }
+
+    /** [DirectorHarness.startPlaying] on a dispatcher that queues. */
+    private suspend fun DirectorHarness.startPlayingQueued(vararg ids: Long) {
+        request(SessionRequest.Start(setlistSession(ids.toList())))
+        scheduler.runCurrent()
+        load(ids.first())
+        scheduler.runCurrent()
+        emit(SpeakerEvent.Playing(0L))
+        scheduler.runCurrent()
     }
 }

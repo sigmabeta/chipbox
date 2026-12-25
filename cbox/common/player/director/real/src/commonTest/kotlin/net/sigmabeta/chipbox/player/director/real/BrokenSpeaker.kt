@@ -1,7 +1,10 @@
 package net.sigmabeta.chipbox.player.director.real
 
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.withContext
 import net.sigmabeta.chipbox.player.buffer.AudioBuffer
 import net.sigmabeta.chipbox.player.buffer.ConsumerBufferManager
 import net.sigmabeta.chipbox.player.speaker.BaseSpeaker
@@ -18,8 +21,25 @@ internal class BrokenSpeaker(
     override fun teardown() = Unit
 }
 
+/** The real consume loop over an output whose play head is at [positionMs]. */
+internal class PlayingSpeaker(
+    buffers: QueuedBuffers,
+    dispatcher: CoroutineDispatcher,
+    private val positionMs: Long,
+) : BaseSpeaker(buffers, BluntHatchet(), dispatcher) {
+    override fun onAudioReceived(audio: AudioBuffer) = Unit
+
+    override fun readSinkPositionMs(): Long = positionMs
+
+    override fun teardown() = Unit
+}
+
 internal class QueuedBuffers : ConsumerBufferManager {
     private val full = Channel<AudioBuffer>(Channel.UNLIMITED)
+
+    /** Holds the consume loop between writing a buffer and reporting it, as a write that blocks does:
+     *  cancelling the loop doesn't end it. */
+    var writing: CompletableDeferred<Unit>? = null
 
     suspend fun queue(trackId: Long, frameIndex: Long) = full.send(
         AudioBuffer(trackId, sampleRate = 44_100, frameIndex, ShortArray(4), fadeStartMs = 60_000L, fadeLengthMs = 0L),
@@ -29,7 +49,9 @@ internal class QueuedBuffers : ConsumerBufferManager {
 
     override suspend fun waitForNextAudioBuffer(): AudioBuffer = full.receive()
 
-    override suspend fun recycleShortArray(data: ShortArray) = Unit
+    override suspend fun recycleShortArray(data: ShortArray) {
+        withContext(NonCancellable) { writing?.await() }
+    }
 
     override suspend fun drain() {
         while (full.tryReceive().isSuccess) {

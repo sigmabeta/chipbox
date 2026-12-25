@@ -269,6 +269,10 @@ class RealDirector(
     // played before.
     private var outputs = 0
 
+    // Counts the seeks in the open track. What played before one says nothing about its target, but the
+    // rest the speaker reported before it (a track change, a failure) still holds.
+    private var seeks = 0
+
     // The read of the track last asked to be shown, and its number. Replaced by the next one, and
     // dropped when playback is directed elsewhere.
     private var trackRead: Job? = null
@@ -308,8 +312,8 @@ class RealDirector(
         /** From the generator, with the [liveRender] it was reported under. */
         data class Gen(val event: GeneratorEvent, val render: Int?) : Input
 
-        /** From the speaker, with the [cutOver] and [outputs] it was reported under. */
-        data class Spk(val event: SpeakerEvent, val cut: Int, val output: Int) : Input
+        /** From the speaker, with the [cutOver], [outputs] and [seeks] it was reported under. */
+        data class Spk(val event: SpeakerEvent, val cut: Int, val output: Int, val seek: Int) : Input
 
         /** Read number [number] is done; [track] is null when it failed. */
         data class TrackRead(val track: Track?, val number: Int) : Input
@@ -332,7 +336,7 @@ class RealDirector(
         directorScope.launch {
             merge(
                 generator.events().map { Input.Gen(it, liveRender) },
-                speaker.events().map { Input.Spk(it, cutOver, outputs) },
+                speaker.events().map { Input.Spk(it, cutOver, outputs, seeks) },
                 internalInputs,
             ).buffer(Channel.UNLIMITED).collect(::process)
         }
@@ -389,7 +393,10 @@ class RealDirector(
         is Input.Gen -> render == null || render != liveRender
 
         // A failed output is the next track's too, unless that gets a fresh one; see [isFromOldOutput].
-        is Input.Spk -> output != outputs || (cut != cutOver && event !is SpeakerEvent.Error)
+        is Input.Spk ->
+            output != outputs ||
+                (cut != cutOver && event !is SpeakerEvent.Error) ||
+                (seek != seeks && event is SpeakerEvent.Playing)
 
         is Input.TrackRead -> number != trackReads
     }
@@ -902,7 +909,11 @@ class RealDirector(
      *  and starts the consume loop. */
     private suspend fun seekPipeline(positionMs: Long) {
         generator.seek(positionMs)
+        // Let what it has reported so far arrive first, and be tagged as from before the seek. So is the
+        // buffer it is still writing, which it reports before its loop ends.
+        yield()
         speaker.seek()
+        seeks++
     }
 
     /**
