@@ -18,9 +18,10 @@ import net.sigmabeta.chipbox.entities.joins.GameArtistJoin
 import net.sigmabeta.chipbox.entities.joins.TrackArtistJoin
 
 /**
- * Upgrading a v12 or v13 library to the current version keeps its rows. The builder here has the app's migrations but no
- * destructive fallback, so a missing migration fails the open instead of silently wiping the
- * database, and Room's post-migration schema validation checks the index names and columns it created.
+ * Upgrading a v12 or v13 library to the current version keeps its rows. The builder here has the
+ * app's migrations but no destructive fallback, so a missing migration fails the open instead of
+ * silently wiping the database, and Room's post-migration schema validation checks the index names
+ * and columns it created.
  */
 class ChipboxMigrationTest {
 

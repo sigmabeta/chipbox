@@ -84,7 +84,7 @@ class RealScanner(
      * Version 3: every track records where its length came from ([RawTrack.lengthSource]) and a stamp
      * of its own files ([RawTrack.fileStamp]). The re-read fills both in for existing libraries.
      */
-    override val version: Int = 3
+    override val version: Int = SCANNER_VERSION
 
     // Scan work spans coroutine suspension points, so a trace section's begin and end can land on
     // different IO threads — that rules out the thread-bound synchronous `trace` for those spans.
@@ -769,6 +769,9 @@ class RealScanner(
 
     companion object {
         val EXTENSIONS_IMAGES = setOf("jpg", "png")
+
+        // What each version changed is on [version].
+        private const val SCANNER_VERSION = 3
         private const val TAG_UNKNOWN = "Unknown"
 
         // The refusal has to survive into the public /api/health body, which exposes the failed
