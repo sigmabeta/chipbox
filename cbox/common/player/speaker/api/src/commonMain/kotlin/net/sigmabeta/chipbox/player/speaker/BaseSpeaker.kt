@@ -257,8 +257,9 @@ abstract class BaseSpeaker(
     abstract fun teardown()
 
     /**
-     * Whether the sink can accept audio right now. Asked at the top of every consume-loop iteration; when
-     * it is false the loop reports [SpeakerEvent.Starting] and calls [awaitSinkReady].
+     * Whether the sink can accept audio right now, and play it. Asked at the top of every consume-loop
+     * iteration, and while the sink plays out what it holds; when it is false the loop reports
+     * [SpeakerEvent.Starting] and calls [awaitSinkReady].
      *
      * Default `true` for device sinks, which are ready as soon as they open.
      */
@@ -346,12 +347,7 @@ abstract class BaseSpeaker(
             onResumed()
 
             while (true) {
-                yield()
-                // Wait for an asynchronously-initialized sink before dequeuing anything: the
-                // producer's backpressure then holds the opening frames instead of dropping them,
-                // and a failed sink stops the loop rather than racing through the track.
-                if (!isSinkReady() && !awaitSinkStart()) return
-                val audioBuffer = nextBufferOrAwait()
+                val audioBuffer = nextBufferForReadySink() ?: return
 
                 val target = pendingTargetTrackId
                 if (target != null && audioBuffer.trackId != target) {
@@ -428,13 +424,26 @@ abstract class BaseSpeaker(
     }
 
     /**
-     * Return the next buffer, waiting for one while the sink still has audio to play. Once it has run dry,
-     * emit [SpeakerEvent.Buffering] (an underrun, or the end) and suspend until the next one arrives.
+     * Return the next buffer once the sink is ready for it, or null when it can't become ready. A sink that
+     * stops being ready with audio left to play is waited for too, and then has as long as ever to play it.
      */
-    private suspend fun nextBufferOrAwait(): AudioBuffer {
-        val ready = takeHeldBuffer() ?: bufferManager.checkForNextAudioBuffer() ?: nextBufferBeforeDry()
-        if (ready != null) return ready
+    private suspend fun nextBufferForReadySink(): AudioBuffer? {
+        var buffer: AudioBuffer? = null
+        while (buffer == null) {
+            yield()
+            // Wait for an asynchronously-initialized sink before dequeuing anything: the
+            // producer's backpressure then holds the opening frames instead of dropping them,
+            // and a failed sink stops the loop rather than racing through the track.
+            if (!isSinkReady() && !awaitSinkStart()) break
+            buffer = takeHeldBuffer() ?: bufferManager.checkForNextAudioBuffer() ?: nextBufferBeforeDry()
+            if (buffer == null && (isSinkReady() || !hasAudioToPlay())) buffer = awaitBufferDry()
+        }
+        return buffer
+    }
 
+    /** Emit [SpeakerEvent.Buffering] (an underrun, or the end), as the sink has run dry, and suspend until the
+     *  next buffer arrives. */
+    private suspend fun awaitBufferDry(): AudioBuffer {
         hatchet.d("Consume: no buffer ready and the sink is dry, emitting Buffering and awaiting.")
         val bufferingEvent = SpeakerEvent.Buffering(refreshPositionMs())
         updateDebug {
@@ -450,11 +459,13 @@ abstract class BaseSpeaker(
         return awaited
     }
 
-    /** The next buffer, if it comes while the sink is still playing what it holds; null once that is over.
+    /** The next buffer, if it comes while the sink is still playing what it holds; null once it isn't.
      *  Polls, since a wait for a buffer that is cut short can lose the one just handed over. */
     private suspend fun nextBufferBeforeDry(): AudioBuffer? {
         var buffer: AudioBuffer? = null
-        pollWhile({ buffer == null && hasAudioToPlay() }) { buffer = bufferManager.checkForNextAudioBuffer() }
+        pollWhile({ buffer == null && hasAudioToPlay() && isSinkReady() }) {
+            buffer = bufferManager.checkForNextAudioBuffer()
+        }
         return buffer
     }
 

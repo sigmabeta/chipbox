@@ -219,6 +219,8 @@ saved snapshot, and reloading a tab restores that snapshot.
 - The worklet queue holds about 1 s, so at the end of the setlist the consume loop
   waits until `consumed` has caught up with what was posted (`hasAudioToPlay`)
   before it reports `Buffering`, on which the director stops the sink and flushes it.
+  If the browser suspends the context meanwhile, the loop waits up to 3 s for it to
+  resume, then plays out the rest, or reports it as blocked like anywhere else.
 - The 3 s capacity wait (`OUTPUT_WAIT_TIMEOUT_MS`, 2 s below the director's stall
   guard, which would blame the track and skip it) stays a **terminal**
   speaker error; there is deliberately no in-place retry. By the time it fires
