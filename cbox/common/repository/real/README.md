@@ -26,7 +26,8 @@ the `@Dao` interfaces directly (not the Room `@Database`), so it builds for the
   serializes artist get-or-create through a `Mutex`. `saveLoopSearch` stores a
   search's result; when a version finds no loop on a track an earlier one did
   measure, the track goes back to the default length. Open flows that hydrate
-  track lists re-emit after a save.
+  track lists re-emit after a save. A second `Mutex` keeps a save and a scan's
+  rewrite of existing track rows apart, so neither overwrites the other.
 - **Cache** — `LruCache.kt`: a tiny coroutine-safe (`Mutex`) LRU keyed by entity
   id; `commonMain` has no access-order `LinkedHashMap`, so recency is maintained
   by hand. `DatabaseRepository` runs one instance per hydration resolver

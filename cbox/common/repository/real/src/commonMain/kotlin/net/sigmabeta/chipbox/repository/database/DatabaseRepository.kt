@@ -6,6 +6,7 @@ import kotlin.time.Clock
 import kotlin.time.ExperimentalTime
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.catch
@@ -104,6 +105,10 @@ class DatabaseRepository(
     // mutex keeps the lookup-then-insert from racing (and failing that constraint) in the first
     // place.
     private val artistWriteMutex = Mutex()
+
+    // Held by [saveLoopSearch], and by a scan only while it re-reads and rewrites existing track rows
+    // ([rewriteTracks]), so a search saved while its folder is being scanned isn't written over.
+    private val trackRewriteMutex = Mutex()
 
     override fun getAllArtists(
         withTracks: Boolean,
@@ -302,7 +307,7 @@ class DatabaseRepository(
         // renames the folder, or deletes the owner and keeps the duplicate). Those rows still
         // satisfy the unique (path, trackNumber) index, so adopt them into this game — preserving
         // their ids, and therefore playlists/queue/favorites — instead of inserting and failing.
-        val staleByKey = tracksForPaths(rawGame.tracks).associateBy { it.path to it.trackNumber }
+        val staleByKey = tracksForPaths(rawGame.tracks.map { it.path }).associateBy { it.path to it.trackNumber }
         val idByTrackKey = HashMap<Pair<String, Int>, Long>(rawGame.tracks.size)
         val toInsert = mutableListOf<RawTrack>()
         val toAdopt = mutableListOf<TrackEntity>()
@@ -312,11 +317,7 @@ class DatabaseRepository(
             if (existing == null) {
                 toInsert += raw
             } else {
-                toAdopt += raw.toTrackEntity(gameId, now).copy(
-                    id = existing.id,
-                    dateAdded = existing.dateAdded,
-                    dateLastUpdated = now,
-                ).keepingLoopSearch(existing)
+                toAdopt += raw.toTrackEntity(gameId, now).copy(id = existing.id)
                 idByTrackKey[key] = existing.id
             }
         }
@@ -324,7 +325,7 @@ class DatabaseRepository(
             // The rows now belong to this game; rebuild their artist links from this scan so a
             // changed m3u credit does not leave the old joins behind.
             trackArtistDao.deleteForTracks(toAdopt.map { it.id })
-            traceAsync(TRACE_INSERT_TRACKS, nextCookie()) { trackDao.updateAll(toAdopt) }
+            rewriteTracks(toAdopt, now)
         }
         // One batched insert for the remaining tracks (a single transaction / commit); the returned
         // ids line up with toInsert by index.
@@ -340,14 +341,14 @@ class DatabaseRepository(
     }
 
     /**
-     * Existing rows, from any game, whose path matches one of [tracks]. A content-addressed
-     * extracted path can move between games on a folder rename; the row is adopted by the new game.
-     * Chunked because SQLite caps a statement's bind parameters.
+     * Existing rows, from any game, with one of [paths]. A content-addressed extracted path can move
+     * between games on a folder rename; the row is adopted by the new game. Chunked because SQLite
+     * caps a statement's bind parameters.
      */
-    private suspend fun tracksForPaths(tracks: List<RawTrack>): List<TrackEntity> =
-        tracks.map { it.path }.distinct()
+    private suspend fun tracksForPaths(paths: List<String>): List<TrackEntity> =
+        paths.distinct()
             .chunked(MAX_SQL_BIND_PARAMS)
-            .flatMap { paths -> trackDao.getTracksForPaths(paths) }
+            .flatMap { chunk -> trackDao.getTracksForPaths(chunk) }
 
     private suspend fun updateExistingGame(existing: GameEntity, rawGame: RawGame): GameWriteResult {
         val gameId = existing.id
@@ -380,20 +381,12 @@ class DatabaseRepository(
             if (current == null) {
                 toInsert += raw
             } else {
-                // Carry over the existing row's id and both timestamps so the equality check below
-                // compares content only; if the content moved, bump date_last_updated to now.
-                val candidate = raw.toTrackEntity(gameId, now).copy(
-                    id = current.id,
-                    dateAdded = current.dateAdded,
-                    dateLastUpdated = current.dateLastUpdated,
-                ).keepingLoopSearch(current)
-                if (candidate != current) toUpdate += candidate.copy(dateLastUpdated = now)
+                val scanned = raw.toTrackEntity(gameId, now).copy(id = current.id)
+                if (scanned.over(current) != current) toUpdate += scanned
                 idByTrackKey[raw.trackKey()] = current.id
             }
         }
-        if (toUpdate.isNotEmpty()) {
-            traceAsync(TRACE_INSERT_TRACKS, nextCookie()) { trackDao.updateAll(toUpdate) }
-        }
+        val tracksChanged = toUpdate.isNotEmpty() && rewriteTracks(toUpdate, now)
         if (toInsert.isNotEmpty()) {
             val ids = traceAsync(TRACE_INSERT_TRACKS, nextCookie()) {
                 trackDao.insertAll(toInsert.map { it.toTrackEntity(gameId, now) })
@@ -407,10 +400,11 @@ class DatabaseRepository(
         linkArtists(gameId, rawGame, idByTrackKey, artistsByName)
 
         // "Meaningfully changed" = the title/photo moved, or a track was added, updated, or removed.
-        // A signature-only change (e.g. a touched mtime with identical bytes) reports UNCHANGED.
+        // A touched mtime with identical bytes moves only the signature and the tracks' file stamps,
+        // and reports UNCHANGED.
         val changed = metadataChanged ||
             removedIds.isNotEmpty() ||
-            toUpdate.isNotEmpty() ||
+            tracksChanged ||
             toInsert.isNotEmpty()
 
         // Refresh the row (title/photo may have changed) and store the new signature for next time.
@@ -431,6 +425,35 @@ class DatabaseRepository(
         invalidateCaches()
         return if (changed) GameWriteResult.UPDATED else GameWriteResult.UNCHANGED
     }
+
+    /**
+     * Write [scanned] rows over the stored rows with the same ids, and return whether any changed in
+     * more than its file stamp; only those get [now] as their update time. The stored rows are read
+     * again under the lock, because a loop search may have been saved since the caller read them.
+     */
+    private suspend fun rewriteTracks(scanned: List<TrackEntity>, now: Long): Boolean =
+        trackRewriteMutex.withLock {
+            val storedById = tracksForPaths(scanned.map { it.path }).associateBy { it.id }
+            var changed = false
+            val rows = scanned.mapNotNull { track ->
+                val stored = storedById[track.id] ?: return@mapNotNull null
+                val row = track.over(stored)
+                if (row.copy(fileStamp = stored.fileStamp) == stored) {
+                    row
+                } else {
+                    changed = true
+                    row.copy(dateLastUpdated = now)
+                }
+            }
+            traceAsync(TRACE_INSERT_TRACKS, nextCookie()) { trackDao.updateAll(rows) }
+            changed
+        }
+
+    /** This scanned row with what a rescan keeps from [stored]: its timestamps and any loop search. */
+    private fun TrackEntity.over(stored: TrackEntity): TrackEntity = copy(
+        dateAdded = stored.dateAdded,
+        dateLastUpdated = stored.dateLastUpdated,
+    ).keepingLoopSearch(stored)
 
     /**
      * A scan rebuilds a track's row from its file, which would drop a loop search's result. Keep
@@ -494,16 +517,24 @@ class DatabaseRepository(
         require(detectedLengthMs == null || detectedLengthMs > 0L) {
             "Detected length must be positive, was $detectedLengthMs."
         }
-        val changedRows = if (detectedLengthMs != null) {
-            trackDao.saveDetectedLength(trackId, detectedLengthMs, detectorVersion)
-        } else {
-            trackDao.saveNoLoopFound(trackId, DEFAULT_LENGTH_MS, detectorVersion)
+        return trackRewriteMutex.withLock {
+            // Once the write starts, a cancelled caller must not leave the caches and flows behind it.
+            withContext(NonCancellable) {
+                val changedRows = if (detectedLengthMs != null) {
+                    trackDao.saveDetectedLength(trackId, detectedLengthMs, detectorVersion)
+                } else {
+                    trackDao.saveNoLoopFound(trackId, DEFAULT_LENGTH_MS, detectorVersion)
+                }
+                val changed = changedRows > 0
+                if (changed) {
+                    // In this order: a re-emission before the caches are cleared would hydrate the
+                    // old length.
+                    invalidateCaches()
+                    loopSearchSaves.update { it + 1 }
+                }
+                changed
+            }
         }
-        if (changedRows == 0) return false
-        // In this order: a re-emission before the caches are cleared would hydrate the old length.
-        invalidateCaches()
-        loopSearchSaves.update { it + 1 }
-        return true
     }
 
     private suspend fun ArtistEntity.toArtist(

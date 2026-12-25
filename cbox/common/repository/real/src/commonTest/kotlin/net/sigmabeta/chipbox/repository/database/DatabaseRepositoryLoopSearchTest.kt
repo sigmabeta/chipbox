@@ -1,11 +1,17 @@
 package net.sigmabeta.chipbox.repository.database
 
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.yield
+import net.sigmabeta.chipbox.database.dao.TrackDao
 import net.sigmabeta.chipbox.database.fake.FakeDatabase
 import net.sigmabeta.chipbox.entities.TrackEntity
 import net.sigmabeta.chipbox.models.DEFAULT_LENGTH_MS
@@ -28,10 +34,11 @@ import kotlin.test.assertTrue
 class DatabaseRepositoryLoopSearchTest {
 
     private val db = FakeDatabase()
+    private val trackDao = HookedTrackDao(db.trackDao)
     private val repo = DatabaseRepository(
         artistDao = db.artistDao,
         gameDao = db.gameDao,
-        trackDao = db.trackDao,
+        trackDao = trackDao,
         gameArtistDao = db.gameArtistDao,
         trackArtistDao = db.trackArtistDao,
         searchHistoryDao = db.searchHistoryDao,
@@ -140,7 +147,91 @@ class DatabaseRepositoryLoopSearchTest {
         collector.cancel()
     }
 
+    @Test
+    fun `a save cancelled once its write has landed still refreshes reads and open flows`() = runTest {
+        val id = scanOne(raw())
+        val gameId = db.games.keys.single()
+        val lengths = mutableListOf<Long?>()
+        val collector = launch(UnconfinedTestDispatcher(testScheduler)) {
+            repo.getGame(gameId, withTracks = true).collect { data ->
+                if (data is Data.Succeeded<Game?>) lengths += data.data?.tracks?.single()?.trackLengthMs
+            }
+        }
+        lateinit var save: Job
+        trackDao.afterSave = {
+            save.cancel()
+            yield() // as a real query does, notice the cancellation on the way back
+        }
+        save = launch(start = CoroutineStart.LAZY) { repo.saveLoopSearch(id, 1, 97_000L) }
+
+        save.join()
+
+        assertTrue(save.isCancelled)
+        assertEquals(97_000L, db.tracks.getValue(id).trackLengthMs, "the write itself landed")
+        assertEquals(97_000L, repo.getGame(gameId, withTracks = true).loaded()?.tracks?.single()?.trackLengthMs)
+        assertEquals(97_000L, lengths.last())
+        collector.cancelAndJoin()
+    }
+
     // ---- rescans ----
+
+    @Test
+    fun `a touched file with the same content is unchanged but its new stamp is stored`() = runTest {
+        val id = scanOne(raw(stamp = "10-20"))
+        db.tracks[id] = db.tracks.getValue(id).copy(dateAdded = 1, dateLastUpdated = 1)
+        val gameId = db.games.keys.single()
+        db.games[gameId] = db.games.getValue(gameId).copy(dateAdded = 1, dateLastUpdated = 1)
+        val before = db.tracks.getValue(id)
+
+        val outcome = repo.upsertGame(game(raw(stamp = "10-30"), signature = "touched"))
+
+        assertEquals(GameWriteResult.UNCHANGED, outcome.result)
+        assertEquals(before.copy(fileStamp = "10-30"), db.tracks.getValue(id))
+        assertEquals(1, db.games.getValue(gameId).dateLastUpdated)
+    }
+
+    @Test
+    fun `a touched file that drops a search that found no loop is a change`() = runTest {
+        val id = scanOne(raw(stamp = "10-20"))
+        repo.saveLoopSearch(id, detectorVersion = 1, detectedLengthMs = null)
+
+        val outcome = repo.upsertGame(game(raw(stamp = "10-30")))
+
+        assertEquals(GameWriteResult.UPDATED, outcome.result)
+        assertLength(db.tracks.getValue(id), DEFAULT_LENGTH_MS, TrackLengthSource.DEFAULT, version = 0)
+    }
+
+    @Test
+    fun `a save that lands after a rescan read the rows survives it`() = runTest {
+        saveDuringScan(folder = "/library/game") { save -> trackDao.afterRead = save }
+    }
+
+    @Test
+    fun `a save made as a rescan writes the rows survives it`() = runTest {
+        saveDuringScan(folder = "/library/game") { save -> trackDao.beforeUpdateAll = save }
+    }
+
+    @Test
+    fun `a save that lands after an adopting scan read the rows survives it`() = runTest {
+        saveDuringScan(folder = "/library/renamed") { save -> trackDao.afterRead = save }
+    }
+
+    @Test
+    fun `a save made as an adopting scan writes the rows survives it`() = runTest {
+        saveDuringScan(folder = "/library/renamed") { save -> trackDao.beforeUpdateAll = save }
+    }
+
+    @Test
+    fun `a rescan that drops a search saved after it read the rows reports a change`() = runTest {
+        val id = scanOne(raw(stamp = "10-20"))
+        trackDao.afterRead = { repo.saveLoopSearch(id, detectorVersion = 1, detectedLengthMs = 97_000L) }
+
+        // Against the rows as first read, only the stamp differs.
+        val outcome = repo.upsertGame(game(raw(stamp = "10-30")))
+
+        assertEquals(GameWriteResult.UPDATED, outcome.result)
+        assertLength(db.tracks.getValue(id), DEFAULT_LENGTH_MS, TrackLengthSource.DEFAULT, version = 0)
+    }
 
     @Test
     fun `a rescan keeps a detected length and reports the game unchanged`() = runTest {
@@ -226,6 +317,54 @@ class DatabaseRepositoryLoopSearchTest {
     }
 
     // ---- helpers ----
+
+    /** Rescans the one track into [folder], retitled so its row is written, saving a search at [hook]. */
+    private suspend fun TestScope.saveDuringScan(folder: String, hook: (suspend () -> Unit) -> Unit) {
+        val id = scanOne(raw())
+        var save: Job? = null
+        // Not awaited: a save has to be free to wait for the scan's write.
+        hook {
+            save = launch(start = CoroutineStart.UNDISPATCHED) {
+                assertTrue(repo.saveLoopSearch(id, detectorVersion = 1, detectedLengthMs = 97_000L))
+            }
+        }
+
+        repo.upsertGame(game(raw().copy(title = "Retitled"), folder = folder))
+        checkNotNull(save) { "the scan never reached the hook" }.join()
+
+        val track = db.tracks.getValue(id)
+        assertEquals("Retitled", track.title)
+        assertLength(track, 97_000L, TrackLengthSource.DETECTED, version = 1)
+    }
+
+    /** Runs each hook once, at the named point of the call it wraps. */
+    private class HookedTrackDao(private val delegate: TrackDao) : TrackDao by delegate {
+        var afterRead: (suspend () -> Unit)? = null
+        var beforeUpdateAll: (suspend () -> Unit)? = null
+        var afterSave: (suspend () -> Unit)? = null
+
+        override suspend fun getTracksForGameSync(gameId: Long): List<TrackEntity> =
+            delegate.getTracksForGameSync(gameId).also { runAfterRead() }
+
+        override suspend fun getTracksForPaths(paths: List<String>): List<TrackEntity> =
+            delegate.getTracksForPaths(paths).also { if (it.isNotEmpty()) runAfterRead() }
+
+        override suspend fun updateAll(tracks: List<TrackEntity>) {
+            val hook = beforeUpdateAll
+            beforeUpdateAll = null
+            hook?.invoke()
+            delegate.updateAll(tracks)
+        }
+
+        override suspend fun saveDetectedLength(trackId: Long, lengthMs: Long, detectorVersion: Int): Int =
+            delegate.saveDetectedLength(trackId, lengthMs, detectorVersion).also { afterSave?.invoke() }
+
+        private suspend fun runAfterRead() {
+            val hook = afterRead
+            afterRead = null
+            hook?.invoke()
+        }
+    }
 
     private suspend fun scanOne(track: RawTrack): Long {
         repo.upsertGame(game(track))
