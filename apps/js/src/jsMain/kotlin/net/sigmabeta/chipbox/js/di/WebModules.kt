@@ -14,7 +14,9 @@ import kotlinx.coroutines.flow.first
 import kotlinx.serialization.json.Json
 import net.sigmabeta.chipbox.browserstate.BrowserStateEvents
 import net.sigmabeta.chipbox.browserstate.BrowserStateReason
+import net.sigmabeta.chipbox.browserstate.LoopSearchedRepository
 import net.sigmabeta.chipbox.browserstate.StorageFavoritesRepository
+import net.sigmabeta.chipbox.browserstate.StorageLoopSearchStore
 import net.sigmabeta.chipbox.browserstate.StoragePlaybackHistoryRepository
 import net.sigmabeta.chipbox.browserstate.StoragePlaybackSessionStore
 import net.sigmabeta.chipbox.browserstate.StoragePlaylistsRepository
@@ -71,6 +73,7 @@ import net.sigmabeta.chipbox.player.director.real.RealDirector
 import net.sigmabeta.chipbox.player.emulators.Emulator
 import net.sigmabeta.chipbox.player.generator.Generator
 import net.sigmabeta.chipbox.player.generator.real.RealGenerator
+import net.sigmabeta.chipbox.player.generator.real.RepositoryLoopSearchStore
 import net.sigmabeta.chipbox.player.persistence.PlaybackSessionPersister
 import net.sigmabeta.chipbox.player.persistence.PlaybackSessionStore
 import net.sigmabeta.chipbox.player.persistence.SessionSnapshotFilter
@@ -109,7 +112,8 @@ import kotlin.js.Date
  * Binding containers for the JS/browser target. The JS twin of `JvmModules.kt`:
  *
  * - **Repository** — [RemoteRepository] over an [HttpClient] (Ktor JS + JSON). Base URL derives
- *   from `window.location.origin`.
+ *   from `window.location.origin`. [LoopSearchedRepository] around it applies the track lengths found
+ *   by this browser's loop searches, which are browser state: the server has no way to take them.
  * - **LibrarySource / ContentSource** — [EmptyLibrarySource] + [HttpContentSource]. The server owns
  *   the real library (one directory, scanned at startup); the browser can list no roots and adds
  *   none. Track bytes come from `/api/files/{id}`. Library administration is disabled by
@@ -119,7 +123,8 @@ import kotlin.js.Date
  *   [WasmTwosfEmulator], [WasmVgmEmulator], [WasmGbaEmulator], [WasmVgmstreamEmulator]) through the
  *   standard `RealPcmTrackSourceFactory` chain. A cache miss renders in the emulator worker
  *   ([WorkerRenderLauncher]): the track's files go to the worker as the bytes the page fetched (not
- *   staged in `FakeFileSystem`), and the page appends the committed PCM the worker sends back.
+ *   staged in `FakeFileSystem`), and the page appends the committed PCM the worker sends back. The
+ *   worker also searches a track with a made-up length for its loop.
  *   `WebAudioSpeaker` pumps PCM to an AudioWorkletNode. `RealDirector` orchestrates the lot.
  * - **Scanner** — [NoopScanner] (inert; scans run on the server, not in the browser).
  * - **Settings / DebugSettings / DebugInfo** — real localStorage-backed managers + the real
@@ -145,7 +150,12 @@ object WebRepositoryModule {
     fun provideRepository(
         client: HttpClient,
         searchHistory: StorageSearchHistoryRepository,
-    ): Repository = RemoteRepository(client, searchHistory)
+        storage: Storage,
+        events: BrowserStateEvents,
+    ): Repository = LoopSearchedRepository(
+        server = RemoteRepository(client, searchHistory),
+        searches = StorageLoopSearchStore(storage, events),
+    )
 
     // Recent searches are browser state, not server state; the same versioned localStorage store
     // family as favorites/playlists keeps them durable and cross-tab-live.
@@ -322,6 +332,7 @@ object WebGeneratorModule {
             hatchet = hatchet,
             dispatcher = dispatchers.disk,
             renderLauncher = WorkerRenderLauncher(workerClient, hatchet),
+            loopSearchStore = RepositoryLoopSearchStore(repository),
         )
     }
 

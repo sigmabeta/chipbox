@@ -138,6 +138,7 @@ All durable browser state is in `localStorage`; the server stores none of it.
 | Play history | `chipbox.playback_history` | versioned JSON; newest 500 plays; legacy raw array read as v0 |
 | Playback session | `playback.session.snapshot` | versioned JSON; queue, current track, position, shuffle, repeat; legacy raw snapshot read as v0 |
 | Search history | `chipbox.search_history` | versioned JSON; newest 10 queries, de-duped; never sent to the server |
+| Loop searches | `chipbox.loop_searches` | versioned JSON; newest 4,000 results: track id, number, file stamp, detector version, length found |
 
 Every versioned store is one JSON object: `{ "schemaVersion": 1, "payload": … }`.
 Favorites payloads hold `tracks` / `games` / `artists` lists of
@@ -164,6 +165,14 @@ a bare JSON array at the same key; that array is read as schema version 0 and
 rewritten inside the envelope on the next play. The Home recently-/most-played
 rows are folds over this log (distinct tracks newest-first; counts above one,
 ordered by count then recency), so they survive a reload unchanged.
+
+**Loop searches.** A track whose length was made up is searched for its loop on
+first play, as on Android and desktop (`arch-docs/architecture/playback-system.md`).
+The server has no endpoint that takes the answer, so it stays in this browser and
+another browser searches again. `LoopSearchedRepository` around `RemoteRepository`
+applies the results to every read that returns tracks, and open lists follow a new
+one without a request. An entry counts only while the server's track has the same id,
+track number and file stamp; a track without a stamp is searched on every play.
 
 **Playback session.** On launch the web host starts the shared
 `RealPlaybackSessionPersister` over the versioned store: queue, current track,
@@ -263,7 +272,8 @@ saved snapshot, and reloading a tab restores that snapshot.
   `RenderCommitGate` (silence end + loudness, as the in-process writer does) and
   posts committed PCM back in transferred 65536-frame chunks. The page only
   appends chunks to the cache file. A credit window of 2 unacknowledged chunks
-  bounds the worker's lead and memory. Cache hits render nothing in the worker.
+  bounds the worker's lead and memory. A loop search also runs in the worker, on
+  the committed PCM; the page gets its answer as one message. Cache hits render nothing in the worker.
   The page never loads a core module itself: even emulator selection, which
   needs vgmstream's extension list (readable only from its native library), asks
   the worker (`list-extensions`) instead of loading vgmstream on the main thread,
