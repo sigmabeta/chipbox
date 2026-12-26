@@ -99,6 +99,7 @@ it when a load-bearing fact stops being true.
 ./gradlew :apps:jvm:run --args="gui"       # desktop window
 ./gradlew ktlintCheck detekt               # lint — run BOTH at the same scope
 ./gradlew ktlintFormat                     # auto-fix
+./gradlew deviceTestCompile                # compile every module's Android device tests (no device)
 scripts/dev/paparazzi-diff.sh                  # check screenshots (use this, NOT the Gradle task)
 scripts/dev/build-benchmark.sh                 # time this machine's builds (--quick / --full / --help)
 scripts/ci/verify.sh --device-audio <corpus>  # also run + gate ONE on-device axis (also -ui / -startup; needs a device; small corpus)

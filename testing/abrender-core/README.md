@@ -54,6 +54,9 @@ scripts/abrender/verify.sh --where device --corpus /path/to/corpus   # vs the re
 Direct gradle/adb equivalents, if you don't want the script:
 
 ```sh
+# Compile the device-test sources without a device (the root task covers every module)
+./gradlew deviceTestCompile
+
 ./gradlew :testing:abrender-core:installAndroidDeviceTest
 adb shell appops set net.sigmabeta.chipbox.abrender.test MANAGE_EXTERNAL_STORAGE allow
 adb shell mkdir -p /sdcard/Music/chipbox-test/abrender/in

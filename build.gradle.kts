@@ -65,6 +65,18 @@ tasks.register("buildLogicTest") {
     }
 }
 
+// Android device-test sources of every module that has them, compiled but not run. Compile-only:
+// no device or emulator is needed. Listed by task path because Isolated Projects forbids the root
+// from reaching into a subproject's task container; add a module here when it gains device tests.
+tasks.register("deviceTestCompile") {
+    group = "verification"
+    description = "Compiles every module's Android device tests (no device needed)."
+    dependsOn(
+        ":cbox:common:uitest:compileAndroidDeviceTest",
+        ":testing:abrender-core:compileAndroidDeviceTest",
+    )
+}
+
 // ktlint + detekt are applied per-module by the SAGE base plugins (sage.kmp/android/jvm) via
 // configureDetekt()/configureKtlint(); the `apply false` declarations above just put their runtime
 // on the shared classpath. This replaced the old root `subprojects { }` lint block, which Isolated

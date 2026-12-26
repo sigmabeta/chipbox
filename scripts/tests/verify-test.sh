@@ -43,7 +43,7 @@ app_test_path_prepend "$cores_bin"
 # ---- --list keeps every task name, device axes included
 app_test_run -- --list
 assert_rc "--list rc" 0 "$RC"
-assert_eq "--list names" "daemon-args static-analysis js-lint docker-release download-page r8-keepnames-test desktop-resources-test permission-specs-test abrender-serial-test verify-test benchmark unit-test screenshot shared-build web web-image android-lint release-jvm apk device-audio device-ui device-startup" "$(echo $OUT)"
+assert_eq "--list names" "daemon-args static-analysis js-lint docker-release download-page r8-keepnames-test desktop-resources-test permission-specs-test abrender-serial-test verify-test benchmark device-test-compile unit-test screenshot shared-build web web-image android-lint release-jvm apk device-audio device-ui device-startup" "$(echo $OUT)"
 
 # ---- --help prints the header
 app_test_run -- --help
@@ -71,6 +71,12 @@ app_test_run -- release-jvm
 assert_rc "release-jvm rc" 0 "$RC"
 assert_contains "release-jvm natives + abrender test" "$CALLS" \
   "gradlew :apps:jvm:chipboxHostNativeLibs :testing:abrender:test --build-cache --configuration-cache --console=plain --max-workers=6 -Pchipbox.native.maxParallel=8"
+
+# ---- device-test-compile: every module's Android device-test sources, compile-only, no native libs
+app_test_run -- device-test-compile
+assert_rc "device-test-compile rc" 0 "$RC"
+assert_contains "device-test-compile gradle" "$CALLS" \
+  "gradlew deviceTestCompile --continue -Pchipbox.skipNative --build-cache --configuration-cache --console=plain --max-workers=6 -Pchipbox.native.maxParallel=8"
 
 # ---- static-analysis: four script steps + gradle, first failure wins
 app_test_run -- static-analysis

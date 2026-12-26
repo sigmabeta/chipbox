@@ -53,6 +53,9 @@ ViewModel) plus the `:fake` repositories and the real string provider, so the
 # Desktop at a phone's layout size (Pixel 7 here; take the system bars off the height)
 ./gradlew :cbox:common:uitest:jvmTest -Psage.uitest.viewport=1080x2220@2.625
 
+# Compile the Android device-test sources only (no device needed; the root task covers every module)
+./gradlew deviceTestCompile
+
 # On-device (instrumented), with an observe-delay to watch each action
 ./gradlew :cbox:common:uitest:connectedAndroidDeviceTest -Pchipbox.uitest.actionDelayMs=1500
 

@@ -95,9 +95,10 @@ VERIFY_GRADLE_FLAGS=(--build-cache --configuration-cache --console=plain "--max-
 
 # name|kind|command. Order = cheapest feedback first, then the heavy builds. Mirrors the CI jobs;
 # `setup`'s `:dependencies` step is dependency resolution, not verification, so it's omitted.
-# static-analysis, android-lint and unit-test pass -Pchipbox.skipNative — none needs the emulator
-# .so libs (AGP's externalNativeBuild isn't cacheable, so building native in lint is pure duplicated
-# cost, and the Android unit tests are pure Robolectric). static-analysis also runs the
+# static-analysis, android-lint, unit-test and device-test-compile pass -Pchipbox.skipNative — none
+# needs the emulator .so libs (AGP's externalNativeBuild isn't cacheable, so building native in lint
+# is pure duplicated cost, the Android unit tests are pure Robolectric, and compiling the device-test
+# sources never packages a core). static-analysis also runs the
 # non-Gradle checks CI's static-analysis job adds around Gradle (see verify_static_analysis),
 # reported under the one task name; any failure fails it.
 # The apk/release-jvm tasks build native on purpose. apk runs SAGE's collectReleaseApks (which
@@ -143,6 +144,9 @@ VERIFY_TASKS=(
   # verify.sh's own contract against SAGE's stub harness: no build, no device, no network.
   "verify-test|shell|scripts/tests/verify-test.sh"
   "benchmark|gradle|:device-bench:compileBenchmarkKotlin -Pchipbox.skipNative"
+  # Every module's Android device-test sources (the instrumented specs mirrored onto the device and
+  # the device-only ones). Compile-only: no device or emulator needed, and no native libs.
+  "device-test-compile|gradle|deviceTestCompile --continue -Pchipbox.skipNative"
   "unit-test|gradle|jvmTest buildLogicTest :cbox:android:services:api:testDebugUnitTest :testing:host-bench:test :apps:jvm:test :apps:server:test :apps:cli:test :apps:android:testDebugUnitTest --continue -Pchipbox.skipNative"
   "screenshot|gradle|verifyPaparazziDebug --continue"
   "shared-build|gradle|:apps:jvm:classes"
