@@ -207,8 +207,8 @@ saved snapshot, and reloading a tab restores that snapshot.
   emitting `SpeakerEvent.Error`. `teardown()` flushes the FIFO but keeps the
   node and context alive, so a play after end-of-setlist/stop is not mute; a
   failed init is reset on stop so the next gesture can rebuild it. `pagehide` closes the
-  context; the play after the page is restored makes a new one with both attempts to
-  itself, and abandons an attempt still running for the old one.
+  context; the play after the page is restored makes a new one, and abandons an attempt
+  still running for the old one.
 - A worklet/node/context failure and a stalled or suspended context are visible:
   the speaker emits `SpeakerEvent.Error`; the director moves to `ERROR` (also
   for a failed last track, instead of looking like a normal stop); and the app
