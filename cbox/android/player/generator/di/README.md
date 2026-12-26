@@ -11,7 +11,7 @@ then picks one from the debug "generator source" setting. Holds no impl of its o
 
 | File | What it is |
 | --- | --- |
-| `GeneratorModule.kt` | `@BindingContainer @ContributesTo(AppScope)` object. `provideRealGenerator` constructs `RealGenerator` with `EmulatorProvider`, `ProducerBufferManager`, `Repository`, `ContentSourceRegistry`, and `cacheDir/playback` + `cacheDir/pcm-cache` paths on `FileSystem.SYSTEM`; `provideSynthGenerator` builds the in-process `SynthGenerator`; `provideGenerator` reads `DebugSettingsManager.getGeneratorSource()` once at graph build and returns `REAL` or `FAKE` (synth). |
+| `GeneratorModule.kt` | `@BindingContainer @ContributesTo(AppScope)` object. `provideRealGenerator` constructs `RealGenerator` with `EmulatorProvider`, `ProducerBufferManager`, `Repository`, `ContentSourceRegistry`, and `cacheDir/playback` + `cacheDir/pcm-cache` paths on `FileSystem.SYSTEM`, and a `RepositoryLoopSearchStore`, which turns on searching rendered tracks for loops; `provideSynthGenerator` builds the in-process `SynthGenerator`; `provideGenerator` reads `DebugSettingsManager.getGeneratorSource()` once at graph build and returns `REAL` or `FAKE` (synth). |
 
 ## Why depend on this module
 
