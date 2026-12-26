@@ -6,18 +6,20 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertNotEquals
+import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
+import kotlin.test.fail
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.channels.Channel
-import kotlinx.coroutines.channels.toList
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.filterIsInstance
 import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.isActive
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import net.sigmabeta.chipbox.models.DEFAULT_LENGTH_MS
 import net.sigmabeta.chipbox.models.Track
 import net.sigmabeta.chipbox.models.TrackLengthSource
@@ -220,7 +222,11 @@ class LoopSearchRescanTest {
     fun `an open artist never loses its tracks while renamed folders adopt them`() =
         assertArtistStaysComplete(folderFor = { scan -> "/library/game $scan" })
 
-    /** Rescans one artist's game over and over while saves keep reloading that artist's open flow. */
+    /**
+     * Saves reload an artist's open flow [RELOADS] times, each while the artist's game is rescanned
+     * [RESCANS_PER_RELOAD] times, and no reload may miss a track. Each save waits for its own reload:
+     * saves made back to back restart it every time and could keep the flow from ever emitting.
+     */
     private fun assertArtistStaysComplete(folderFor: (Int) -> String) {
         RealRepository().use { database ->
             val repository = database.repository
@@ -230,19 +236,31 @@ class LoopSearchRescanTest {
                 val artistId = track.artists!!.single().id
                 val seen = Channel<Pair<Int, Int>>(Channel.UNLIMITED)
                 val collector = launch {
-                    repository.getArtist(artistId, withTracks = true, withGames = true).succeeded()
+                    repository.getArtist(artistId, withTracks = true, withGames = true)
+                        .onEach { if (it is Data.Failed) fail("the open flow failed and ended: ${it.message}") }
+                        .succeeded()
                         .collect { seen.send(it!!.tracks!!.size to it.games!!.size) }
                 }
-                val saves = launch {
-                    while (isActive) repository.saveLoopSearch(track.id, track.fileStamp, 1, 97_000L)
+                val emissions = mutableListOf<Pair<Int, Int>>()
+                var rescans = 0
+                val finished = withTimeoutOrNull(RELOADS_TIMEOUT_MS) {
+                    emissions += seen.receive()
+                    repeat(RELOADS) {
+                        val rescanning = launch {
+                            repeat(RESCANS_PER_RELOAD) { repository.upsertGame(linkedGame(folderFor(++rescans))) }
+                        }
+                        assertTrue(repository.saveLoopSearch(track.id, track.fileStamp, 1, 97_000L))
+                        emissions += seen.receive()
+                        rescanning.join()
+                    }
                 }
-                repeat(RESCANS) { scan -> repository.upsertGame(linkedGame(folderFor(scan + 1))) }
-                saves.cancelAndJoin()
                 collector.cancelAndJoin()
-                seen.close()
 
-                val emissions = seen.toList()
-                assertTrue(emissions.size > 1, "the saves should have reloaded the open flow")
+                assertNotNull(
+                    finished,
+                    "the open flow emitted ${emissions.size} times in $RELOADS_TIMEOUT_MS ms and $rescans rescans; " +
+                        "expected its first emission and $RELOADS reloads",
+                )
                 assertEquals(emptyList(), emissions.filter { (tracks, games) -> tracks != LINKED_TRACKS || games < 1 })
             }
         }
@@ -317,7 +335,9 @@ class LoopSearchRescanTest {
 
     private companion object {
         const val FLOW_TIMEOUT_MS = 10_000L
-        const val RESCANS = 200
+        const val RELOADS = 100
+        const val RESCANS_PER_RELOAD = 5
+        const val RELOADS_TIMEOUT_MS = 60_000L
         const val LINKED_TRACKS = 40
 
         /** The scanner adds 2 s to a length tagged without a fade, which makes this 2:30. */
