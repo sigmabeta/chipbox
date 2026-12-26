@@ -614,11 +614,13 @@ abstract class BaseGenerator(
      */
     private suspend fun readWaitingForRender(source: PcmTrackSource, buffer: ShortArray): Int {
         while (true) {
+            // Asked before the read as well: the writer runs on another thread, and what it adds right after
+            // a read that found nothing makes this false.
+            val wasAwaiting = source.awaitingRender
             val frames = source.readFrames(buffer).coerceAtLeast(0)
             if (frames > 0) return frames
-            if (source.isOver || source.getLastError() != null || !source.awaitingRender) {
-                return 0
-            }
+            val isFinal = source.isOver || source.getLastError() != null
+            if (isFinal || !(wasAwaiting || source.awaitingRender)) return 0
             eventSink.emit(GeneratorEvent.Rendering(source.cachedFrames.framesToMillis(source.sampleRate)))
             delay(RENDER_POLL_MS)
         }
