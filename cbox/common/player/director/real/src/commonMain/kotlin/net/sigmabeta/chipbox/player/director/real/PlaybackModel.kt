@@ -172,9 +172,25 @@ internal fun Model.positionAfter(position: Int?): Int? {
     }
 }
 
-/** Where the setlist goes after the generator's track ([Session.currentPosition]): the generator
- *  may be rendering ahead of what is heard. Null when that is the end of it. */
-internal fun Model.nextGeneratorPosition(): Int? = positionAfter(session?.currentPosition)
+/** Where playback goes by itself when the track at [position] ends: like [positionAfter], but repeat-one
+ *  stays. */
+internal fun Model.positionFollowing(position: Int?): Int? =
+    if (position != null && session?.repeatMode == RepeatMode.ONE) position else positionAfter(position)
+
+/**
+ * This model, whose queue or repeat mode has just changed, with the generator's place in it, if the tracks
+ * that now follow the one being heard are those rendered ahead already, [tracksAhead]. They may be in other
+ * slots now. Null when others follow.
+ */
+internal fun Model.realigned(tracksAhead: List<Long?>): Model? {
+    val positions = generateSequence(audiblePosition()) { positionFollowing(it) }.take(tracksAhead.size + 1).toList()
+    val following = positions.drop(1)
+    if (following.map { setlist?.getOrNull(it) } != tracksAhead) return null
+    return copy(
+        session = session?.copy(currentPosition = positions.lastOrNull()),
+        slotsAhead = following.mapNotNull { setlistSlotIds?.getOrNull(it) },
+    )
+}
 
 /** Where "next" goes from the track being heard ([audiblePosition]), which is the slot after it, or
  *  the top when repeat-all wraps; null when that is the end of it. */

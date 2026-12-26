@@ -334,6 +334,42 @@ class RealDirectorRenderAheadTest {
         harness.release()
     }
 
+    @Test
+    fun `a crossing into the next track reported after it was dropped goes on with the queue as shown`() = runTest {
+        val harness = DirectorHarness(this)
+        harness.startPlaying(1L, 2L, 3L)
+        harness.emit(GeneratorEvent.TrackChange)
+        harness.load(2L)
+        harness.request(SessionRequest.Reorder(fromIndex = 2, toIndex = 1))
+        assertEquals(listOf(1L), harness.speaker.playOutTrackCalls)
+
+        harness.emit(SpeakerEvent.TrackChange(2L))
+
+        harness.assertOnTrack(3L)
+        assertEquals(listOf(3L), harness.speaker.switchToCalls)
+        harness.release()
+    }
+
+    @Test
+    fun `such a crossing just before a pause leaves the session paused`() = runTest {
+        val harness = DirectorHarness(this)
+        harness.startPlaying(1L, 2L, 3L)
+        harness.emit(GeneratorEvent.TrackChange)
+        harness.load(2L)
+        harness.request(SessionRequest.Reorder(fromIndex = 2, toIndex = 1))
+        harness.request(SessionRequest.Pause)
+
+        harness.emit(SpeakerEvent.TrackChange(2L))
+        assertEquals(PlayerState.PAUSED, harness.state())
+        assertEquals(listOf(1L), harness.activeTrackIds())
+        assertEquals(1L, harness.metadataTrackId())
+
+        harness.request(SessionRequest.Play)
+        harness.emit(SpeakerEvent.Buffering(0L))
+        harness.assertOnTrack(3L)
+        harness.release()
+    }
+
     // ---- the end of the queue with nothing left to play ----
 
     @Test

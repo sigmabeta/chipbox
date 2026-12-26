@@ -236,6 +236,9 @@ class RealDirector(
         data object StopGenerator : Effect
         data object StopSpeaker : Effect
         data object SpeakerPlay : Effect
+
+        /** Let the speaker play nothing after [trackId], the track being heard. */
+        data class PlayOutTrack(val trackId: Long) : Effect
         data class SwitchSpeaker(val trackId: Long) : Effect
         data class Seek(val positionMs: Long) : Effect
         data object ArmWatchdog : Effect
@@ -395,7 +398,6 @@ class RealDirector(
             }
         }
         update(nextModel to effects)
-        if (model.playback.state == PlayerState.ENDING) guardTail()
         traceTransition(input, before, model.playback.state, effects)
     }
 
@@ -403,6 +405,7 @@ class RealDirector(
         val (next, effects) = reduced
         commit(next)
         apply(effects)
+        if (model.playback.state == PlayerState.ENDING) guardTail()
         showEndedTrack()
     }
 
@@ -473,6 +476,7 @@ class RealDirector(
         Effect.StopGenerator -> "StopGenerator"
         Effect.StopSpeaker -> "StopSpeaker"
         Effect.SpeakerPlay -> "SpeakerPlay"
+        is Effect.PlayOutTrack -> "PlayOutTrack($trackId)"
         is Effect.SwitchSpeaker -> "SwitchSpeaker($trackId)"
         is Effect.Seek -> "Seek($positionMs)"
         Effect.ArmWatchdog -> "ArmWatchdog"
@@ -525,6 +529,7 @@ class RealDirector(
                 Effect.StopGenerator -> stopGenerator()
                 Effect.StopSpeaker -> stopSpeaker()
                 Effect.SpeakerPlay -> speaker.play()
+                is Effect.PlayOutTrack -> speaker.playOutTrack(effect.trackId)
                 is Effect.Seek -> seekLoaded(effect.positionMs)
                 Effect.ArmWatchdog -> armStallWatchdog()
                 Effect.CancelWatchdog -> cancelStallWatchdog()
@@ -1250,6 +1255,23 @@ class RealDirector(
         }
     }
 
+    /**
+     * Take over [changed], which is the model with another queue or repeat mode. The track being heard plays
+     * on. What was rendered ahead of it stays if it is what follows now too; otherwise it is dropped, so that
+     * the queue goes on as it is shown.
+     */
+    private suspend fun changeQueue(changed: Model) {
+        val realigned = changed.realigned(model.tracksAhead())
+        when {
+            realigned != null -> commit(realigned)
+
+            // Another session is on its way, and what was rendered of this one was given up for it.
+            model.startStage != StartStage.NONE -> commit(changed.backToAudible())
+
+            else -> update(reducer.reduceAheadDropped(changed))
+        }
+    }
+
     private fun reorder(fromIndex: Int, toIndex: Int) {
         inTurn {
             val session = model.session ?: return@inTurn
@@ -1258,24 +1280,16 @@ class RealDirector(
             if (fromIndex !in setlist.indices || toIndex !in setlist.indices) return@inTurn
             if (fromIndex == toIndex) return@inTurn
 
-            // Remember the playing *slot* (not its track id — duplicates would be ambiguous) so we
-            // can keep it active wherever it lands.
-            val playingSlotId = session.currentPosition?.let(slotIds::getOrNull)
-
             // Same move semantics as ReorderableScreen's local mirror: remove then insert at target.
-            // The slot ids move in lockstep so each slot keeps its identity across the reorder.
+            // The slot ids move in lockstep so each slot keeps its identity across the reorder, and
+            // the playing one stays active wherever it lands.
             val newSetlist = setlist.toMutableList().apply { add(toIndex, removeAt(fromIndex)) }
             val newSlotIds = slotIds.toMutableList().apply { add(toIndex, removeAt(fromIndex)) }
-            val newPosition = playingSlotId
-                ?.let { id -> newSlotIds.indexOf(id).takeIf { it >= 0 } }
-                ?: session.currentPosition
-
-            // Order-only change: the playing track is untouched, so no generator/speaker switch.
-            commit(
+            changeQueue(
                 model.copy(
                     setlist = newSetlist,
                     setlistSlotIds = newSlotIds,
-                    session = session.copy(currentPosition = newPosition, modified = true),
+                    session = session.copy(modified = true),
                 )
             )
         }
@@ -1289,25 +1303,15 @@ class RealDirector(
             if (index !in setlist.indices) return@inTurn
             // The playing track isn't removable (the UI hides the affordance); guard defensively so
             // a stale request can't tear the active track out from under playback.
-            if (index == session.currentPosition || index == model.audiblePosition()) return@inTurn
+            if (index == model.audiblePosition()) return@inTurn
 
-            // Keep the playing slot active by locating it again (by slot id) after the removal.
-            val playingSlotId = session.currentPosition?.let(slotIds::getOrNull)
             val newSetlist = setlist.toMutableList().apply { removeAt(index) }
             val newSlotIds = slotIds.toMutableList().apply { removeAt(index) }
-            val updatedSession = session.copy(
-                currentPosition = playingSlotId
-                    ?.let { id -> newSlotIds.indexOf(id).takeIf { it >= 0 } }
-                    ?: session.currentPosition,
-                modified = true,
-            )
-
-            // The playing track is untouched, so no generator/speaker switch.
-            commit(
+            changeQueue(
                 model.copy(
                     setlist = newSetlist,
                     setlistSlotIds = newSlotIds,
-                    session = updatedSession,
+                    session = session.copy(modified = true),
                 )
             )
         }
@@ -1334,24 +1338,22 @@ class RealDirector(
     }
 
     /** Swap the queue for [setlist] under the track that is playing, which it contains. */
-    private fun replaceQueue(setlist: List<Long>, shuffled: Boolean) {
+    private suspend fun replaceQueue(setlist: List<Long>, shuffled: Boolean) {
         if (setlist.isEmpty()) {
             hatchet.w("setShuffled: nothing to play that way; keeping the queue as it is.")
             return
         }
-        val newPosition = setlist.indexOf(currentTrackId(model)).coerceAtLeast(0)
-        // The generator may already be on the next track while the end of this one is still heard.
-        val audiblePosition = setlist.indexOf(audibleTrackId(model)).takeIf { it >= 0 } ?: newPosition
+        val position = setlist.indexOf(audibleTrackId(model)).coerceAtLeast(0)
 
         // Shuffle re-resolves the whole queue, so these are genuinely new slots. Audio isn't
         // interrupted, so re-anchor the audible slot onto the still-playing track's new slot.
         val newSlotIds = mintSlotIds(setlist.size)
-        commit(
+        changeQueue(
             model.copy(
                 setlist = setlist,
                 setlistSlotIds = newSlotIds,
-                audibleSlotId = newSlotIds[audiblePosition],
-                session = model.session?.copy(shuffled = shuffled, currentPosition = newPosition),
+                audibleSlotId = newSlotIds[position],
+                session = model.session?.copy(shuffled = shuffled, currentPosition = position),
             )
         )
     }
@@ -1362,9 +1364,10 @@ class RealDirector(
             if (session.repeatMode == mode) return@inTurn
 
             // Repeat is consulted lazily on the next track change, so this neither touches the
-            // setlist nor interrupts the current track. The one immediate effect is on skip-forward:
-            // repeat-all makes "next" available even on the last track (it wraps).
-            commit(model.copy(session = session.copy(repeatMode = mode)))
+            // setlist nor interrupts the current track. The immediate effects are on skip-forward
+            // (repeat-all makes "next" available even on the last track, since it wraps) and on a
+            // track that was rendered ahead under the old mode.
+            changeQueue(model.copy(session = session.copy(repeatMode = mode)))
         }
     }
 

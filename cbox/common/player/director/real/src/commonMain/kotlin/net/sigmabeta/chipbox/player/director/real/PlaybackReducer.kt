@@ -380,6 +380,17 @@ internal class PlaybackReducer(private val hatchet: Hatchet) {
         return backToAudible().renderFinished()
     }
 
+    /**
+     * The queue has changed, and what was rendered ahead isn't what follows the track being heard any more.
+     * Leave the session as if the queue ended with that track. What does follow is loaded once it has played
+     * out ([reduceTailPlayed]), and by then the queue may have changed again.
+     */
+    fun reduceAheadDropped(m: Model): Pair<Model, List<Effect>> {
+        hatchet.i("The queue goes on differently from what was rendered ahead; dropping that.")
+        val (next, effects) = m.backToAudible().renderFinished()
+        return next to listOfNotNull(audibleTrackId(m)?.let(Effect::PlayOutTrack)) + effects
+    }
+
     // ---- speaker-event reducers ----
 
     fun reduce(m: Model, event: SpeakerEvent): Pair<Model, List<Effect>> = when {
@@ -431,9 +442,9 @@ internal class PlaybackReducer(private val hatchet: Hatchet) {
 
     /** The tail of the last rendered track has drained. Usually that completes the setlist; there is a
      *  next track when it failed while it was rendered ahead ([reduceRestoredError]), or when the queue
-     *  or the repeat mode was changed during the tail. */
+     *  or the repeat mode was changed during the tail or while a track was rendered ahead. */
     private fun reduceTailPlayed(m: Model): Pair<Model, List<Effect>> {
-        val nextPosition = m.nextGeneratorPosition()
+        val nextPosition = m.positionFollowing(m.session?.currentPosition)
         val nextTrackId = nextPosition?.let { m.setlist?.getOrNull(it) }
         if (nextPosition == null || nextTrackId == null) {
             hatchet.i("Setlist complete.")
@@ -481,8 +492,12 @@ internal class PlaybackReducer(private val hatchet: Hatchet) {
      *  The same track again (a repeat, its next copy in the queue, or a seek back to its start) is on
      *  screen already. */
     private fun reduceSpeakerTrackChange(m: Model, newTrackId: Long): Pair<Model, List<Effect>> {
+        // The speaker crossed into what was rendered ahead just before that was dropped: the track before it is
+        // over. A paused session goes on from there when it is resumed.
+        val isDropped = m.renderFinished && m.slotsAhead.isEmpty() && newTrackId != audibleTrackId(m)
+        if (isDropped && m.playback.state == PlayerState.ENDING) return reduceTailPlayed(m)
         val crossed = m.crossedInto(newTrackId)
-        return if (newTrackId == m.shownTrackId) crossed.with() else crossed.showing(newTrackId)
+        return if (isDropped || newTrackId == m.shownTrackId) crossed.with() else crossed.showing(newTrackId)
     }
 
     /** This model with [trackId]'s details asked for, after [effects]. */

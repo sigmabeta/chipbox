@@ -100,7 +100,7 @@ class RealDirectorShuffleToggleTest {
     }
 
     @Test
-    fun `a track change while the list reloads keeps the new current track`() = runTest {
+    fun `a track rendered ahead while the list reloads leaves the one being heard the current one`() = runTest {
         val harness = DirectorHarness(this, library)
         harness.request(SessionRequest.Start(listSession(SessionType.GAME).copy(startingPosition = 3)))
         harness.emit(GeneratorEvent.Loading(4L))
@@ -114,7 +114,7 @@ class RealDirectorShuffleToggleTest {
         harness.emit(GeneratorEvent.TrackChange) // on to track 5
         list.complete(Unit)
 
-        assertEquals(5L, harness.setlist()[harness.currentPosition()!!])
+        assertEquals(listOf(4L), harness.activeTrackIds())
         harness.release()
     }
 

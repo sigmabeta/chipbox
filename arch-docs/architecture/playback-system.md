@@ -92,7 +92,17 @@ plays they agree, and `Play` restarts that track. When the last track fails whil
 it is still heard, both end on the failed one. Next and Previous count from the track being
 heard, not the one rendered ahead: Next goes to the slot after the heard one (or wraps with
 repeat-all), and Previous restarts the heard track when it is more than 3 s in or is the first
-track, otherwise it goes to the slot before it. A track's title is read when the track is heard, or
+track, otherwise it goes to the slot before it.
+
+`Model.slotsAhead` lists the slots the generator has gone on to since the one being heard, repeats
+included; the speaker's `TrackChange` moves the highlight along it. What the queue shows is what plays:
+when a reorder, a removal, a shuffle or a repeat mode puts something else after the heard track,
+what was rendered ahead is dropped (`RealDirector.changeQueue`). The heard track plays to its end
+(`Speaker.playOutTrack` discards what is queued after it), the session is left as at the end of a queue,
+and the track that now follows is loaded once that end is reached, with the gap a skip has. If the
+same tracks still follow, nothing is interrupted.
+
+A track's title is read when the track is heard, or
 when the session ends on it without that. The speaker reports a `TrackChange` also when the
 same track starts over, so two copies in a row are told apart. A seek that comes after the generator
 found the track over, but before the director handled its `TrackChange`, loads the track again at the new
@@ -214,7 +224,7 @@ interleaved L/R `ShortArray`, fade params, and loudness/peak.
 `Speaker`/`BaseSpeaker` run a single consume loop: when the sink isn't ready (`isSinkReady`,
 default true) emit `SpeakerEvent.Starting` and wait for it (`awaitSinkReady`), poll (non-blocking) → on empty keep polling while the
 sink still has audio to play (`hasAudioToPlay`), then emit `SpeakerEvent.Buffering` and block; detect track boundaries (emit
-`TrackChange`, discard buffers for stale tracks); apply fade + normalization;
+`TrackChange`, discard buffers for stale tracks and, after `playOutTrack`, for all that follows that track); apply fade + normalization;
 write to the sink; recycle the array; emit `SpeakerEvent.Playing(positionMs)`.
 `Buffering` therefore means that nothing is left to be heard: in `ENDING` the director stops the
 speaker on it, which discards whatever the sink holds. A buffer at another sample rate waits in the same

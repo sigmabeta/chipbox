@@ -181,7 +181,10 @@ class RealDirectorOverlapTest {
         harness.request(SessionRequest.SetShuffled(true))
 
         assertEquals(listOf(1L), harness.activeTrackIds())
-        assertEquals(2L, harness.setlist()[harness.currentPosition()!!])
+        // The generator's track counts only if the new order goes on with it.
+        val setlist = harness.setlist()
+        val follows = setlist.indexOf(2L) == setlist.indexOf(1L) + 1
+        assertEquals(if (follows) 2L else 1L, setlist[harness.currentPosition()!!])
         harness.release()
     }
 

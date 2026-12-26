@@ -103,6 +103,79 @@ class BaseSpeakerPlayOutTest {
         speaker.release()
     }
 
+    // ---- playOutTrack ----
+
+    @Test
+    fun `nothing is played after the track to play out and its end is reported`() = runTest {
+        // Another track, and the same one starting over; a later copy of the track doesn't bring it back.
+        for (next in listOf(2L, 1L)) {
+            val speaker = newSpeaker()
+            speaker.play()
+            speaker.buffers.send(frameIndex = 0L)
+            speaker.playOutTrack(1L)
+            val dryBefore = speaker.dryCount
+
+            speaker.buffers.send(frameIndex = 1L)
+            speaker.buffers.send(trackId = next, frameIndex = 0L)
+            speaker.buffers.send(trackId = next, frameIndex = 1L)
+            speaker.buffers.send(frameIndex = 0L)
+            speaker.buffers.send(frameIndex = 1L)
+
+            assertEquals(listOf(0L, 1L), speaker.played, "followed by $next")
+            assertEquals(emptyList(), speaker.trackChanges)
+            assertTrue(speaker.dryCount > dryBefore)
+            speaker.release()
+        }
+    }
+
+    @Test
+    fun `a buffer that waits for the sink is discarded when it turns out to come after the last track`() = runTest {
+        val speaker = newSpeaker()
+        speaker.buffers.send(frameIndex = 0L)
+        speaker.holdsAudio = true
+        speaker.play()
+        speaker.buffers.send(trackId = 2L, frameIndex = 0L, rate = OTHER_RATE)
+        delay(100)
+
+        speaker.playOutTrack(1L)
+        speaker.pause()
+        speaker.play()
+        speaker.holdsAudio = false
+        delay(10)
+
+        assertEquals(1, speaker.played.size)
+        assertEquals(emptyList(), speaker.trackChanges)
+        val pool = speaker.buffers.debugInfo().value
+        assertEquals(pool.capacity, pool.emptyArraysAvailable)
+        speaker.release()
+    }
+
+    @Test
+    fun `a switch or a seek or a stop ends the playing out`() = runTest {
+        val ways = listOf<suspend (HoldingSpeaker) -> Unit>(
+            { it.switchTo(2L) },
+            { it.seek() },
+            {
+                it.stop()
+                it.play()
+            },
+        )
+        for (way in ways) {
+            val speaker = newSpeaker()
+            speaker.play()
+            speaker.buffers.send(frameIndex = 0L)
+            speaker.playOutTrack(1L)
+            speaker.buffers.send(trackId = 2L, frameIndex = 0L)
+            assertEquals(1, speaker.played.size)
+
+            way(speaker)
+            speaker.buffers.send(trackId = 2L, frameIndex = 5L)
+
+            assertEquals(listOf(0L, 5L), speaker.played)
+            speaker.release()
+        }
+    }
+
     private suspend fun ProducerBufferManager.send(frameIndex: Long, trackId: Long = 1L, rate: Int = RATE) {
         // One pool for both rates, so that every array has somewhere to go back to.
         setSampleRate(RATE)
