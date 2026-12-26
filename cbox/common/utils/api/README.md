@@ -26,7 +26,7 @@ state, so `limitedParallelism(1)` over a SAGE pool would not do. Factories take 
 parameter (tests pass their own) and default to this one.
 
 **RAR / RSN archive handling** (`expect`/`actual`)
-- `RarEntry.kt` — `class RarEntry(name, bytes)` and `expect fun unrar(bytes): List<RarEntry>?` (null when not a readable RAR / no decoder on this platform). JVM/Android actual (`Rar.kt`, `src/main/java`) decodes via **junrar** (JVM-only, RAR 4.x including solid archives, in iteration order); JS actual (`Rar.kt`, `jsMain`) is a null stub.
+- `RarEntry.kt` — `class RarEntry(name, bytes)` and `expect fun unrar(bytes): List<RarEntry>?` (null when not a readable RAR / no decoder on this platform). JVM/Android actual (`Rar.kt`, `src/main/java`) decodes via **junrar** (JVM-only, RAR 4.x and RAR 5.x including solid archives, RAR5 dictionaries capped at 32 MiB, in iteration order; null on a skipped header); JS actual (`Rar.kt`, `jsMain`) is a null stub.
 - `RsnArchive.kt` — RSN files are solid-RAR archives bundling a game's SPC rips. `rsnSpcMembers(bytes)` returns the `.spc` members in stable subsong order (case-insensitive by name), dropping non-SPC and directory entries. The single source of truth for member ordering, shared by the scanner's `RsnReader` and the playback staging layer. Constants `RSN_EXTENSION` / `RSN_MEMBER_EXTENSION`.
 
 **App data dir** (JVM, `src/main/java`)
