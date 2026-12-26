@@ -109,7 +109,8 @@ when the session ends on it without that. The speaker reports a `TrackChange` al
 same track starts over, so two copies in a row are told apart. A seek that comes after the generator
 found the track over, but before the director handled its `TrackChange`, loads the track again at the new
 position: `Generator.seek` says so by returning false. A seek past the end of a track goes
-on in the next one, and past the end of the last ends in `STOPPED`: the speaker says only once that
+on in the next one (an offset that waited while the track got shorter doesn't; see "A length that
+changes while the track plays"), and past the end of the last ends in `STOPPED`: the speaker says only once that
 it has run dry (`Model.isSpeakerDry`), which can be before the generator says it is done. As a last resort, `ENDING` also ends 15 s
 after the speaker last reported anything.
 
@@ -208,7 +209,7 @@ and loudness), per 4096-frame buffer, so they write identical files.
 up can be rendered past it, for up to 5 minutes, while a `LoopDetector` beside the gate looks for
 its loop. The answer travels as a `RenderStep.LoopSearched`; `CachingPcmSource` seals the file at the
 length found, and ends the open play there too when its cursor is still early enough, reporting the
-length as `PcmTrackSource.playLengthMs`. The generator doesn't use that yet. The answer is saved only
+length as `PcmTrackSource.playLengthMs`. The answer is saved only
 once the file is sealed. A render that fails after everything the play needed isn't a playback error:
 the file is sealed if its whole length was rendered, and otherwise dropped with nothing saved. The
 rules are in `:cbox:common:player:cache:real`'s README.
@@ -236,7 +237,7 @@ interleaved L/R `ShortArray`, fade params, and loudness/peak.
 default true) emit `SpeakerEvent.Starting` and wait for it (`awaitSinkReady`), poll (non-blocking) → on empty keep polling while the
 sink still has audio to play (`hasAudioToPlay`), then emit `SpeakerEvent.Buffering` and block; detect track boundaries (emit
 `TrackChange`, discard buffers for stale tracks and, after `playOutTrack`, for all that follows that track); apply fade + normalization;
-write to the sink; recycle the array; emit `SpeakerEvent.Playing(positionMs)`.
+write to the sink; recycle the array; emit `SpeakerEvent.Playing(positionMs, trackId, trackLengthMs)`.
 `Buffering` therefore means that nothing is left to be heard: in `ENDING` the director stops the
 speaker on it, which discards whatever the sink holds. A buffer at another sample rate waits in the same
 way when the sink must be reopened for it (`mustPlayOutBefore`); a pause keeps that buffer. A sink that
@@ -278,8 +279,31 @@ buffer's track frame. A disconnect reopens the output; other output failures emi
   suspended when the worklet has loaded and the start times out is `Blocked` too.
 - `FileSpeaker`/`TextSpeaker` fakes — WAV file / stdout level meter (headless).
 
-`SpeakerEvent`: `Starting`, `Buffering(positionMs)`, `Playing(positionMs)`,
-`TrackChange(trackId)`, `Error(message, cause)`, with the cause `Failed` or `Blocked(positionMs)`.
+`SpeakerEvent`: `Starting`, `Buffering(positionMs)`,
+`Playing(positionMs, trackId, trackLengthMs)` (the length without the fade; both null when unknown), `TrackChange(trackId)`, `Error(message, cause)`, with the cause `Failed` or `Blocked(positionMs)`.
+
+## A length that changes while the track plays
+
+A loop search can give the play that is open another length, up or down, at most once. It reaches the
+listener with the audio:
+
+1. The generator stamps each buffer with `playLengthMs ?: trackLengthMs` as its fade start, after
+   the read. The source takes on a length only while its cursor is before the fade it had so far and not
+   past the new one, so buffers that are queued already end before both fades: there is one fade, and
+   no jump in it.
+2. The speaker reports the track and length of each buffer it plays in `Playing`. It is the source, not
+   the generator, which may be on the next track or on a repeat of this one with another length.
+3. The director sends the shown track again through `metadataState()` with that length, once per change
+   (`PlaybackReducer.reduceHeardLength`). A read of the track that is answered later gets the heard length
+   too, since the library may have the new one while this play ends at the old. The heard length is
+   forgotten when another play starts.
+
+An offset that waited (a restored session, a seek while paused or while the track was loaded again) can lie past
+the end by the time it is used. `Generator.seekOrRestart` then starts the track from its beginning, where
+it would otherwise end at once and skip. A seek to the end that was shown when it was made still goes on
+in the next track.
+
+An answer that comes too late for the play counts from the next one.
 
 ## UI observation — `cbox/common/player-status`
 

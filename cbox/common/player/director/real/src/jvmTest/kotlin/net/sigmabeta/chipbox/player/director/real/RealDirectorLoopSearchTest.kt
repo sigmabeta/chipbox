@@ -1,0 +1,350 @@
+package net.sigmabeta.chipbox.player.director.real
+
+import kotlin.math.abs
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.milliseconds
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.runTest
+import net.sigmabeta.chipbox.models.DEFAULT_LENGTH_MS
+import net.sigmabeta.chipbox.player.common.LoopDetection
+import net.sigmabeta.chipbox.player.common.RepeatMode
+import net.sigmabeta.chipbox.player.director.PlayerState
+import net.sigmabeta.chipbox.player.director.SessionRequest
+
+/**
+ * A play whose length a loop search changes, from the render to what is heard and shown: where the fade is
+ * and that there is only one, where the play ends, and what seeks and pauses around the answer do.
+ */
+@OptIn(ExperimentalCoroutinesApi::class)
+class RealDirectorLoopSearchTest {
+
+    // ---- the length changes ----
+
+    @Test
+    fun `a play that gets shorter fades and ends at the new length`() = runTest {
+        val rig = ScriptedRig()
+        rig.playWithAudio(untilSecond = 30)
+        rig.run(10.s)
+        assertEquals(listOf(1L to DEFAULT_LENGTH_MS), rig.shown)
+
+        rig.answer(LOOP_OF_46_S, untilSecond = 60)
+        rig.run(1.s)
+        assertEquals(listOf(1L to DEFAULT_LENGTH_MS, 1L to 46_000L), rig.shown)
+
+        rig.run(60.s)
+        rig.assertFadedOnce(startMs = 46_000L)
+        assertEquals(listOf(DEFAULT_LENGTH_MS, 46_000L), rig.speaker.played.map { it.fadeStartMs }.distinct())
+        assertEquals(2, rig.shown.size, "once per change")
+        assertEquals(PlayerState.STOPPED, rig.harness.state())
+        assertEquals(listOf<Long?>(46_000L), rig.saves)
+        rig.release()
+    }
+
+    @Test
+    fun `a play that gets longer fades and ends at the new length`() = runTest {
+        val rig = ScriptedRig()
+        rig.playWithAudio(untilSecond = 156)
+        rig.run(149.s)
+        rig.answer(LOOP_OF_162_S, untilSecond = 170)
+
+        rig.run(60.s)
+        rig.assertFadedOnce(startMs = 162_000L)
+        assertEquals(listOf(1L to DEFAULT_LENGTH_MS, 1L to 162_000L), rig.shown)
+        assertEquals(PlayerState.STOPPED, rig.harness.state())
+        rig.release()
+    }
+
+    @Test
+    fun `an answer that comes too late counts from the repeat on`() = runTest {
+        val rig = ScriptedRig()
+        rig.playWithAudio(untilSecond = 100)
+        rig.request(SessionRequest.SetRepeatMode(RepeatMode.ONE))
+        rig.run(60.s)
+        rig.answer(LOOP_OF_46_S, untilSecond = 160)
+
+        rig.run(90.s)
+        assertEquals(listOf(1L to DEFAULT_LENGTH_MS), rig.shown)
+        rig.run(7.s)
+        rig.assertFadedOnce(startMs = DEFAULT_LENGTH_MS, plays = 0)
+        assertEquals(listOf(1L to DEFAULT_LENGTH_MS, 1L to 46_000L), rig.shown, "the repeat")
+
+        rig.request(SessionRequest.SetRepeatMode(RepeatMode.OFF))
+        rig.run(60.s)
+        rig.assertFadedOnce(startMs = 46_000L, plays = 1)
+        assertEquals(2, rig.shown.size)
+        rig.release()
+    }
+
+    @Test
+    fun `an answer during the fade changes nothing`() = runTest {
+        val rig = ScriptedRig()
+        rig.playWithAudio(untilSecond = 156)
+        rig.run(152.s)
+        rig.answer(LOOP_OF_162_S, untilSecond = 170)
+
+        rig.run(20.s)
+        rig.assertFadedOnce(startMs = DEFAULT_LENGTH_MS)
+        assertEquals(listOf(1L to DEFAULT_LENGTH_MS), rig.shown)
+        rig.release()
+    }
+
+    @Test
+    fun `an answer at any moment around either end gives one fade`() = runTest {
+        // Each buffer of the last half second, which is as far as the reader is ahead, and just past the ends.
+        val around = { seconds: Int -> (-6..2).map { seconds * 1_000L + it * BUFFER_MS } }
+        val cases = around(46).map { it to LOOP_OF_46_S } + around(150).map { it to LOOP_OF_162_S }
+        for ((heardMs, loop) in cases) {
+            val rig = ScriptedRig()
+            rig.playWithAudio(untilSecond = 156)
+            rig.run(heardMs.milliseconds)
+            rig.answer(loop, untilSecond = 170)
+            rig.run(130.s)
+
+            val lengthMs = rig.shown.last().second
+            assertTrue(lengthMs == DEFAULT_LENGTH_MS || lengthMs == loop.lengthMs, "answered at $heardMs")
+            rig.assertFadedOnce(startMs = lengthMs)
+            assertEquals(PlayerState.STOPPED, rig.harness.state())
+            rig.release()
+        }
+    }
+
+    // ---- seeks ----
+
+    @Test
+    fun `a seek to just before the new end leaves room for the answer`() = runTest {
+        val rig = ScriptedRig()
+        rig.playWithAudio(untilSecond = 60)
+        rig.run(5.s)
+        rig.seek(44.s)
+        rig.run(500.milliseconds)
+        rig.answer(LOOP_OF_46_S, untilSecond = 60)
+
+        rig.run(20.s)
+        assertEquals(1L to 46_000L, rig.shown.last())
+        rig.assertFadedOnce(startMs = 46_000L)
+        rig.release()
+    }
+
+    @Test
+    fun `a seek past the new end keeps the planned one also after going back`() = runTest {
+        val rig = ScriptedRig()
+        rig.playWithAudio(untilSecond = 60)
+        rig.run(5.s)
+        rig.seek(48.s)
+        rig.run(1.s)
+        rig.answer(LOOP_OF_46_S, untilSecond = 160)
+        rig.run(1.s)
+        rig.seek(10.s)
+
+        rig.run(150.s)
+        assertEquals(listOf(1L to DEFAULT_LENGTH_MS), rig.shown)
+        rig.assertFadedOnce(startMs = DEFAULT_LENGTH_MS)
+        rig.release()
+    }
+
+    @Test
+    fun `a seek back out of the fade before the answer leaves nothing of it`() = runTest {
+        val rig = ScriptedRig()
+        rig.playWithAudio(untilSecond = 156)
+        rig.run(1.s)
+        rig.seek(152.s)
+        rig.run(1.s)
+        rig.speaker.played.clear()
+        rig.seek(10.s)
+        rig.answer(LOOP_OF_46_S, untilSecond = 156)
+
+        rig.run(60.s)
+        rig.assertFadedOnce(startMs = 46_000L)
+        assertEquals(10_000L, rig.speaker.played.first().startMs)
+        rig.release()
+    }
+
+    @Test
+    fun `seeks after the answer go by the new end`() = runTest {
+        val rig = ScriptedRig()
+        rig.playWithAudio(untilSecond = 30, 1L, 2L)
+        rig.run(5.s)
+        rig.answer(LOOP_OF_46_S, untilSecond = 60)
+        rig.run(1.s)
+
+        for (target in listOf(45.s, 48.s)) {
+            rig.speaker.played.clear()
+            rig.seek(target)
+            rig.run(1.s)
+            assertEquals(target.inWholeMilliseconds, rig.speaker.played.first().startMs)
+            rig.assertGains(startMs = 46_000L)
+        }
+        rig.speaker.played.clear()
+        rig.seek(60.s)
+        rig.run(1.s)
+        val audible = rig.speaker.played.filter { buffer -> buffer.samples.any { it != 0.toShort() } }
+        assertEquals(setOf(2L), audible.map { it.trackId }.toSet())
+        rig.harness.assertPlays(2L)
+        rig.release()
+    }
+
+    // ---- pauses ----
+
+    @Test
+    fun `an answer during a pause counts once playback goes on`() = runTest {
+        val rig = ScriptedRig()
+        rig.playWithAudio(untilSecond = 30)
+        rig.run(10.s)
+        rig.request(SessionRequest.Pause)
+        rig.answer(LOOP_OF_46_S, untilSecond = 60)
+        rig.run(30.s)
+        assertEquals(listOf(1L to DEFAULT_LENGTH_MS), rig.shown)
+
+        rig.request(SessionRequest.Play)
+        rig.run(60.s)
+        assertEquals(listOf(1L to DEFAULT_LENGTH_MS, 1L to 46_000L), rig.shown)
+        rig.assertFadedOnce(startMs = 46_000L)
+        assertEquals(PlayerState.STOPPED, rig.harness.state())
+        rig.release()
+    }
+
+    @Test
+    fun `a paused seek past an end that came meanwhile starts the track over`() = runTest {
+        val rig = ScriptedRig()
+        rig.playWithAudio(untilSecond = 30, 1L, 2L)
+        rig.run(10.s)
+        rig.request(SessionRequest.Pause)
+        rig.seek(100.s)
+        rig.answer(LOOP_OF_46_S, untilSecond = 60)
+        rig.run(1.s)
+        rig.speaker.played.clear()
+
+        rig.request(SessionRequest.Play)
+        rig.run(1.s)
+        assertEquals(0L, rig.speaker.played.first().startMs)
+        assertEquals(1L to 46_000L, rig.shown.last())
+        rig.harness.assertPlays(1L)
+        rig.release()
+    }
+
+    // ---- a length that was found before ----
+
+    @Test
+    fun `a session saved past the length found since starts its track over`() = runTest {
+        for (savedMs in listOf(100_000L, 48_000L)) {
+            val rig = ScriptedRig()
+            rig.libraryLength(46_000L)
+            rig.request(SessionRequest.Restore(setlistSession(listOf(1L, 2L)), savedMs))
+            rig.run(1.s)
+            rig.request(SessionRequest.Play)
+            rig.run(1.s)
+
+            val expected = if (savedMs < 52_000L) savedMs else 0L
+            assertEquals(expected, rig.speaker.played.first().startMs)
+            rig.harness.assertPlays(1L)
+            rig.release()
+        }
+    }
+
+    // ---- through the detector ----
+
+    @Test
+    fun `the real detector's answer changes the length shown and where the play ends`() = runTest {
+        val launcher = HeldLauncher(holdAt = 20.s)
+        val rig = LoopSearchRig(this, LoopingCore(), launcher)
+        rig.play(1L)
+        rig.run(10.s)
+        assertEquals(listOf(1L to DEFAULT_LENGTH_MS), rig.shown)
+
+        launcher.goOn.complete(Unit)
+        rig.run(1.s)
+        assertEquals(2, rig.shown.size)
+        val lengthMs = rig.shown.last().second
+        assertTrue(abs(lengthMs - 46_000L) <= 300L, "$lengthMs ms")
+        assertEquals(listOf<Long?>(lengthMs), rig.saves)
+
+        rig.run(60.s)
+        assertEquals(PlayerState.STOPPED, rig.harness.state())
+        val last = rig.speaker.played.last()
+        val endMs = lengthMs + FADE_MS
+        assertTrue(last.startMs <= endMs && last.startMs + 2 * BUFFER_MS >= endMs, "${last.startMs} of $endMs")
+
+        // The next play has it from the start, out of the cache.
+        rig.speaker.played.clear()
+        rig.request(SessionRequest.Play)
+        rig.run(1.s)
+        assertEquals(setOf(lengthMs), rig.speaker.played.map { it.fadeStartMs }.toSet())
+        assertEquals(1L to lengthMs, rig.shown.last())
+        rig.release()
+    }
+
+    // ---- helpers ----
+
+    /** A [LoopSearchRig] whose render the test scripts. */
+    private class ScriptedRig(scope: TestScope, private val launcher: ScriptedLauncher) {
+        val rig = LoopSearchRig(scope, launcher = launcher)
+        val shown get() = rig.shown
+        val saves get() = rig.saves
+        val speaker get() = rig.speaker
+        val harness get() = rig.harness
+
+        fun playWithAudio(untilSecond: Int, vararg ids: Long = longArrayOf(1L)) {
+            launcher.first.audio(untilSecond)
+            rig.play(*ids)
+        }
+
+        fun answer(loop: Loop, untilSecond: Int) {
+            launcher.first.answer(loop.detection)
+            launcher.first.audio(untilSecond)
+        }
+
+        suspend fun run(time: kotlin.time.Duration) = rig.run(time)
+        suspend fun seek(to: kotlin.time.Duration) = rig.seek(to)
+        fun request(request: SessionRequest) = rig.request(request)
+        fun libraryLength(lengthMs: Long) = rig.libraryLength(lengthMs)
+        fun release() = rig.release()
+
+        /** Play number [plays] of track 1 faded once from [startMs] and was silent, and over, after the fade. */
+        fun assertFadedOnce(startMs: Long, plays: Int = 0) {
+            var starts = -1
+            val play = speaker.played.filter {
+                if (it.startMs == 0L || starts < 0) starts++
+                starts == plays
+            }
+            assertGains(startMs, play)
+            val last = play.last()
+            val endMs = startMs + FADE_MS
+            assertTrue(last.startMs < endMs && last.startMs + BUFFER_MS >= endMs, "ended at ${last.startMs}")
+        }
+
+        /** Every frame played was as loud as one fade from [startMs] makes it. */
+        fun assertGains(startMs: Long, play: List<TimedSpeaker.Played> = speaker.played) {
+            for (buffer in play) {
+                for (i in buffer.samples.indices) {
+                    val atMs = buffer.startMs + i * SAMPLE_STEP * 1_000.0 / RATE
+                    val gain = (1.0 - (atMs - startMs) / FADE_MS).coerceIn(0.0, 1.0)
+                    val error = buffer.samples[i] / LOUD.toDouble() - gain
+                    // The buffer that reaches the fade is raised by up to its share of it.
+                    assertTrue(abs(error) <= BUFFER_MS.toDouble() / FADE_MS + 0.001, "gain off by $error at $atMs ms")
+                }
+            }
+        }
+    }
+
+    private fun TestScope.ScriptedRig() = ScriptedRig(this, ScriptedLauncher())
+
+    private suspend fun DirectorHarness.assertPlays(trackId: Long) {
+        assertEquals(PlayerState.PLAYING, state())
+        assertEquals(listOf(trackId), activeTrackIds())
+    }
+
+    private class Loop(val lengthMs: Long, val detection: LoopDetection.Found)
+
+    private companion object {
+        /** 2 s of intro and a 4 s loop: 11 repeats reach 45 s. */
+        val LOOP_OF_46_S =
+            Loop(46_000L, LoopDetection.Found(loopStartSec = 2.0, loopLengthSec = 4.0, confirmSec = 52.0))
+
+        /** 2 s of intro and an 80 s loop, played twice. */
+        val LOOP_OF_162_S =
+            Loop(162_000L, LoopDetection.Found(loopStartSec = 2.0, loopLengthSec = 80.0, confirmSec = 163.0))
+    }
+}

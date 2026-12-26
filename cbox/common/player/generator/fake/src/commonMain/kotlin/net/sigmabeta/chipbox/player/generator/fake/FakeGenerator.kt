@@ -35,6 +35,9 @@ class FakeGenerator : Generator {
     val seekCalls = mutableListOf<Long>()
     var releaseCalls: Int = 0
 
+    /** Where every track is over, for [seekOrRestart]. Null: nowhere. */
+    var trackEndMs: Long? = null
+
     private var hasEnded = false
 
     /** Push [event] into the events flow that the Director subscribes to in its `init`. After a
@@ -65,5 +68,10 @@ class FakeGenerator : Generator {
     override suspend fun seek(positionMs: Long): Boolean {
         seekCalls += positionMs
         return !hasEnded
+    }
+    override suspend fun seekOrRestart(positionMs: Long): Long? {
+        val end = trackEndMs
+        val target = if (end != null && positionMs >= end) 0L else positionMs
+        return target.takeIf { seek(target) }
     }
 }

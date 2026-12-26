@@ -32,6 +32,14 @@ sealed class SpeakerEvent {
      *  [positionMs] is sampled right after the write, so consecutive Playing emissions
      *  carry monotonically advancing positions — this also keeps `distinctUntilChanged()` from
      *  collapsing them, so playback-state observers see live position updates instead of one
-     *  stuck value. */
-    data class Playing(val positionMs: Long) : SpeakerEvent()
+     *  stuck value.
+     *
+     *  [trackId] is the buffer's track, and [trackLengthMs] the length this play of it has, without the
+     *  fade: a loop search can change that while the track plays, and the next play may have another.
+     *  Null when unknown. */
+    data class Playing(
+        val positionMs: Long,
+        val trackId: Long? = null,
+        val trackLengthMs: Long? = null,
+    ) : SpeakerEvent()
 }

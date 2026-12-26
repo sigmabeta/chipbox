@@ -57,4 +57,9 @@ interface Generator {
      *  by stale frames. False when it comes too late: the track had ended, which was reported
      *  ([GeneratorEvent.TrackChange]) or is about to be, and the loop produces nothing more of it. */
     suspend fun seek(positionMs: Long): Boolean
+
+    /** Like [seek], for a position chosen when the track may have been longer: when the track is over at
+     *  [positionMs], it starts from its beginning instead. Returns the position it goes on from, or null when
+     *  this comes too late. */
+    suspend fun seekOrRestart(positionMs: Long): Long? = positionMs.takeIf { seek(positionMs) }
 }

@@ -197,15 +197,27 @@ abstract class BaseGenerator(
      * draining the queue and flushing the speaker so the seek isn't preceded by stale frames.
      * False when the track was already found to be over ([findEnd]).
      */
-    override suspend fun seek(positionMs: Long): Boolean = seekLock.withLock {
-        val source = currentSource ?: return true
-        val rate = sampleRate ?: return true
+    override suspend fun seek(positionMs: Long): Boolean = seekTo(positionMs, restartPastEnd = false) != null
+
+    override suspend fun seekOrRestart(positionMs: Long): Long? = seekTo(positionMs, restartPastEnd = true)
+
+    /** Returns the position sought to, or null when the track was already found to be over. */
+    private suspend fun seekTo(positionMs: Long, restartPastEnd: Boolean): Long? = seekLock.withLock {
+        val source = currentSource ?: return positionMs
+        val rate = sampleRate ?: return positionMs
         val targetFrame = (positionMs * rate / MILLIS_PER_SECOND).coerceAtLeast(0L)
         source.seek(targetFrame)
-        framesPlayed = targetFrame.toInt()
+        // Asked only now: with its cursor there, the source can't become shorter than that any more.
+        val isRestart = restartPastEnd && !hasEnded && source.isOver
+        if (isRestart) source.seek(0L)
+        framesPlayed = if (isRestart) 0 else targetFrame.toInt()
         seeks++
-        hatchet.d("Seek to ${positionMs}ms (frame $targetFrame, ended=$hasEnded).")
-        return !hasEnded
+        hatchet.d("Seek to ${positionMs}ms (frame $targetFrame, ended=$hasEnded, restart=$isRestart).")
+        return when {
+            hasEnded -> null
+            isRestart -> 0L
+            else -> positionMs
+        }
     }
 
     /** Whether the current track is over. Once it is, no [seek] can bring it back. */
@@ -287,7 +299,10 @@ abstract class BaseGenerator(
                         sampleRate = rate,
                         frameIndex = bufferStartFrame.toLong(),
                         data = generatedAudio,
-                        fadeStartMs = track.trackLengthMs,
+                        // The source takes on another length only while its cursor is before the fade it had so
+                        // far and not past the new one. So what was sent with the old length ends before both
+                        // fades, except what a seek back has left in the queue, which that seek drains.
+                        fadeStartMs = source.playLengthMs ?: track.trackLengthMs,
                         fadeLengthMs = track.fadeLengthMs,
                         // Live, not snapshotted: a render-ahead source's writer races well past
                         // the play head, so the BS.1770 figures are at/near final within the

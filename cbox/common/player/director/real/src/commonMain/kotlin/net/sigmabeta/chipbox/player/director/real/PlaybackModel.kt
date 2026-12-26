@@ -1,5 +1,6 @@
 package net.sigmabeta.chipbox.player.director.real
 
+import net.sigmabeta.chipbox.models.Track
 import net.sigmabeta.chipbox.player.common.PlaybackError
 import net.sigmabeta.chipbox.player.common.RepeatMode
 import net.sigmabeta.chipbox.player.common.Session
@@ -81,6 +82,7 @@ internal fun Model.cutTo(position: Int): Model = copy(
     startStage = StartStage.LOADING,
     pendingResumeMs = null,
     isOffsetFromBlock = false,
+    isOffsetPastEnd = false,
     resumeWhenLoaded = false,
     restored = false,
     sourceLoaded = false,
@@ -88,6 +90,8 @@ internal fun Model.cutTo(position: Int): Model = copy(
     isClosingPrevious = false,
     renderFinished = false,
     shownTrackId = null,
+    heardLengthMs = null,
+    isPastAudible = false,
     isSpeakerDry = false,
     isSpeakerStarting = false,
     unheardFromMs = 0L.takeIf { playback.state.hasActiveAudio() },
@@ -144,6 +148,8 @@ internal fun Model.crossedInto(reportedTrackId: Long): Model {
     return copy(
         audibleSlotId = slotsAhead[index],
         slotsAhead = slotsAhead.drop(index + 1),
+        // Also when the same track repeats: the next play may have another length.
+        heardLengthMs = null,
         // An offset that was sought was in the slot being left; the next one starts at its beginning.
         unheardFromMs = unheardFromMs?.let { 0L },
     )
@@ -160,6 +166,18 @@ internal fun Model.isDroppedAhead(reportedTrackId: Long): Boolean {
     if (!renderFinished || slotsAhead.isNotEmpty()) return false
     val isFirstHeard = unheardFromMs == 0L || restored || reportedTrackId != shownTrackId
     return reportedTrackId != audibleTrackId(this) || !isFirstHeard
+}
+
+/** Whether what the speaker plays of [trackId] is the track being heard, and not a rest of one that was left. */
+internal fun Model.isHearing(trackId: Long?): Boolean = trackId != null && trackId == audibleTrackId(this) &&
+    playback.state.hasActiveAudio() && startStage == StartStage.NONE &&
+    unheardFromMs == null && !restored && !isPastAudible
+
+/** [track] with the length it was heard to have in this play, which the library may not know yet, or no longer
+ *  agree with. */
+internal fun Model.asHeard(track: Track): Track {
+    val lengthMs = heardLengthMs.takeIf { track.id == audibleTrackId(this) } ?: return track
+    return if (lengthMs == track.trackLengthMs) track else track.copy(trackLengthMs = lengthMs)
 }
 
 /** The track of each of [Model.slotsAhead]. */

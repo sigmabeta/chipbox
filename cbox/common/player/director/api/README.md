@@ -13,7 +13,7 @@ implementation lives in `:cbox:common:player:director:real`, is wired via
 
 | File | What it is |
 | --- | --- |
-| `Director.kt` | The interface. One imperative entry point `request(SessionRequest)`, plus five hot `SharedFlow`s: `metadataState()` (current `Track?`), `playbackState()` (`ChipboxPlaybackState`), `sessionState()` (`Session?`), `setlistState()` (`List<SetlistEntry>`), `errorEvents()` (`PlayerErrorEvent`). |
+| `Director.kt` | The interface. One imperative entry point `request(SessionRequest)`, plus five hot `SharedFlow`s: `metadataState()` (current `Track?`, sent again when its length changes while it plays), `playbackState()` (`ChipboxPlaybackState`), `sessionState()` (`Session?`), `setlistState()` (`List<SetlistEntry>`), `errorEvents()` (`PlayerErrorEvent`). |
 | `SessionRequest.kt` | Sealed interface reifying every control the app can submit — session lifecycle (`Start`, `StartSetlist`, `Restore`), transport (`Play`/`Pause`/`Stop`/`Seek`/`SkipForward`/`SkipBack`/`PlayPosition`), queue edits (`Reorder`, `RemoveTrack`), modes (`SetShuffled`, `SetRepeatMode`), audio focus (`PauseTemporarily`, `Duck`, `ResumeFocus`), and `SetVolume`. |
 | `ChipboxPlaybackState.kt` | Reduced playback snapshot: `state`, `position`, `generatorProducedMs`, `cachedMs`, `playbackSpeed`, `skipForwardAllowed`, `error` (a `PlaybackError` while `ERROR`). |
 | `PlayerState.kt` | Lifecycle enum: `IDLE`, `STOPPED`, `BUFFERING`, `PLAYING`, `PAUSED`, `ENDING`, `ERROR`. |
