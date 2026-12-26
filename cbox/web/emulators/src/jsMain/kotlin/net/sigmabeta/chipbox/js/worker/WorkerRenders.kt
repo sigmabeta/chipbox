@@ -26,6 +26,9 @@ import org.khronos.webgl.Int8Array
  * window's worth of a track ahead of the cache. Between chunks (and every few buffers while
  * silence is held) the render yields, so credit and close messages are handled promptly.
  *
+ * A render opened with `searchForLoop` also looks for the track's loop ([ChunkedRender]) and posts the
+ * answer, which costs no credit.
+ *
  * [register], [ack] and [close] run synchronously in the message handler; [run] is a coroutine.
  */
 class WorkerRenders(
@@ -39,6 +42,9 @@ class WorkerRenders(
         var credit = request.window
         var closeRequested = false
         var opened = false
+
+        /** Every frame its emulator has produced, for a crash's `render-end`. */
+        var framesRendered = 0L
         private var waiter: CompletableDeferred<Unit>? = null
 
         suspend fun awaitWake() {
@@ -125,7 +131,7 @@ class WorkerRenders(
         } catch (t: Throwable) {
             val message = t.message ?: t.toString()
             if (render.opened) {
-                post(crashed(request, message))
+                post(crashed(render, message))
             } else {
                 post(openFailure(request, message, null))
             }
@@ -162,7 +168,7 @@ class WorkerRenders(
      */
     private inner class RenderLoop(private val render: Render, emulator: Emulator) {
         private val request = render.request
-        private val chunked = ChunkedRender(emulator, request.chunkFrames)
+        private val chunked = ChunkedRender(emulator, request.chunkFrames, request.searchForLoop)
         private var seq = 0
 
         suspend fun run() {
@@ -174,11 +180,17 @@ class WorkerRenders(
                     // What was committed before the failing buffer still reaches the cache, as it
                     // does in process; run() then reports the crash.
                     chunked.takePendingAfterFailure()?.let(::postChunk)
+                    render.framesRendered = chunked.framesRendered
                     throw crash
                 }
                 for (output in outputs) {
                     when (output) {
                         is ChunkedRender.Output.Chunk -> send(output)
+
+                        is ChunkedRender.Output.LoopSearched -> post(
+                            EmulatorWorkerResponse.RenderLoopSearched(request.id, request.render, output.detection),
+                        )
+
                         is ChunkedRender.Output.End -> post(endOf(output))
                     }
                 }
@@ -225,19 +237,21 @@ class WorkerRenders(
             crashed = false,
             loudnessLufs = end.loudnessLufs,
             truePeakDbtp = end.truePeakDbtp,
+            framesRendered = chunked.framesRendered,
             droppedFrames = end.trimmed?.droppedFrames,
             silentFromFrame = end.trimmed?.silentFromFrame,
         )
     }
 
     /** A render that threw: the core's own error, with no loudness. */
-    private fun crashed(request: EmulatorWorkerRequest.OpenRender, message: String) = EmulatorWorkerResponse.RenderEnd(
-        id = request.id,
-        render = request.render,
+    private fun crashed(render: Render, message: String) = EmulatorWorkerResponse.RenderEnd(
+        id = render.request.id,
+        render = render.request.render,
         error = message,
         crashed = true,
         loudnessLufs = Double.NaN,
         truePeakDbtp = Double.NEGATIVE_INFINITY,
+        framesRendered = render.framesRendered,
     )
 
     private fun openFailure(request: EmulatorWorkerRequest.OpenRender, message: String, kind: String?) =

@@ -1,0 +1,78 @@
+package net.sigmabeta.chipbox.player.cache.fake
+
+import kotlin.math.PI
+import kotlin.math.sin
+import kotlin.random.Random
+import net.sigmabeta.chipbox.player.emulators.Emulator
+
+/**
+ * Endless audio for the loop detector: random tones, an eighth of a second each, at [rate] Hz. After a
+ * 2 s intro they repeat every [loopSeconds], or never (within 400 s) when it is null.
+ */
+class SyntheticMusic(private val rate: Int, private val loopSeconds: Int?) {
+    private val tones = Random(7).let { random ->
+        List(400 * TONES_PER_SECOND) {
+            (100.0 + random.nextDouble() * 3_000.0) to (4_000.0 + random.nextDouble() * 12_000.0)
+        }
+    }
+
+    fun sampleAt(frame: Long, gain: Double = 1.0): Short {
+        val intro = 2L * rate
+        val at = if (loopSeconds == null || frame < intro) frame else intro + (frame - intro) % (loopSeconds * rate)
+        val (hz, amplitude) = tones[(at * TONES_PER_SECOND / rate).toInt()]
+        return (gain * amplitude * sin(2 * PI * hz * at / rate)).toInt().toShort()
+    }
+
+    private companion object {
+        const val TONES_PER_SECOND = 8
+    }
+}
+
+/**
+ * An [Emulator] that plays [SyntheticMusic] for as long as it is asked to, for tests that search for a
+ * loop: silent during the seconds in [silentSeconds], and over at frame [endFrame]. There it stops, fails
+ * with [error], or with [throwsAtEnd] throws.
+ */
+class SyntheticEmulator(
+    private val rate: Int,
+    loopSeconds: Int?,
+    private val silentSeconds: IntRange = IntRange.EMPTY,
+    private val endFrame: Long = Long.MAX_VALUE,
+    private val error: String? = null,
+    private val throwsAtEnd: Boolean = false,
+    extension: String = "bin",
+) : Emulator() {
+    private val music = SyntheticMusic(rate, loopSeconds)
+    private var frame = 0L
+    private var lastError: String? = null
+
+    /** How many buffers were asked for since it was made. */
+    var buffers = 0
+        private set
+
+    override val supportedFileExtensions = listOf(extension)
+    override fun loadNativeLib() = Unit
+    override fun loadTrackInternal(path: String) {
+        frame = 0L
+        lastError = null
+    }
+    override fun teardownInternal() = Unit
+    override fun getLastError(): String? = lastError
+    override fun getSampleRateInternal(): Int = rate
+
+    override fun generateBufferInternal(buffer: ShortArray, framesPerBuffer: Int): Int {
+        buffers++
+        val frames = minOf(framesPerBuffer.toLong(), endFrame - frame).toInt()
+        if (frames == 0) {
+            check(!throwsAtEnd) { "core crashed" }
+            lastError = error
+        }
+        for (i in 0 until frames) {
+            val sample = if ((frame / rate).toInt() in silentSeconds) 0 else music.sampleAt(frame)
+            buffer[i * 2] = sample
+            buffer[i * 2 + 1] = sample
+            frame++
+        }
+        return frames
+    }
+}

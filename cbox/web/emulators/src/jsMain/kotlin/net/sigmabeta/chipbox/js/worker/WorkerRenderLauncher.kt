@@ -30,6 +30,8 @@ import org.khronos.webgl.Int8Array
  * without staging them on the page. The page then only appends committed chunks to the cache
  * file.
  *
+ * A render asked to search for a loop does so in the worker too, so the page does no detector work.
+ *
  * Flow control: chunks of up to [chunkFrames] frames, at most [window] unacknowledged. The worker
  * renders at full speed until the window is full; the page returns one credit per chunk as the
  * cache writer takes it.
@@ -69,12 +71,22 @@ class WorkerRenderLauncher(
     /** The web app's path: the factory hands the track's files over as bytes, never staged on the page. */
     override val takesTrackInMemory: Boolean get() = true
 
+    override val searchesForLoops: Boolean get() = true
+
+    override suspend fun startInMemory(emulator: Emulator, track: Track, staged: StagedTrack): CommittedRender =
+        startInMemory(emulator, track, staged, searchForLoop = false)
+
     /**
      * Sends [staged]'s files to the worker without writing them to the page's file system. An
      * exclusive file's buffer is transferred as it is (the fetched `_lib` is not copied at all);
      * the caller's main-file bytes, and any buffer already being transferred, go as a copy.
      */
-    override suspend fun startInMemory(emulator: Emulator, track: Track, staged: StagedTrack): CommittedRender {
+    override suspend fun startInMemory(
+        emulator: Emulator,
+        track: Track,
+        staged: StagedTrack,
+        searchForLoop: Boolean,
+    ): CommittedRender {
         val core = coreOf(emulator)
         val transferred = mutableListOf<ArrayBuffer>()
         val files = staged.files.map { file ->
@@ -89,11 +101,17 @@ class WorkerRenderLauncher(
             transferred += buffer
             StagedFile(file.name, buffer)
         }
-        return open(core, track, staged.mainFile, files)
+        return open(core, track, staged.mainFile, files, searchForLoop)
     }
 
-    private suspend fun open(core: String, track: Track, mainFile: String, files: List<StagedFile>): CommittedRender {
-        val render = WorkerCommittedRender(client, client.nextRenderNumber(), track, hatchet, clock)
+    private suspend fun open(
+        core: String,
+        track: Track,
+        mainFile: String,
+        files: List<StagedFile>,
+        searchForLoop: Boolean,
+    ): CommittedRender {
+        val render = WorkerCommittedRender(client, client.nextRenderNumber(), track, searchForLoop, hatchet, clock)
         render.open(
             EmulatorWorkerRequest.OpenRender(
                 id = client.nextRequestId(),
@@ -107,6 +125,7 @@ class WorkerRenderLauncher(
                 title = track.title,
                 chunkFrames = chunkFrames,
                 window = window,
+                searchForLoop = searchForLoop,
             ),
         )
         return render
@@ -150,11 +169,16 @@ class WorkerRenderLauncher(
  * A worker render seen from the page: a [CommittedRender] whose steps arrive as worker messages.
  * Chunks queue in an unbounded channel, bounded in practice by the worker's credit window; [next]
  * returns one credit per chunk it hands to the cache writer.
+ *
+ * With [searchForLoop] a render that threw in the worker ends with a [RenderStep.Failed], as an
+ * in-process one does, so that the cache writer learns how much had been rendered. A lost worker always
+ * throws: nobody can tell then.
  */
 internal class WorkerCommittedRender(
     private val client: EmulatorWorkerClient,
     val number: Int,
     private val track: Track,
+    private val searchForLoop: Boolean,
     private val hatchet: Hatchet,
     private val clock: () -> Double,
 ) : CommittedRender,
@@ -163,8 +187,9 @@ internal class WorkerCommittedRender(
     override var sampleRate: Int = 0
         private set
 
+    // A searching render's track has the search's budget for a length, which says nothing about the track.
     override val totalFrames: Long?
-        get() = if (track.trackLengthMs > 0) {
+        get() = if (track.trackLengthMs > 0 && !searchForLoop) {
             (track.trackLengthMs.toDouble() * sampleRate / MILLIS_PER_SECOND).toLong()
         } else {
             null
@@ -254,6 +279,7 @@ internal class WorkerCommittedRender(
 
                 is Event.Message -> when (val response = event.response) {
                     is EmulatorWorkerResponse.RenderChunk -> return chunk(response)
+                    is EmulatorWorkerResponse.RenderLoopSearched -> return RenderStep.LoopSearched(response.detection)
                     is EmulatorWorkerResponse.RenderEnd -> return end(response)
                     else -> hatchet.w("Worker render $number: unexpected $response")
                 }
@@ -283,8 +309,18 @@ internal class WorkerCommittedRender(
                 "max ${formatMs(handlingMaxMs)} ms, total ${formatMs(handlingTotalMs)} ms.",
         )
         val error = end.error
-        if (error != null && end.crashed) throw EmulatorWorkerException(error)
-        return RenderStep.ofEnd(error, end.loudnessLufs, end.truePeakDbtp, end.droppedFrames, end.silentFromFrame)
+        if (error != null && end.crashed) {
+            if (!searchForLoop) throw EmulatorWorkerException(error)
+            return RenderStep.Failed("Writer crash: $error", end.framesRendered)
+        }
+        return RenderStep.ofEnd(
+            error = error,
+            loudnessLufs = end.loudnessLufs,
+            truePeakDbtp = end.truePeakDbtp,
+            droppedFrames = end.droppedFrames,
+            silentFromFrame = end.silentFromFrame,
+            framesRendered = end.framesRendered,
+        )
     }
 
     override fun getDiagnostics(): String? = diagnostics

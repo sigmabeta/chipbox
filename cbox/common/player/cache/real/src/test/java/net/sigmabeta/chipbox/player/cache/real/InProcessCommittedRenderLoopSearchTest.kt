@@ -4,6 +4,7 @@ import kotlinx.coroutines.test.runTest
 import net.sigmabeta.chipbox.player.cache.PcmTrackSource
 import net.sigmabeta.chipbox.player.cache.fake.ScriptedSource
 import net.sigmabeta.chipbox.player.cache.fake.Segment
+import net.sigmabeta.chipbox.player.cache.fake.SyntheticMusic
 import net.sigmabeta.chipbox.player.common.LoopDetection
 import net.sigmabeta.chipbox.player.emulators.RENDER_BUFFER_FRAMES
 import kotlin.test.Test

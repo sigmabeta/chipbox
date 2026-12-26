@@ -1,5 +1,7 @@
 package net.sigmabeta.chipbox.player.emulators
 
+import net.sigmabeta.chipbox.player.common.LoopDetection
+import net.sigmabeta.chipbox.player.common.LoopDetector
 import net.sigmabeta.chipbox.player.common.NO_AUDIO_ERROR_MESSAGE
 import net.sigmabeta.chipbox.player.common.RenderCommit
 import net.sigmabeta.chipbox.player.common.RenderCommitGate
@@ -24,8 +26,15 @@ import net.sigmabeta.chipbox.player.common.renderStopError
  *
  * A chunk starts with the held zero frames that precede it ([Output.Chunk.zeroFramesBefore]), so a
  * gap ends any partial chunk before it. A chunk is sent as soon as another buffer might not fit.
+ *
+ * With [searchForLoop] the committed audio, held zero frames first, also feeds a [LoopDetector], as the
+ * in-process render does. Its answer goes out once, as an [Output.LoopSearched]: right after the audio
+ * that decided it, which closes the pending chunk early, or as no loop before a clean [Output.End]. A
+ * render that fails first never sends it. A core that reports no sample rate isn't searched. A long
+ * held gap is fed to the detector over several [step]s that render nothing, because a caller can only
+ * yield between steps and the detector would take most of a second for all of it.
  */
-class ChunkedRender(private val emulator: Emulator, chunkFrames: Int) {
+class ChunkedRender(private val emulator: Emulator, chunkFrames: Int, searchForLoop: Boolean = false) {
     /** What one [step] produced. */
     sealed interface Output {
         /**
@@ -39,6 +48,9 @@ class ChunkedRender(private val emulator: Emulator, chunkFrames: Int) {
             val loudnessLufs: Double,
             val truePeakDbtp: Double,
         ) : Output
+
+        /** The loop search's answer, never [LoopDetection.Searching]. */
+        class LoopSearched(val detection: LoopDetection) : Output
 
         /** The render is over: ended ([error] null, [trimmed] set when trailing silence was cut) or failed. */
         class End(
@@ -57,6 +69,19 @@ class ChunkedRender(private val emulator: Emulator, chunkFrames: Int) {
     private var pendingZeros = 0L
     private var hasCommittedAudio = false
 
+    // Holds over 3 MB, so it is dropped as soon as it has answered.
+    private var detector = emulator.getSampleRateInternal()
+        .takeIf { searchForLoop && it > 0 }
+        ?.let(::LoopDetector)
+
+    /** The buffer in [scratch], while the detector hasn't taken all of the gap before it. */
+    private var awaitingGap: RenderCommit.Commit? = null
+    private var gapFramesToSearch = 0L
+
+    /** Every frame the emulator produced so far, held silence included. */
+    var framesRendered = 0L
+        private set
+
     /** The emulator's diagnostics after the latest buffer. */
     var diagnostics: String? = null
         private set
@@ -67,7 +92,9 @@ class ChunkedRender(private val emulator: Emulator, chunkFrames: Int) {
 
     fun step(): List<Output> {
         check(!ended) { "The render has already ended" }
+        awaitingGap?.let { return searchGap(it) }
         val frames = emulator.generateBuffer(scratch)
+        framesRendered += frames.coerceAtLeast(0)
         diagnostics = emulator.getDiagnostics()
         if (frames <= 0) {
             val error = renderStopError(emulator.getLastError(), emulator.trackOver, hasCommittedAudio)
@@ -86,7 +113,8 @@ class ChunkedRender(private val emulator: Emulator, chunkFrames: Int) {
 
             is RenderCommit.Commit -> {
                 hasCommittedAudio = true
-                commit(commit)
+                gapFramesToSearch = if (detector == null) 0L else commit.zeroFramesBefore
+                searchGap(commit)
             }
         }
     }
@@ -99,7 +127,25 @@ class ChunkedRender(private val emulator: Emulator, chunkFrames: Int) {
      */
     fun takePendingAfterFailure(): Output.Chunk? {
         ended = true
-        return if (pendingFrames > 0 || pendingZeros > 0L) takeChunk() else null
+        return takePending()
+    }
+
+    /** Feeds the detector up to a buffer's worth of the gap before [commit], and commits it after the last. */
+    private fun searchGap(commit: RenderCommit.Commit): List<Output> {
+        val frames = minOf(gapFramesToSearch, RENDER_BUFFER_FRAMES.toLong())
+        detector?.onSilentFrames(frames.toInt())
+        gapFramesToSearch -= frames
+        awaitingGap = commit.takeIf { gapFramesToSearch > 0L }
+        return if (awaitingGap == null) commitAndSearch(commit) else emptyList()
+    }
+
+    /** Commits the buffer in [scratch] and feeds it to the detector, which has taken the gap before it. */
+    private fun commitAndSearch(commit: RenderCommit.Commit): List<Output> {
+        val committed = commit(commit)
+        val detection = detector?.onBuffer(scratch, commit.frames) ?: LoopDetection.Searching
+        if (detection == LoopDetection.Searching) return committed
+        detector = null
+        return committed + listOfNotNull(takePending(), Output.LoopSearched(detection))
     }
 
     private fun commit(commit: RenderCommit.Commit): List<Output> {
@@ -113,6 +159,8 @@ class ChunkedRender(private val emulator: Emulator, chunkFrames: Int) {
         return listOfNotNull(before, after)
     }
 
+    private fun takePending(): Output.Chunk? = if (pendingFrames > 0 || pendingZeros > 0L) takeChunk() else null
+
     private fun takeChunk(): Output.Chunk {
         val shorts = pendingFrames * SHORTS_PER_FRAME
         val pcm = if (shorts == pending.size) pending else pending.copyOf(shorts)
@@ -124,8 +172,10 @@ class ChunkedRender(private val emulator: Emulator, chunkFrames: Int) {
     }
 
     private fun finish(trimmed: RenderCommit.Ended?, error: String? = null): List<Output> {
-        val last = if (pendingFrames > 0 || pendingZeros > 0L) takeChunk() else null
+        val last = takePending()
+        val unanswered = if (error == null && detector != null) Output.LoopSearched(LoopDetection.NoLoop) else null
+        detector = null
         ended = true
-        return listOfNotNull(last, Output.End(error, gate.loudnessLufs, gate.truePeakDbtp, trimmed))
+        return listOfNotNull(last, unanswered, Output.End(error, gate.loudnessLufs, gate.truePeakDbtp, trimmed))
     }
 }
