@@ -48,6 +48,9 @@ class PlaylistDetailViewModel(
      *  track already shown. Declared before [init] so the hydration collector can use it. */
     private val trackCache = mutableMapOf<Long, Track>()
 
+    /** The track being played. Its length can change meanwhile, and its row follows that. */
+    private var playedTrack: Track? = null
+
     init {
         // A null playlist means it was deleted (or never existed) — surface the not-found state.
         viewModelScope.launch {
@@ -71,21 +74,31 @@ class PlaylistDetailViewModel(
                 if (state.value.tracks !is LCE.Content) {
                     updateState { it.copy(tracks = LCE.Loading(LOAD_OP)) }
                 }
-                val tracks = ids.mapNotNull { id ->
-                    trackCache[id] ?: repository.getTrack(id, withGame = true, withArtists = true)
-                        ?.also { trackCache[id] = it }
+                for (id in ids) {
+                    if (id in trackCache) continue
+                    repository.getTrack(id, withGame = true, withArtists = true)
+                        ?.let { trackCache[id] = it.withPlayedLength() }
                 }
-                updateState { it.copy(tracks = LCE.Content(tracks)) }
+                // Only now that no read is left to wait for, so that a length which changed meanwhile counts.
+                updateState { it.copy(tracks = LCE.Content(ids.mapNotNull(trackCache::get))) }
             }
         }
 
-        // Highlight the row that's currently playing.
+        // Highlight the row that's currently playing, and keep its length up to date.
         viewModelScope.launch {
             director.metadataState().collect { track ->
-                updateState { it.copy(playingTrackId = track?.id) }
+                playedTrack = track
+                track?.let { trackCache[it.id] }?.let { trackCache[it.id] = it.withPlayedLength() }
+                updateState { it.copy(playingTrackId = track?.id, tracks = it.tracks.withPlayedLength()) }
             }
         }
     }
+
+    private fun Track.withPlayedLength(): Track =
+        playedTrack?.takeIf { it.id == id }?.let { copy(trackLengthMs = it.trackLengthMs) } ?: this
+
+    private fun LCE<List<Track>>.withPlayedLength(): LCE<List<Track>> =
+        if (this is LCE.Content) LCE.Content(data.map { it.withPlayedLength() }) else this
 
     override fun handleAction(action: SageAction) {
         when (action) {

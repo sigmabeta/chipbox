@@ -1,5 +1,8 @@
 package net.sigmabeta.chipbox.jvm.mediasession
 
+import kotlinx.coroutines.flow.asFlow
+import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.runBlocking
 import net.sigmabeta.chipbox.models.Artist
 import net.sigmabeta.chipbox.models.Game
 import net.sigmabeta.chipbox.models.Platform
@@ -83,6 +86,31 @@ class MprisStateTest {
         assertEquals(8_000L * 1_000L, state.applyPlayback(playbackOf(PlayerState.PLAYING, positionMs = 8_000)).seekedUs)
         // A backward jump (e.g. a track change resetting to 0) is also a discontinuity.
         assertNotNull(state.applyPlayback(playbackOf(PlayerState.PLAYING, positionMs = 0)).seekedUs)
+    }
+
+    @Test
+    fun `a new length of the same track keeps the position and isn't a seek`() {
+        val state = MprisState()
+        val track = trackOf(id = 1, title = "x")
+        state.applyTrack(track)
+        state.applyPlayback(playbackOf(PlayerState.PLAYING, positionMs = 30_000))
+
+        val changed = state.applyTrack(track.copy(trackLengthMs = 46_000L))
+
+        assertEquals(setOf("Metadata"), changed.keys)
+        assertEquals(46_000L * 1_000L, metadataOf(changed)["mpris:length"]?.value)
+        assertEquals(30_000L * 1_000L, state.positionUs)
+        assertNull(state.applyPlayback(playbackOf(PlayerState.PLAYING, positionMs = 30_100)).seekedUs)
+    }
+
+    @Test
+    fun `a track is announced again only when its length changed`() = runBlocking {
+        val track = trackOf(id = 1, title = "x")
+        val shorter = track.copy(trackLengthMs = 46_000L)
+        val next = shorter.copy(id = 2)
+        val sent = listOf(null, track, track.copy(comment = "again"), shorter, shorter, next, null, null)
+
+        assertEquals(listOf(null, track, shorter, next, null), sent.asFlow().withoutRepeats().toList())
     }
 
     @Test

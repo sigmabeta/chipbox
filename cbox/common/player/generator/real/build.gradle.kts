@@ -1,6 +1,7 @@
 plugins {
     alias(libs.plugins.sage.kmp)
     alias(libs.plugins.sage.kmp.js)
+    alias(chipbox.plugins.kmp.test)
 }
 
 // The production Generator wiring is pure Kotlin (the real work lives in the pure-JVM
@@ -21,6 +22,11 @@ kotlin {
 
                 // emulatorDispatcher: the default in-process render launcher's confinement thread.
                 implementation(projects.cbox.common.utils.api)
+            }
+        }
+        named("commonTest") {
+            dependencies {
+                implementation(projects.cbox.common.repository.fake)
             }
         }
     }

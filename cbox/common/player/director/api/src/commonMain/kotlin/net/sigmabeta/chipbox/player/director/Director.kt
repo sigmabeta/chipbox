@@ -29,7 +29,12 @@ interface Director {
 
     /** Hot stream of the currently-playing [Track], emitted whenever the active track changes.
      *  Emits `null` before any track has loaded and on session teardown so subscribers see a
-     *  meaningful "nothing playing" state instead of waiting indefinitely. */
+     *  meaningful "nothing playing" state instead of waiting indefinitely.
+     *
+     *  The same track can be sent again with another [Track.trackLengthMs]: a loop search may find its
+     *  real length while it plays, and a repeat may have another than the play before. The length is always
+     *  the one this play has, which can differ from the library's. So telling tracks apart by id alone
+     *  misses that, and an emission doesn't always mean that another play started. */
     fun metadataState(): SharedFlow<Track?>
 
     /** Hot stream of the reduced [ChipboxPlaybackState] derived from generator + speaker events. */

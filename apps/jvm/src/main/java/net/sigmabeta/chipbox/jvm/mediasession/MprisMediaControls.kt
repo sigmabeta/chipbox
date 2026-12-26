@@ -3,9 +3,11 @@
 package net.sigmabeta.chipbox.jvm.mediasession
 
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
+import net.sigmabeta.chipbox.models.Track
 import net.sigmabeta.chipbox.player.director.Director
 import net.sigmabeta.chipbox.player.director.SessionRequest
 import net.sigmabeta.sage.logging.Hatchet
@@ -16,6 +18,10 @@ import org.freedesktop.dbus.exceptions.DBusException
 import org.freedesktop.dbus.exceptions.DBusExecutionException
 import org.freedesktop.dbus.interfaces.Properties
 import org.freedesktop.dbus.types.Variant
+
+/** The tracks to announce: each new one, and the same one again when its length changed while it plays. */
+internal fun Flow<Track?>.withoutRepeats(): Flow<Track?> =
+    distinctUntilChanged { a, b -> a?.id == b?.id && a?.trackLengthMs == b?.trackLengthMs }
 
 /**
  * Linux backend for [DesktopMediaControls]: exposes the player on the session bus as an MPRIS
@@ -61,7 +67,7 @@ class MprisMediaControls(
         }
 
         director.metadataState()
-            .distinctUntilChanged { a, b -> a?.id == b?.id }
+            .withoutRepeats()
             .onEach { track -> signal(PLAYER_IFACE, state.applyTrack(track)) }
             .launchIn(scope)
 

@@ -16,6 +16,7 @@ import net.sigmabeta.chipbox.player.emulators.EmulatorProvider
 import net.sigmabeta.chipbox.player.generator.Generator
 import net.sigmabeta.chipbox.player.generator.fake.SynthGenerator
 import net.sigmabeta.chipbox.player.generator.real.RealGenerator
+import net.sigmabeta.chipbox.player.generator.real.RepositoryLoopSearchStore
 import net.sigmabeta.chipbox.repository.Repository
 import net.sigmabeta.sage.coroutines.SageDispatchers
 import net.sigmabeta.sage.di.AppScope
@@ -46,6 +47,7 @@ object GeneratorModule {
         FileSystem.SYSTEM,
         hatchet,
         dispatchers.disk,
+        loopSearchStore = RepositoryLoopSearchStore(repository),
     )
 
     @Provides

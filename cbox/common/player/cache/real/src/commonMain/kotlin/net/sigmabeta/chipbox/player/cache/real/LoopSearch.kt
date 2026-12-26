@@ -15,8 +15,8 @@ import net.sigmabeta.sage.logging.Hatchet
 /**
  * Where a render's loop search saves its answer.
  *
- * Supplying one to [RealPcmTrackSourceFactory] is what turns loop searching on. No app does yet: it
- * stays off until playback follows a length that changes while the track plays
+ * Supplying one to [RealPcmTrackSourceFactory] is what turns loop searching on, as Android and desktop
+ * do. Playback must then follow a length that changes while the track plays
  * ([net.sigmabeta.chipbox.player.cache.PcmTrackSource.playLengthMs]).
  */
 fun interface LoopSearchStore {

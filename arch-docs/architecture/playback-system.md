@@ -109,7 +109,8 @@ when the session ends on it without that. The speaker reports a `TrackChange` al
 same track starts over, so two copies in a row are told apart. A seek that comes after the generator
 found the track over, but before the director handled its `TrackChange`, loads the track again at the new
 position: `Generator.seek` says so by returning false. A seek past the end of a track goes
-on in the next one, and past the end of the last ends in `STOPPED`: the speaker says only once that
+on in the next one (unless the track got shorter since that place was chosen; see "A length that
+changes while the track plays"), and past the end of the last ends in `STOPPED`: the speaker says only once that
 it has run dry (`Model.isSpeakerDry`), which can be before the generator says it is done. As a last resort, `ENDING` also ends 15 s
 after the speaker last reported anything.
 
@@ -204,14 +205,15 @@ streams committed chunks back under a credit window, so the page's main thread
 only appends. Both apply the same commit rule, `RenderCommitGate` (silence end
 and loudness), per 4096-frame buffer, so they write identical files.
 
-**Loop search** (off: no app supplies a `LoopSearchStore` yet). A track whose length was made
-up can be rendered past it, for up to 5 minutes, while a `LoopDetector` beside the gate looks for
-its loop. The answer travels as a `RenderStep.LoopSearched`; `CachingPcmSource` seals the file at the
-length found, and ends the open play there too when its cursor is still early enough, reporting the
-length as `PcmTrackSource.playLengthMs`. The generator doesn't use that yet. The answer is saved only
-once the file is sealed. A render that fails after everything the play needed isn't a playback error:
-the file is sealed if its whole length was rendered, and otherwise dropped with nothing saved. The
-rules are in `:cbox:common:player:cache:real`'s README.
+**Loop search** (on where the app supplies a `LoopSearchStore`: Android and desktop, not the web app
+yet). A track whose length was made up is rendered past it, for up to 5 minutes, while a
+`LoopDetector` beside the gate looks for its loop. The answer travels as a
+`RenderStep.LoopSearched`; `CachingPcmSource` seals the file at the length found, and ends the open
+play there too when its cursor is still early enough, reporting the length as
+`PcmTrackSource.playLengthMs`. The answer is saved only once the file is sealed. A render that fails
+after everything the play needed isn't a playback error: the file is sealed if its whole length was
+rendered, and otherwise dropped with nothing saved. The rules are in
+`:cbox:common:player:cache:real`'s README.
 
 `PcmTrackSource` interface: `sampleRate`, `totalFrames`, `playLengthMs`, `cachedFrames`,
 `awaitingRender`, `loudnessLufs`/`truePeakDbtp`, `suspend readFrames(buffer): Int`,
@@ -236,7 +238,7 @@ interleaved L/R `ShortArray`, fade params, and loudness/peak.
 default true) emit `SpeakerEvent.Starting` and wait for it (`awaitSinkReady`), poll (non-blocking) → on empty keep polling while the
 sink still has audio to play (`hasAudioToPlay`), then emit `SpeakerEvent.Buffering` and block; detect track boundaries (emit
 `TrackChange`, discard buffers for stale tracks and, after `playOutTrack`, for all that follows that track); apply fade + normalization;
-write to the sink; recycle the array; emit `SpeakerEvent.Playing(positionMs)`.
+write to the sink; recycle the array; emit `SpeakerEvent.Playing(positionMs, trackId, trackLengthMs)`.
 `Buffering` therefore means that nothing is left to be heard: in `ENDING` the director stops the
 speaker on it, which discards whatever the sink holds. A buffer at another sample rate waits in the same
 way when the sink must be reopened for it (`mustPlayOutBefore`); a pause keeps that buffer. A sink that
@@ -278,8 +280,39 @@ buffer's track frame. A disconnect reopens the output; other output failures emi
   suspended when the worklet has loaded and the start times out is `Blocked` too.
 - `FileSpeaker`/`TextSpeaker` fakes — WAV file / stdout level meter (headless).
 
-`SpeakerEvent`: `Starting`, `Buffering(positionMs)`, `Playing(positionMs)`,
-`TrackChange(trackId)`, `Error(message, cause)`, with the cause `Failed` or `Blocked(positionMs)`.
+`SpeakerEvent`: `Starting`, `Buffering(positionMs)`,
+`Playing(positionMs, trackId, trackLengthMs)` (the length without the fade; both null when unknown), `TrackChange(trackId)`, `Error(message, cause)`, with the cause `Failed` or `Blocked(positionMs)`.
+
+## A length that changes while the track plays
+
+A loop search can give the play that is open another length, up or down, at most once. It reaches the
+listener with the audio:
+
+1. The generator stamps each buffer with `playLengthMs ?: trackLengthMs` as its fade start, after
+   the read. The source takes on a length only while its cursor is before the fade it had so far and not
+   past the new one, so buffers that are queued already end before both fades: there is one fade, and
+   no jump in it.
+2. The speaker reports the track and length of each buffer it plays in `Playing`. It is the source, not
+   the generator, which may be on the next track or on a repeat of this one with another length.
+3. The director sends the shown track again through `metadataState()` with that length, once per change
+   (`PlaybackReducer.reduceHeardLength`). A read of the track that is answered later gets the heard length
+   too, since the library may have the new one while this play ends at the old. The heard length is
+   forgotten when another play starts.
+
+A place in the track can lie past the end by the time it is sought to: it waited (a restored session, a
+seek while paused or loading), or the new length wasn't shown yet. The director keeps the length that was
+shown when the place was chosen (`Model.offsetLengthMs`), and `Generator.seekOrRestart` starts the
+track from its beginning only if the place was before that end and the track is shorter now. So a seek to the shown
+end, without the fade, goes on in the next track, as does one into silence that was cut off the end of the audio:
+the length is still the same then. A session's saved position counts as reached, and starts the track over
+whenever that is over there. A seek made before the track was shown never does.
+
+An answer that comes too late for the play counts from the next one.
+
+Whoever compares two emissions of `metadataState()` to skip repeats must compare the length as well as the id
+(`MprisMediaControls`, `WebMediaSession`). Now playing and playlist detail keep the tracks they have read, and
+give the played one the length it is sent with; a length that only counts from the next play shows there
+once that begins.
 
 ## UI observation — `cbox/common/player-status`
 

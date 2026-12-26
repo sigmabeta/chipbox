@@ -68,6 +68,25 @@ class PlaylistDetailViewModelTest {
     }
 
     @Test
+    fun `a length that changes while the track plays reaches its row and stays`() = runTest {
+        val (vm, playlists, id, director) = seededVm(listOf(1L, 2L))
+        director.emitMetadata(trackOf(1L, "Track 1").copy(trackLengthMs = 46_000L))
+        assertEquals(listOf(46_000L, 60_000L), vm.trackLengths(2))
+
+        director.emitMetadata(trackOf(2L, "Track 2").copy(trackLengthMs = 162_000L))
+        assertEquals(listOf(46_000L, 162_000L), vm.trackLengths(2))
+
+        playlists.setTrackOrder(id, listOf(2L, 1L))
+        vm.state.first { (it.tracks as? LCE.Content)?.data?.first()?.id == 2L }
+        assertEquals(listOf(162_000L, 46_000L), vm.trackLengths(2))
+    }
+
+    private suspend fun PlaylistDetailViewModel.trackLengths(count: Int): List<Long> {
+        val content = state.first { (it.tracks as? LCE.Content)?.data?.size == count }.tracks as LCE.Content
+        return content.data.map { it.trackLengthMs }
+    }
+
+    @Test
     fun `a missing playlist surfaces the not-found state`() = runTest {
         val vm = PlaylistDetailViewModel(
             playlistId = 99L,

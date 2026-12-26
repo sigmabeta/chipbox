@@ -118,6 +118,7 @@ class NowPlayingViewModel(
                     emit(SageEvent.NavigateBack(source = "NowPlaying"))
                 }
                 updateState { it.copy(track = track) }
+                if (track != null) showPlayedLength(track)
             }
         }
         viewModelScope.launch {
@@ -146,10 +147,16 @@ class NowPlayingViewModel(
             director.setlistState().collect { entries ->
                 val stableEntries = stabilizeSetlistIds(entries)
                 setlistEntries = stableEntries
+                for (id in stableEntries.map { it.trackId }) {
+                    if (id in trackCache) continue
+                    repository.getTrack(id, withGame = true)
+                        ?.let { trackCache[id] = it.withPlayedLength(state.value.track) }
+                }
+                // Only now that no read is left to wait for, so that a length which changed meanwhile counts.
                 val resolved = stableEntries.mapNotNull { entry ->
-                    val track = trackCache[entry.trackId]
-                        ?: repository.getTrack(entry.trackId, withGame = true)?.also { trackCache[entry.trackId] = it }
-                    track?.let { SetlistRowData(slotId = entry.slotId, active = entry.active, track = it) }
+                    trackCache[entry.trackId]?.let {
+                        SetlistRowData(slotId = entry.slotId, active = entry.active, track = it)
+                    }
                 }
                 updateState { it.copy(setlistSlots = resolved) }
             }
@@ -309,6 +316,17 @@ class NowPlayingViewModel(
         directorSlotToRowId = entries.indices.associate { entries[it].slotId to assigned[it]!! }
         return entries.mapIndexed { index, entry -> entry.copy(slotId = assigned[index]!!) }
     }
+
+    /** Give the rows of the [played] track its length, which can change while it plays. */
+    private fun showPlayedLength(played: Track) {
+        trackCache[played.id]?.let { trackCache[played.id] = it.withPlayedLength(played) }
+        updateState { state ->
+            state.copy(setlistSlots = state.setlistSlots.map { it.copy(track = it.track.withPlayedLength(played)) })
+        }
+    }
+
+    private fun Track.withPlayedLength(played: Track?): Track =
+        if (played?.id == id) copy(trackLengthMs = played.trackLengthMs) else this
 
     /** Switch the context menu to [mode] and (re)start the inactivity auto-dismiss window. Closes
      *  the setlist, which shares the InfoContainer slot. */

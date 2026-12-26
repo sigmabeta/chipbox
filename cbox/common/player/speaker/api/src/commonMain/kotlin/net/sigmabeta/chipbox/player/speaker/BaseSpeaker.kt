@@ -436,7 +436,11 @@ abstract class BaseSpeaker(
 
                 // Only now, since the first buffer is what opens the output: if that failed, the sink has
                 // reported its error by now, and nothing was heard.
-                val playingEvent = SpeakerEvent.Playing(refreshPositionMs())
+                val playingEvent = SpeakerEvent.Playing(
+                    positionMs = refreshPositionMs(),
+                    trackId = audioBuffer.trackId,
+                    trackLengthMs = audioBuffer.fadeStartMs,
+                )
                 updateDebug {
                     it.copy(lastEvent = playingEvent, positionMs = playingEvent.positionMs)
                 }

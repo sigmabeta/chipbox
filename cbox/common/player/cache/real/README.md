@@ -51,8 +51,8 @@ Grouped by role:
   system, and each chain file is fetched once per open for both the hash and
   the render (a memo local to the open). The in-process launcher keeps the
   defaults, so Android and desktop stage and fetch exactly as before.
-- **Loop search** — `LoopSearch.kt`: `LoopSearchStore` (the switch: null, as in every
-  app today, means no searching) and the internal `LoopSearch`, which turns a
+- **Loop search** — `LoopSearch.kt`: `LoopSearchStore` (the switch: null, as in the
+  web app, means no searching) and the internal `LoopSearch`, which turns a
   render's answer into the file's end and the play's. See "Loop search" below.
 - **On-disk format** — `PcmCacheFile` (okio-backed read/write `object` with nested
   `Writer`/`Reader`/`Header`: writes the 128-byte little-endian header, appends
@@ -130,9 +130,9 @@ The in-process render and the web emulator worker share that decision through
 
 ## Loop search
 
-Off unless `RealPcmTrackSourceFactory` gets a `loopSearchStore`, and no app passes
-one yet: playback doesn't follow a length that changes while a track plays. With
-one, and a launcher whose `searchesForLoops` is true:
+Off unless `RealPcmTrackSourceFactory` gets a `loopSearchStore`: Android and desktop
+pass one (`RepositoryLoopSearchStore` in `:cbox:common:player:generator:real`), the web app
+doesn't yet. With one, and a launcher whose `searchesForLoops` is true:
 
 - A track with a made-up length (`Track.hasMadeUpLength`) that this detector version
   hasn't searched always misses the cache. Its render gets a budget of the detector's

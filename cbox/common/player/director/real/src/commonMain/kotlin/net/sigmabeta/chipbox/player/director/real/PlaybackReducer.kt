@@ -398,7 +398,7 @@ internal class PlaybackReducer(private val hatchet: Hatchet) {
         event is SpeakerEvent.Starting -> reduceSpeakerStarting(m)
         m.isSpeakerStarting -> reduceSpeakerStarted(m, event)
         event is SpeakerEvent.Buffering -> reduceSpeakerBuffering(m.copy(isSpeakerDry = true))
-        event is SpeakerEvent.Playing -> reduceSpeakerPlaying(m.copy(isSpeakerDry = false))
+        event is SpeakerEvent.Playing -> reduceHeardLength(reduceSpeakerPlaying(m.copy(isSpeakerDry = false)), event)
         event is SpeakerEvent.TrackChange && isStale(m, event) -> m.with()
         event is SpeakerEvent.TrackChange -> reduceSpeakerTrackChange(m, event.trackId)
         event is SpeakerEvent.Error -> reduceSpeakerError(m, event)
@@ -449,7 +449,12 @@ internal class PlaybackReducer(private val hatchet: Hatchet) {
         if (nextPosition == null || nextTrackId == null) {
             hatchet.i("Setlist complete.")
             // The highlight is on it already, unless the last track had nothing in it to play.
-            return m.copy(audibleSlotId = currentSlotId(m), slotsAhead = emptyList()).inState(PlayerState.STOPPED)
+            val lastSlotId = currentSlotId(m)
+            return m.copy(
+                audibleSlotId = lastSlotId,
+                slotsAhead = emptyList(),
+                heardLengthMs = m.heardLengthMs.takeIf { lastSlotId == m.audibleSlotId },
+            ).inState(PlayerState.STOPPED)
                 .with(Effect.CancelWatchdog, Effect.StopSpeaker, Effect.StopGenerator)
         }
         hatchet.i("Rendered audio played out; loading the next track.")
@@ -485,6 +490,30 @@ internal class PlaybackReducer(private val hatchet: Hatchet) {
         else -> m.with()
     }
 
+    /** What [event] says of the length of the track being heard, on top of [playing]. The track is shown again
+     *  when it isn't the one on screen. That comes from the speaker since the generator is ahead, and may be on
+     *  the next track, or on the next play of this one with another length. */
+    private fun reduceHeardLength(
+        playing: Pair<Model, List<Effect>>,
+        event: SpeakerEvent.Playing,
+    ): Pair<Model, List<Effect>> {
+        val (m, effects) = playing
+        val lengthMs = event.trackLengthMs
+        val isNews = lengthMs != null && lengthMs != m.heardLengthMs && m.isHearing(event.trackId)
+        if (!isNews) return playing
+
+        val heard = m.copy(heardLengthMs = lengthMs)
+        // Another track is on screen until this one is read; the answer to that gets the length.
+        val shown = m.shownTrack?.takeIf { it.id == event.trackId }
+        val updated = shown?.let { heard.asHeard(it) }
+        return if (updated == null || updated == shown) {
+            heard to effects
+        } else {
+            hatchet.i("Track ${shown.id} is now ${updated.trackLengthMs} ms long (was ${shown.trackLengthMs}).")
+            heard.copy(shownTrack = updated) to effects + Effect.EmitMetadata(updated)
+        }
+    }
+
     /** The speaker crossing into a track is the audible-position signal: advance the audible slot
      *  (which drives the setlist's "now playing" highlight) to match what's actually audible now, and
      *  read the track to show. State follows the speaker's Playing/Buffering flow, not metadata: a
@@ -492,7 +521,7 @@ internal class PlaybackReducer(private val hatchet: Hatchet) {
      *  The same track again (a repeat, its next copy in the queue, or a seek back to its start) is on
      *  screen already. */
     private fun reduceSpeakerTrackChange(m: Model, newTrackId: Long): Pair<Model, List<Effect>> {
-        if (m.isDroppedAhead(newTrackId)) return m.with(Effect.DiscardRest)
+        if (m.isDroppedAhead(newTrackId)) return m.copy(isPastAudible = true).with(Effect.DiscardRest)
         val crossed = m.crossedInto(newTrackId)
         return if (newTrackId == m.shownTrackId) crossed.with() else crossed.showing(newTrackId)
     }
@@ -506,8 +535,9 @@ internal class PlaybackReducer(private val hatchet: Hatchet) {
     fun reduceTrackRead(m: Model, track: Track?): Pair<Model, List<Effect>> = when {
         track != null -> {
             hatchet.i("updatePlayerMetadata(track=${track.id}, ${track.title}): emitting metadata.")
+            val shown = m.asHeard(track)
             // The stall guard was off for the read.
-            m.with(Effect.EmitMetadata(track), Effect.ArmWatchdog)
+            m.copy(shownTrack = shown).with(Effect.EmitMetadata(shown), Effect.ArmWatchdog)
         }
 
         m.hasEnded() -> m.with()
@@ -538,6 +568,7 @@ internal class PlaybackReducer(private val hatchet: Hatchet) {
             pendingResumeMs = (unheardFromMs ?: cause.positionMs).takeIf { it > 0L },
             // The place a restored session was left at is the user's, until it is heard.
             isOffsetFromBlock = !restored,
+            offsetLengthMs = if (unheardFromMs == null) shownLengthMs() else offsetLengthMs,
         )
     }
 

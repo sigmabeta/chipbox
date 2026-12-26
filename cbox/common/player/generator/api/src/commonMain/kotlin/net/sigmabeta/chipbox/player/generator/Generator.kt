@@ -57,4 +57,19 @@ interface Generator {
      *  by stale frames. False when it comes too late: the track had ended, which was reported
      *  ([GeneratorEvent.TrackChange]) or is about to be, and the loop produces nothing more of it. */
     suspend fun seek(positionMs: Long): Boolean
+
+    /**
+     * Like [seek], for a position chosen when the track was shown as [chosenLengthMs] long, without the
+     * fade: when the track is over at [positionMs] only because it is shorter by now, it starts from its
+     * beginning instead. A position at or past the end shown then is still the end, and so is one in a track that
+     * has the same length but less audio. Null when the length isn't known, which never restarts;
+     * [REACHED_POSITION] for a position the track has been played to, so that it must be shorter now if it is over
+     * there. Returns the position it goes on from, or null when this comes too late.
+     */
+    suspend fun seekOrRestart(positionMs: Long, chosenLengthMs: Long?): Long? = positionMs.takeIf { seek(positionMs) }
+
+    companion object {
+        /** The length for [seekOrRestart] of a track that was longer than any it can have now. */
+        const val REACHED_POSITION = Long.MAX_VALUE
+    }
 }

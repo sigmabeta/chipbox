@@ -197,15 +197,31 @@ abstract class BaseGenerator(
      * draining the queue and flushing the speaker so the seek isn't preceded by stale frames.
      * False when the track was already found to be over ([findEnd]).
      */
-    override suspend fun seek(positionMs: Long): Boolean = seekLock.withLock {
-        val source = currentSource ?: return true
-        val rate = sampleRate ?: return true
+    override suspend fun seek(positionMs: Long): Boolean = seekOrRestart(positionMs, chosenLengthMs = null) != null
+
+    override suspend fun seekOrRestart(positionMs: Long, chosenLengthMs: Long?): Long? = seekLock.withLock {
+        val source = currentSource ?: return positionMs
+        val rate = sampleRate ?: return positionMs
         val targetFrame = (positionMs * rate / MILLIS_PER_SECOND).coerceAtLeast(0L)
         source.seek(targetFrame)
-        framesPlayed = targetFrame.toInt()
+        // Asked only now: with its cursor there, the source can't become shorter than that any more.
+        val isRestart = !hasEnded && source.isOver && source.isShorterThan(chosenLengthMs, positionMs)
+        if (isRestart) source.seek(0L)
+        framesPlayed = if (isRestart) 0 else targetFrame.toInt()
         seeks++
-        hatchet.d("Seek to ${positionMs}ms (frame $targetFrame, ended=$hasEnded).")
-        return !hasEnded
+        hatchet.d("Seek to ${positionMs}ms (frame $targetFrame, ended=$hasEnded, restart=$isRestart).")
+        return when {
+            hasEnded -> null
+            isRestart -> 0L
+            else -> positionMs
+        }
+    }
+
+    /** Whether [positionMs] was before the end when it was chosen, in a track of [chosenLengthMs], and this
+     *  source plays less than that. */
+    private fun PcmTrackSource.isShorterThan(chosenLengthMs: Long?, positionMs: Long): Boolean {
+        val lengthMs = playLengthMs ?: currentTrack?.trackLengthMs
+        return chosenLengthMs != null && lengthMs != null && positionMs < chosenLengthMs && lengthMs < chosenLengthMs
     }
 
     /** Whether the current track is over. Once it is, no [seek] can bring it back. */
@@ -287,7 +303,10 @@ abstract class BaseGenerator(
                         sampleRate = rate,
                         frameIndex = bufferStartFrame.toLong(),
                         data = generatedAudio,
-                        fadeStartMs = track.trackLengthMs,
+                        // The source takes on another length only while its cursor is before the fade it had so
+                        // far and not past the new one. So what was sent with the old length ends before both
+                        // fades, except what a seek back has left in the queue, which that seek drains.
+                        fadeStartMs = source.playLengthMs ?: track.trackLengthMs,
                         fadeLengthMs = track.fadeLengthMs,
                         // Live, not snapshotted: a render-ahead source's writer races well past
                         // the play head, so the BS.1770 figures are at/near final within the
@@ -614,11 +633,13 @@ abstract class BaseGenerator(
      */
     private suspend fun readWaitingForRender(source: PcmTrackSource, buffer: ShortArray): Int {
         while (true) {
+            // Asked before the read as well: the writer runs on another thread, and what it adds right after
+            // a read that found nothing makes this false.
+            val wasAwaiting = source.awaitingRender
             val frames = source.readFrames(buffer).coerceAtLeast(0)
             if (frames > 0) return frames
-            if (source.isOver || source.getLastError() != null || !source.awaitingRender) {
-                return 0
-            }
+            val isFinal = source.isOver || source.getLastError() != null
+            if (isFinal || !(wasAwaiting || source.awaitingRender)) return 0
             eventSink.emit(GeneratorEvent.Rendering(source.cachedFrames.framesToMillis(source.sampleRate)))
             delay(RENDER_POLL_MS)
         }

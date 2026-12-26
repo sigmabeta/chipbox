@@ -116,9 +116,11 @@ internal fun ColumnScope.ProgressSection(
     model: NowPlayingModel,
     actionSink: ActionSink,
 ) {
-    var dragValue by remember { mutableStateOf<Float?>(null) }
-    val maxValue = model.lengthMs.coerceAtLeast(1L).toFloat()
-    val displayValue = (dragValue ?: model.positionMs.toFloat()).coerceIn(0f, maxValue)
+    var drag by remember { mutableStateOf<SeekDrag?>(null) }
+    val shownLengthMs = drag?.lengthMs ?: model.lengthMs
+    val maxValue = shownLengthMs.coerceAtLeast(1L).toFloat()
+    val displayValue = (drag?.positionMs ?: model.positionMs).toFloat()
+        .coerceIn(0f, maxValue)
     val cacheFraction = (model.cachedMs.toFloat() / maxValue).coerceIn(0f, 1f)
 
     Box(
@@ -132,12 +134,12 @@ internal fun ColumnScope.ProgressSection(
             colors = SliderDefaults.colors(
                 thumbColor = MaterialTheme.colorScheme.secondary,
             ),
-            onValueChange = { dragValue = it },
+            onValueChange = { drag = SeekDrag(drag?.lengthMs ?: model.lengthMs, it.toLong()) },
             onValueChangeFinished = {
-                val finalValue = dragValue
-                dragValue = null
-                if (finalValue != null) {
-                    actionSink.sendAction(NowPlayingAction.SeekRequested(finalValue.toLong()))
+                val target = drag?.target(model.lengthMs)
+                drag = null
+                if (target != null) {
+                    actionSink.sendAction(NowPlayingAction.SeekRequested(target))
                 }
             },
             enabled = model.lengthMs > 0L,
@@ -154,7 +156,7 @@ internal fun ColumnScope.ProgressSection(
         )
         Spacer(modifier = Modifier.weight(1f))
         Text(
-            text = formatMs(model.lengthMs),
+            text = formatMs(shownLengthMs),
             style = MaterialTheme.typography.labelMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )

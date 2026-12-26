@@ -76,12 +76,12 @@ class WebMediaSession(
             director.request(SessionRequest.Seek(currentPositionMs() + (offsetSec * MILLIS_PER_SECOND).toLong()))
         }
 
-        // Independent subscriptions. metadataState wakes the metadata update only on track id
-        // changes; playbackState drives both the play/pause icon and the position scrubber
-        // separately. Each update is guarded inside so one unsupported write can't kill the
-        // collector and take the whole media-session integration down with it.
+        // Independent subscriptions. metadataState wakes the metadata update only when the track or
+        // its length changes (which it can while it plays); playbackState drives both the play/pause
+        // icon and the position scrubber separately. Each update is guarded inside so one unsupported
+        // write can't kill the collector and take the whole media-session integration down with it.
         director.metadataState()
-            .distinctUntilChanged { a, b -> a?.id == b?.id }
+            .distinctUntilChanged { a, b -> a?.id == b?.id && a?.trackLengthMs == b?.trackLengthMs }
             .onEach { track ->
                 latestTrack = track
                 updateMetadata(session, track)
