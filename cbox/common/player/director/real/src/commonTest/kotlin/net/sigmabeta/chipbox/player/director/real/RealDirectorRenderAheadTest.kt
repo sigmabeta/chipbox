@@ -75,6 +75,33 @@ class RealDirectorRenderAheadTest {
     }
 
     @Test
+    fun `a paused seek is kept when the next track fails ahead`() = runTest {
+        val harness = DirectorHarness(this)
+        harness.startPlaying(1L, 2L, 3L)
+        harness.request(SessionRequest.Pause)
+        harness.request(SessionRequest.Seek(30_000L))
+        harness.emit(GeneratorEvent.TrackChange)
+        harness.emit(GeneratorEvent.Loading(2L))
+        harness.emit(GeneratorEvent.Error("drive is asleep"))
+
+        assertEquals(PlayerState.PAUSED, harness.state())
+        assertEquals(30_000L, harness.playback().position)
+        assertEquals(listOf(1L), harness.activeTrackIds())
+        harness.request(SessionRequest.Play)
+        harness.load(1L)
+        harness.emit(SpeakerEvent.Playing(30_000L))
+        assertEquals(listOf(30_000L), harness.generator.seekCalls)
+        harness.assertOnTrack(1L)
+
+        harness.emit(GeneratorEvent.TrackChange)
+        harness.emit(GeneratorEvent.Loading(2L))
+        harness.emit(GeneratorEvent.Error("drive is asleep"))
+        assertEquals(listOf(2L), harness.errors.map { it.track?.id }, "it is reported once it is reached")
+        assertEquals(listOf(1L, 2L, 1L, 2L, 3L), harness.generator.startTrackCalls)
+        harness.release()
+    }
+
+    @Test
     fun `the output failing is about the track being heard and play restarts that one`() = runTest {
         val harness = DirectorHarness(this)
         harness.startPlaying(1L, 2L, 3L)

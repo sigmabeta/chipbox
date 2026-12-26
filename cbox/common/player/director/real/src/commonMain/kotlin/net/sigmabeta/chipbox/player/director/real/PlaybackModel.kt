@@ -45,6 +45,10 @@ internal fun Model.failedBeforeOffset(): Boolean = hasEndedInError() && pendingR
 internal fun Model.hasEndedInError(): Boolean =
     playback.state == PlayerState.ERROR && startStage == StartStage.NONE
 
+/** Whether the session is over, by a stop, its end or an error, and nothing is on its way since. */
+internal fun Model.hasEnded(): Boolean =
+    hasEndedInError() || (playback.state == PlayerState.STOPPED && startStage == StartStage.NONE)
+
 /** Whether the generator no longer has the track being heard: it is rendering a later one ahead,
  *  or has finished the last. Seeking takes loading the track again. */
 internal fun Model.isGeneratorPastAudible(): Boolean = playback.state.hasActiveAudio() &&
@@ -79,11 +83,21 @@ internal fun Model.cutTo(position: Int): Model = copy(
     restored = false,
     sourceLoaded = false,
     lastRenderProgressMs = NOT_OPENED,
+    isClosingPrevious = false,
     renderFinished = false,
     shownTrackId = null,
     isSpeakerDry = false,
     isSpeakerStarting = false,
     unheardFromMs = 0L.takeIf { playback.state.hasActiveAudio() },
+)
+
+/** This model with the generator going on to [position], or starting it over, while the end of the track
+ *  before is still heard. */
+internal fun Model.renderingNext(position: Int?): Model = copy(
+    session = session?.copy(currentPosition = position),
+    sourceLoaded = false,
+    lastRenderProgressMs = NOT_OPENED,
+    isClosingPrevious = true,
 )
 
 /** Where the track being heard, or the one that will be next, is in the setlist; see

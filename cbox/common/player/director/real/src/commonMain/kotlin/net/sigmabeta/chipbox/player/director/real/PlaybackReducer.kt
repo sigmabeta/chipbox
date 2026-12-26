@@ -45,11 +45,17 @@ internal class PlaybackReducer(private val hatchet: Hatchet) {
     }
 
     private fun reduceCurrent(m: Model, event: GeneratorEvent): Pair<Model, List<Effect>> = when (event) {
-        is GeneratorEvent.Error -> if (m.restored) reduceRestoredError(m, event) else reduceGeneratorError(m, event)
+        is GeneratorEvent.Error -> reduceError(m, event)
         is GeneratorEvent.Loading -> reduceGeneratorLoading(m, event)
         is GeneratorEvent.Emitting -> reduceGeneratorEmitting(m, event)
         is GeneratorEvent.Rendering -> reduceGeneratorRendering(m, event)
         GeneratorEvent.TrackChange -> reduceTrackChange(m)
+    }
+
+    private fun reduceError(m: Model, event: GeneratorEvent.Error): Pair<Model, List<Effect>> = when {
+        m.restored -> reduceRestoredError(m, event)
+        m.isClosingPrevious && event.reason == PlaybackErrorReason.STALLED -> reduceEndedSourceStuck(m)
+        else -> reduceGeneratorError(m, event)
     }
 
     /**
@@ -86,7 +92,11 @@ internal class PlaybackReducer(private val hatchet: Hatchet) {
 
         // A new track is loading: we now expect audio, so start guarding for a stall and reset the
         // render-progress mark this track will be measured against.
-        val armed = m.copy(lastRenderProgressMs = NOT_OPENED, startStage = StartStage.NONE)
+        val armed = m.copy(
+            lastRenderProgressMs = NOT_OPENED,
+            isClosingPrevious = false,
+            startStage = StartStage.NONE,
+        )
 
         // Already mid-playback (audio flowing) or mid-buffer (starved), or paused with the previous
         // track still to be heard: a track change is in flight. Don't force a state — the speaker
@@ -226,7 +236,7 @@ internal class PlaybackReducer(private val hatchet: Hatchet) {
             val trackId = currentTrackId(m)
             if (trackId != null) {
                 hatchet.d("Track ended; repeat-one is on — restarting the current track.")
-                return m.copy(sourceLoaded = false).with(Effect.StartTrack(trackId))
+                return m.renderingNext(session.currentPosition).with(Effect.StartTrack(trackId))
             }
             // No resolvable current track to repeat — fall through to normal advance/end handling.
         }
@@ -234,16 +244,14 @@ internal class PlaybackReducer(private val hatchet: Hatchet) {
         return if (isLast(session, setlist)) {
             if (wrapsAtEnd(session, setlist)) {
                 hatchet.d("End of setlist; repeat-all is on — wrapping back to the first track.")
-                m.copy(session = session.copy(currentPosition = 0), sourceLoaded = false)
-                    .with(Effect.StartTrack(setlist[0]))
+                m.renderingNext(position = 0).with(Effect.StartTrack(setlist[0]))
             } else {
                 hatchet.d("Generator requested next track, but no more exist.")
                 m.renderFinished()
             }
         } else {
             val nextPosition = (session.currentPosition ?: -1) + 1
-            m.copy(session = session.copy(currentPosition = nextPosition), sourceLoaded = false)
-                .with(Effect.StartTrack(setlist[nextPosition]))
+            m.renderingNext(nextPosition).with(Effect.StartTrack(setlist[nextPosition]))
         }
     }
 
@@ -258,14 +266,15 @@ internal class PlaybackReducer(private val hatchet: Hatchet) {
     }
 
     /**
-     * A generator error is treated as a bad track, not a fatal session error: log it and skip to
-     * the next track in the setlist (dropping the failed track's queued audio and switching the
-     * speaker over promptly). The generator is stopped before the relaunch so its self-terminating
-     * loop can't race startTrack into an "Already looping" no-op. The session ends in ERROR when
-     * there's nothing left to try: no setlist to recover within, the failed track was the last one,
-     * or [MAX_CONSECUTIVE_FAILURES] tracks failed in a row with no audio in between (the streak
-     * resets in [reduceGeneratorEmitting]). ERROR rather than STOPPED is deliberate — a failure
-     * must not look like an ordinary end-of-setlist.
+     * A generator error is treated as a bad track, not a fatal session error: log it and skip to the
+     * next track in the setlist (dropping the failed track's queued audio and switching the speaker
+     * over promptly), unless the user has paused and sought in the track before ([retryLater]). The
+     * generator is stopped before the relaunch so its self-terminating loop can't race startTrack
+     * into an "Already looping" no-op. The session ends in ERROR when there's nothing left to try: no
+     * setlist to recover within, the failed track was the last one, or [MAX_CONSECUTIVE_FAILURES]
+     * tracks failed in a row with no audio in between (the streak resets in
+     * [reduceGeneratorEmitting]). ERROR rather than STOPPED is deliberate — a failure must not look
+     * like an ordinary end-of-setlist.
      */
     private fun reduceGeneratorError(
         m: Model,
@@ -302,6 +311,9 @@ internal class PlaybackReducer(private val hatchet: Hatchet) {
                 hatchet.e("Generator error on last track: ${event.message}. Ending session in ERROR.")
                 withFailure.endedOnCurrent(trackError)
             }
+
+            // Paused, at an offset in the track before this one: that is what play goes on with.
+            m.pendingResumeMs != null && m.isGeneratorPastAudible() -> m.retryLater(event)
 
             else -> {
                 hatchet.e(
@@ -350,10 +362,7 @@ internal class PlaybackReducer(private val hatchet: Hatchet) {
      * again once it is reached ([reduceTailPlayed]), and fails as any other if it still does.
      */
     private fun reduceRestoredError(m: Model, event: GeneratorEvent.Error): Pair<Model, List<Effect>> {
-        if (m.isGeneratorPastAudible()) {
-            hatchet.w("The track after the restored one failed ahead: ${event.message}. Trying it again later.")
-            return m.backToAudible().renderFinished()
-        }
+        if (m.isGeneratorPastAudible()) return m.retryLater(event)
         hatchet.e("Generator error before the restored session was heard: ${event.message}.")
         val error = PlaybackError(event.reason, event.message)
         return m.failed(error).with(
@@ -362,6 +371,13 @@ internal class PlaybackReducer(private val hatchet: Hatchet) {
             Effect.StopSpeaker,
             Effect.StopGenerator,
         )
+    }
+
+    /** The track rendered ahead failed, but the one before it is yet to be played from an offset. Leave the
+     *  session as if the queue ended there: the failed one is loaded again once it is reached. */
+    private fun Model.retryLater(event: GeneratorEvent.Error): Pair<Model, List<Effect>> {
+        hatchet.w("The next track failed ahead: ${event.message}. Trying it again later.")
+        return backToAudible().renderFinished()
     }
 
     // ---- speaker-event reducers ----
@@ -476,8 +492,8 @@ internal class PlaybackReducer(private val hatchet: Hatchet) {
     private fun Model.showing(trackId: Long, vararg effects: Effect): Pair<Model, List<Effect>> =
         copy(shownTrackId = trackId).with(*effects, Effect.ReadTrack(trackId))
 
-    /** The answer to [Effect.ReadTrack]. A session that ended in an error meanwhile still shows which
-     *  track it ended on, but doesn't fail twice. */
+    /** The answer to [Effect.ReadTrack]. A session that has ended still shows which track it ended on, but
+     *  a failure to read that is no error any more. */
     fun reduceTrackRead(m: Model, track: Track?): Pair<Model, List<Effect>> = when {
         track != null -> {
             hatchet.i("updatePlayerMetadata(track=${track.id}, ${track.title}): emitting metadata.")
@@ -485,7 +501,7 @@ internal class PlaybackReducer(private val hatchet: Hatchet) {
             m.with(Effect.EmitMetadata(track), Effect.ArmWatchdog)
         }
 
-        m.hasEndedInError() -> m.with()
+        m.hasEnded() -> m.with()
 
         else -> metadataLoadError(m)
     }
@@ -543,6 +559,14 @@ internal class PlaybackReducer(private val hatchet: Hatchet) {
             Effect.PublishError(error, trackId = null).takeUnless { isReported },
             Effect.StopSpeaker,
         )
+    }
+
+    /** Like [reduceSourceStuck], for a track that ended by itself. All of it was heard long ago, so the
+     *  session ends on the next one, for play to try. The generator has yet to be told to stop. */
+    private fun reduceEndedSourceStuck(m: Model): Pair<Model, List<Effect>> {
+        val position = m.session?.currentPosition
+        val (next, effects) = reduceSourceStuck(if (position == null) m else m.cutTo(position))
+        return next to effects + Effect.StopGenerator
     }
 
     /** The error for a session or setlist that went missing mid-playback. */

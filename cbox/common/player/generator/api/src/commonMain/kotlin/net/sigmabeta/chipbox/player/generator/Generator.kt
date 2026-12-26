@@ -54,6 +54,7 @@ interface Generator {
 
     /** Reposition playback within the current track to [positionMs]. Takes effect at the next
      *  buffer boundary; the caller drains and flushes the speaker so the seek isn't preceded
-     *  by stale frames. */
-    suspend fun seek(positionMs: Long)
+     *  by stale frames. False when it comes too late: the track had ended, which was reported
+     *  ([GeneratorEvent.TrackChange]) or is about to be, and the loop produces nothing more of it. */
+    suspend fun seek(positionMs: Long): Boolean
 }

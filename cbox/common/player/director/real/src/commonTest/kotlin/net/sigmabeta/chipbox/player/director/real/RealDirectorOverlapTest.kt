@@ -791,14 +791,4 @@ class RealDirectorOverlapTest {
         runCurrent()
         return harness to writing
     }
-
-    /** [DirectorHarness.startPlaying] on a dispatcher that queues. */
-    private suspend fun DirectorHarness.startPlayingQueued(vararg ids: Long) {
-        request(SessionRequest.Start(setlistSession(ids.toList())))
-        scheduler.runCurrent()
-        load(ids.first())
-        scheduler.runCurrent()
-        emit(SpeakerEvent.Playing(0L))
-        scheduler.runCurrent()
-    }
 }
