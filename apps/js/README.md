@@ -206,9 +206,9 @@ removes the `index.html` splash, and mounts `ChipboxAppUi` in a
   file is fetched once per selection) and opens a worker render, and `WorkerCommittedRender` hands each
   committed chunk to the cache writer and returns one credit for it
   (65536-frame chunks, a 2-chunk window). A track with a made-up length is searched
-  for its loop there on first play; `LoopSearchedRepository` around
-  `RemoteRepository` saves the length in the browser and applies it. It logs `Worker render N (<title>): K
-  chunk(s); main-thread handling per chunk max X ms, total Y ms.` A lost worker
+  for its loop there on first play; the length goes to `StorageLoopSearchStore`,
+  and `LoopSearchedRepository` around `RemoteRepository` applies it. It logs
+  `Worker render N (<title>): K chunk(s); main-thread handling per chunk max X ms, total Y ms.` A lost worker
   or a crashed render surfaces as `Writer crash: …`; there is no main-thread
   fallback.
 - **Emulator worker bundle:** `chipbox-worker.js`, built by

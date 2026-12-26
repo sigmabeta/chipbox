@@ -162,8 +162,9 @@ sealed interface EmulatorWorkerResponse {
 
     /**
      * Worker render [render] is over: the track ended ([error] null) or failed with [error]
-     * ([crashed] when the render threw), after the emulator had produced [framesRendered] frames. [droppedFrames] and [silentFromFrame] are set when
-     * trailing silence was trimmed. The loudness figures are final.
+     * ([crashed] when the render threw), after the emulator had produced [framesRendered] frames.
+     * [droppedFrames] and [silentFromFrame] are set when trailing silence was trimmed. The loudness
+     * figures are final.
      */
     data class RenderEnd(
         override val id: Int,

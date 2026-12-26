@@ -25,9 +25,9 @@ searches made in this browser, with the library wrapper that applies them.
 | `SearchHistoryState.kt` | Payload: monotonic `nextId` + newest-first `SearchHistory` entries. `normalized()` de-dupes by query, caps at `MAX_ENTRIES` (10), and keeps ids monotonic. |
 | `StorageSearchHistoryRepository.kt` | Recent searches over the store: add (moves an existing query to the top, otherwise prepends), remove by id, clear. Browser-only — the server stores none of it. |
 | `LoopSearchState.kt` | Payload: `LoopSearchEntry(trackId, trackNumber, fileStamp, detectorVersion, detectedLengthMs?)`, one per track id, newest last. `normalized()` drops entries with a blank stamp or a meaningless value and keeps the newest `MAX_ENTRIES` (4,000). |
-| `StorageLoopSearchStore.kt` | The loop search results over the store: `save` (false when refused, by the entry's own rules or by storage) and `results()`, a flow of `LoopSearchResults`. |
+| `StorageLoopSearchStore.kt` | The loop search results over the store: `save(track, …)`, which the web app's player calls through its `LoopSearchStore` (false when refused, by the entry's own rules or by storage), and `results()`, a flow of `LoopSearchResults`. |
 | `LoopSearchResults.kt` | The saved results indexed by track id. `applyTo(track / game / artist)` covers nested tracks and returns its argument when nothing changes. |
-| `LoopSearchedRepository.kt` | A `Repository` around the server's: every read that returns tracks has the results applied, and `saveLoopSearch` saves to the store. Its flows stay open and emit again after a save, without a request, when it changed something in them. |
+| `LoopSearchedRepository.kt` | A `Repository` around the server's: every read that returns tracks has the results applied. It never writes them. Its flows stay open and emit again after a save, without a request, when it changed something in them. |
 | `PlayHistoryState.kt` | Payload: chronological `PlayHistoryEntry(trackId, gameId, artistIds, timeMs)` plays. `MAX_ENTRIES = 500`; `withPlay()` appends and `bounded()` keeps the newest plays by timestamp. |
 | `StoragePlaybackHistoryRepository.kt` | `PlaybackHistoryRepository` over the store: records plays, folds recently-played / most-played songs, games, and artists, and exposes played game ids. Field names match the old unversioned `WebPlay` array (v0). |
 | `PlaybackSessionState.kt` | Payload: at most one `SessionSnapshot` (queue, current track, position, shuffle, repeat). |
@@ -136,7 +136,8 @@ val favorites = StorageFavoritesRepository(storage, events)
 val playlists = StoragePlaylistsRepository(storage, events)
 val history = StoragePlaybackHistoryRepository(storage, events)
 val session = StoragePlaybackSessionStore(storage, events)
-val library = LoopSearchedRepository(serverRepository, StorageLoopSearchStore(storage, events))
+val loopSearches = StorageLoopSearchStore(storage, events) // one instance: the player saves to it
+val library = LoopSearchedRepository(serverRepository, loopSearches)
 
 // A screen observes the storage-backed flow directly:
 favorites.favoriteTrackIds().collect { ids -> /* resolve against the library; drop unknown ids */ }

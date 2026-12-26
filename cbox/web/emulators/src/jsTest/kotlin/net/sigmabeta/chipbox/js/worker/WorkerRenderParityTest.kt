@@ -304,14 +304,20 @@ class WorkerRenderParityTest {
     /** Plays a track that is searched for its loop, starting to read only once its cache file is written. */
     private suspend fun playSearching(emulator: Emulator, launcher: LiveRenderLauncher?, saves: Int): Outcome {
         val saved = mutableListOf<Long?>()
+        val savedTracks = mutableListOf<Track>()
         val fileSystem = MemoryFileSystem { 0L }
-        val store = LoopSearchStore { _, _, lengthMs -> saved.add(lengthMs) }
+        val store = LoopSearchStore { track, _, lengthMs ->
+            // The track as opened: not the render's copy, which has the search's budget as its length.
+            savedTracks.add(track)
+            saved.add(lengthMs)
+        }
         val source = factory(emulator, launcher, fileSystem, store).open(searchableTrack, byteArrayOf(1, 2, 3))
         withTimeout(DRAIN_TIMEOUT_MS) { while (!isWritten(fileSystem)) delay(1) }
         drain(source)
         val outcome = outcomeOf(source, fileSystem)
         withTimeout(DRAIN_TIMEOUT_MS) { while (saved.size < saves) delay(1) }
         assertEquals(saves, saved.size)
+        assertEquals(List(saves) { searchableTrack }, savedTracks)
         return Outcome(
             cacheFile = outcome.cacheFile,
             error = outcome.error,
@@ -429,7 +435,7 @@ class WorkerRenderParityTest {
     }
 
     private val searchableTrack: Track = trackOf(DEFAULT_LENGTH_MS)
-        .copy(fadeLengthMs = 6_000L, lengthSource = TrackLengthSource.DEFAULT, fileStamp = "10-20")
+        .copy(trackNumber = 3, fadeLengthMs = 6_000L, lengthSource = TrackLengthSource.DEFAULT, fileStamp = "10-20")
 
     private fun trackOf(lengthMs: Long) = parityTrack(lengthMs, extension = EXTENSION)
 

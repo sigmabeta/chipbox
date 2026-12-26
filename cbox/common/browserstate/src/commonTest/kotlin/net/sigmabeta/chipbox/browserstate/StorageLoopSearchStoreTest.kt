@@ -82,6 +82,30 @@ class StorageLoopSearchStoreTest {
     }
 
     @Test
+    fun `two songs of one file are saved and applied on their own`() = runTest {
+        val store = store()
+        val other = track.copy(id = 8L, trackNumber = 4)
+
+        assertTrue(store.save(track, detectorVersion = 2, detectedLengthMs = 97_000L))
+        assertSame(other, store.applyTo(other), "not searched yet")
+        assertTrue(store.save(other, detectorVersion = 2, detectedLengthMs = 50_000L))
+        assertEquals(97_000L, store.applyTo(track).trackLengthMs)
+        assertEquals(50_000L, store.applyTo(other).trackLengthMs)
+
+        assertTrue(store.save(other, detectorVersion = 3, detectedLengthMs = null))
+        assertEquals(97_000L, store.applyTo(track).trackLengthMs)
+        assertEquals(DEFAULT_LENGTH_MS, store.applyTo(other).trackLengthMs)
+
+        // A rebuilt library may give the two each other's id.
+        for (swapped in listOf(track.copy(id = 8L), other.copy(id = 7L))) assertSame(swapped, store.applyTo(swapped))
+    }
+
+    @Test
+    fun `a track without a file stamp is refused`() = runTest {
+        assertFalse(store().save(track.copy(fileStamp = ""), detectorVersion = 2, detectedLengthMs = 97_000L))
+    }
+
+    @Test
     fun `an entry that could match the wrong track or has no meaning is refused`() = runTest {
         val storage = FakeStorage()
         val refused = listOf(

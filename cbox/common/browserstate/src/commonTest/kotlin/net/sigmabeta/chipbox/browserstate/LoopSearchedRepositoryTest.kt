@@ -20,8 +20,6 @@ import net.sigmabeta.chipbox.repository.fake.FakeRepository
 import net.sigmabeta.sage.testing.FakeStorage
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertFailsWith
-import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -29,7 +27,8 @@ class LoopSearchedRepositoryTest {
 
     private val storage = FakeStorage()
     private val server = Server()
-    private val library = LoopSearchedRepository(server, StorageLoopSearchStore(storage, BrowserStateEvents()))
+    private val searches = StorageLoopSearchStore(storage, BrowserStateEvents())
+    private val library = LoopSearchedRepository(server, searches)
 
     @Test
     fun `every read has the saved length, also on nested tracks`() = runTest {
@@ -105,33 +104,24 @@ class LoopSearchedRepositoryTest {
     }
 
     @Test
-    fun `only a track that was opened can be saved, for the file it had then`() = runTest {
-        assertFalse(library.saveLoopSearch(7L, STAMP, 1, 97_000L), "never opened")
-        library.getTrack(7L)
-        assertFalse(library.saveLoopSearch(7L, "other", 1, 97_000L))
-        assertTrue(library.saveLoopSearch(7L, STAMP, 1, 97_000L))
+    fun `a result is not applied when the id became another song or file while the search ran`() = runTest {
+        val opened = checkNotNull(library.getTrack(7L))
+        val rebuilt = listOf(server.track.copy(trackNumber = 5), server.track.copy(fileStamp = "10-21"))
+        for (other in rebuilt) {
+            server.track = other
+            assertTrue(searches.save(opened, detectorVersion = 1, detectedLengthMs = 97_000L))
 
-        server.track = server.track.copy(fileStamp = "")
-        library.getTrack(7L)
-        assertFalse(library.saveLoopSearch(7L, "", 1, 97_000L), "a blank stamp says nothing about the file")
-        assertFailsWith<IllegalArgumentException> { library.saveLoopSearch(7L, STAMP, 0, 97_000L) }
-        assertFailsWith<IllegalArgumentException> { library.saveLoopSearch(7L, STAMP, 1, 0L) }
-    }
+            assertEquals(DEFAULT_LENGTH_MS, library.getTrack(7L)?.trackLengthMs)
+        }
 
-    @Test
-    fun `an id that became another song of the same file while the search ran is not saved`() = runTest {
-        library.getTrack(7L)
-        server.track = server.track.copy(trackNumber = 5)
-        library.getTrack(7L)
-
-        assertFalse(library.saveLoopSearch(7L, STAMP, 1, 97_000L))
-        assertEquals(DEFAULT_LENGTH_MS, library.getTrack(7L)?.trackLengthMs)
+        server.track = opened
+        assertEquals(97_000L, library.getTrack(7L)?.trackLengthMs, "the song that was searched")
     }
 
     /** Opens the track as the player does and saves a loop search of it. */
     private suspend fun search(): Boolean {
         val track = checkNotNull(library.getTrack(7L))
-        return library.saveLoopSearch(track.id, track.fileStamp, detectorVersion = 1, detectedLengthMs = 97_000L)
+        return searches.save(track, detectorVersion = 1, detectedLengthMs = 97_000L)
     }
 
     private fun <T> TestScope.open(read: Flow<Data<T>>): List<Data<T>> {

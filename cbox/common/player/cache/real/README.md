@@ -131,13 +131,15 @@ The in-process render and the web emulator worker share that decision through
 ## Loop search
 
 Off unless `RealPcmTrackSourceFactory` gets a `loopSearchStore`, as it does in every app
-(`RepositoryLoopSearchStore` in `:cbox:common:player:generator:real`). With one, and a launcher whose `searchesForLoops` is true:
+(`RepositoryLoopSearchStore` in `:cbox:common:player:generator:real` on Android and desktop,
+`StorageLoopSearchStore` in `:cbox:common:browserstate` on web). With one, and a launcher whose
+`searchesForLoops` is true:
 
 - A track with a made-up length (`Track.hasMadeUpLength`) that this detector version
   hasn't searched always misses the cache. Its render gets a budget of the detector's
   5 minutes, and the render (`InProcessCommittedRender`, or `ChunkedRender` in
-  the web app's emulator worker) feeds the committed audio to a `LoopDetector` and sends one `RenderStep.LoopSearched`. A track that ends or falls
-  silent first sends `NoLoop`.
+  the web app's emulator worker) feeds the committed audio to a `LoopDetector` and
+  sends one `RenderStep.LoopSearched`. A track that ends or falls silent first sends `NoLoop`.
 - The file is sealed at the length found (2:30 for no loop) plus the fade, or where the
   audio ends if that is earlier. The header holds that length and the loudness up to
   the last chunk that ends by there.

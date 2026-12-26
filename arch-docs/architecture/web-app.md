@@ -169,7 +169,8 @@ ordered by count then recency), so they survive a reload unchanged.
 **Loop searches.** A track whose length was made up is searched for its loop on
 first play, as on Android and desktop (`arch-docs/architecture/playback-system.md`).
 The server has no endpoint that takes the answer, so it stays in this browser and
-another browser searches again. `LoopSearchedRepository` around `RemoteRepository`
+another browser searches again. The player saves it to `StorageLoopSearchStore`, for
+the track as it was opened. `LoopSearchedRepository` around `RemoteRepository`
 applies the results to every read that returns tracks, and open lists follow a new
 one without a request. An entry counts only while the server's track has the same id,
 track number and file stamp; a track without a stamp is searched on every play.

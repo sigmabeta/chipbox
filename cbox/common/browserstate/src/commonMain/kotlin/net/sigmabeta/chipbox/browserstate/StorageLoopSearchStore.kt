@@ -2,6 +2,7 @@ package net.sigmabeta.chipbox.browserstate
 
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
+import net.sigmabeta.chipbox.models.Track
 import net.sigmabeta.sage.storage.common.Storage
 import kotlin.concurrent.Volatile
 
@@ -33,6 +34,15 @@ class StorageLoopSearchStore(
 
     /** The saved results, and again whenever they change. Every reader shares one parse of them. */
     fun results(): Flow<LoopSearchResults> = store.values().map(::resultsOf)
+
+    /**
+     * Saves what detector version [detectorVersion] found for [track] as it was when the search began: the
+     * length without the fade, or null for no loop. If the server's library was rebuilt meanwhile, the result
+     * still names the song and file that were searched, so it doesn't apply to whatever has the id now. False
+     * when the track has no file stamp or storage refused it.
+     */
+    suspend fun save(track: Track, detectorVersion: Int, detectedLengthMs: Long?): Boolean =
+        save(LoopSearchEntry(track.id, track.trackNumber, track.fileStamp, detectorVersion, detectedLengthMs))
 
     /** Saves [entry] over any other for its track id. False when it is not valid or storage refused it. */
     suspend fun save(entry: LoopSearchEntry): Boolean =
