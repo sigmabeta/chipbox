@@ -27,7 +27,7 @@ favorites, playlists, the bounded play history, and the playback-session store t
 | `StoragePlaybackHistoryRepository.kt` | `PlaybackHistoryRepository` over the store: records plays, folds recently-played / most-played songs, games, and artists, and exposes played game ids. Field names match the old unversioned `WebPlay` array (v0). |
 | `PlaybackSessionState.kt` | Payload: at most one `SessionSnapshot` (queue, current track, position, shuffle, repeat). |
 | `StoragePlaybackSessionStore.kt` | Shared `PlaybackSessionStore` contract over the store. `save`/`clear` are synchronous, non-throwing explicit writes (safe from a `pagehide` handler); `clear` leaves no resumable snapshot. Being explicit writes, they also replace a newer-schema blob — see the storage-contract bullet. |
-| `SessionSnapshotFiltering.kt` | `withKnownTracks(knownIds)` / `referencedTrackIds()`: pure pre-restore filtering that drops unknown track ids, remaps the current track by queue position, and returns null when nothing survives. |
+| `SessionSnapshotFiltering.kt` | `withKnownTracks(knownIds)` / `referencedTrackIds()`: pure pre-restore filtering that drops unknown track ids, keeps the place of the current track or remaps it by queue position, and returns null when nothing survives. |
 
 ## Storage contract
 
@@ -62,7 +62,7 @@ Every value is one JSON object at a stable key:
 - **Playback session** — `playback.session.snapshot`:
   ```json
   { "snapshot": { "type":"GAME", "contentId":7, "currentTrackId":42,
-                  "positionMs":42000, "shuffled":true, "repeatMode":"ALL",
+                  "currentPosition":2, "positionMs":42000, "shuffled":true, "repeatMode":"ALL",
                   "resolvedSetlist":[40,41,42], "modified":false } }
   ```
   At most one snapshot; `clear()` persists `{"snapshot":null}` so no reload can resurrect a

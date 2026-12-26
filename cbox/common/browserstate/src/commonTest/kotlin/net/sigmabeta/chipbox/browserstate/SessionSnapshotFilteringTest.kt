@@ -48,6 +48,28 @@ class SessionSnapshotFilteringTest {
     }
 
     @Test
+    fun `the place of the current track follows the tracks dropped before it`() {
+        val saved = session(queue = listOf(10L, 11L, 12L, 11L), current = 11L).copy(currentPosition = 3)
+
+        val filtered = saved.withKnownTracks(setOf(11L, 12L))!!
+
+        assertEquals(listOf(11L, 12L, 11L), filtered.resolvedSetlist)
+        assertEquals(11L, filtered.currentTrackId)
+        assertEquals(2, filtered.currentPosition)
+        assertEquals(saved, saved.withKnownTracks(setOf(10L, 11L, 12L)))
+    }
+
+    @Test
+    fun `an unknown current track is remapped from its own place and not that of its first copy`() {
+        val saved = session(queue = listOf(404L, 11L, 404L, 12L), current = 404L).copy(currentPosition = 2)
+
+        val filtered = saved.withKnownTracks(setOf(11L, 12L))!!
+
+        assertEquals(12L, filtered.currentTrackId)
+        assertEquals(1, filtered.currentPosition)
+    }
+
+    @Test
     fun `explicit setlists are filtered too`() {
         val saved = SessionSnapshot(
             type = SessionType.SETLIST,

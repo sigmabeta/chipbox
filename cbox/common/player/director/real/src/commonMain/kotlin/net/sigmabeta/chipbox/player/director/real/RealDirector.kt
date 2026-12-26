@@ -723,10 +723,7 @@ class RealDirector(
             return
         }
 
-        // A caller that names both a track and a position means the track: its list may have been
-        // read before the library changed, or be ordered differently.
-        val startingPosition = session.startingPosition?.takeIf { setlist.getOrNull(it) == firstTrackId }
-            ?: setlist.indexOf(firstTrackId)
+        val startingPosition = session.startingPositionOf(firstTrackId, setlist)
         commit(
             model.copy(
                 session = session,
@@ -743,6 +740,11 @@ class RealDirector(
         // manager isn't initialised until the generator's first setSampleRate lands.
         handOver(switchSpeaker)
     }
+
+    /** Where in [setlist] to start [trackId]. A caller that names both a track and a position means the
+     *  track: its list may have been read before the library changed, or be ordered differently. */
+    private fun Session.startingPositionOf(trackId: Long, setlist: List<Long>): Int =
+        startingPosition?.takeIf { setlist.getOrNull(it) == trackId } ?: setlist.indexOf(trackId)
 
     /** End a [start] that found nothing to play in an error. The outgoing session stays loaded, so
      *  play restarts its track. The error names no track: the outgoing one didn't cause it. */
@@ -813,8 +815,8 @@ class RealDirector(
             session.type == SessionType.SINGLE_TRACK -> session.contentId
             else -> null
         }
-        val startingPosition = setlist.indexOf(firstTrackId)
-        if (firstTrackId == null || startingPosition < 0) {
+        val startingPosition = firstTrackId?.let { session.startingPositionOf(it, setlist) } ?: -1
+        if (startingPosition < 0) {
             hatchet.w("restore: could not resolve a track to restore; ignoring.")
             return
         }

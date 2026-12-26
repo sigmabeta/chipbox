@@ -112,7 +112,13 @@ class RealPlaybackSessionPersister(
             // A snapshot the filter changed is worth writing back.
             if (restorable == snapshot) {
                 val setlist = session.explicitSetlist.orEmpty()
-                saved = snapshotOf(session, restorable.currentTrackId, restorable.positionMs, setlist)
+                saved = snapshotOf(
+                    session = session,
+                    trackId = restorable.currentTrackId,
+                    positionMs = restorable.positionMs,
+                    setlist = setlist,
+                    setlistPosition = session.startingPosition,
+                )
             }
             director.request(SessionRequest.Restore(session, restorable.positionMs))
         } catch (t: Throwable) {
@@ -134,12 +140,14 @@ class RealPlaybackSessionPersister(
             ) { session, playback, track, setlist ->
                 // Persistence only needs the track-id order; slot ids are in-memory identity that's
                 // re-minted on restore, so flatten the entries to their track ids here.
+                val setlistPosition = setlist.indexOfFirst { it.active }.takeIf { it >= 0 }
                 Snapshotable(
                     session = session,
                     state = playback.state,
                     positionMs = playback.position,
-                    trackId = setlist.firstOrNull { it.active }?.trackId ?: track?.id,
+                    trackId = setlistPosition?.let { setlist[it].trackId } ?: track?.id,
                     setlist = setlist.map { it.trackId },
+                    setlistPosition = setlistPosition,
                 )
             }
                 .collect { current ->
@@ -197,7 +205,9 @@ class RealPlaybackSessionPersister(
         val positionMs: Long,
         val trackId: Long?,
         val setlist: List<Long>,
+        val setlistPosition: Int?,
     ) {
-        fun toSnapshot(): SessionSnapshot? = session?.let { snapshotOf(it, trackId, positionMs, setlist) }
+        fun toSnapshot(): SessionSnapshot? =
+            session?.let { snapshotOf(it, trackId, positionMs, setlist, setlistPosition) }
     }
 }

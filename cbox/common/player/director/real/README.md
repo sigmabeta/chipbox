@@ -33,7 +33,7 @@ events that arrive while an earlier one is still under way, and seeks before a t
 `RealDirectorHandOverTest` covers leaving a track whose source is slow to close, and what the old render and output still
 report, and a source that never closes; `RealDirectorRenderAheadTest` covers failures and repeated tracks while the generator is a
 track ahead; `RealDirectorStallTest` covers how long a track may take to open; `RealDirectorSlowOutputTest` covers an output that is slow to start, or never does; `RealDirectorBlockedAudioTest` covers where play goes on after the browser blocked audio; `RealDirectorRestoreFailureTest` runs the real persister over the director for restored tracks that fail;
-`RealDirectorSetlistLoadTest` covers lists that fail, load slowly or are overtaken; `RealDirectorShuffleToggleTest`
+`RealDirectorRestorePlaceTest` does the same for a queue that holds the restored track twice; `RealDirectorSetlistLoadTest` covers lists that fail, load slowly or are overtaken; `RealDirectorShuffleToggleTest`
 covers the lists a shuffle toggle gives; `StallWatchdogTest` pins the watchdog's timing on virtual time.
 
 ## Why depend on this module
