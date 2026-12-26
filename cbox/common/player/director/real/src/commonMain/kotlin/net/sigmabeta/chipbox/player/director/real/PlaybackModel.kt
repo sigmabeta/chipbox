@@ -109,7 +109,7 @@ internal fun Model.audiblePosition(): Int? =
     setlistSlotIds?.indexOf(audibleSlotId)?.takeIf { it >= 0 } ?: session?.currentPosition
 
 /** This model with the queue back on the track being heard, given up on whatever was rendered ahead of
- *  it: for a stop, or a failure that isn't about the track ahead. */
+ *  it: for a stop, a failure that isn't about the track ahead, or a queue that goes on differently now. */
 internal fun Model.backToAudible(): Model =
     copy(session = session?.copy(currentPosition = audiblePosition()), slotsAhead = emptyList())
 

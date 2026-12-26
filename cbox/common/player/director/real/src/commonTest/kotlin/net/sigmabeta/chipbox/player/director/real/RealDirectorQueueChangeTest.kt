@@ -166,6 +166,28 @@ class RealDirectorQueueChangeTest {
         player.release()
     }
 
+    // ---- skips ----
+
+    @Test
+    fun `going to the next track just before the end plays its start once`() = runTest {
+        for (skip in listOf(SessionRequest.SkipForward, SessionRequest.PlayPosition(1))) {
+            val closing = CompletableDeferred<Unit>()
+            val player = playerAhead(setlistSession(listOf(1L, 2L)), next = 2L, closing = closing)
+
+            player.request(skip)
+            player.playOut()
+            assertEquals(listOf(1L to 4_096L, 1L to 6_144L), player.speaker.played, "while the source closes")
+
+            closing.complete(Unit)
+            runCurrent()
+            player.buffers.queue(trackId = 2L, frameIndex = 0L)
+            player.buffers.queue(trackId = 2L, frameIndex = 2_048L)
+            runCurrent()
+            assertEquals(listOf(2L to 0L, 2L to 2_048L), player.speaker.played.drop(2))
+            player.release()
+        }
+    }
+
     // ---- helpers ----
 
     /** Track 1 of [session] is being written to the output and has one more buffer queued, and after that
