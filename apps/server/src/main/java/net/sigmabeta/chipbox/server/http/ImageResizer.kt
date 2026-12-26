@@ -8,10 +8,11 @@ import javax.imageio.ImageIO
 
 /**
  * Decode-resize-encode helper for the image endpoints. Reuses the same `GridImageSize` bucket
- * set the JS client picks from (see [WebImageLoader]) — every client-side request lands on
- * one of those values, so we resize to exactly that max-dimension. The browser's HTTP cache
- * (`Cache-Control: max-age=86400`) means a given (image, size) pair only hits this code once
- * per day per client, so per-request cost is acceptable without a server-side cache layer.
+ * set the JS client picks from (SAGE's `buildWebImageLoader`, given `GridImageSize`) — every
+ * client-side request lands on one of those values, so we resize to exactly that max-dimension.
+ * The browser's HTTP cache (`Cache-Control: max-age=86400`) means a given (image, size) pair only
+ * hits this code once per day per client, so per-request cost is acceptable without a server-side
+ * cache layer.
  *
  * Output is always JPEG at quality 0.85 — small, broad-decoder support, fine for thumbnails.
  * The original format (PNG/GIF/etc.) on disk is preserved by the unresized passthrough; only
