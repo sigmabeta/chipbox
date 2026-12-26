@@ -53,7 +53,7 @@ class BaseGeneratorPlayLengthTest {
         rig.source.playLengthMs = 700L
 
         for (offset in listOf(0L, 500L, 700L, 899L)) {
-            assertEquals(offset, rig.generator.seekOrRestart(offset))
+            assertEquals(offset, rig.generator.seekOrRestart(offset, chosenLengthMs = 1_000L))
             assertEquals(offset, rig.source.cursor)
         }
         rig.generator.release()
@@ -63,14 +63,43 @@ class BaseGeneratorPlayLengthTest {
     fun `an offset past the end the track has by now starts it over`() = runTest {
         val rig = Rig(this)
         rig.start()
-        assertEquals(1_100L, rig.generator.seekOrRestart(1_100L))
+        assertEquals(950L, rig.generator.seekOrRestart(950L, chosenLengthMs = 1_000L))
         rig.source.playLengthMs = 700L
 
-        assertEquals(0L, rig.generator.seekOrRestart(1_100L))
+        assertEquals(0L, rig.generator.seekOrRestart(950L, chosenLengthMs = 1_000L))
         rig.takeBuffer()
         rig.takeBuffer()
 
         assertEquals(listOf(0L, 4L), rig.sent.takeLast(2).map { it.frameIndex })
+        rig.generator.release()
+    }
+
+    @Test
+    fun `an offset that is past the end for another reason stays there`() = runTest {
+        val rig = Rig(this)
+        rig.start()
+
+        // The length is the same, but the audio ends before it.
+        rig.source.audioEndMs = 800L
+        assertEquals(900L, rig.generator.seekOrRestart(900L, chosenLengthMs = 1_000L))
+
+        rig.source.playLengthMs = 700L
+        assertEquals(1_000L, rig.generator.seekOrRestart(1_000L, chosenLengthMs = 1_000L), "the end shown then")
+        assertEquals(950L, rig.generator.seekOrRestart(950L, chosenLengthMs = null), "nothing was shown")
+        assertEquals(950L, rig.generator.seekOrRestart(950L, chosenLengthMs = 700L), "it was as short then")
+        assertEquals(true, rig.generator.seek(950L))
+        assertEquals(950L, rig.source.cursor)
+        rig.generator.release()
+    }
+
+    @Test
+    fun `a position that was reached starts the track over when that is over there`() = runTest {
+        val rig = Rig(this)
+        rig.start()
+        rig.source.playLengthMs = 700L
+
+        assertEquals(899L, rig.generator.seekOrRestart(899L, Generator.REACHED_POSITION))
+        assertEquals(0L, rig.generator.seekOrRestart(1_100L, Generator.REACHED_POSITION))
         rig.generator.release()
     }
 
@@ -81,8 +110,8 @@ class BaseGeneratorPlayLengthTest {
         rig.generator.seek(5_000L)
         rig.takeBuffer()
 
-        assertNull(rig.generator.seekOrRestart(500L))
-        assertNull(rig.generator.seekOrRestart(5_000L))
+        assertNull(rig.generator.seekOrRestart(500L, chosenLengthMs = 1_000L))
+        assertNull(rig.generator.seekOrRestart(5_000L, Generator.REACHED_POSITION))
         rig.generator.release()
     }
 
@@ -128,9 +157,11 @@ class BaseGeneratorPlayLengthTest {
             private set
         var duringNextRead: (() -> Unit)? = null
         override var playLengthMs: Long? = null
+        var audioEndMs = Long.MAX_VALUE
         override val sampleRate = 1_000
         override val totalFrames: Long? = null
-        private val endFrame get() = (playLengthMs ?: TRACK.trackLengthMs) + TRACK.fadeLengthMs
+        private val endFrame
+            get() = minOf(audioEndMs, (playLengthMs ?: TRACK.trackLengthMs) + TRACK.fadeLengthMs)
         override val isOver get() = cursor >= endFrame
 
         override suspend fun readFrames(buffer: ShortArray): Int {

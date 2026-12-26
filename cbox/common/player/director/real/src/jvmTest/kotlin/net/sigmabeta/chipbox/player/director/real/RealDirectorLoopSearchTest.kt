@@ -1,10 +1,12 @@
 package net.sigmabeta.chipbox.player.director.real
 
+import java.io.IOException
 import kotlin.math.abs
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.milliseconds
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
@@ -225,6 +227,115 @@ class RealDirectorLoopSearchTest {
         rig.release()
     }
 
+    // ---- the end, and past it ----
+
+    @Test
+    fun `a seek into silence that was cut off the end goes on in the next track`() = runTest {
+        // Shown as 10 s, but there is audio for 8 s only, and the length never changes.
+        for (paused in listOf(false, true)) {
+            val rig = ScriptedRig(silentSeconds = 2)
+            rig.playWithAudio(untilSecond = 30, 2L, 1L)
+            rig.run(3.s)
+            assertEquals(2L to 10_000L, rig.shown.last())
+
+            if (paused) rig.request(SessionRequest.Pause)
+            rig.seek(9.s)
+            if (paused) rig.request(SessionRequest.Play)
+            rig.run(1.s)
+
+            rig.harness.assertPlays(1L)
+            rig.release()
+        }
+    }
+
+    @Test
+    fun `a paused seek to the shown end goes on in the next track also when the end moved`() = runTest {
+        val rig = ScriptedRig()
+        rig.playWithAudio(untilSecond = 30, 1L, 2L)
+        rig.run(5.s)
+        rig.request(SessionRequest.Pause)
+        rig.seek(150.s)
+        rig.answer(LOOP_OF_46_S, untilSecond = 60)
+        rig.run(1.s)
+        rig.request(SessionRequest.Play)
+        rig.run(1.s)
+
+        rig.harness.assertPlays(2L)
+        rig.release()
+    }
+
+    @Test
+    fun `a new seek in a restored session goes by the length shown`() = runTest {
+        for ((target, next) in listOf(150.s to 2L, 120.s to 1L)) {
+            val rig = ScriptedRig()
+            rig.renderAudio(untilSecond = 30)
+            rig.request(SessionRequest.Restore(setlistSession(listOf(1L, 2L)), positionMs = 5_000L))
+            rig.run(1.s)
+            assertEquals(1L to DEFAULT_LENGTH_MS, rig.shown.last())
+            rig.seek(target)
+            rig.answer(LOOP_OF_46_S, untilSecond = 60)
+            rig.run(1.s)
+            rig.request(SessionRequest.Play)
+            rig.run(1.s)
+
+            rig.harness.assertPlays(next)
+            rig.release()
+        }
+    }
+
+    @Test
+    fun `a seek to the shown end keeps its meaning when the track first fails to load`() = runTest {
+        // To the end of the fade, to the end, and before the end.
+        for ((target, expected) in listOf(
+            156.s to PlayerState.STOPPED,
+            150.s to PlayerState.STOPPED,
+            120.s to PlayerState.PLAYING,
+        )) {
+            val rig = ScriptedRig()
+            val opening = CompletableDeferred<Unit>()
+            rig.beforeOpen { opening.await() }
+            rig.playWithAudio(untilSecond = 30, 1L)
+            assertEquals(1L to DEFAULT_LENGTH_MS, rig.shown.last())
+            rig.seek(target)
+            opening.completeExceptionally(IOException("not there"))
+            rig.run(1.s)
+            assertEquals(PlayerState.ERROR, rig.harness.state())
+
+            rig.beforeOpen { }
+            rig.libraryLength(46_000L)
+            rig.request(SessionRequest.Play)
+            rig.run(1.s)
+
+            assertEquals(expected, rig.harness.state(), "$target")
+            // A seek right after a load drops what the generator queued before the speaker was sought.
+            if (expected == PlayerState.PLAYING) assertTrue(rig.speaker.played.first().startMs <= 500L)
+            rig.release()
+        }
+    }
+
+    @Test
+    fun `a seek while playing past an end that isn't shown yet starts the track over`() = runTest {
+        for ((target, next) in listOf(100.s to 1L, 150.s to 2L)) {
+            val rig = ScriptedRig()
+            rig.playWithAudio(untilSecond = 30, 1L, 2L)
+            rig.run(10.s)
+            rig.answer(LOOP_OF_46_S, untilSecond = 60)
+            rig.run(0.s)
+            assertEquals(1L to DEFAULT_LENGTH_MS, rig.shown.last())
+            rig.speaker.played.clear()
+
+            rig.seek(target)
+            rig.run(1.s)
+
+            rig.harness.assertPlays(next)
+            if (next == 1L) {
+                assertEquals(0L, rig.speaker.played.first().startMs)
+                assertEquals(1L to 46_000L, rig.shown.last())
+            }
+            rig.release()
+        }
+    }
+
     // ---- a length that was found before ----
 
     @Test
@@ -286,8 +397,14 @@ class RealDirectorLoopSearchTest {
         val speaker get() = rig.speaker
         val harness get() = rig.harness
 
+        fun beforeOpen(block: suspend () -> Unit) {
+            rig.beforeOpen = block
+        }
+
+        fun renderAudio(untilSecond: Int) = launcher.first.audio(untilSecond)
+
         fun playWithAudio(untilSecond: Int, vararg ids: Long = longArrayOf(1L)) {
-            launcher.first.audio(untilSecond)
+            renderAudio(untilSecond)
             rig.play(*ids)
         }
 
@@ -329,7 +446,8 @@ class RealDirectorLoopSearchTest {
         }
     }
 
-    private fun TestScope.ScriptedRig() = ScriptedRig(this, ScriptedLauncher())
+    private fun TestScope.ScriptedRig(silentSeconds: Int = 0) =
+        ScriptedRig(this, ScriptedLauncher(silentSeconds = silentSeconds))
 
     private suspend fun DirectorHarness.assertPlays(trackId: Long) {
         assertEquals(PlayerState.PLAYING, state())

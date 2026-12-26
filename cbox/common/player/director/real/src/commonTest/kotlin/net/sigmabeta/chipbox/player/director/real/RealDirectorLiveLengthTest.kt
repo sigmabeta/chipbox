@@ -13,6 +13,7 @@ import net.sigmabeta.chipbox.player.director.PlayerState
 import net.sigmabeta.chipbox.player.director.SessionRequest
 import net.sigmabeta.chipbox.player.generator.Generator
 import net.sigmabeta.chipbox.player.generator.GeneratorEvent
+import net.sigmabeta.chipbox.player.speaker.SpeakerErrorCause
 import net.sigmabeta.chipbox.player.speaker.SpeakerEvent
 
 /** The shown track has the length of the play being heard, which can change while it plays. */
@@ -184,7 +185,7 @@ class RealDirectorLiveLengthTest {
     fun `a restored offset past the end starts the track from its beginning`() = runTest {
         for (playFirst in listOf(false, true)) {
             val harness = DirectorHarness(this)
-            harness.generator.trackEndMs = FOUND_MS
+            harness.shortenTo(FOUND_MS)
             harness.request(SessionRequest.Restore(setlistSession(listOf(1L, 2L)), positionMs = 100_000L))
             if (playFirst) harness.request(SessionRequest.Play)
             harness.load(1L)
@@ -205,7 +206,7 @@ class RealDirectorLiveLengthTest {
         val (harness) = playing(1L, 2L)
         harness.request(SessionRequest.Pause)
         harness.request(SessionRequest.Seek(LIBRARY_MS - 1L))
-        harness.generator.trackEndMs = FOUND_MS
+        harness.shortenTo(FOUND_MS)
         harness.request(SessionRequest.Play)
 
         assertEquals(listOf(0L), harness.generator.seekCalls)
@@ -237,7 +238,7 @@ class RealDirectorLiveLengthTest {
             if (paused) harness.request(SessionRequest.Play)
 
             // The library has the new length by now, and so has the source that is opened.
-            harness.generator.trackEndMs = FOUND_MS
+            harness.shortenTo(FOUND_MS)
             harness.load(1L)
 
             assertEquals(listOf(0L), harness.generator.seekCalls, "paused $paused")
@@ -245,6 +246,82 @@ class RealDirectorLiveLengthTest {
             harness.release()
         }
     }
+
+    @Test
+    fun `a position the browser blocked starts the track over only if that got shorter`() = runTest {
+        // Heard at 50 s, or sought to that but not heard yet.
+        for ((isShorter, expected) in listOf(true to 0L, false to 50_000L)) {
+            for (isHeard in listOf(true, false)) {
+                val (harness) = playing(1L, 2L)
+                if (isHeard) harness.hear(1L, LIBRARY_MS) else harness.request(SessionRequest.Seek(50_000L))
+                harness.block(atMs = 50_000L)
+                harness.generator.seekCalls.clear()
+                if (isShorter) harness.shortenTo(FOUND_MS) else harness.generator.trackEndMs = FOUND_MS
+                harness.request(SessionRequest.Play)
+                harness.load(1L)
+
+                assertEquals(listOf(expected), harness.generator.seekCalls, "shorter $isShorter, heard $isHeard")
+                harness.release()
+            }
+        }
+    }
+
+    @Test
+    fun `a seek to the shown end that the browser blocked is still that`() = runTest {
+        val (harness) = playing(1L, 2L)
+        harness.request(SessionRequest.Seek(LIBRARY_MS))
+        harness.block(atMs = 0L)
+        harness.generator.seekCalls.clear()
+        harness.shortenTo(FOUND_MS)
+        harness.request(SessionRequest.Play)
+        harness.load(1L)
+
+        assertEquals(listOf(LIBRARY_MS), harness.generator.seekCalls)
+        harness.release()
+    }
+
+    @Test
+    fun `a saved position starts a shorter track over also when that first failed after the seek`() = runTest {
+        val harness = DirectorHarness(this)
+        harness.request(SessionRequest.Restore(setlistSession(listOf(1L, 2L)), positionMs = 50_000L))
+        harness.load(1L)
+        harness.request(SessionRequest.Play)
+        harness.emit(GeneratorEvent.Error("Render failed."))
+        assertEquals(PlayerState.ERROR, harness.state())
+        harness.generator.seekCalls.clear()
+        harness.shortenTo(FOUND_MS)
+        harness.request(SessionRequest.Play)
+        harness.load(1L)
+
+        assertEquals(listOf(0L), harness.generator.seekCalls)
+        harness.release()
+    }
+
+    @Test
+    fun `a saved position in the fade that the browser blocked still counts as reached`() = runTest {
+        val harness = DirectorHarness(this)
+        val inFadeMs = LIBRARY_MS + 1_000L
+        harness.request(SessionRequest.Restore(setlistSession(listOf(1L, 2L)), positionMs = inFadeMs))
+        harness.load(1L)
+        harness.request(SessionRequest.Play)
+        harness.block(atMs = 0L)
+        assertEquals(listOf(inFadeMs), harness.generator.seekCalls)
+        harness.shortenTo(FOUND_MS)
+        harness.request(SessionRequest.Play)
+        harness.load(1L)
+
+        assertEquals(listOf(inFadeMs, 0L), harness.generator.seekCalls)
+        harness.release()
+    }
+
+    /** Every track is [lengthMs] long by now. */
+    private fun DirectorHarness.shortenTo(lengthMs: Long) {
+        generator.trackLengthMs = lengthMs
+        generator.trackEndMs = lengthMs
+    }
+
+    private suspend fun DirectorHarness.block(atMs: Long) =
+        emit(SpeakerEvent.Error("Audio output stalled", SpeakerErrorCause.Blocked(atMs)))
 
     private suspend fun DirectorHarness.hear(trackId: Long, lengthMs: Long) =
         emit(SpeakerEvent.Playing(1_000L, trackId, lengthMs))

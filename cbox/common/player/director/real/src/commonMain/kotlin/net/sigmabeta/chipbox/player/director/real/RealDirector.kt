@@ -165,10 +165,11 @@ class RealDirector(
         /** [pendingResumeMs] is only where the track was when the browser blocked audio, not a place the
          *  user chose, so picking the track again starts it over. */
         val isOffsetFromBlock: Boolean = false,
-        /** [pendingResumeMs] is a seek to the end of the track as it was shown then, or past it, which goes on
-         *  in the next one. Any other offset past the end is from when the track was longer, and starts it
-         *  from its beginning. */
-        val isOffsetPastEnd: Boolean = false,
+        /** The length, without the fade, that the track was shown with when [pendingResumeMs] was chosen, or
+         *  [unheardFromMs] once it has been sought to. It tells an offset that is past the end only because the
+         *  track got shorter ([Generator.seekOrRestart]). [Generator.REACHED_POSITION] for the saved position
+         *  of a restored session, null when the track wasn't shown. */
+        val offsetLengthMs: Long? = null,
         /** Play from [pendingResumeMs] as soon as the track has loaded. While it's false, an offset
          *  means "loaded, paused, waiting for the user to press play", and the track loads into
          *  PAUSED. */
@@ -864,7 +865,11 @@ class RealDirector(
                 consecutiveFailures = 0,
             )
                 .cutTo(startingPosition)
-                .copy(pendingResumeMs = positionMs.coerceAtLeast(0L), restored = true)
+                .copy(
+                    pendingResumeMs = positionMs.coerceAtLeast(0L),
+                    offsetLengthMs = Generator.REACHED_POSITION,
+                    restored = true,
+                )
                 // Not STOPPED any more, where it was: that means there is nothing to come back to.
                 .inState(PlayerState.IDLE),
         )
@@ -952,7 +957,7 @@ class RealDirector(
             // any audio is heard, resuming and seeking in one step.
             resumeMs != null -> {
                 commit(resumed.soughtTo(resumeMs).inState(PlayerState.PLAYING))
-                if (!seekToOffset(resumeMs)) reloadAudibleTrack(resumeMs)
+                seekOrReload(resumeMs)
                 armStallWatchdog()
             }
 
@@ -979,7 +984,7 @@ class RealDirector(
      *  already, without the director having got to that: then it is loaded again, and its end is dropped
      *  as the old render's. */
     private suspend fun seekOrReload(positionMs: Long) {
-        if (generator.seek(positionMs)) seekSpeaker() else reloadAudibleTrack(positionMs)
+        if (!seekToOffset(positionMs)) reloadAudibleTrack(positionMs)
     }
 
     /** Seek to [positionMs] in a track that was only just loaded for that. If it is so short that it has
@@ -988,28 +993,17 @@ class RealDirector(
         if (!seekToOffset(positionMs)) seekSpeaker()
     }
 
-    /** Seek to an [offsetMs] that waited until now, or to the start of the track if that has become too short
-     *  for it. False, with nothing done, when the track was already found to be over. */
+    /** Seek to [offsetMs], or to the start of the track if that has become too short for it since the offset
+     *  was chosen ([Model.offsetLengthMs]). False, without the speaker being sought, when the track was already
+     *  found to be over. */
     private suspend fun seekToOffset(offsetMs: Long): Boolean {
-        val startMs = when {
-            !model.isOffsetPastEnd -> generator.seekOrRestart(offsetMs)
-            generator.seek(offsetMs) -> offsetMs
-            else -> null
-        }
-        if (startMs == null) return false
+        val startMs = generator.seekOrRestart(offsetMs, model.offsetLengthMs) ?: return false
         if (startMs != offsetMs) {
             hatchet.i("The track is over before ${offsetMs}ms by now; starting it from its beginning.")
             commit(model.copy(unheardFromMs = startMs))
         }
         seekSpeaker()
         return true
-    }
-
-    /** Whether [offsetMs] is the end of the track being heard, as it is shown, or past it. A restored offset was
-     *  chosen before the track was shown. */
-    private fun isPastShownEnd(offsetMs: Long): Boolean {
-        val shown = model.shownTrack?.takeIf { it.id == audibleTrackId(model) && !model.restored } ?: return false
-        return offsetMs >= shown.trackLengthMs + shown.fadeLengthMs
     }
 
     /** Drain what was produced before the generator's seek, and start the consume loop. */
@@ -1045,6 +1039,7 @@ class RealDirector(
                 // This is the play that an offset waits for.
                 pendingResumeMs = offset,
                 isOffsetFromBlock = model.isOffsetFromBlock,
+                offsetLengthMs = model.offsetLengthMs,
                 resumeWhenLoaded = offset != null,
                 restored = model.restored,
             ),
@@ -1172,7 +1167,10 @@ class RealDirector(
         when {
             model.startStage == StartStage.RESOLVING -> Unit
 
-            model.isGeneratorPastAudible() -> reloadAudibleTrack(offset)
+            model.isGeneratorPastAudible() -> {
+                commit(model.copy(offsetLengthMs = model.shownLengthMs()))
+                reloadAudibleTrack(offset)
+            }
 
             // Seeking while paused must not resume playback, and before the track has loaded, or when
             // it failed to, there is nothing to seek in. Keep the target for when there is, or for the
@@ -1182,7 +1180,7 @@ class RealDirector(
                     model.copy(
                         pendingResumeMs = offset,
                         isOffsetFromBlock = false,
-                        isOffsetPastEnd = isPastShownEnd(offset),
+                        offsetLengthMs = model.shownLengthMs(),
                         resumeWhenLoaded = !model.isHeld(),
                     ),
                 )
@@ -1192,25 +1190,25 @@ class RealDirector(
             !isLoading -> commit(model.copy(unheardFromMs = 0L))
 
             else -> {
-                commit(model.soughtTo(offset))
+                commit(model.soughtTo(offset).copy(offsetLengthMs = model.shownLengthMs()))
                 seekOrReload(offset)
             }
         }
     }
 
-    /** Load the track being heard again, to continue it from [positionMs]. A paused session stays
+    /** Load the track being heard again, to continue it from [positionMs], which was chosen at
+     *  [Model.offsetLengthMs]. A paused session stays
      *  paused; otherwise the speaker is silent until the track can be played from there. */
     private suspend fun reloadAudibleTrack(positionMs: Long) {
         val position = model.audiblePosition() ?: return
         val isPaused = model.playback.state == PlayerState.PAUSED
-        val isPastEnd = isPastShownEnd(positionMs)
         cancelStallWatchdog()
         if (!isPaused) speaker.pause()
         commit(
             model.cutTo(position)
                 .copy(
                     pendingResumeMs = positionMs,
-                    isOffsetPastEnd = isPastEnd,
+                    offsetLengthMs = model.offsetLengthMs,
                     resumeWhenLoaded = !isPaused,
                     restored = model.restored,
                 )

@@ -58,7 +58,11 @@ internal fun Model.isGeneratorPastAudible(): Boolean = playback.state.hasActiveA
 
 internal fun Model.inState(state: PlayerState): Model = copy(playback = playback.copy(state = state))
 
-/** This model with its pending offset, if any, used up by a seek to [positionMs]. */
+/** The length that the track being heard is shown with, or null when it isn't shown yet. */
+internal fun Model.shownLengthMs(): Long? = shownTrack?.takeIf { it.id == audibleTrackId(this) }?.trackLengthMs
+
+/** This model with its pending offset, if any, used up by a seek to [positionMs]. What is known of the offset
+ *  stays: the track can still have to be loaded again for it, until it is heard. */
 internal fun Model.soughtTo(positionMs: Long): Model =
     copy(
         pendingResumeMs = null,
@@ -82,7 +86,7 @@ internal fun Model.cutTo(position: Int): Model = copy(
     startStage = StartStage.LOADING,
     pendingResumeMs = null,
     isOffsetFromBlock = false,
-    isOffsetPastEnd = false,
+    offsetLengthMs = null,
     resumeWhenLoaded = false,
     restored = false,
     sourceLoaded = false,

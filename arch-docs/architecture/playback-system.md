@@ -109,7 +109,7 @@ when the session ends on it without that. The speaker reports a `TrackChange` al
 same track starts over, so two copies in a row are told apart. A seek that comes after the generator
 found the track over, but before the director handled its `TrackChange`, loads the track again at the new
 position: `Generator.seek` says so by returning false. A seek past the end of a track goes
-on in the next one (an offset that waited while the track got shorter doesn't; see "A length that
+on in the next one (unless the track got shorter since that place was chosen; see "A length that
 changes while the track plays"), and past the end of the last ends in `STOPPED`: the speaker says only once that
 it has run dry (`Model.isSpeakerDry`), which can be before the generator says it is done. As a last resort, `ENDING` also ends 15 s
 after the speaker last reported anything.
@@ -299,10 +299,13 @@ listener with the audio:
    too, since the library may have the new one while this play ends at the old. The heard length is
    forgotten when another play starts.
 
-An offset that waited (a restored session, a seek while paused or while the track was loaded again) can lie past
-the end by the time it is used. `Generator.seekOrRestart` then starts the track from its beginning, where
-it would otherwise end at once and skip. A seek to the end that was shown when it was made still goes on
-in the next track.
+A place in the track can lie past the end by the time it is sought to: it waited (a restored session, a
+seek while paused or loading), or the new length wasn't shown yet. The director keeps the length that was
+shown when the place was chosen (`Model.offsetLengthMs`), and `Generator.seekOrRestart` starts the
+track from its beginning only if the place was before that end and the track is shorter now. So a seek to the shown
+end, without the fade, goes on in the next track, as does one into silence that was cut off the end of the audio:
+the length is still the same then. A session's saved position counts as reached, and starts the track over
+whenever that is over there. A seek made before the track was shown never does.
 
 An answer that comes too late for the play counts from the next one.
 

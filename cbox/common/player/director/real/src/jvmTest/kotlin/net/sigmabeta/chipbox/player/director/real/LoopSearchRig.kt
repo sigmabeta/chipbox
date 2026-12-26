@@ -76,11 +76,14 @@ internal class LoopSearchRig(
     /** What was saved for track 1, in order. */
     val saves = mutableListOf<Long?>()
 
+    /** Runs before a track's file is read, and can fail that. */
+    var beforeOpen: suspend () -> Unit = {}
+
     val speaker = TimedSpeaker(buffers, dispatcher)
 
     private val generator = RealGenerator(
         repository = library,
-        contentSourceRegistry = ContentSourceRegistry(setOf(PathAsContent)),
+        contentSourceRegistry = ContentSourceRegistry(setOf(PathAsContent { beforeOpen() })),
         bufferManager = buffers,
         emulators = listOf(core),
         stagingDir = workDir.toOkioPath() / "staging",
@@ -181,15 +184,19 @@ internal class TimedSpeaker(
     }
 }
 
-/** Renders track 1 as [first] says, and every other track, or a later render, whole. */
-internal class ScriptedLauncher(val first: ScriptedRender = ScriptedRender()) : LiveRenderLauncher {
+/** Renders track 1 as [first] says, and every other track, or a later render, whole but for the last
+ *  [silentSeconds], which are silent and so not rendered. */
+internal class ScriptedLauncher(
+    val first: ScriptedRender = ScriptedRender(),
+    private val silentSeconds: Int = 0,
+) : LiveRenderLauncher {
     override val searchesForLoops = true
 
     override suspend fun prepare(emulator: Emulator) = Unit
 
     override suspend fun start(emulator: Emulator, track: Track, stagedFile: Path, stagingTrackDir: Path) =
         ScriptedRender().apply {
-            audio(untilSecond = ((track.trackLengthMs + track.fadeLengthMs) / 1_000L).toInt())
+            audio(untilSecond = ((track.trackLengthMs + track.fadeLengthMs) / 1_000L).toInt() - silentSeconds)
             send(RenderStep.Finished(Double.NaN, Double.NEGATIVE_INFINITY))
         }
 
@@ -310,9 +317,12 @@ internal abstract class TestCore : Emulator() {
     override fun getSampleRateInternal() = RATE
 }
 
-private object PathAsContent : ContentSource {
+private class PathAsContent(private val beforeOpen: suspend () -> Unit) : ContentSource {
     override val sourceId = "test"
-    override suspend fun openBytes(identifier: String) = identifier.encodeToByteArray()
+    override suspend fun openBytes(identifier: String): ByteArray {
+        beforeOpen()
+        return identifier.encodeToByteArray()
+    }
 }
 
 internal val Int.s: Duration get() = seconds

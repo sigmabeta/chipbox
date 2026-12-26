@@ -38,6 +38,9 @@ class FakeGenerator : Generator {
     /** Where every track is over, for [seekOrRestart]. Null: nowhere. */
     var trackEndMs: Long? = null
 
+    /** How long every track is by now, for [seekOrRestart]. Its audio can end before that. */
+    var trackLengthMs: Long = Long.MAX_VALUE
+
     private var hasEnded = false
 
     /** Push [event] into the events flow that the Director subscribes to in its `init`. After a
@@ -69,9 +72,11 @@ class FakeGenerator : Generator {
         seekCalls += positionMs
         return !hasEnded
     }
-    override suspend fun seekOrRestart(positionMs: Long): Long? {
-        val end = trackEndMs
-        val target = if (end != null && positionMs >= end) 0L else positionMs
+
+    override suspend fun seekOrRestart(positionMs: Long, chosenLengthMs: Long?): Long? {
+        val isOver = trackEndMs.let { it != null && positionMs >= it }
+        val isShorter = chosenLengthMs != null && positionMs < chosenLengthMs && trackLengthMs < chosenLengthMs
+        val target = if (isOver && isShorter) 0L else positionMs
         return target.takeIf { seek(target) }
     }
 }

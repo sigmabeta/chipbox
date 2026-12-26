@@ -568,6 +568,7 @@ internal class PlaybackReducer(private val hatchet: Hatchet) {
             pendingResumeMs = (unheardFromMs ?: cause.positionMs).takeIf { it > 0L },
             // The place a restored session was left at is the user's, until it is heard.
             isOffsetFromBlock = !restored,
+            offsetLengthMs = if (unheardFromMs == null) shownLengthMs() else offsetLengthMs,
         )
     }
 

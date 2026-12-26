@@ -197,18 +197,15 @@ abstract class BaseGenerator(
      * draining the queue and flushing the speaker so the seek isn't preceded by stale frames.
      * False when the track was already found to be over ([findEnd]).
      */
-    override suspend fun seek(positionMs: Long): Boolean = seekTo(positionMs, restartPastEnd = false) != null
+    override suspend fun seek(positionMs: Long): Boolean = seekOrRestart(positionMs, chosenLengthMs = null) != null
 
-    override suspend fun seekOrRestart(positionMs: Long): Long? = seekTo(positionMs, restartPastEnd = true)
-
-    /** Returns the position sought to, or null when the track was already found to be over. */
-    private suspend fun seekTo(positionMs: Long, restartPastEnd: Boolean): Long? = seekLock.withLock {
+    override suspend fun seekOrRestart(positionMs: Long, chosenLengthMs: Long?): Long? = seekLock.withLock {
         val source = currentSource ?: return positionMs
         val rate = sampleRate ?: return positionMs
         val targetFrame = (positionMs * rate / MILLIS_PER_SECOND).coerceAtLeast(0L)
         source.seek(targetFrame)
         // Asked only now: with its cursor there, the source can't become shorter than that any more.
-        val isRestart = restartPastEnd && !hasEnded && source.isOver
+        val isRestart = !hasEnded && source.isOver && source.isShorterThan(chosenLengthMs, positionMs)
         if (isRestart) source.seek(0L)
         framesPlayed = if (isRestart) 0 else targetFrame.toInt()
         seeks++
@@ -218,6 +215,13 @@ abstract class BaseGenerator(
             isRestart -> 0L
             else -> positionMs
         }
+    }
+
+    /** Whether [positionMs] was before the end when it was chosen, in a track of [chosenLengthMs], and this
+     *  source plays less than that. */
+    private fun PcmTrackSource.isShorterThan(chosenLengthMs: Long?, positionMs: Long): Boolean {
+        val lengthMs = playLengthMs ?: currentTrack?.trackLengthMs
+        return chosenLengthMs != null && lengthMs != null && positionMs < chosenLengthMs && lengthMs < chosenLengthMs
     }
 
     /** Whether the current track is over. Once it is, no [seek] can bring it back. */
