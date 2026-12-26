@@ -367,7 +367,8 @@ class WebAudioSpeaker(
                 withTimeoutOrNull(INIT_TIMEOUT_MS) {
                     if (workletPort == null) {
                         ctx.audioWorklet.addModule(WORKLET_URL).await("AudioWorklet.addModule")
-                        val node = AudioWorkletNode(ctx, "chipbox-audio")
+                        // Without a count, a node with nothing connected to its input has one output channel.
+                        val node = AudioWorkletNode(ctx, "chipbox-audio", js("({ outputChannelCount: [2] })"))
                         node.connect(ctx.destination)
                         node.port.onmessage = ::onWorkletMessage
                         workletNode = node
@@ -577,7 +578,7 @@ private external class AudioWorklet {
     fun addModule(moduleUrl: String): Promise<Unit>
 }
 
-private external class AudioWorkletNode(context: AudioContext, name: String) {
+private external class AudioWorkletNode(context: AudioContext, name: String, options: dynamic) {
     val port: MessagePort
     fun connect(destination: AudioDestinationNode)
     fun disconnect()
