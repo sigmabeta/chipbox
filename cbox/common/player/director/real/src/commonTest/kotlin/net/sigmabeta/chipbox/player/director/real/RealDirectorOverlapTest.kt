@@ -172,7 +172,9 @@ class RealDirectorOverlapTest {
 
     @Test
     fun `a shuffle toggle while the next track loads ahead keeps the one being heard highlighted`() = runTest {
-        val harness = DirectorHarness(this)
+        // Track 2 is too short for the shuffled list, so whatever the order, it doesn't follow track 1.
+        val library = ScriptedLibrary((1L..5L).map { trackOf(it, if (it == 2L) 5_000L else 60_000L) })
+        val harness = DirectorHarness(this, library)
         harness.request(SessionRequest.Start(listSession(SessionType.GAME)))
         harness.load(1L)
         harness.emit(SpeakerEvent.Playing(0L))
@@ -181,10 +183,7 @@ class RealDirectorOverlapTest {
         harness.request(SessionRequest.SetShuffled(true))
 
         assertEquals(listOf(1L), harness.activeTrackIds())
-        // The generator's track counts only if the new order goes on with it.
-        val setlist = harness.setlist()
-        val follows = setlist.indexOf(2L) == setlist.indexOf(1L) + 1
-        assertEquals(if (follows) 2L else 1L, setlist[harness.currentPosition()!!])
+        assertEquals(1L, harness.setlist()[harness.currentPosition()!!])
         harness.release()
     }
 

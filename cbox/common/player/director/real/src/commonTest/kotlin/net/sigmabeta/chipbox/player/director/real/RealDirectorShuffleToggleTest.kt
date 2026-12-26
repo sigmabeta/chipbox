@@ -9,6 +9,7 @@ import kotlinx.coroutines.test.runTest
 import net.sigmabeta.chipbox.player.common.SessionType
 import net.sigmabeta.chipbox.player.director.SessionRequest
 import net.sigmabeta.chipbox.player.generator.GeneratorEvent
+import net.sigmabeta.chipbox.player.speaker.SpeakerEvent
 
 /**
  * Toggling shuffle gives the tracks a session started with that setting would have, plus the
@@ -118,8 +119,9 @@ class RealDirectorShuffleToggleTest {
     @Test
     fun `a track rendered ahead while the list reloads leaves the one being heard the current one`() = runTest {
         val harness = DirectorHarness(this, library)
-        harness.request(SessionRequest.Start(listSession(SessionType.GAME).copy(startingPosition = 3)))
-        harness.emit(GeneratorEvent.Loading(4L))
+        harness.request(SessionRequest.Start(listSession(SessionType.GAME)))
+        harness.load(1L)
+        harness.emit(SpeakerEvent.Playing(0L))
         val list = CompletableDeferred<Unit>()
         library.onGetTracks = {
             list.await()
@@ -127,10 +129,18 @@ class RealDirectorShuffleToggleTest {
         }
 
         harness.request(SessionRequest.SetShuffled(true))
-        harness.emit(GeneratorEvent.TrackChange) // on to track 5
+        harness.emit(GeneratorEvent.TrackChange) // on to track 2, which is too short for the new list
         list.complete(Unit)
 
-        assertEquals(listOf(4L), harness.activeTrackIds())
+        val setlist = harness.setlist()
+        assertEquals(listOf(1L, 4L, 5L), setlist.sorted())
+        assertEquals(listOf(1L), harness.activeTrackIds())
+        assertEquals(1L, setlist[harness.currentPosition()!!])
+
+        harness.emit(SpeakerEvent.Buffering(0L)) // track 1 has played out
+        val next = setlist.getOrNull(setlist.indexOf(1L) + 1)
+        assertEquals(listOfNotNull(1L, 2L, next), harness.generator.startTrackCalls)
+        assertEquals(listOf(next ?: 1L), harness.activeTrackIds())
         harness.release()
     }
 

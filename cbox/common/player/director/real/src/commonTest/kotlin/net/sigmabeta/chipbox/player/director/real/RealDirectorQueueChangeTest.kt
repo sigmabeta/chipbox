@@ -125,8 +125,7 @@ class RealDirectorQueueChangeTest {
     fun `a queue changed while paused stays paused and goes on with what it shows`() = runTest {
         val player = playerAhead(setlistSession(listOf(1L, 2L, 3L)), next = 2L)
         player.request(SessionRequest.Pause)
-        player.writing.complete(Unit)
-        runCurrent()
+        player.playOut()
 
         player.request(SessionRequest.Reorder(fromIndex = 2, toIndex = 1))
         assertEquals(PlayerState.PAUSED, player.harness.state())
@@ -135,6 +134,38 @@ class RealDirectorQueueChangeTest {
 
         player.assertPlaysOutInto(3L)
         player.release()
+    }
+
+    @Test
+    fun `a change to what comes after two short tracks rendered ahead leaves both alone`() = runTest {
+        val player = playerAhead(setlistSession(listOf(1L, 2L, 3L, 4L, 5L)), next = 2L)
+        player.renderAhead(3L)
+
+        player.request(SessionRequest.Reorder(fromIndex = 4, toIndex = 3))
+        player.playOut()
+
+        assertEquals(listOf(1L, 1L, 2L, 2L, 3L, 3L), player.speaker.played.map { it.first })
+        assertEquals(listOf(1L, 2L, 3L), player.harness.generator.startTrackCalls)
+        player.harness.assertOnTrack(3L)
+        player.release()
+    }
+
+    @Test
+    fun `a change between two short tracks rendered ahead goes on with what it shows`() = runTest {
+        val changes = mapOf(
+            SessionRequest.Reorder(fromIndex = 2, toIndex = 1) to 3L,
+            SessionRequest.RemoveTrack(2) to 2L,
+            SessionRequest.RemoveTrack(1) to 3L,
+        )
+        for ((change, next) in changes) {
+            val player = playerAhead(setlistSession(listOf(1L, 2L, 3L, 4L)), next = 2L)
+            player.renderAhead(3L)
+
+            player.request(change)
+
+            player.assertPlaysOutInto(next)
+            player.release()
+        }
     }
 
     // ---- the track rendered ahead still is the next one ----
@@ -223,16 +254,11 @@ class RealDirectorQueueChangeTest {
         buffers.queue(trackId = 1L, frameIndex = 0L)
         runCurrent()
         speaker.played.clear()
-        buffers.writing = player.writing
+        buffers.writing = CompletableDeferred()
         buffers.queue(trackId = 1L, frameIndex = 4_096L)
         buffers.queue(trackId = 1L, frameIndex = 6_144L)
         runCurrent()
-        harness.emit(GeneratorEvent.TrackChange)
-        runCurrent()
-        harness.load(next)
-        buffers.queue(trackId = next, frameIndex = 0L)
-        buffers.queue(trackId = next, frameIndex = 2_048L)
-        runCurrent()
+        player.renderAhead(next)
         assertEquals(listOf(1L, next), harness.generator.startTrackCalls)
         return player
     }
@@ -243,25 +269,40 @@ class RealDirectorQueueChangeTest {
         val buffers: QueuedBuffers,
         val speaker: PlayingSpeaker,
     ) {
-        /** Completed when the output has taken the buffer it is given first. */
-        val writing = CompletableDeferred<Unit>()
+        /** How many tracks were started up to the last one rendered ahead. */
+        private var startedAhead = 0
 
         fun request(request: SessionRequest) {
             harness.request(request)
             scope.runCurrent()
         }
 
+        /** The output takes everything from here on. */
         fun playOut() {
-            writing.complete(Unit)
+            val written = buffers.writing
+            buffers.writing = null
+            written?.complete(Unit)
             scope.runCurrent()
+        }
+
+        /** The generator goes on to [trackId], after the one it had moved on to. */
+        suspend fun renderAhead(trackId: Long) {
+            harness.emit(GeneratorEvent.TrackChange)
+            scope.runCurrent()
+            harness.load(trackId)
+            buffers.queue(trackId, frameIndex = 0L)
+            buffers.queue(trackId, frameIndex = 2_048L)
+            scope.runCurrent()
+            startedAhead = harness.generator.startTrackCalls.size
         }
 
         /** All of track 1 is heard and nothing of what was rendered after it; then [next] is loaded, or the
          *  session ends. */
         suspend fun assertPlaysOutInto(next: Long?) {
+            val alreadyStarted = startedAhead
             playOut()
             assertEquals(listOf(1L to 4_096L, 1L to 6_144L), speaker.played)
-            assertEquals(listOfNotNull(next), harness.generator.startTrackCalls.drop(2))
+            assertEquals(listOfNotNull(next), harness.generator.startTrackCalls.drop(alreadyStarted))
             assertEquals(if (next == null) PlayerState.STOPPED else PlayerState.BUFFERING, harness.state())
             assertEquals(listOf(next ?: 1L), harness.activeTrackIds())
         }
