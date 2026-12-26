@@ -49,6 +49,24 @@ internal class InProcessCommittedRenderLoopSearchTest {
         assertEquals(0, steps(tone, searchForLoop = false).count { it is RenderStep.LoopSearched })
     }
 
+    @Test
+    fun `a failing render reports every frame it rendered, held silence included`() = runTest {
+        val music = listOf(Segment.Tone(frames = 10 * RATE, amplitude = 8_000.0), Segment.Silence(frames = 4 * RATE))
+
+        val failed = assertIs<RenderStep.Failed>(steps(music, searchForLoop = true, error = "core exploded").last())
+        assertEquals("core exploded", failed.message)
+        assertEquals(14L * RATE, failed.framesRendered)
+
+        val source = ScriptedSource(music, "core exploded", RATE, toneHz = 441.0)
+        val throwing = object : PcmTrackSource by source {
+            override suspend fun readFrames(buffer: ShortArray): Int =
+                source.readFrames(buffer).also { check(it > 0) { "core crashed" } }
+        }
+        val crashed = assertIs<RenderStep.Failed>(steps(throwing, searchForLoop = true).last())
+        assertEquals("Writer crash: core crashed", crashed.message)
+        assertEquals(14L * RATE, crashed.framesRendered)
+    }
+
     private suspend fun steps(
         segments: List<Segment>,
         searchForLoop: Boolean,

@@ -51,6 +51,11 @@ import okio.FileSystem
  * its cursor is still early enough ([LoopSearch]); if not, the play goes on as planned and the writer
  * renders to the later of the two ends. [window] is what the reader and that decision share. Frames
  * past the sealed end are cut off in [close].
+ *
+ * The answer is saved only once the file is sealed: a length the core can't render to must never be
+ * stored. A render that fails is an error only if this play lost audio it needed; otherwise the file is
+ * sealed if everything it needs was rendered ([LoopSearch.onFailed]), or dropped with nothing saved, and
+ * the next play searches again.
  */
 internal class CachingPcmSource(
     private val render: CommittedRender,
@@ -150,21 +155,29 @@ internal class CachingPcmSource(
     private val writerJob: Job = writerScope.launch {
         val writeStart = TimeSource.Monotonic.markNow()
         try {
-            writerError = writeRender()
-            if (writerError == null) {
-                seal()
-                logWriteComplete(writeStart)
-                LoudnessLog.report(hatchet, track.title, measuredLufs, measuredTruePeakDbtp)
-                runCatching { onWriteComplete() }.onFailure {
-                    hatchet.w("onWriteComplete callback failed: ${it.message}")
+            val failure = writeRender()
+            when (if (failure == null) FailedRenderOutcome.SEAL else outcomeOf(failure)) {
+                FailedRenderOutcome.SEAL -> {
+                    seal()
+                    search?.save()
+                    logWriteComplete(writeStart)
+                    LoudnessLog.report(hatchet, track.title, measuredLufs, measuredTruePeakDbtp)
+                    runCatching { onWriteComplete() }.onFailure {
+                        hatchet.w("onWriteComplete callback failed: ${it.message}")
+                    }
                 }
-            } else {
-                writer.abort()
-                // Bump the watermark so the writer's failure is observable: a reader (or the
-                // generator's render-progress poll) re-reads state and surfaces writerError
-                // instead of spinning on a watermark that an all-silent track never moved.
-                watermark.value = -1L
-                val _ = runCatching { onWriteAbort() }
+
+                FailedRenderOutcome.ABANDON -> abandonSearch(failure?.message)
+
+                FailedRenderOutcome.ERROR -> {
+                    writerError = failure?.message
+                    writer.abort()
+                    // Bump the watermark so the writer's failure is observable: a reader (or the
+                    // generator's render-progress poll) re-reads state and surfaces writerError
+                    // instead of spinning on a watermark that an all-silent track never moved.
+                    watermark.value = -1L
+                    val _ = runCatching { onWriteAbort() }
+                }
             }
         } catch (e: CancellationException) {
             // Caller discarded this track mid-render. Drop the partial .pcm.tmp instead of
@@ -173,25 +186,45 @@ internal class CachingPcmSource(
             val _ = runCatching { onWriteAbort() }
             throw e
         } catch (t: Throwable) {
-            if (isPlanWritten()) {
-                // Only the search's extra audio couldn't be written (a full disk, say). The file is
-                // lost, but this play has all of its own audio.
-                hatchet.w("Loop search of ${track.title} stopped: ${t.message}")
-                window.update { it.copy(endFrame = minOf(it.endFrame, writer.framesWritten)) }
+            if (search?.coversPlay(writer.framesWritten, window.value.endFrame) == true) {
+                // Only the search's extra audio couldn't be written (a full disk, say).
+                abandonSearch(t.message)
             } else {
                 writerError = "Writer crash: ${t.message}"
+                writer.abort()
+                val _ = runCatching { onWriteAbort() }
             }
-            writer.abort()
-            val _ = runCatching { onWriteAbort() }
         }
+    }
+
+    /** What a failed render means: always an error, unless it was searching for a loop. */
+    private fun outcomeOf(failure: RenderStep.Failed): FailedRenderOutcome {
+        val rendered = failure.framesRendered ?: writer.framesWritten
+        val outcome = search?.onFailed(rendered, window.value.endFrame) ?: FailedRenderOutcome.ERROR
+        if (outcome == FailedRenderOutcome.SEAL) {
+            hatchet.w("Render of ${track.title} failed after all it needed: ${failure.message}")
+        }
+        return outcome
+    }
+
+    /** Drops the file and the search, and lets this play end with what is written. */
+    private fun abandonSearch(reason: String?) {
+        hatchet.w("Loop search of ${track.title} stopped: $reason")
+        val written = writer.framesWritten
+        // A write that failed inside a silent gap left frames that were never published; the reader
+        // would wait for them for good.
+        watermark.value = written
+        window.update { it.copy(endFrame = minOf(it.endFrame, written)) }
+        writer.abort()
+        val _ = runCatching { onWriteAbort() }
     }
 
     /**
      * Appends the render's steps until it ends, or until neither the file nor this play needs more.
-     * Returns the error that ended it, or null.
+     * Returns the failure that ended it, or null.
      */
-    private suspend fun writeRender(): String? {
-        var failure: String? = null
+    private suspend fun writeRender(): RenderStep.Failed? {
+        var failure: RenderStep.Failed? = null
         var rendering = true
         while (rendering) {
             when (val step = nextStep()) {
@@ -205,36 +238,24 @@ internal class CachingPcmSource(
                 }
 
                 is RenderStep.Failed -> {
-                    // Past the planned end only the search is lost: the track itself played fine.
-                    if (isPlanWritten()) {
-                        hatchet.w("Loop search of ${track.title} ended by an error: ${step.message}")
-                    } else {
-                        failure = step.message
-                    }
+                    failure = step
                     rendering = false
                 }
             }
             if (search != null && writer.framesWritten >= search.writeUntilFrame) rendering = false
         }
-        if (failure == null && search != null && search.finalLengthMs == null) {
-            // The search failed. This play keeps its planned end, which is all written.
-            search.answer(LoopDetection.NoLoop) { window.value }
-        }
         return failure
     }
 
-    /** The render's next step; one that throws once the plan is written counts as failed. */
+    /** The render's next step; one that throws during a loop search counts as failed. */
     private suspend fun nextStep(): RenderStep = try {
         render.next()
     } catch (e: CancellationException) {
         throw e
     } catch (t: Throwable) {
-        if (!isPlanWritten()) throw t
-        RenderStep.Failed(t.message ?: "Render crash")
+        if (search == null) throw t
+        RenderStep.Failed("Writer crash: ${t.message}")
     }
-
-    /** Whether a loop search is on and everything this play was planned to have is on disk. */
-    private fun isPlanWritten(): Boolean = search?.coversPlan(writer.framesWritten) == true
 
     private fun append(step: RenderStep.Chunk) {
         if (step.zeroFramesBefore > 0) {
@@ -380,8 +401,9 @@ internal class CachingPcmSource(
                 readHandle.close()
             } catch (_: Throwable) {
             }
-            // The writer coroutine's finally block tears down the emulator and aborts/completes
-            // the file. If we got cancelled before it ran, abort here as a safety net.
+            // The writer coroutine aborts or completes the file. If we got cancelled before it ran,
+            // abort here as a safety net; also where Windows refused to delete the temp file while
+            // our readHandle was open.
             if (!writerComplete) {
                 writer.abort()
                 val _ = runCatching { onWriteAbort() }

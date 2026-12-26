@@ -5,6 +5,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import net.sigmabeta.chipbox.models.DEFAULT_LENGTH_MS
 import net.sigmabeta.chipbox.models.Track
+import net.sigmabeta.chipbox.models.TrackLengthSource
 import net.sigmabeta.chipbox.player.common.LOOP_DETECTOR_VERSION
 import net.sigmabeta.chipbox.player.common.LOOP_SEARCH_LIMIT_SECONDS
 import net.sigmabeta.chipbox.player.common.LoopDetection
@@ -22,8 +23,9 @@ fun interface LoopSearchStore {
     /**
      * Saves what detector version [detectorVersion] found: the length to play in milliseconds, without
      * the fade, or null for no loop. [track] is the track as it was opened, so its `fileStamp` is the
-     * one from before the search. Returns false when the answer was refused. Refusals and exceptions
-     * are only logged; playback never waits for this call.
+     * one from before the search. Called once the cache file is sealed at that length, so the render is
+     * known to reach it; a search that ends before then saves nothing. Returns false when the answer
+     * was refused. Refusals and exceptions are only logged; playback never waits for this call.
      */
     suspend fun save(track: Track, detectorVersion: Int, detectedLengthMs: Long?): Boolean
 }
@@ -47,6 +49,18 @@ internal data class PlayWindow(
     /** The length a loop search gave this play, or null while it has the track's own. */
     val lengthMs: Long? = null,
 )
+
+/** What becomes of a searching render that failed. */
+internal enum class FailedRenderOutcome {
+    /** The play lost audio it needed. */
+    ERROR,
+
+    /** The play has its audio, but the file isn't kept and nothing is saved. */
+    ABANDON,
+
+    /** Everything the file needs was rendered, as if the track had ended there. */
+    SEAL,
+}
 
 /**
  * One render's loop search: the length [track] was planned to have, the answer once it is known, and
@@ -87,15 +101,36 @@ internal class LoopSearch(
     var writeUntilFrame: Long = Long.MAX_VALUE
         private set
 
-    /** Whether [framesWritten] holds everything the play needed before searching for loops existed. */
-    fun coversPlan(framesWritten: Long): Boolean = framesWritten >= plannedEndFrame
+    /** What to save once the file is sealed: the length found, or null for no loop. */
+    private var detectedMs: Long? = null
+
+    /**
+     * Whether [frames] are all that a play ending at [playEndFrame] can't do without: its audio up to
+     * there, but no more than it was planned to have before searching for loops existed.
+     */
+    fun coversPlay(frames: Long, playEndFrame: Long): Boolean = frames >= minOf(plannedEndFrame, playEndFrame)
+
+    /**
+     * Decides what a failure after [framesRendered] frames, held silence included, means for a play
+     * ending at [playEndFrame]. With no answer yet it counts as no loop if the default length was
+     * covered. A track with a detected length keeps it: a failure is no reason to withdraw it.
+     */
+    fun onFailed(framesRendered: Long, playEndFrame: Long): FailedRenderOutcome {
+        if (!coversPlay(framesRendered, playEndFrame)) return FailedRenderOutcome.ERROR
+        if (finalLengthMs == null && track.lengthSource != TrackLengthSource.DETECTED) {
+            finalLengthMs = DEFAULT_LENGTH_MS
+            sealFrame = framesAt(DEFAULT_LENGTH_MS + track.fadeLengthMs)
+        }
+        val sealable = finalLengthMs != null && framesRendered >= sealFrame
+        return if (sealable) FailedRenderOutcome.SEAL else FailedRenderOutcome.ABANDON
+    }
 
     /**
      * Takes the search's answer. [window] applies a change to the play atomically and returns the
      * result.
      */
     fun answer(detection: LoopDetection, window: ((PlayWindow) -> PlayWindow) -> PlayWindow) {
-        val detectedMs = (detection as? LoopDetection.Found)
+        detectedMs = (detection as? LoopDetection.Found)
             ?.let { loopPlayLengthMs(it.loopStartSec, it.loopLengthSec) }
         val lengthMs = detectedMs ?: DEFAULT_LENGTH_MS
         finalLengthMs = lengthMs
@@ -104,7 +139,6 @@ internal class LoopSearch(
         writeUntilFrame = maxOf(sealFrame, play.endFrame)
         val applied = if (play.lengthMs == null) "from the next play" else "from this play"
         hatchet.i("Loop search of ${track.title}: $detection; $lengthMs ms $applied.")
-        save(detectedMs)
     }
 
     /**
@@ -118,7 +152,8 @@ internal class LoopSearch(
             this
         }
 
-    private fun save(detectedMs: Long?) {
+    /** Saves the answer on its own, without waiting. Call only once the file is sealed. */
+    fun save() {
         val _ = saveScope.launch {
             runCatching { store.save(track, LOOP_DETECTOR_VERSION, detectedMs) }
                 .onSuccess { saved -> if (!saved) hatchet.w("Loop search of ${track.title} was not saved: refused.") }

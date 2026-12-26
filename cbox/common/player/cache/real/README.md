@@ -58,7 +58,8 @@ Grouped by role:
   `Writer`/`Reader`/`Header`: writes the 128-byte little-endian header, appends
   body frames, flips the completion flag, cuts off frames past the
   sealed end and atomically renames temp→final, replacing a file of another track
-  length; readers reject incomplete/mismatched files) and `PcmCacheHasher` (FNV-1a 64-bit hash of
+  length, or deletes the temp when that fails; a delete Windows refuses while the reader
+  is open is retried by `CachingPcmSource.close`; readers reject incomplete/mismatched files) and `PcmCacheHasher` (FNV-1a 64-bit hash of
   source bytes **plus** sorted chain files → the key's `sourceHash`; its fold is an
   `expect`: the JVM's uses `Long`, the browser's 32-bit halves, since Kotlin/JS `Long`
   arithmetic made hashing a 10 MB `_lib` a ~250 ms main-thread task, against ~20 ms now.
@@ -146,9 +147,20 @@ one, and a launcher whose `searchesForLoops` is true:
   begins. Then it goes on as planned and the writer renders to the later of the two
   ends. The cursor and the end are one value (`PlayWindow`), changed by compare-and-set,
   and a read claims its frames before reading them, so the two can't cross.
-- The answer is saved when it is known; the save runs on its own and never holds up
-  playback or the close. A render that fails or is closed first saves nothing. If it
-  fails once the planned audio is all written, that counts as no loop.
+- The answer is saved only once the file is sealed, so a length the core can't render to
+  is never stored. The save runs on its own and never holds up playback or the close. A
+  search that is closed before the file is sealed saves nothing, keeps no file and is
+  repeated on the next play.
+- A render that fails is judged by the frames it *rendered*, silence it still held
+  included (`RenderStep.Failed.framesRendered`):
+  - The play lost audio: a playback error, as without a search. What counts is the
+    planned end, or the play's own end if the answer moved it up.
+  - Everything up to the sealed end was rendered: sealed and saved, as if the track had
+    ended there. With no answer yet this counts as no loop, at 2:30 plus the fade,
+    except on a `DETECTED` track, whose earlier length a failure must not withdraw.
+  - Anything else: no error, no file, nothing saved. The play ends with what is written.
+- A write that fails (a full disk) never seals the file. It is an error only if the play's
+  audio isn't all written.
 - Every other track hits only an entry whose header has the track's own length, since
   two copies of a song share a key but may not share a length.
 

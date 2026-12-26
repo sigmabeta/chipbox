@@ -70,8 +70,12 @@ sealed interface RenderStep {
      */
     class LoopSearched(val detection: LoopDetection) : RenderStep
 
-    /** The render failed with [message] (an emulator error, or the shared no-audio message). */
-    class Failed(val message: String) : RenderStep
+    /**
+     * The render failed with [message] (an emulator error, or the shared no-audio message).
+     * [framesRendered] counts every frame rendered before that, held silence that was never committed
+     * included; null when the render can't tell.
+     */
+    class Failed(val message: String, val framesRendered: Long? = null) : RenderStep
 
     companion object {
         /**

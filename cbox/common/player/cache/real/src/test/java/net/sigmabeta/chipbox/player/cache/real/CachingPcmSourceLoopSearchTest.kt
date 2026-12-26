@@ -128,10 +128,11 @@ internal class CachingPcmSourceLoopSearchTest {
         render.send(RenderStep.LoopSearched(LOOP_OF_46_S))
 
         assertNull(source.playLengthMs)
-        assertEquals(46_000L, saves.single().third)
         assertEquals(0, completed, "this play still needs the rest")
+        assertEquals(emptyList(), saves, "nothing is saved before the file is sealed")
         render.audio(untilSecond = 156)
         assertEquals(1, completed)
+        assertEquals(46_000L, saves.single().third)
         assertEquals(156 * RATE, source.cachedFrames)
         assertEquals(156 * RATE, source.readToEnd())
         source.close()
@@ -184,9 +185,9 @@ internal class CachingPcmSourceLoopSearchTest {
         assertEquals(4 * RATE.toInt(), source.readFrames(ShortArray(8 * RATE.toInt())))
 
         assertNull(hooked.beforeRead, "the answer must have arrived during the read")
-        assertEquals(46_000L, saves.single().third)
         assertNull(source.playLengthMs, "49 s were handed out, so the play can't end at 46 s")
         render.audio(untilSecond = 156)
+        assertEquals(46_000L, saves.single().third)
         assertEquals(156 * RATE, source.readToEnd(from = 49 * RATE))
         source.close()
     }
@@ -283,6 +284,17 @@ internal class CachingPcmSourceLoopSearchTest {
         assertTrue(render.closed)
     }
 
+    @Test
+    fun `closing after the answer but before the file is sealed saves nothing`() = runTest {
+        val source = newSource()
+        render.audio(untilSecond = 163)
+        source.readTo(10 * RATE)
+        render.send(RenderStep.LoopSearched(LOOP_OF_162_S))
+        assertEquals(162_000L, source.playLengthMs)
+
+        assertLeftNothing(source)
+    }
+
     // ---- failures ----
 
     @Test
@@ -314,14 +326,106 @@ internal class CachingPcmSourceLoopSearchTest {
     }
 
     @Test
-    fun `a failed search does not stretch a play whose planned audio is all there`() = runTest {
-        val source = newSource(track = track.copy(trackLengthMs = 97_000L, lengthSource = TrackLengthSource.DETECTED))
-        render.audio(untilSecond = 120)
+    fun `a failed search does not stretch a play or withdraw the length an earlier one found`() = runTest {
+        for (failsAt in listOf(120, 200)) {
+            val render = ScriptedRender()
+            val detected = track.copy(trackLengthMs = 97_000L, lengthSource = TrackLengthSource.DETECTED)
+            val source = newSource(render = render, track = detected)
+            render.audio(untilSecond = failsAt)
+            render.send(RenderStep.Failed("core exploded"))
+
+            assertNull(source.playLengthMs)
+            assertEquals(103 * RATE, source.readToEnd(), "97 s and its fade, whatever was rendered")
+            assertTrue(source.isOver)
+            assertLeftNothing(source)
+        }
+    }
+
+    @Test
+    fun `a core that fails before the length just found keeps the track playable`() = runTest {
+        // Saving the 162 s would make every later play ask this core for audio it can't render.
+        val source = newSource()
+        render.audio(untilSecond = 163)
+        source.readTo(10 * RATE)
+        render.send(RenderStep.LoopSearched(LOOP_OF_162_S))
+        assertEquals(162_000L, source.playLengthMs)
+        render.audio(untilSecond = 165)
         render.send(RenderStep.Failed("core exploded"))
 
+        assertEquals(165 * RATE, source.readToEnd())
+        assertTrue(source.isOver)
+        assertFalse(source.awaitingRender)
+        assertEquals(165 * RATE, source.cachedFrames)
+        assertLeftNothing(source)
+    }
+
+    @Test
+    fun `a core that fails after the length just found counts as finished`() = runTest {
+        val source = newSource()
+        render.audio(untilSecond = 60)
+        source.readTo(50 * RATE)
+        render.send(RenderStep.LoopSearched(LOOP_OF_46_S))
         assertNull(source.playLengthMs)
-        assertEquals(103 * RATE, source.readToEnd(), "97 s and its fade, not cut off at 120 s")
+        render.audio(untilSecond = 153)
+        // 4 s of silence were rendered but never committed.
+        render.send(RenderStep.Failed("core exploded", framesRendered = 157 * RATE))
+
+        assertEquals(153 * RATE, source.readToEnd())
+        assertNull(source.getLastError())
+        assertEquals(46_000L, saves.single().third)
         source.close()
+        assertSealed(frames = 52 * RATE, lengthMs = 46_000L)
+    }
+
+    @Test
+    fun `a failure during silence held past the planned end counts as ending in it`() = runTest {
+        val source = newSource()
+        render.audio(untilSecond = 153)
+        render.send(RenderStep.Failed("core exploded", framesRendered = 157 * RATE))
+
+        assertNull(source.getLastError())
+        assertEquals(1, completed)
+        assertNull(saves.single().third)
+        assertEquals(153 * RATE, source.readToEnd())
+        assertTrue(source.isOver)
+        source.close()
+        assertSealed(frames = 153 * RATE, lengthMs = DEFAULT_LENGTH_MS)
+    }
+
+    @Test
+    fun `a failure during silence held past an end the search moved up counts as ending in it`() = runTest {
+        val source = newSource()
+        render.audio(untilSecond = 51)
+        source.readTo(10 * RATE)
+        render.send(RenderStep.LoopSearched(LOOP_OF_46_S))
+        assertEquals(46_000L, source.playLengthMs)
+        render.send(RenderStep.Failed("core exploded", framesRendered = 53 * RATE))
+
+        assertNull(source.getLastError())
+        assertEquals(51 * RATE, source.readToEnd())
+        assertTrue(source.isOver)
+        assertEquals(46_000L, saves.single().third)
+        source.close()
+        assertSealed(frames = 51 * RATE, lengthMs = 46_000L)
+    }
+
+    @Test
+    fun `a failure during silence held before the planned end is an error as ever`() = runTest {
+        val source = newSource()
+        render.audio(untilSecond = 152)
+        render.send(RenderStep.Failed("core exploded", framesRendered = 155 * RATE))
+
+        assertEquals("core exploded", source.getLastError())
+        source.close()
+        assertEquals(emptyList(), saves)
+    }
+
+    private suspend fun assertLeftNothing(source: CachingPcmSource) {
+        assertNull(source.getLastError())
+        assertEquals(0, completed)
+        source.close()
+        assertEquals(emptyList(), saves)
+        assertEquals(emptyList(), FileSystem.SYSTEM.list(cacheDir))
     }
 
     @Test
@@ -352,6 +456,23 @@ internal class CachingPcmSourceLoopSearchTest {
         source.close()
         assertEquals(emptyList(), saves, "nothing was learnt about the track")
         assertEquals(emptyList(), FileSystem.SYSTEM.list(cacheDir))
+    }
+
+    @Test
+    fun `a disk that fills up inside a silent gap past the planned end leaves nothing to wait for`() = runTest {
+        // The gap is written in blocks of 4096 frames: from 154 s, the first one ends past 156 s.
+        val hooked = HookedFiles()
+        val source = newSource(fileSystem = hooked)
+        render.audio(untilSecond = 154)
+        hooked.writesLeft = 1
+        render.send(RenderStep.Chunk(4 * 4_096L, ShortArray(2) { 1 }, 1, 0.0, 0.0))
+
+        source.seek(154 * RATE)
+        val gap = ShortArray(8 * RATE.toInt())
+        assertEquals(2 * RATE.toInt(), source.readFrames(gap), "the silence up to the planned end")
+        assertTrue(source.isOver)
+        assertFalse(source.awaitingRender)
+        assertLeftNothing(source)
     }
 
     // ---- a file system that can't touch open files ----
@@ -532,6 +653,7 @@ internal class CachingPcmSourceLoopSearchTest {
     private class HookedFiles : ForwardingFileSystem(SYSTEM) {
         var beforeRead: (() -> Unit)? = null
         var failWrites = false
+        var writesLeft = Int.MAX_VALUE
 
         override fun openReadOnly(file: Path): FileHandle = Hooked(super.openReadOnly(file), false)
 
@@ -547,7 +669,7 @@ internal class CachingPcmSourceLoopSearchTest {
             }
 
             override fun protectedWrite(fileOffset: Long, array: ByteArray, arrayOffset: Int, byteCount: Int) {
-                if (failWrites) throw IOException("No space left on device")
+                if (failWrites || writesLeft-- <= 0) throw IOException("No space left on device")
                 real.write(fileOffset, array, arrayOffset, byteCount)
             }
 

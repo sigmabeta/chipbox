@@ -1,5 +1,6 @@
 package net.sigmabeta.chipbox.player.cache.real
 
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
@@ -112,6 +113,8 @@ class InProcessRenderLauncher(
  *
  * With [searchForLoop] the committed audio, and nothing else, also feeds a [LoopDetector], whose
  * answer goes out as a [RenderStep.LoopSearched]. A source that reports no sample rate isn't searched.
+ * While it is on, a source that throws ends the render with a [RenderStep.Failed] instead, so that the
+ * writer learns how much had been rendered.
  */
 internal class InProcessCommittedRender(
     private val source: PcmTrackSource,
@@ -128,8 +131,13 @@ internal class InProcessCommittedRender(
 
     private var hasCommittedAudio = false
 
+    /** Every frame the source produced, held silence included. */
+    private var framesRendered = 0L
+
+    private val searchesForLoop = searchForLoop && source.sampleRate > 0
+
     // Holds over 3 MB, so it is dropped as soon as it has answered.
-    private var detector = if (searchForLoop && source.sampleRate > 0) LoopDetector(source.sampleRate) else null
+    private var detector = if (searchesForLoop) LoopDetector(source.sampleRate) else null
 
     /** The step after the one last returned, when both came from the same buffer. */
     private var queued: RenderStep? = null
@@ -137,7 +145,7 @@ internal class InProcessCommittedRender(
     override suspend fun next(): RenderStep {
         val ready = queued
         queued = null
-        return ready ?: searched(render())
+        return ready ?: searched(if (searchesForLoop) renderOrFail() else render())
     }
 
     /** Feeds the loop search with [step], and returns the step to send for it. */
@@ -160,6 +168,14 @@ internal class InProcessCommittedRender(
         }
     }
 
+    private suspend fun renderOrFail(): RenderStep = try {
+        render()
+    } catch (e: CancellationException) {
+        throw e
+    } catch (@Suppress("TooGenericExceptionCaught") crash: Throwable) {
+        failed("Writer crash: ${crash.message}")
+    }
+
     private suspend fun render(): RenderStep {
         var step: RenderStep? = null
         while (step == null) {
@@ -169,6 +185,7 @@ internal class InProcessCommittedRender(
             // consumer coroutine run between buffers.
             yield()
             val framesGenerated = source.readFrames(scratch)
+            framesRendered += framesGenerated.coerceAtLeast(0)
             step = if (framesGenerated <= 0) {
                 endOfRender()
             } else {
@@ -181,7 +198,7 @@ internal class InProcessCommittedRender(
     /** The emulator produced nothing: the track is over, ended cleanly, or failed. */
     private fun endOfRender(): RenderStep {
         val error = renderStopError(source.getLastError(), source.isOver, hasCommittedAudio)
-        return if (error == null) finished(null) else RenderStep.Failed(error)
+        return if (error == null) finished(null) else failed(error)
     }
 
     /** The step for one gated buffer, or null to read on (a held silent buffer). */
@@ -192,7 +209,7 @@ internal class InProcessCommittedRender(
         // No audible buffer appeared before the shared timeout, so don't seal an empty,
         // "complete" cache entry that every future play would serve back instantly as a
         // silent track.
-        RenderCommit.NoAudio -> RenderStep.Failed(NO_AUDIO_ERROR_MESSAGE)
+        RenderCommit.NoAudio -> failed(NO_AUDIO_ERROR_MESSAGE)
 
         is RenderCommit.Ended -> {
             hasCommittedAudio = true
@@ -210,6 +227,8 @@ internal class InProcessCommittedRender(
             )
         }
     }
+
+    private fun failed(message: String) = RenderStep.Failed(message, framesRendered)
 
     private fun finished(trimmed: RenderCommit.Ended?) =
         RenderStep.Finished(gate.loudnessLufs, gate.truePeakDbtp, trimmed)
