@@ -19,4 +19,7 @@ object BrowserStateKeys {
 
     /** Recent searches, kept entirely in the browser (the server stores no user state). */
     const val SEARCH_HISTORY = "chipbox.search_history"
+
+    /** What loop searches found about tracks with a made-up length. */
+    const val LOOP_SEARCHES = "chipbox.loop_searches"
 }
