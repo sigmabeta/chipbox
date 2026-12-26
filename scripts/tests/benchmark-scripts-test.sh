@@ -59,7 +59,7 @@ new_case() {
   write_stubs
   export STUB_ADDITIONAL_OUT="$APP/device-bench/build/outputs/connected_android_test_additional_output"
   export STUB_AXIS=ui
-  unset STUB_RESULT_SERIALS STUB_SNAPSHOT_RC STUB_PUSH_FAIL STUB_BENCH_RC
+  unset STUB_RESULT_SERIALS STUB_SNAPSHOT_RC STUB_PUSH_FAIL STUB_BENCH_RC STUB_SNAPSHOT_MUTATE STUB_EXPORT_RC
 }
 
 write_stubs() {
@@ -96,6 +96,7 @@ if [ "$snapshot" = 1 ]; then
   out="${cliargs##*--out }"
   mkdir -p "$(dirname "$out")"
   echo '{"games":[]}' >"$out"
+  [ -z "${STUB_SNAPSHOT_MUTATE:-}" ] || printf 'changed during scan\n' >>"$STUB_SNAPSHOT_MUTATE"
   exit 0
 fi
 "$(dirname "$0")/sage-gradlew" "$@"
@@ -147,6 +148,17 @@ prepared_dir() {
 
 # dir_files <dir>: the files directly or indirectly below dir, relative and sorted, on one line.
 dir_files() { (cd "$1" && find . -type f | sed 's#^\./##' | LC_ALL=C sort | tr '\n' ' ' | sed 's/ $//'); }
+
+# axis_shared_entries <axis>: entries in build/perfbench-device/<axis>/ outside devices/<serial>/, on one line.
+axis_shared_entries() {
+  local d="$APP/build/perfbench-device/$1"
+  [ -d "$d" ] || return 0
+  (
+    cd "$d" || exit 1
+    find . -mindepth 1 -maxdepth 1 ! -name devices -print
+    if [ -d devices ]; then find devices -mindepth 1 -maxdepth 1 ! -type d -print; fi
+  ) | LC_ALL=C sort | tr '\n' ' ' | sed 's/ $//'
+}
 
 # ---- the wrapper shape sagefarm reads ----------------------------------------
 # sagefarm tells SAGE's harness from chipbox's earlier one by the wrapper's literal `source` line
@@ -324,6 +336,10 @@ assert_file "corpus B snapshot" "$PB/library-snapshot.json"
 assert_contains "corpus A record" "$(cat "$PA/corpus-info.txt")" "corpus=$CORPUS"
 assert_contains "corpus B record" "$(cat "$PB/corpus-info.txt")" "corpus=$CORPUS2"
 
+PA_SNAP_BEFORE="$(cat "$PA/library-snapshot.json")"
+PA_INFO_BEFORE="$(cat "$PA/corpus-info.txt")"
+PB_SNAP_BEFORE="$(cat "$PB/library-snapshot.json")"
+PB_INFO_BEFORE="$(cat "$PB/corpus-info.txt")"
 : >"$STUB_DIR/adb.log"
 : >"$STUB_DIR/gradle.log"
 echo 0.2 >"$STUB_DIR/dev/S1/delay"
@@ -361,6 +377,14 @@ assert_eq "overlapping serial: no shared file added to corpus A's folder" \
   "corpus-info.txt library-snapshot.json" "$(dir_files "$PA")"
 assert_eq "overlapping serial: no shared file added to corpus B's folder" \
   "corpus-info.txt library-snapshot.json" "$(dir_files "$PB")"
+assert_eq "overlapping serial: corpus A's snapshot contents unchanged" "$PA_SNAP_BEFORE" \
+  "$(cat "$PA/library-snapshot.json")"
+assert_eq "overlapping serial: corpus A's record unchanged" "$PA_INFO_BEFORE" "$(cat "$PA/corpus-info.txt")"
+assert_eq "overlapping serial: corpus B's snapshot contents unchanged" "$PB_SNAP_BEFORE" \
+  "$(cat "$PB/library-snapshot.json")"
+assert_eq "overlapping serial: corpus B's record unchanged" "$PB_INFO_BEFORE" "$(cat "$PB/corpus-info.txt")"
+assert_eq "overlapping serial: no shared file in ui's axis folder" "" "$(axis_shared_entries ui)"
+assert_eq "overlapping serial: no shared file in audio's axis folder" "" "$(axis_shared_entries audio)"
 
 # ---- --serial X as two words: the serial is never read as the corpus --------------------------
 new_case serial_two_words
@@ -391,6 +415,8 @@ assert_eq "missing snapshot: prepare exit" 0 "$RC"
 run_axis ui "$CORPUS2" --serial S1
 assert_eq "missing snapshot: unprepared corpus exit" 1 "$RC"
 assert_contains "missing snapshot: names --prepare" "$OUT" "--prepare"
+assert_contains "missing snapshot: names a working command" "$OUT" \
+  "scripts/benchmark/device-ui.sh $CORPUS2 --prepare"
 assert_contains "missing snapshot: no prepared snapshot" "$OUT" "no prepared snapshot"
 assert_eq "missing snapshot: no gradle" "" "$GRADLE_LOG"
 assert_not_contains "missing snapshot: nothing pushed" "$ADB_LOG" " push "
@@ -399,6 +425,8 @@ rm "$(prepared_dir "$CORPUS")/library-snapshot.json"
 run_axis ui "$CORPUS" --serial S1
 assert_eq "removed snapshot: exit" 1 "$RC"
 assert_contains "removed snapshot: names --prepare" "$OUT" "--prepare"
+assert_contains "removed snapshot: names a working command" "$OUT" \
+  "scripts/benchmark/device-ui.sh $CORPUS --prepare"
 assert_eq "removed snapshot: no gradle" "" "$GRADLE_LOG"
 assert_not_contains "removed snapshot: nothing pushed" "$ADB_LOG" " push "
 
@@ -412,6 +440,8 @@ printf 'xyz\n' >"$CORPUS/Game/a.spc"
 run_axis ui "$CORPUS" --serial S1
 assert_eq "changed corpus: exit" 1 "$RC"
 assert_contains "changed corpus: names the change" "$OUT" "the corpus manifest changed since --prepare"
+assert_contains "changed corpus: names a working command" "$OUT" \
+  "scripts/benchmark/device-ui.sh $CORPUS --prepare"
 assert_eq "changed corpus: no gradle" "" "$GRADLE_LOG"
 assert_not_contains "changed corpus: nothing pushed" "$ADB_LOG" " push "
 assert_file "changed corpus: prepared snapshot kept" "$PD/library-snapshot.json"
@@ -458,5 +488,181 @@ assert_contains "cache serial: sustained rows shown" "$OUT" "sustained-core"
 assert_not_contains "cache serial: ignores the shared additional output" "$OUT" "stale-row"
 assert_not_contains "cache serial: not read from shared output" "$(cat "$CD/cache-device.tsv" 2>/dev/null)" "stale-row"
 assert_eq "cache serial: no gradle" "" "$GRADLE_LOG"
+
+# ---- the shell fixture hash matches the literal also asserted by the Kotlin test ----------------
+new_case fixture_hash_literal
+LITERAL="$CASE_DIR/hash-corpus"
+mkdir -p "$LITERAL/Game"
+printf 'hidden' >"$LITERAL/.hidden.spc"
+printf 'Z' >"$LITERAL/Game/Z.spc"
+printf 'a' >"$LITERAL/Game/a.spc"
+printf 'space' >"$LITERAL/Game/with space.spc"
+nonascii="$(printf '\303\270')"
+printf 'nonascii' >"$LITERAL/Game/$nonascii.spc"
+run_axis ui "$LITERAL" --prepare
+assert_eq "fixture hash literal: prepare exit" 0 "$RC"
+assert_contains "fixture hash literal: matches the Kotlin literal" \
+  "$(cat "$(prepared_dir "$LITERAL")/corpus-info.txt")" \
+  "fixture_hash=e2bae6352257f39b853385689db3c3baa2b778b8bd69d9c550cc44769dea11ec"
+
+# ---- a corpus edited during the snapshot scan is refused, with the temp snapshot removed ------
+new_case prepare_scan_mutates
+add_device S1 "Pixel 7" arm64-v8a
+export STUB_SNAPSHOT_MUTATE="$CORPUS/Game/a.spc"
+run_axis ui "$CORPUS" --prepare
+assert_eq "scan mutates corpus: exit" 1 "$RC"
+assert_contains "scan mutates corpus: clear line" "$OUT" "the corpus changed during the scan"
+PD="$(prepared_dir "$CORPUS")"
+assert_no_file "scan mutates corpus: no snapshot" "$PD/library-snapshot.json"
+assert_no_file "scan mutates corpus: no record" "$PD/corpus-info.txt"
+assert_eq "scan mutates corpus: no temp files left" "" "$(find "$PD" -mindepth 1 2>/dev/null | head -1)"
+unset STUB_SNAPSHOT_MUTATE
+
+# ---- --prepare removes this corpus's old state before building, even if the bundle fails ------
+new_case prepare_bundle_fails_clears
+add_device S1 "Pixel 7" arm64-v8a
+run_axis ui "$CORPUS" --prepare
+assert_eq "failed bundle: first prepare exit" 0 "$RC"
+PD="$(prepared_dir "$CORPUS")"
+printf 'leftover' >"$PD/library-snapshot.tmp.999"
+printf 'leftover' >"$PD/corpus-info.tmp.999"
+export STUB_EXPORT_RC=1
+run_axis ui "$CORPUS" --prepare
+assert_eq "failed bundle: exit" 1 "$RC"
+assert_eq "failed bundle: no snapshot scan" 0 "$(count "$GRADLE_LOG" "snapshot --dir")"
+assert_no_file "failed bundle: old snapshot removed" "$PD/library-snapshot.json"
+assert_no_file "failed bundle: old record removed" "$PD/corpus-info.txt"
+assert_eq "failed bundle: leftover temps removed" "" "$(find "$PD" -mindepth 1 2>/dev/null | head -1)"
+unset STUB_EXPORT_RC
+
+# ---- a stale cache TSV from an earlier --serial run does not survive a failed next run --------
+new_case cache_serial_stale
+add_device S1 "Pixel 7" arm64-v8a
+export STUB_AXIS=cache
+run_axis cache "$CORPUS" --prepare
+assert_eq "cache stale tsv: prepare exit" 0 "$RC"
+run_axis cache "$CORPUS" --serial S1
+assert_eq "cache stale tsv: first serial exit" 0 "$RC"
+CD="$APP/build/perfbench-device/cache/devices/S1"
+assert_file "cache stale tsv: first result" "$CD/results-cache.json"
+assert_file "cache stale tsv: first tsv" "$CD/cache-device.tsv"
+touch "$STUB_DIR/dev/S1/no_document"
+run_axis cache "$CORPUS" --serial S1
+assert_eq "cache stale tsv: second serial exit" 1 "$RC"
+assert_no_file "cache stale tsv: no result kept" "$CD/results-cache.json"
+assert_no_file "cache stale tsv: old tsv removed before the hook fails" "$CD/cache-device.tsv"
+rm -f "$STUB_DIR/dev/S1/no_document"
+
+# ---- the fixture hash follows symlinks, refuses newline names and unreadable files ------------
+new_case hash_symlinks
+add_device S1 "Pixel 7" arm64-v8a
+rm -rf "$CORPUS/Game"
+mkdir -p "$CORPUS/Game" "$CASE_DIR/linked"
+printf 'one' >"$CASE_DIR/hash-target.spc"
+printf 'two' >"$CASE_DIR/linked/track.spc"
+ln -s "$CASE_DIR/hash-target.spc" "$CORPUS/Game/linked-file.spc"
+ln -s "$CASE_DIR/linked" "$CORPUS/LinkedDir"
+run_axis ui "$CORPUS" --prepare
+assert_eq "symlink hash: prepare exit" 0 "$RC"
+printf 'changed' >"$CASE_DIR/hash-target.spc"
+printf 'changed' >"$CASE_DIR/linked/track.spc"
+run_axis ui "$CORPUS" --serial S1
+assert_eq "symlink hash: changed link target refused" 1 "$RC"
+assert_contains "symlink hash: names the change" "$OUT" "changed since --prepare"
+
+new_case hash_newline_name
+add_device S1 "Pixel 7" arm64-v8a
+bad_name="$(printf 'line\nbreak')"
+printf 'x' >"$CORPUS/Game/$bad_name.spc"
+run_axis ui "$CORPUS" --prepare
+assert_eq "newline file name: exit" 1 "$RC"
+assert_contains "newline file name: clear line" "$OUT" "newline"
+PD="$(prepared_dir "$CORPUS")"
+assert_no_file "newline file name: no snapshot" "$PD/library-snapshot.json"
+assert_no_file "newline file name: no record" "$PD/corpus-info.txt"
+assert_eq "newline file name: no snapshot scan" 0 "$(count "$GRADLE_LOG" "snapshot --dir")"
+
+if [ "$(id -u)" -ne 0 ]; then
+  new_case hash_unreadable
+  add_device S1 "Pixel 7" arm64-v8a
+  printf 'secret' >"$CORPUS/Game/locked.spc"
+  chmod 000 "$CORPUS/Game/locked.spc"
+  run_axis ui "$CORPUS" --prepare
+  chmod 644 "$CORPUS/Game/locked.spc"
+  assert_eq "unreadable file: exit" 1 "$RC"
+  assert_contains "unreadable file: clear line" "$OUT" "cannot hash corpus"
+  PD="$(prepared_dir "$CORPUS")"
+  assert_no_file "unreadable file: no snapshot" "$PD/library-snapshot.json"
+  assert_no_file "unreadable file: no record" "$PD/corpus-info.txt"
+fi
+
+# ---- a --serial startup run ------------------------------------------------------------------
+new_case serial_startup
+add_device S1 "Pixel 7" arm64-v8a
+export STUB_AXIS=startup
+run_axis startup "$CORPUS" --prepare
+assert_eq "startup serial: prepare exit" 0 "$RC"
+run_axis startup "$CORPUS" --serial S1
+assert_eq "startup serial: exit" 0 "$RC"
+assert_file "startup serial: result" "$APP/build/perfbench-device/startup/devices/S1/results-startup.json"
+assert_contains "startup serial: test class" "$ADB_LOG" "LibraryStartupBenchmark"
+assert_eq "startup serial: no gradle" "" "$GRADLE_LOG"
+
+# ---- a file added, removed or renamed after --prepare is refused ------------------------------
+new_case manifest_edits
+add_device S1 "Pixel 7" arm64-v8a
+run_axis ui "$CORPUS" --prepare
+assert_eq "manifest edits: prepare exit" 0 "$RC"
+printf 'vgm' >"$CORPUS/Game/added.vgm"
+run_axis ui "$CORPUS" --serial S1
+assert_eq "manifest edits: added file exit" 1 "$RC"
+assert_contains "manifest edits: added file named" "$OUT" "changed since --prepare"
+assert_eq "manifest edits: added file no gradle" "" "$GRADLE_LOG"
+assert_not_contains "manifest edits: added file nothing pushed" "$ADB_LOG" " push "
+rm -f "$CORPUS/Game/added.vgm"
+rm -f "$CORPUS/Game/b.nsf"
+run_axis ui "$CORPUS" --serial S1
+assert_eq "manifest edits: removed file exit" 1 "$RC"
+assert_contains "manifest edits: removed file named" "$OUT" "changed since --prepare"
+assert_eq "manifest edits: removed file no gradle" "" "$GRADLE_LOG"
+assert_not_contains "manifest edits: removed file nothing pushed" "$ADB_LOG" " push "
+printf 'nsf' >"$CORPUS/Game/b.nsf"
+mv "$CORPUS/Game/a.spc" "$CORPUS/Game/renamed.spc"
+run_axis ui "$CORPUS" --serial S1
+assert_eq "manifest edits: renamed file exit" 1 "$RC"
+assert_contains "manifest edits: renamed file named" "$OUT" "changed since --prepare"
+assert_eq "manifest edits: renamed file no gradle" "" "$GRADLE_LOG"
+assert_not_contains "manifest edits: renamed file nothing pushed" "$ADB_LOG" " push "
+
+# ---- SIGTERM during the hook through chipbox's wrapper ends with that signal, collecting nothing
+new_case sigterm_hook
+add_device S1 "Pixel 7" arm64-v8a
+export STUB_AXIS=cache
+run_axis cache "$CORPUS" --prepare
+assert_eq "sigterm: prepare exit" 0 "$RC"
+CD="$APP/build/perfbench-device/cache/devices/S1"
+mkdir -p "$CD"
+printf 'stale' >"$CD/cache-device.tsv"
+printf 'push\n' >"$STUB_DIR/dev/S1/hang"
+: >"$STUB_DIR/adb.log"
+: >"$STUB_DIR/gradle.log"
+OUTFILE="$CASE_DIR/sigterm.out"
+( cd "$CASE_DIR" && exec env PATH="$CASE_DIR/bin:$PATH" /bin/bash "$APP/scripts/benchmark/device-cache.sh" \
+  "$CORPUS" --serial S1 >"$OUTFILE" 2>&1 </dev/null ) &
+pid=$!
+waited=0
+while [ "$waited" -lt 100 ]; do
+  if grep -q ' push ' "$STUB_DIR/adb.log" 2>/dev/null; then break; fi
+  waited=$((waited + 1))
+  sleep 0.1
+done
+kill -TERM "$pid" 2>/dev/null
+sigt_rc=0; wait "$pid" || sigt_rc=$?
+OUT="$(cat "$OUTFILE")"
+assert_eq "sigterm: wrapper exits on SIGTERM" 143 "$sigt_rc"
+assert_contains "sigterm: reports interrupted" "$OUT" "Interrupted (SIGTERM)"
+assert_eq "sigterm: no gradle" "" "$(cat "$STUB_DIR/gradle.log")"
+assert_no_file "sigterm: no result collected" "$CD/results-cache.json"
+assert_no_file "sigterm: no cache tsv collected" "$CD/cache-device.tsv"
 
 app_test_summary

@@ -1,5 +1,7 @@
 package net.sigmabeta.chipbox.benchresults
 
+import java.io.File
+import java.nio.file.Files
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -128,6 +130,32 @@ class ChipboxResultTest {
         assertNotEquals(device, corpusFixtureHash(MachineClass.DEVICE, corpus.map { it.copy(bytes = it.bytes + 1) }))
         assertNotEquals(device, corpusFixtureHash(MachineClass.DEVICE, corpus.reversed()))
         assertEquals(64, device.length)
+    }
+
+    @Test
+    fun `the host fixture hash matches the shell wrapper's literal digest for the same corpus`() {
+        val root = Files.createTempDirectory("chipbox-fixture-hash").toFile()
+        try {
+            val files = listOf(
+                ".hidden.spc" to "hidden",
+                "Game/Z.spc" to "Z",
+                "Game/a.spc" to "a",
+                "Game/with space.spc" to "space",
+                "Game/\u00f8.spc" to "nonascii",
+            ).map { (relative, text) ->
+                File(root, relative).also { file ->
+                    file.parentFile.mkdirs()
+                    file.writeText(text)
+                }
+            }
+
+            assertEquals(
+                "e2bae6352257f39b853385689db3c3baa2b778b8bd69d9c550cc44769dea11ec",
+                corpusFixtureHash(MachineClass.HOST, corpusManifest(root, files)),
+            )
+        } finally {
+            root.deleteRecursively()
+        }
     }
 
     private fun documentOf(result: PerfResult): JsonObject =
