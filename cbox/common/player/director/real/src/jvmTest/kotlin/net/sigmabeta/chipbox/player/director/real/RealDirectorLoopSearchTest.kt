@@ -439,8 +439,7 @@ class RealDirectorLoopSearchTest {
                     val atMs = buffer.startMs + i * SAMPLE_STEP * 1_000.0 / RATE
                     val gain = (1.0 - (atMs - startMs) / FADE_MS).coerceIn(0.0, 1.0)
                     val error = buffer.samples[i] / LOUD.toDouble() - gain
-                    // The buffer that reaches the fade is raised by up to its share of it.
-                    assertTrue(abs(error) <= BUFFER_MS.toDouble() / FADE_MS + 0.001, "gain off by $error at $atMs ms")
+                    assertTrue(abs(error) <= 0.001, "gain off by $error at $atMs ms")
                 }
             }
         }
