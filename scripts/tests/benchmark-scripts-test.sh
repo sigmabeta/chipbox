@@ -291,6 +291,8 @@ assert_eq "prepare: touches no phone" "" "$ADB_LOG"
 assert_eq "prepare: leaves the bundle's own files alone" \
   "app-arm64-v8a.apk app-universal.apk app-x86_64.apk bundle.json test.apk" \
   "$(dir_files "$APP/build/perfbench-device/bundle")"
+assert_contains "prepare: leaves the bundle description alone" \
+  "$(cat "$APP/build/perfbench-device/bundle/bundle.json")" '"appPackage": "com.example.app"'
 PD="$(prepared_dir "$CORPUS")"
 assert_file "prepare: snapshot in the corpus's own folder" "$PD/library-snapshot.json"
 assert_contains "prepare: snapshot is outside the bundle" "$PD/library-snapshot.json" "/perfbench-device/corpora/"
@@ -371,6 +373,11 @@ assert_file "serial two words: result" "$APP/build/perfbench-device/ui/devices/S
 assert_contains "serial two words: adb targets the serial" "$ADB_LOG" "adb -s S1 shell"
 assert_contains "serial two words: corpus staged" "$ADB_LOG" \
   "adb -s S1 push $CORPUS/. /sdcard/Music/chipbox-test/corpus/"
+run_axis ui --serial=S1 "$CORPUS"
+assert_eq "serial= form: exit" 0 "$RC"
+assert_eq "serial= form: no Gradle" "" "$GRADLE_LOG"
+assert_contains "serial= form: pushes the prepared snapshot" "$ADB_LOG" \
+  "adb -s S1 push $(prepared_dir "$CORPUS")/library-snapshot.json /sdcard/Music/chipbox-test/"
 run_axis ui --serial "$CORPUS"
 assert_eq "serial value is not a corpus: exit" 2 "$RC"
 assert_contains "serial value is not a corpus: message" "$OUT" "a corpus dir is required"
