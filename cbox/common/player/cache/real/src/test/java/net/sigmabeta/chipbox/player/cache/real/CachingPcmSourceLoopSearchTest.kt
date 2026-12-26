@@ -475,6 +475,36 @@ internal class CachingPcmSourceLoopSearchTest {
         assertLeftNothing(source)
     }
 
+    @Test
+    fun `a disk that is full before a silent gap past the planned end loses only silence`() = runTest {
+        val hooked = HookedFiles()
+        val source = newSource(fileSystem = hooked)
+        render.audio(untilSecond = 154)
+        hooked.writesLeft = 0
+        render.send(RenderStep.Chunk(4 * RATE, ShortArray(2) { 1 }, 1, 0.0, 0.0))
+
+        assertNull(source.getLastError())
+        assertEquals(154 * RATE, source.readToEnd())
+        assertTrue(source.isOver)
+        assertFalse(source.awaitingRender)
+        assertLeftNothing(source)
+    }
+
+    @Test
+    fun `a disk that is full before a silent gap within the plan is an error as ever`() = runTest {
+        val hooked = HookedFiles()
+        val source = newSource(fileSystem = hooked)
+        render.audio(untilSecond = 154)
+        hooked.writesLeft = 0
+        // Audio resumes at 155 s, a second before the planned end.
+        render.send(RenderStep.Chunk(RATE, ShortArray(2) { 1 }, 1, 0.0, 0.0))
+
+        assertEquals("Writer crash: No space left on device", source.getLastError())
+        source.close()
+        assertEquals(emptyList(), saves)
+        assertEquals(emptyList(), FileSystem.SYSTEM.list(cacheDir))
+    }
+
     // ---- a file system that can't touch open files ----
 
     @Test

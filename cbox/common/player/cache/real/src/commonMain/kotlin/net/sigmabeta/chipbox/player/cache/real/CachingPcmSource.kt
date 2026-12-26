@@ -152,6 +152,12 @@ internal class CachingPcmSource(
 
     private val zeroBuf = ShortArray(RENDER_BUFFER_FRAMES * 2)
 
+    /**
+     * Where the last silent gap ends, written or not. Used only by the writer coroutine, which may run
+     * as soon as it is launched, so this has to be declared before [writerJob].
+     */
+    private var gapEndFrame = 0L
+
     private val writerJob: Job = writerScope.launch {
         val writeStart = TimeSource.Monotonic.markNow()
         try {
@@ -186,7 +192,9 @@ internal class CachingPcmSource(
             val _ = runCatching { onWriteAbort() }
             throw e
         } catch (t: Throwable) {
-            if (search?.coversPlay(writer.framesWritten, window.value.endFrame) == true) {
+            // Losing the rest of a silent gap costs this play nothing it would hear.
+            val covered = maxOf(writer.framesWritten, gapEndFrame)
+            if (search?.coversPlay(covered, window.value.endFrame) == true) {
                 // Only the search's extra audio couldn't be written (a full disk, say).
                 abandonSearch(t.message)
             } else {
@@ -261,6 +269,7 @@ internal class CachingPcmSource(
         if (step.zeroFramesBefore > 0) {
             // Mid-track silent gap shorter than the timeout; persist it as
             // zero frames so it plays back in the right spot.
+            gapEndFrame = writer.framesWritten + step.zeroFramesBefore
             writeZeroFrames(writer, zeroBuf, step.zeroFramesBefore)
             watermark.value = writer.framesWritten
         }

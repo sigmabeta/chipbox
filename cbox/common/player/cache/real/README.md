@@ -159,8 +159,9 @@ one, and a launcher whose `searchesForLoops` is true:
     ended there. With no answer yet this counts as no loop, at 2:30 plus the fade,
     except on a `DETECTED` track, whose earlier length a failure must not withdraw.
   - Anything else: no error, no file, nothing saved. The play ends with what is written.
-- A write that fails (a full disk) never seals the file. It is an error only if the play's
-  audio isn't all written.
+- A write that fails (a full disk) never seals the file or saves anything. It is an error
+  only if the play lost audio: when all that is missing before its end is a silent gap
+  that reaches it, the play ends with what is written.
 - Every other track hits only an entry whose header has the track's own length, since
   two copies of a song share a key but may not share a length.
 
