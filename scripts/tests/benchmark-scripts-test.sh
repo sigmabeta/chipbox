@@ -326,10 +326,10 @@ assert_contains "corpus B record" "$(cat "$PB/corpus-info.txt")" "corpus=$CORPUS
 : >"$STUB_DIR/gradle.log"
 echo 0.2 >"$STUB_DIR/dev/S1/delay"
 echo 0.2 >"$STUB_DIR/dev/S2/delay"
-( cd "$CASE_DIR" && PATH="$CASE_DIR/bin:$PATH" /bin/bash "$APP/scripts/benchmark/device-ui.sh" \
+( cd "$CASE_DIR" && STUB_AXIS=ui PATH="$CASE_DIR/bin:$PATH" /bin/bash "$APP/scripts/benchmark/device-ui.sh" \
   "$CORPUS" --serial S1 >"$CASE_DIR/serial1.out" 2>&1 </dev/null ) &
 p1=$!
-( cd "$CASE_DIR" && PATH="$CASE_DIR/bin:$PATH" /bin/bash "$APP/scripts/benchmark/device-audio.sh" \
+( cd "$CASE_DIR" && STUB_AXIS=audio PATH="$CASE_DIR/bin:$PATH" /bin/bash "$APP/scripts/benchmark/device-audio.sh" \
   "$CORPUS2" --serial S2 >"$CASE_DIR/serial2.out" 2>&1 </dev/null ) &
 p2=$!
 rc1=0; wait "$p1" || rc1=$?
