@@ -62,21 +62,79 @@ chipbox_sha256_file() { chipbox_sha256_stdin <"$1"; }
 # The fixture hash of a host-side corpus manifest: the same text and SHA-256 as
 # corpusFixtureHash(MachineClass.HOST, corpusManifest(root, files)) in :testing:bench-results
 # (FIXTURE_HASH_VERSION, class=host, then path<TAB>sha256<TAB>bytes per file, sorted by path).
+# The shell sorts UTF-8 bytes under LC_ALL=C, while Kotlin sorts UTF-16 code units: the order is
+# identical for all names in the BMP and can differ only for characters above U+FFFF. Follows
+# symlinks (find -L, as File.isFile does), and fails rather than hashing a partial corpus: a file
+# name containing a newline (which the tab/newline manifest cannot represent), an unreadable file
+# or an empty digest is an error, never a recorded snapshot.
 chipbox_corpus_fixture_hash() {
-  local root="$1" rel file hash size
-  {
-    printf 'chipbox-corpus-v1\nclass=host\n'
-    (
-      cd "$root" || exit 1
-      find . -type f | sed 's#^\./##' | LC_ALL=C sort
-    ) | while IFS= read -r rel; do
-      [ -n "$rel" ] || continue
-      file="$root/$rel"
-      hash="$(chipbox_sha256_file "$file")"
-      size="$(wc -c <"$file" | tr -d ' ')"
-      printf '%s\t%s\t%s\n' "$rel" "$hash" "$size"
-    done
-  } | chipbox_sha256_stdin
+  local root="$1" listing line sorted rel file hash size body="" digest files_newline files_nul
+  listing="$(cd "$root" && find -L . -type f -print)" || {
+    echo "${R}error:${Z} cannot hash corpus $root: cannot list its files" >&2
+    return 1
+  }
+  if [ -n "$listing" ]; then
+    while IFS= read -r line; do
+      [ -n "$line" ] || continue
+      case "$line" in
+        ./*) ;;
+        *)
+          echo "${R}error:${Z} cannot hash corpus $root: a file name contains a newline" >&2
+          return 1
+          ;;
+      esac
+    done <<<"$listing"
+    files_newline="$(printf '%s\n' "$listing" | wc -l | tr -d ' ')"
+    files_nul="$(cd "$root" && find -L . -type f -print0 | LC_ALL=C tr -cd '\000' | wc -c | tr -d ' ')" || {
+      echo "${R}error:${Z} cannot hash corpus $root: cannot list its files" >&2
+      return 1
+    }
+    if [ "$files_newline" != "$files_nul" ]; then
+      echo "${R}error:${Z} cannot hash corpus $root: a file name contains a newline" >&2
+      return 1
+    fi
+    sorted="$(printf '%s\n' "$listing" | sed 's#^\./##' | LC_ALL=C sort)" || {
+      echo "${R}error:${Z} cannot hash corpus $root: cannot sort its files" >&2
+      return 1
+    }
+  else
+    sorted=""
+  fi
+  while IFS= read -r rel; do
+    [ -n "$rel" ] || continue
+    file="$root/$rel"
+    if [ ! -f "$file" ]; then
+      echo "${R}error:${Z} cannot hash corpus $root: missing file (a file name may contain a newline): $rel" >&2
+      return 1
+    fi
+    if [ ! -r "$file" ]; then
+      echo "${R}error:${Z} cannot hash corpus $root: cannot read file: $rel" >&2
+      return 1
+    fi
+    hash="$(chipbox_sha256_file "$file")" || {
+      echo "${R}error:${Z} cannot hash corpus $root: cannot hash file: $rel" >&2
+      return 1
+    }
+    if [ -z "$hash" ]; then
+      echo "${R}error:${Z} cannot hash corpus $root: empty digest for file: $rel" >&2
+      return 1
+    fi
+    size="$(wc -c <"$file")" || {
+      echo "${R}error:${Z} cannot hash corpus $root: cannot measure file: $rel" >&2
+      return 1
+    }
+    size="$(printf '%s' "$size" | tr -d ' ')"
+    body="$body$rel"$'\t'"$hash"$'\t'"$size"$'\n'
+  done <<<"$sorted"
+  digest="$(printf 'chipbox-corpus-v1\nclass=host\n%s' "$body" | chipbox_sha256_stdin)" || {
+    echo "${R}error:${Z} cannot hash corpus $root: cannot compute its digest" >&2
+    return 1
+  }
+  if [ -z "$digest" ]; then
+    echo "${R}error:${Z} cannot hash corpus $root: empty digest" >&2
+    return 1
+  fi
+  printf '%s\n' "$digest"
 }
 
 # This corpus's own prepared folder under build/perfbench-device/corpora/, keyed by the SHA-256 of
@@ -91,16 +149,31 @@ chipbox_prepared_dir() {
   printf '%s/build/perfbench-device/corpora/%s' "$ROOT" "$key"
 }
 
+# Removes this corpus's prepared snapshot, record and leftover temp files.
+chipbox_clear_prepared_corpus() {
+  local dir="$1"
+  [ -d "$dir" ] || return 0
+  rm -f "$dir/library-snapshot.json" "$dir/corpus-info.txt" \
+    "$dir"/library-snapshot.tmp.* "$dir"/corpus-info.tmp.*
+}
+
 # One key=value field from a prepared corpus's corpus-info.txt.
 chipbox_corpus_info_field() {
   sed -n "s/^$2=//p" "$1" 2>/dev/null | head -1
 }
 
-# Scans the corpus into its prepared folder after SAGE's --prepare built the bundle. The old
-# snapshot and record are removed first; the new snapshot is written to a temp name and moved into
-# place only when the scan succeeded.
+# The --prepare command for this wrapper and corpus, named in --serial failures.
+chipbox_prepare_hint() {
+  local corpus_arg
+  corpus_arg="$(printf '%q' "$CHIPBOX_CORPUS")"
+  printf 'scripts/benchmark/device-%s.sh %s --prepare' "$AXIS" "$corpus_arg"
+}
+
+# Scans the corpus into its prepared folder after SAGE's --prepare built the bundle. The corpus is
+# hashed before and after the scan, so a corpus edited while it was being scanned is refused; the
+# new snapshot is written to a temp name and moved into place only when everything succeeded.
 chipbox_prepare_corpus() {
-  local dir info snapshot tmp info_tmp hash rc=0
+  local dir info snapshot tmp info_tmp hash after_hash rc=0
   dir="$(chipbox_prepared_dir "$CHIPBOX_CORPUS")" || return 1
   info="$dir/corpus-info.txt"
   snapshot="$dir/library-snapshot.json"
@@ -110,8 +183,16 @@ chipbox_prepare_corpus() {
     echo "${R}error:${Z} cannot make the prepared corpus folder $dir" >&2
     return 1
   }
-  rm -f "$snapshot" "$info" "$tmp" "$info_tmp"
+  chipbox_clear_prepared_corpus "$dir" || {
+    echo "${R}error:${Z} cannot remove the old prepared corpus in $dir" >&2
+    return 1
+  }
 
+  hash="$(chipbox_corpus_fixture_hash "$CHIPBOX_CORPUS")" || return 1
+  if [ -z "$hash" ]; then
+    echo "${R}error:${Z} cannot hash corpus $CHIPBOX_CORPUS: empty digest" >&2
+    return 1
+  fi
   echo "==> Scanning corpus → $snapshot"
   ./gradlew --console=plain :testing:host-bench:run --args="snapshot --dir $CHIPBOX_CORPUS --out $tmp" || rc=$?
   if [ "$rc" -ne 0 ] || [ ! -f "$tmp" ]; then
@@ -119,12 +200,21 @@ chipbox_prepare_corpus() {
     echo "${R}error:${Z} snapshot generation failed for corpus $CHIPBOX_CORPUS" >&2
     return 1
   fi
-  hash="$(chipbox_corpus_fixture_hash "$CHIPBOX_CORPUS")" || {
+  after_hash="$(chipbox_corpus_fixture_hash "$CHIPBOX_CORPUS")" || {
     rm -f "$tmp"
-    echo "${R}error:${Z} cannot hash corpus $CHIPBOX_CORPUS" >&2
     return 1
   }
-  if ! printf 'corpus=%s\nfixture_hash=%s\n' "$CHIPBOX_CORPUS" "$hash" >"$info_tmp" ||
+  if [ -z "$after_hash" ]; then
+    rm -f "$tmp"
+    echo "${R}error:${Z} cannot hash corpus $CHIPBOX_CORPUS: empty digest" >&2
+    return 1
+  fi
+  if [ "$hash" != "$after_hash" ]; then
+    rm -f "$tmp"
+    echo "${R}error:${Z} the corpus changed during the scan: $CHIPBOX_CORPUS" >&2
+    return 1
+  fi
+  if ! printf 'corpus=%s\nfixture_hash=%s\n' "$CHIPBOX_CORPUS" "$after_hash" >"$info_tmp" ||
     ! mv "$info_tmp" "$info"; then
     rm -f "$tmp" "$info_tmp"
     echo "${R}error:${Z} cannot record the prepared corpus in $dir" >&2
@@ -146,17 +236,25 @@ chipbox_stage_prepared() {
   info="$dir/corpus-info.txt"
   snapshot="$dir/library-snapshot.json"
   if [ ! -f "$snapshot" ] || [ ! -f "$info" ]; then
-    echo "${R}error:${Z} $label not staged: no prepared snapshot for corpus $CHIPBOX_CORPUS — run scripts/benchmark/device-$AXIS.sh --prepare first" >&2
+    echo "${R}error:${Z} $label not staged: no prepared snapshot for corpus $CHIPBOX_CORPUS — run $(chipbox_prepare_hint) first" >&2
     return 1
   fi
   recorded_corpus="$(chipbox_corpus_info_field "$info" corpus)"
   recorded_hash="$(chipbox_corpus_info_field "$info" fixture_hash)"
+  if [ -z "$recorded_hash" ]; then
+    echo "${R}error:${Z} $label not staged: the prepared corpus record has no fixture hash — run $(chipbox_prepare_hint) first" >&2
+    return 1
+  fi
   current_hash="$(chipbox_corpus_fixture_hash "$CHIPBOX_CORPUS")" || {
     echo "${R}error:${Z} $label not staged: cannot hash corpus $CHIPBOX_CORPUS" >&2
     return 1
   }
+  if [ -z "$current_hash" ]; then
+    echo "${R}error:${Z} $label not staged: cannot hash corpus $CHIPBOX_CORPUS: empty digest" >&2
+    return 1
+  fi
   if [ "$recorded_corpus" != "$CHIPBOX_CORPUS" ] || [ "$recorded_hash" != "$current_hash" ]; then
-    echo "${R}error:${Z} $label not staged: the corpus manifest changed since --prepare for $CHIPBOX_CORPUS — re-run scripts/benchmark/device-$AXIS.sh --prepare first" >&2
+    echo "${R}error:${Z} $label not staged: the corpus manifest changed since --prepare for $CHIPBOX_CORPUS — re-run $(chipbox_prepare_hint) first" >&2
     return 1
   fi
   chipbox_push_staged "$serial" "$label" "$snapshot"
@@ -188,6 +286,7 @@ chipbox_push_staged() {
 chipbox_stage_corpus() {
   local serial="$1" label="$3" out_dir="$4"
   if [ "$CHIPBOX_SERIAL" -eq 1 ]; then
+    rm -f "$out_dir/cache-device.tsv"
     chipbox_stage_prepared "$serial" "$label"
     return
   fi
@@ -281,7 +380,16 @@ chipbox_device_main() {
   CHIPBOX_CORPUS="$(cd "$CHIPBOX_CORPUS" && pwd)"
 
   CHIPBOX_MEASURED=1
-  local rc=0
+  local rc=0 prepared_dir
+  # --prepare owns this corpus's prepared folder: remove its old snapshot/record/temps before
+  # SAGE builds the bundle, so a failed build leaves nothing a --serial run could use.
+  if [ "$CHIPBOX_PREPARE" -eq 1 ]; then
+    prepared_dir="$(chipbox_prepared_dir "$CHIPBOX_CORPUS")" || return 1
+    chipbox_clear_prepared_corpus "$prepared_dir" || {
+      echo "${R}error:${Z} cannot remove the old prepared corpus in $prepared_dir" >&2
+      return 1
+    }
+  fi
   # "${a[@]+...}": macOS bash 3.2 treats an empty array as unset under `set -u`.
   benchmark_device_main "${CHIPBOX_ARGS[@]+"${CHIPBOX_ARGS[@]}"}" || rc=$?
   if [ "$CHIPBOX_PREPARE" -eq 1 ] && [ "$rc" -eq 0 ]; then

@@ -221,8 +221,10 @@ SAGE's engine also splits a run in two so phones can be measured one at a time:
   chipbox scans the corpus into a folder of its own per corpus under
   `build/perfbench-device/corpora/<key>/`: `library-snapshot.json` plus
   `corpus-info.txt` recording the corpus's absolute path and its manifest fixture
-  hash (`chipbox-corpus-v1`, class `host`, the same definition as
-  `corpusFixtureHash` in `:testing:bench-results`). Prepare each corpus you will
+  hash (`chipbox-corpus-v1`, class `host`, the same text and definition as
+  `corpusFixtureHash` in `:testing:bench-results`; the shell sorts UTF-8 bytes
+  under `LC_ALL=C` while Kotlin sorts UTF-16 code units, identical for all BMP
+  names and able to differ only for characters above U+FFFF). Prepare each corpus you will
   measure — ui and startup share one, audio has its own — and their snapshots
   live side by side outside `bundle/`. The corpus's old snapshot is removed before
   the new scan, and the new one is moved into place only when the scan succeeds; a
@@ -276,9 +278,10 @@ run, reading only that phone's additional output). Its test's own assertions are
 gate of their own (a failing phone writes no result).
 
 SAGE's engine adds `--scenario <id>` (measures one scenario only, writing under
-`build/perfbench-device/<axis>/scenario-<id>/`), `--iterations <n>` (measured
-iterations per scenario, default 5, read by the ui and startup tests),
-`--prepare`, and `--serial <serial>`.
+`build/perfbench-device/<axis>/scenario-<id>/`, or with `--serial <serial>` under
+`build/perfbench-device/<axis>/devices/<sanitised serial>/scenario-<id>/`),
+`--iterations <n>` (measured iterations per scenario, default 5, read by the ui
+and startup tests), `--prepare`, and `--serial <serial>`.
 
 ```sh
 scripts/benchmark/device-audio.sh   /path/to/small-corpus
