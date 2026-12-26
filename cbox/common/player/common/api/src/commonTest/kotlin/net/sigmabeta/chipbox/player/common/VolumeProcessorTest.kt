@@ -234,6 +234,53 @@ class VolumeProcessorTest {
         }
     }
 
+    @Test
+    fun `a buffer that straddles the fade start keeps the samples before it and never boosts`() {
+        // The buffer starts 125 ms before the fade begins and runs 125 ms into it. Before the fade
+        // starts the gain must be exactly 1.0 (not the 2% boost an uncapped remaining-frames ratio
+        // gives), and it must step continuously into the fade rather than jump.
+        val processor = newProcessor()
+        processor.resetGainForTest(fadeIn = false)
+        val sampleRate = 48_000
+        val sampleValue = 16_000
+        val fadeLengthFrames = sampleRate * 6_000 / 1_000 // 6000 ms
+        val frames = sampleRate / 4 // 250 ms: 125 ms before the fade start, 125 ms after
+        val preFadeFrames = frames / 2
+        val buffer = ShortArray(frames * 2) { sampleValue.toShort() }
+        processor.process(
+            audioInput = buffer,
+            sampleRate = sampleRate,
+            inputStartMillis = 875.0,
+            fadeStartMillis = 1_000.0,
+            fadeLengthMillis = 6_000.0,
+        )
+
+        for (frame in 0 until preFadeFrames) {
+            assertEquals(sampleValue, buffer[frame * 2].toInt(), "pre-fade left sample of frame $frame")
+            assertEquals(sampleValue, buffer[frame * 2 + 1].toInt(), "pre-fade right sample of frame $frame")
+        }
+        for (frame in 0 until frames) {
+            assertTrue(
+                buffer[frame * 2].toInt() <= sampleValue,
+                "gain must never exceed 1.0: frame $frame was ${buffer[frame * 2]}",
+            )
+        }
+        // Continuous into the fade: the first fade frame still has gain 1.0, then each frame follows
+        // the one-step decrement (rounding can move a sample by at most one unit per frame).
+        for (frame in preFadeFrames until frames) {
+            val fadeFrame = frame - preFadeFrames
+            val expectedGain = (fadeLengthFrames - fadeFrame).toDouble() / fadeLengthFrames
+            val expected = (sampleValue * expectedGain).roundToInt()
+            assertEquals(expected, buffer[frame * 2].toInt(), "fade sample of frame $frame")
+            if (frame > 0) {
+                assertTrue(
+                    abs(buffer[frame * 2].toInt() - buffer[(frame - 1) * 2].toInt()) <= 1,
+                    "gain jumped at frame $frame",
+                )
+            }
+        }
+    }
+
     private fun VolumeProcessor.resetGainForTest(fadeIn: Boolean) {
         setFadeInEnabled(fadeIn)
         resetGain()
