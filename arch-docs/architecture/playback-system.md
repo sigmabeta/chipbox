@@ -101,7 +101,7 @@ what was rendered ahead is dropped (`RealDirector.changeQueue`). The heard track
 (`Speaker.playOutTrack` discards what is queued after it, and `discardRest` the rest of a
 second play the speaker had just started), the session is left as at the end of a queue,
 and the track that now follows is loaded once that end is reached, with the gap a skip has. If the
-same tracks still follow, nothing is interrupted. A skip uses `playOutTrack` too, so that the start of
+same tracks still follow, nothing is interrupted. A skip and a new session use `playOutTrack` too, so that the start of
 the next track isn't heard while the old source closes, and then again.
 
 A track's title is read when the track is heard, or

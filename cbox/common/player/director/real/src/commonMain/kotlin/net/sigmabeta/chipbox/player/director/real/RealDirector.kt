@@ -691,6 +691,7 @@ class RealDirector(
         // cold start, abandon the in-flight render so the model and the generator stay in sync.
         val state = model.playback.state
         val isColdStart = state == PlayerState.IDLE && model.startStage == StartStage.NONE
+        playOutAudible()
         commit(
             model.copy(
                 startStage = StartStage.RESOLVING,
@@ -710,6 +711,12 @@ class RealDirector(
         cancelStallWatchdog()
         leaveBehind()
         if (!isColdStart) stopGenerator()
+    }
+
+    /** Before leaving the track being heard: until the speaker is cut over or stopped, let it play on, but not
+     *  into a track rendered ahead. That may be the one gone to, which starts over. */
+    private fun playOutAudible() {
+        if (model.slotsAhead.isNotEmpty()) audibleTrackId(model)?.let(speaker::playOutTrack)
     }
 
     /** Second half of [start]: take over with [setlist], now that it's been read. [switchSpeaker] is
@@ -1213,7 +1220,7 @@ class RealDirector(
      * stuck on a slow/silent track can't hold the new track in its channel while the model moves on,
      * which would misattribute the stuck track's failure to the jumped-to track — then cuts the
      * speaker over, discarding the outgoing track's queued audio. Until the old source has closed that audio
-     * plays on, but not into a track rendered ahead: that may be the one jumped to, which starts over.
+     * plays on ([playOutAudible]).
      *
      * A paused session stays paused on the new track, and so does a restored one still on its way to
      * PAUSED, unless [play] says the jump was itself a request to play.
@@ -1230,7 +1237,7 @@ class RealDirector(
 
             else -> state
         }
-        if (model.slotsAhead.isNotEmpty()) audibleTrackId(model)?.let(speaker::playOutTrack)
+        playOutAudible()
         commit(
             model.cutTo(position)
                 .copy(

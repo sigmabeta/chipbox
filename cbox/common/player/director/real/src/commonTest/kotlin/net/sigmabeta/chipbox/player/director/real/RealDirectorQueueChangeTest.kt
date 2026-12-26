@@ -243,7 +243,8 @@ class RealDirectorQueueChangeTest {
 
     @Test
     fun `going to the next track just before the end plays its start once`() = runTest {
-        for (skip in listOf(SessionRequest.SkipForward, SessionRequest.PlayPosition(1))) {
+        val newSession = SessionRequest.Start(setlistSession(listOf(2L, 3L)))
+        for (skip in listOf(SessionRequest.SkipForward, SessionRequest.PlayPosition(1), newSession)) {
             val closing = CompletableDeferred<Unit>()
             val player = playerAhead(setlistSession(listOf(1L, 2L)), next = 2L, closing = closing)
 
@@ -259,6 +260,26 @@ class RealDirectorQueueChangeTest {
             assertEquals(listOf(2L to 0L, 2L to 2_048L), player.speaker.played.drop(2))
             player.release()
         }
+    }
+
+    @Test
+    fun `a session that finds nothing to play leaves the track before it playable`() = runTest {
+        val player = playerAhead(setlistSession(listOf(1L, 2L)), next = 2L)
+        player.request(SessionRequest.Start(setlistSession(emptyList())))
+        player.playOut()
+        assertEquals(PlayerState.ERROR, player.harness.state())
+        player.speaker.played.clear()
+
+        player.buffers.drain() // as the generator does when it starts afresh
+        player.request(SessionRequest.Play)
+        player.harness.load(1L)
+        runCurrent()
+        player.buffers.queue(trackId = 1L, frameIndex = 0L)
+        player.buffers.queue(trackId = 2L, frameIndex = 0L)
+        runCurrent()
+
+        assertEquals(listOf(1L to 0L, 2L to 0L), player.speaker.played)
+        player.release()
     }
 
     // ---- helpers ----
