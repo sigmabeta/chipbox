@@ -206,7 +206,9 @@ saved snapshot, and reloading a tab restores that snapshot.
   skip it. A terminal init failure exits the loop after
   emitting `SpeakerEvent.Error`. `teardown()` flushes the FIFO but keeps the
   node and context alive, so a play after end-of-setlist/stop is not mute; a
-  failed init is reset on stop so the next gesture can rebuild it.
+  failed init is reset on stop so the next gesture can rebuild it. `pagehide` closes the
+  context; the play after the page is restored makes a new one, and abandons an attempt
+  still running for the old one.
 - A worklet/node/context failure and a stalled or suspended context are visible:
   the speaker emits `SpeakerEvent.Error`; the director moves to `ERROR` (also
   for a failed last track, instead of looking like a normal stop); and the app
@@ -219,6 +221,8 @@ saved snapshot, and reloading a tab restores that snapshot.
 - The worklet queue holds about 1 s, so at the end of the setlist the consume loop
   waits until `consumed` has caught up with what was posted (`hasAudioToPlay`)
   before it reports `Buffering`, on which the director stops the sink and flushes it.
+  If the browser suspends the context meanwhile, the loop waits up to 3 s for it to
+  resume, then plays out the rest, or reports it as blocked like anywhere else.
 - The 3 s capacity wait (`OUTPUT_WAIT_TIMEOUT_MS`, 2 s below the director's stall
   guard, which would blame the track and skip it) stays a **terminal**
   speaker error; there is deliberately no in-place retry. By the time it fires

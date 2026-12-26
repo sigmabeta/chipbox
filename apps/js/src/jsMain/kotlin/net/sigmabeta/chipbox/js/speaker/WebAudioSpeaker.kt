@@ -74,7 +74,8 @@ import org.w3c.dom.events.Event
  * The worklet posts `{type: "consumed", frames}` back after each FIFO head shift (in output frames);
  * [awaitSinkCapacity] uses those to throttle the consume loop to actual playback rate, so
  * `SpeakerEvent.TrackChange` (and now-playing metadata) stays aligned with audible output.
- * [hasAudioToPlay] uses them to let the worklet play its queue out at the end.
+ * [hasAudioToPlay] uses them to let the worklet play its queue out at the end. A context the browser
+ * suspends meanwhile is waited for like before a buffer ([awaitSinkReady]).
  */
 class WebAudioSpeaker(
     bufferManager: ConsumerBufferManager,
@@ -297,10 +298,9 @@ class WebAudioSpeaker(
     override fun onPaused() {
         // AudioContext.currentTime freezes under suspend(), so the position reference stays
         // valid across pause without any tracking on our end.
-        val ctx = audioContext ?: return
-        if (ctx.state != "suspended") {
-            ctx.suspend().ignoreFailure("suspend", hatchet)
-        }
+        // One that the browser suspended is told too: it may have been asked to resume, and would play on
+        // in the pause as soon as the browser lets it.
+        audioContext?.suspend()?.ignoreFailure("suspend", hatchet)
     }
 
     override fun onResumed() {
@@ -445,6 +445,10 @@ class WebAudioSpeaker(
             // Its worklet took the queue with it, and mustn't report on the next one's.
             clockPosition.onClockReplaced(existing.currentTime)
             forgetQueue()
+            // An attempt to start the old context may still be waiting, and its failure would count as the
+            // new one's.
+            initJob?.cancel()
+            initJob = null
             workletPort?.onmessage = null
             audioContext = null
             workletNode = null
