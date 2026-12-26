@@ -8,14 +8,14 @@
 # bound (2 KiB/open, measured over 60 cold skips of a mini2sf and of a SAVE-bearing fixture). Its rows
 # are also the `cache` axis (a SAGE app-defined axis, headlined by warm-open wall median).
 # device-setup.sh stages the corpus; SAGE's device-common.sh runs and keeps the result; each
-# device's cache-device.tsv is then copied beside its result.
-#
-# Runs on every attached device.
+# device's cache-device.tsv is then copied beside its result. Runs on every attached device;
+# --prepare builds once and --serial <serial> measures one phone with the corpus's prepared snapshot.
 #
 # Usage:
-#   scripts/benchmark/device-cache.sh <corpus-dir>
+#   scripts/benchmark/device-cache.sh <corpus-dir> [options]
 #
 # Artifacts: build/perfbench-device/cache/current/<device>/{results-cache.json,cache-device.tsv}
+#   or, with --serial, build/perfbench-device/cache/devices/<sanitised serial>/ with the same pair.
 set -uo pipefail
 AXIS="cache"
 TEST_CLASS="net.sigmabeta.chipbox.benchmark.DeviceCacheBenchmark"
