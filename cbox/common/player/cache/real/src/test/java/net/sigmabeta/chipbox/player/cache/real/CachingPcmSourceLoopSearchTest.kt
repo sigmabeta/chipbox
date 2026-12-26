@@ -23,6 +23,7 @@ import okio.ForwardingFileSystem
 import okio.IOException
 import okio.Path
 import okio.Path.Companion.toPath
+import okio.fakefilesystem.FakeFileSystem
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
@@ -351,6 +352,52 @@ internal class CachingPcmSourceLoopSearchTest {
         source.close()
         assertEquals(emptyList(), saves, "nothing was learnt about the track")
         assertEquals(emptyList(), FileSystem.SYSTEM.list(cacheDir))
+    }
+
+    // ---- a file system that can't touch open files ----
+
+    @Test
+    fun `closing mid-search leaves no file on Windows`() = runTest {
+        val windows = FakeFileSystem().apply { emulateWindows() }
+        val source = newSource(fileSystem = windows)
+        render.audio(untilSecond = 60)
+
+        source.close()
+
+        assertEquals(emptyList(), windows.list(cacheDir))
+    }
+
+    @Test
+    fun `a file that can't replace one being played on Windows is dropped`() = runTest {
+        val windows = FakeFileSystem().apply { emulateWindows() }
+        PcmCacheFile.openForWrite(windows, cacheDir, key, RATE.toInt(), track.id, DEFAULT_LENGTH_MS).run {
+            appendFrames(ShortArray(20), 10)
+            complete(track.id, DEFAULT_LENGTH_MS, integratedLufs = -14.0, truePeakDbtp = -1.0)
+            promote()
+        }
+        val playing = assertNotNull(PcmCacheFile.openForRead(windows, cacheDir, key))
+        val source = newSource(fileSystem = windows)
+        render.audio(untilSecond = 60)
+        render.send(RenderStep.LoopSearched(LOOP_OF_46_S))
+
+        source.close()
+
+        assertEquals(listOf(cacheDir / key.filename()), windows.list(cacheDir))
+        assertEquals(10, playing.readFrames(ShortArray(20), 0L))
+        playing.close()
+    }
+
+    @Test
+    fun `dropping a file twice leaves the next writer's file alone`() = runTest {
+        fun open() = PcmCacheFile.openForWrite(FileSystem.SYSTEM, cacheDir, key, RATE.toInt(), track.id, 0L)
+        val dropped = open()
+        dropped.abort()
+        val next = open()
+
+        dropped.abort()
+
+        assertTrue(FileSystem.SYSTEM.exists(next.tempPath))
+        next.abort()
     }
 
     // ---- saving ----

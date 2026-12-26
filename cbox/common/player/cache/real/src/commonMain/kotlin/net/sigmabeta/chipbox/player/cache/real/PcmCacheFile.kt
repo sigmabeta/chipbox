@@ -246,6 +246,9 @@ internal object PcmCacheFile {
         @Volatile
         private var promoted = false
 
+        @Volatile
+        private var tempDeleted = false
+
         /** What [complete] put in the header. */
         private var sealedFrames = 0L
         private var sealedLengthMs = 0L
@@ -309,10 +312,22 @@ internal object PcmCacheFile {
          *
          * An existing final file of the same track length is kept. One of another length is replaced:
          * a loop search changed the length, or it was rendered for another copy of the song.
+         *
+         * Throws when the file can't be renamed (Windows, while another reader has the final file open);
+         * the temp file is deleted then, since nothing would ever promote it again.
          */
         fun promote() {
             if (!completed || promoted) return
             promoted = true
+            try {
+                moveToFinal()
+            } catch (@Suppress("TooGenericExceptionCaught") t: Throwable) {
+                deleteTemp()
+                throw t
+            }
+        }
+
+        private fun moveToFinal() {
             if (fileSystem.exists(finalPath) && readHeader(fileSystem, finalPath)?.trackLengthMs == sealedLengthMs) {
                 fileSystem.delete(tempPath, mustExist = false)
                 return
@@ -326,15 +341,27 @@ internal object PcmCacheFile {
             it.flush()
         }
 
+        /**
+         * Drops an unsealed file. Windows can't delete it while a reader has it open, so call this again
+         * once the reader is closed. After a delete that worked it does nothing: the path may belong to
+         * the next writer by then.
+         */
         fun abort() {
-            if (closed) return
-            closed = true
-            try {
-                handle.close()
-            } catch (_: IOException) {
+            if (completed || tempDeleted) return
+            if (!closed) {
+                closed = true
+                try {
+                    handle.close()
+                } catch (_: IOException) {
+                }
             }
+            deleteTemp()
+        }
+
+        private fun deleteTemp() {
             try {
                 fileSystem.delete(tempPath, mustExist = false)
+                tempDeleted = true
             } catch (_: IOException) {
             }
         }
