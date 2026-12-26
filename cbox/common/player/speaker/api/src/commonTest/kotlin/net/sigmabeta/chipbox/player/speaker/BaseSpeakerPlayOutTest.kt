@@ -151,6 +151,26 @@ class BaseSpeakerPlayOutTest {
     }
 
     @Test
+    fun `a track sought back to its start before it is to play out is still played`() = runTest {
+        val speaker = newSpeaker()
+        speaker.play()
+        speaker.buffers.send(frameIndex = 0L)
+        speaker.seek()
+        speaker.pause()
+        speaker.played.clear()
+
+        speaker.playOutTrack(1L)
+        speaker.buffers.send(frameIndex = 0L)
+        speaker.buffers.send(frameIndex = 1L)
+        speaker.buffers.send(frameIndex = 0L)
+        speaker.buffers.send(frameIndex = 1L)
+        speaker.play()
+
+        assertEquals(listOf(0L, 1L), speaker.played, "once, and not again when it starts over")
+        speaker.release()
+    }
+
+    @Test
     fun `a switch or a seek or a stop ends the playing out`() = runTest {
         val ways = listOf<suspend (HoldingSpeaker) -> Unit>(
             { it.switchTo(2L) },

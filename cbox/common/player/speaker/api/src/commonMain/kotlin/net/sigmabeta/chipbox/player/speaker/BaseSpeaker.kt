@@ -121,6 +121,9 @@ abstract class BaseSpeaker(
      */
     private var pendingTargetTrackId: Long? = null
 
+    /** Nothing was played since the last [switchTo] or [seek]. Touched like [pendingTargetTrackId]. */
+    private var isFirstAfterDrain = false
+
     /**
      * A buffer already taken from the queue that waits for the sink to play out what comes before it
      * ([playOutBefore]). Kept here so that a pause meanwhile doesn't lose it: the loop goes on with it.
@@ -326,11 +329,12 @@ abstract class BaseSpeaker(
     }
 
     /** Whether [next] comes after the end of [lastTrackId]: it is of another track, or starts the same one
-     *  over. A first buffer that a [switchTo] or [seek] waits for is the track's own. */
+     *  over. The first buffer after a [switchTo] or [seek] is taken for the track's own, also when it starts
+     *  at frame 0: that is what a seek back to the start gives. After a seek past the end it may be the
+     *  next play's instead, which the director can tell ([discardRest]). */
     private fun isAfterLastTrack(next: AudioBuffer): Boolean {
         val last = lastTrackId ?: return false
-        val isAwaited = pendingTargetTrackId != null || isAnnouncementOwed
-        val startsOver = next.frameIndex == 0L && playingTrackId == last && !isAwaited
+        val startsOver = next.frameIndex == 0L && playingTrackId == last && !isFirstAfterDrain
         if (next.trackId != last || startsOver) isPlayedOut = true
         return isPlayedOut
     }
@@ -351,6 +355,7 @@ abstract class BaseSpeaker(
         isAnnouncementOwed = targetTrackId == null &&
             (isAnnouncementOwed || pendingTargetTrackId != null || playingTrackId == null)
         pendingTargetTrackId = targetTrackId
+        isFirstAfterDrain = true
         forgetLastTrack()
         hatchet.i("$label: sink flushed, restarting consume loop (playingTrackId=$playingTrackId).")
         startPlayback()
@@ -394,7 +399,8 @@ abstract class BaseSpeaker(
                 // producer's backpressure then holds the opening frames instead of dropping them,
                 // and a failed sink stops the loop rather than racing through the track.
                 if (!isSinkReady() && !awaitSinkStart()) return
-                val audioBuffer = nextBufferToPlay() ?: continue
+                val audioBuffer = nextBufferOrAwait()
+                if (!isToBePlayed(audioBuffer)) continue
 
                 if (pendingTargetTrackId != null) {
                     // Reached the track we were told to switch to. Stop filtering and announce
@@ -462,20 +468,22 @@ abstract class BaseSpeaker(
         return awaitSinkReady()
     }
 
-    /** The next buffer, once the sink can take it, or null when that one was discarded: it comes before the
-     *  track of a [switchTo], or after that of a [playOutTrack]. */
-    private suspend fun nextBufferToPlay(): AudioBuffer? {
-        val next = nextBufferOrAwait()
+    /** Whether [next] is to be played, once the sink can take it. Otherwise it was discarded: it comes before
+     *  the track of a [switchTo], or after that of a [playOutTrack]. */
+    private suspend fun isToBePlayed(next: AudioBuffer): Boolean {
         val target = pendingTargetTrackId
         val isBeforeTarget = target != null && next.trackId != target
         if (!isBeforeTarget) {
             playOutBefore(next)
             // Asked only after that wait, which can be long enough for the queue to change.
-            if (!isAfterLastTrack(next)) return next
+            if (!isAfterLastTrack(next)) {
+                isFirstAfterDrain = false
+                return true
+            }
         }
         hatchet.d("Discarding buffer (track=${next.trackId}, awaiting target $target, last to play $lastTrackId).")
         bufferManager.recycleShortArray(next.data)
-        return null
+        return false
     }
 
     /**
