@@ -45,6 +45,7 @@ class LoopSearchResults internal constructor(state: LoopSearchState) {
      */
     private fun LoopSearchEntry.appliesTo(track: Track): Boolean =
         trackNumber == track.trackNumber &&
+            titleHash == track.title.hashCode() &&
             fileStamp == track.fileStamp &&
             track.hasMadeUpLength &&
             detectorVersion >= track.loopDetectorVersion

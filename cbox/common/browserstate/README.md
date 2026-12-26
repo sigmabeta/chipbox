@@ -24,7 +24,7 @@ searches made in this browser, with the library wrapper that applies them.
 | `StoragePlaylistsRepository.kt` | `PlaylistsRepository` over the store: stable monotonic ids, newest-created-first list, ordered membership, append de-dup, rename/delete/add/remove/reorder. `createPlaylist` returns null when the write is refused, so callers never navigate to a phantom playlist. |
 | `SearchHistoryState.kt` | Payload: monotonic `nextId` + newest-first `SearchHistory` entries. `normalized()` de-dupes by query, caps at `MAX_ENTRIES` (10), and keeps ids monotonic. |
 | `StorageSearchHistoryRepository.kt` | Recent searches over the store: add (moves an existing query to the top, otherwise prepends), remove by id, clear. Browser-only — the server stores none of it. |
-| `LoopSearchState.kt` | Payload: `LoopSearchEntry(trackId, trackNumber, fileStamp, detectorVersion, detectedLengthMs?)`, one per track id, newest last. `normalized()` drops entries with a blank stamp or a meaningless value and keeps the newest `MAX_ENTRIES` (4,000). |
+| `LoopSearchState.kt` | Payload: `LoopSearchEntry(trackId, trackNumber, titleHash, fileStamp, detectorVersion, detectedLengthMs?)`, one per track id, newest last. `normalized()` drops entries with a blank stamp or a meaningless value and keeps the newest `MAX_ENTRIES` (4,000). |
 | `StorageLoopSearchStore.kt` | The loop search results over the store: `save(track, …)`, which the web app's player calls through its `LoopSearchStore` (false when refused, by the entry's own rules or by storage), and `results()`, a flow of `LoopSearchResults`. |
 | `LoopSearchResults.kt` | The saved results indexed by track id. `applyTo(track / game / artist)` covers nested tracks and returns its argument when nothing changes. |
 | `LoopSearchedRepository.kt` | A `Repository` around the server's: every read that returns tracks has the results applied. It never writes them. Its flows stay open and emit again after a save, without a request, when it changed something in them. |
@@ -81,17 +81,18 @@ Every value is one JSON object at a stable key:
   client never sends it to the server.
 - **Loop searches** — `chipbox.loop_searches`:
   ```json
-  { "entries": [{"i":7,"n":3,"s":"393344-1700000000000","v":1,"l":126810},
-                {"i":8,"n":4,"s":"393344-1700000000000","v":1}] }
+  { "entries": [{"i":7,"n":3,"t":-232876177,"s":"393344-1700000000000","v":1,"l":126810},
+                {"i":8,"n":4,"t":2076557,"s":"393344-1700000000000","v":1}] }
   ```
-  What the loop search found for tracks whose length was made up: track id, track number, file stamp,
-  detector version, and the length in ms without the fade (absent: no loop). An entry applies only to a
-  server track with the same id, number **and** stamp, because a rebuilt library hands out ids anew and
-  the songs of one file share a stamp. That track must also still have a made-up length, last searched
+  What the loop search found for tracks whose length was made up: track id, track number, the
+  title's `hashCode`, file stamp, detector version, and the length in ms without the fade (absent: no
+  loop). An entry applies only to a server track with the same id, number, title **and** stamp, because a
+  rebuilt library hands out ids anew. The songs of one file share a stamp, and two single-song files can
+  share both the number and the stamp, which is only a size and a time. That track must also still have a made-up length, last searched
   by the server with a detector no newer than the entry's. It then has the fields a library database has
   after `Repository.saveLoopSearch`. **Capped at the newest 4,000** (`LoopSearchState.MAX_ENTRIES`), with
-  one-letter field names: about 65 characters an entry, so about 260,000 characters when full, a
-  twentieth of the 5 million a browser usually allows an origin. A track in several files (a `.usflib`
+  one-letter field names: about 80 characters an entry, so about 320,000 characters when full, a
+  sixteenth of the 5 million a browser usually allows an origin. A track in several files (a `.usflib`
   beside its `.miniusf`) has a longer stamp.
 
 Behaviour rules:

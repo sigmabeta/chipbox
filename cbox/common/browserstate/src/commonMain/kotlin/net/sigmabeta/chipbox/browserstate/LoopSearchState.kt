@@ -8,12 +8,15 @@ import kotlinx.serialization.Serializable
  * or null for no loop.
  *
  * [trackId] alone doesn't say which track that was: a server whose library was rebuilt hands out its ids
- * anew. [fileStamp] tells the files apart, and [trackNumber] the songs of one file, which share a stamp.
+ * anew. [trackNumber] tells apart the songs of one file, which share a [fileStamp]. The stamp is only the
+ * file's size and time, which two files can share, and a file with one song has the same track number as any
+ * other of its format, so [titleHash], the `hashCode` of the track's title, must match too.
  */
 @Serializable
 data class LoopSearchEntry(
     @SerialName("i") val trackId: Long,
     @SerialName("n") val trackNumber: Int,
+    @SerialName("t") val titleHash: Int,
     @SerialName("s") val fileStamp: String,
     @SerialName("v") val detectorVersion: Int,
     @SerialName("l") val detectedLengthMs: Long? = null,

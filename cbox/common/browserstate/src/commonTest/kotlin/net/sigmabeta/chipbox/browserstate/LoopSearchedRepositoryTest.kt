@@ -89,7 +89,7 @@ class LoopSearchedRepositoryTest {
         val before = list.size
 
         search()
-        val stored = LoopSearchEntry(99L, 0, "1-1", 1, 60_000L)
+        val stored = LoopSearchEntry(99L, 0, "Other".hashCode(), "1-1", 1, 60_000L)
         StorageLoopSearchStore(storage, BrowserStateEvents()).save(stored)
 
         assertEquals(before, list.size)
@@ -106,7 +106,11 @@ class LoopSearchedRepositoryTest {
     @Test
     fun `a result is not applied when the id became another song or file while the search ran`() = runTest {
         val opened = checkNotNull(library.getTrack(7L))
-        val rebuilt = listOf(server.track.copy(trackNumber = 5), server.track.copy(fileStamp = "10-21"))
+        val rebuilt = listOf(
+            server.track.copy(trackNumber = 5),
+            server.track.copy(fileStamp = "10-21"),
+            server.track.copy(title = "B"),
+        )
         for (other in rebuilt) {
             server.track = other
             assertTrue(searches.save(opened, detectorVersion = 1, detectedLengthMs = 97_000L))

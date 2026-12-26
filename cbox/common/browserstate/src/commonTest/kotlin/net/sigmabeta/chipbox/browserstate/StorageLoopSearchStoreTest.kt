@@ -101,6 +101,18 @@ class StorageLoopSearchStoreTest {
     }
 
     @Test
+    fun `a song with another title is not the one searched, though all else is equal`() = runTest {
+        // Two single-song files can share a size, a time and a track number, and a rebuilt library an id.
+        val store = store()
+        val other = track.copy(title = "B")
+        assertTrue(store.save(track, detectorVersion = 2, detectedLengthMs = 97_000L))
+
+        assertSame(other, store.applyTo(other))
+        assertEquals(0, store.applyTo(other).loopDetectorVersion, "still unsearched")
+        assertEquals(97_000L, store.applyTo(track).trackLengthMs)
+    }
+
+    @Test
     fun `a track without a file stamp is refused`() = runTest {
         assertFalse(store().save(track.copy(fileStamp = ""), detectorVersion = 2, detectedLengthMs = 97_000L))
     }
@@ -144,8 +156,8 @@ class StorageLoopSearchStoreTest {
         store(storage).save(found.copy(trackId = 8L))
 
         assertEquals(
-            """{"schemaVersion":1,"payload":{"entries":[{"i":7,"n":3,"s":"10-20","v":2},""" +
-                """{"i":8,"n":3,"s":"10-20","v":2,"l":97000}]}}""",
+            """{"schemaVersion":1,"payload":{"entries":[{"i":7,"n":3,"t":597255810,"s":"10-20","v":2},""" +
+                """{"i":8,"n":3,"t":597255810,"s":"10-20","v":2,"l":97000}]}}""",
             storage.raw(BrowserStateKeys.LOOP_SEARCHES),
         )
     }
@@ -196,6 +208,7 @@ class StorageLoopSearchStoreTest {
     private val found = LoopSearchEntry(
         trackId = 7L,
         trackNumber = 3,
+        titleHash = "Track 7".hashCode(),
         fileStamp = "10-20",
         detectorVersion = 2,
         detectedLengthMs = 97_000L,

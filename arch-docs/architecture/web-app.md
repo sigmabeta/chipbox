@@ -138,7 +138,7 @@ All durable browser state is in `localStorage`; the server stores none of it.
 | Play history | `chipbox.playback_history` | versioned JSON; newest 500 plays; legacy raw array read as v0 |
 | Playback session | `playback.session.snapshot` | versioned JSON; queue, current track, position, shuffle, repeat; legacy raw snapshot read as v0 |
 | Search history | `chipbox.search_history` | versioned JSON; newest 10 queries, de-duped; never sent to the server |
-| Loop searches | `chipbox.loop_searches` | versioned JSON; newest 4,000 results: track id, number, file stamp, detector version, length found |
+| Loop searches | `chipbox.loop_searches` | versioned JSON; newest 4,000 results: track id, number, title hash, file stamp, detector version, length found |
 
 Every versioned store is one JSON object: `{ "schemaVersion": 1, "payload": … }`.
 Favorites payloads hold `tracks` / `games` / `artists` lists of
@@ -173,7 +173,7 @@ another browser searches again. The player saves it to `StorageLoopSearchStore`,
 the track as it was opened. `LoopSearchedRepository` around `RemoteRepository`
 applies the results to every read that returns tracks, and open lists follow a new
 one without a request. An entry counts only while the server's track has the same id,
-track number and file stamp; a track without a stamp is searched on every play.
+track number, title and file stamp; a track without a stamp is searched on every play.
 
 **Playback session.** On launch the web host starts the shared
 `RealPlaybackSessionPersister` over the versioned store: queue, current track,

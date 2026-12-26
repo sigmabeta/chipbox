@@ -42,7 +42,16 @@ class StorageLoopSearchStore(
      * when the track has no file stamp or storage refused it.
      */
     suspend fun save(track: Track, detectorVersion: Int, detectedLengthMs: Long?): Boolean =
-        save(LoopSearchEntry(track.id, track.trackNumber, track.fileStamp, detectorVersion, detectedLengthMs))
+        save(
+            LoopSearchEntry(
+                trackId = track.id,
+                trackNumber = track.trackNumber,
+                titleHash = track.title.hashCode(),
+                fileStamp = track.fileStamp,
+                detectorVersion = detectorVersion,
+                detectedLengthMs = detectedLengthMs,
+            ),
+        )
 
     /** Saves [entry] over any other for its track id. False when it is not valid or storage refused it. */
     suspend fun save(entry: LoopSearchEntry): Boolean =
