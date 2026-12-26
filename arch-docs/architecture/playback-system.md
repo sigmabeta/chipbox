@@ -38,7 +38,8 @@ order it was made, and an event or list read that a newer request has overtaken 
 dropped. Two things that can take long stay outside that mutex: reading the library,
 and closing the source of the track being left (a sleeping network drive, a busy
 browser worker). The model moves to the new track at once, so pause and stop always
-take effect, and the generator starts it when the old source is closed. It **merges**
+take effect, and the generator starts it when the old source is closed. The speaker is cut over in between, so that
+what it discards is all of the old track and none of the new one. It **merges**
 `Generator.events()` and `Speaker.events()` and runs pure reducers `reduce(model,
 event) → (nextModel, effects)`; effects (StartTrack, StopGenerator, SwitchSpeaker,
 ArmWatchdog, EmitMetadata, PublishError…) are then executed. Transport methods
@@ -51,7 +52,8 @@ a track, for 5 s once it has reported anything of it. While the speaker's output
 silence isn't held against the track: the speaker reports a failed start itself, within 12 s
 (`OUTPUT_START_TIMEOUT_MS`), and if it doesn't, the watchdog reports the output, not the track, after
 17 s. The 5 s start over once the output is ready. A source that takes more than 15 s to close
-ends the session in `ERROR` (`STALLED`, with no track named: the next one was never tried); `Play`
+ends the session in `ERROR` (`STALLED`, with no track named: the next one was never tried), whether the
+user left the track or it ended by itself (`Model.isClosingPrevious`); `Play`
 waits for it again, and nothing is opened before it closes. A file that hangs can't be closed
 either, and is reported once.
 
@@ -79,7 +81,8 @@ fails, until some of it has been heard. It ends in `ERROR` on the track the user
 the stored snapshot stays as it was, and `Play` tries that track again from the saved offset,
 as often as it takes. When the track is fine and only the next one, rendered ahead, failed,
 nothing is reported: the session is left as at the end of a queue (`Model.renderFinished`), and
-the next track is loaded again when the audio before it has played out.
+the next track is loaded again when the audio before it has played out. The same goes for any session that
+is paused with a seek waiting for `Play`: the next track failing ahead doesn't take that away.
 
 **Two positions**: `Session.currentPosition` is the track the generator is on,
 `Model.audibleSlotId` the one being heard. `Model.cutTo` moves both, and is the only way to
@@ -89,8 +92,11 @@ plays they agree, and `Play` restarts that track. When the last track fails whil
 it is still heard, both end on the failed one. Next and Previous count from the track being
 heard, not the one rendered ahead: Next goes to the slot after the heard one (or wraps with
 repeat-all), and Previous restarts the heard track when it is more than 3 s in or is the first
-track, otherwise it goes to the slot before it. The speaker reports a `TrackChange` also when the
-same track starts over, so two copies in a row are told apart. A seek past the end of a track goes
+track, otherwise it goes to the slot before it. A track's title is read when the track is heard, or
+when the session ends on it without that. The speaker reports a `TrackChange` also when the
+same track starts over, so two copies in a row are told apart. A seek that comes after the generator
+found the track over, but before the director handled its `TrackChange`, loads the track again at the new
+position: `Generator.seek` says so by returning false. A seek past the end of a track goes
 on in the next one, and past the end of the last ends in `STOPPED`: the speaker says only once that
 it has run dry (`Model.isSpeakerDry`), which can be before the generator says it is done. As a last resort, `ENDING` also ends 15 s
 after the speaker last reported anything.
@@ -107,7 +113,7 @@ dispatcher. The loop pulls a track id from a 1-slot `Channel<Long>`, opens a
 reads frames into borrowed `ShortArray`s and sends `AudioBuffer`s downstream.
 Each iteration emits a `GeneratorEvent`:
 
-- `Loading(trackId)` — before render starts.
+- `Loading(trackId)` — before render starts, once the source of the track before has closed.
 - `Emitting(producedMs, trackId, cachedMs)` — a buffer was produced;
   `producedMs` is the generator's watermark, `cachedMs` is how much is on disk.
 - `Rendering(cachedMs)` — reader is ahead of the cache writer; waiting.

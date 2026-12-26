@@ -278,6 +278,74 @@ class RealDirectorHandOverTest {
         harness.release()
     }
 
+    @Test
+    fun `a source that never closes after its track ended isn't the next track's failure`() = runTest {
+        val harness = DirectorHarness(this)
+        harness.startPlaying(1L, 2L, 3L)
+        // The generator reports the next track as loading only once it has closed this one.
+        harness.emit(GeneratorEvent.TrackChange)
+        harness.scheduler.advanceTimeBy(14_900L)
+        assertTrue(harness.errors.isEmpty(), "a slow drive is still given time")
+
+        harness.scheduler.advanceTimeBy(200L)
+
+        assertEquals(PlayerState.ERROR, harness.state())
+        assertEquals(listOf(PlaybackErrorReason.STALLED), harness.errors.map { it.error.reason })
+        assertEquals(listOf(null), harness.errors.map { it.track?.id }, "track 2 was never tried")
+        assertEquals(1, harness.generator.stopCalls, "play has to wait for the source")
+        harness.request(SessionRequest.Play)
+        harness.assertOnTrack(2L)
+        harness.release()
+    }
+
+    // ---- a track that loads before the speaker is cut over ----
+
+    @Test
+    fun `a skip plays a track that loads at once from its first buffer`() = runTest {
+        assertEquals(listOf(2L to 0L, 2L to 2_048L), playedAfterSkip(1L, 2L))
+    }
+
+    @Test
+    fun `a skip to another copy of the track plays none of the old one`() = runTest {
+        assertEquals(listOf(1L to 0L, 1L to 2_048L), playedAfterSkip(1L, 1L))
+    }
+
+    /** What is played after a skip in [ids], when the next track loads while the speaker is still writing
+     *  a buffer of the first and has another one queued. */
+    private suspend fun TestScope.playedAfterSkip(vararg ids: Long): List<Pair<Long, Long>> {
+        val buffers = QueuedBuffers()
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val speaker = PlayingSpeaker(buffers, dispatcher, positionMs = 0L)
+        val harness = queueingHarness(wrapSpeaker = { speaker }) { fake ->
+            object : Generator by fake {
+                override suspend fun startTrack(trackId: Long) {
+                    fake.startTrack(trackId)
+                    buffers.queue(trackId, frameIndex = 0L)
+                    buffers.queue(trackId, frameIndex = 2_048L)
+                }
+            }
+        }
+        harness.request(SessionRequest.Start(setlistSession(ids.toList())))
+        runCurrent()
+        harness.load(ids.first())
+        runCurrent()
+        val writing = CompletableDeferred<Unit>()
+        buffers.writing = writing
+        buffers.queue(ids.first(), frameIndex = 4_096L)
+        buffers.queue(ids.first(), frameIndex = 6_144L)
+        runCurrent()
+        speaker.played.clear()
+
+        harness.request(SessionRequest.SkipForward)
+        runCurrent()
+        writing.complete(Unit)
+        runCurrent()
+
+        harness.release()
+        speaker.release()
+        return speaker.played
+    }
+
     // ---- what the old render still reports, on a dispatcher that queues as the real one does ----
 
     @Test

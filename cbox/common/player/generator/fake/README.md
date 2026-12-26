@@ -11,7 +11,7 @@ the pipeline without the real native emulators.
 
 | File | What it is |
 | --- | --- |
-| `FakeGenerator.kt` | Test stub implementing `Generator` directly: tests push `GeneratorEvent`s via `emit(event)` and inspect recorded transport calls (`startTrackCalls`, `playCalls`, `seekCalls`, …). No production loop — just enough to drive the `Director`'s reducer in isolation. Its event-sink shape matches `BaseGenerator` so flooding events without a collector won't deadlock. |
+| `FakeGenerator.kt` | Test stub implementing `Generator` directly: tests push `GeneratorEvent`s via `emit(event)` and inspect recorded transport calls (`startTrackCalls`, `playCalls`, `seekCalls`, …). As in the real one, `seek` returns false after a `TrackChange`, until the next track is started. No production loop — just enough to drive the `Director`'s reducer in isolation. Its event-sink shape matches `BaseGenerator` so flooding events without a collector won't deadlock. |
 | `SynthGenerator.kt` | Development runtime `Generator`: a `BaseGenerator` subclass whose factory bypasses every native emulator in favor of the in-process `FakeEmulator` (sine/square synth driven by procedural tracks). Skips the PCM cache entirely. Also contains the private `SynthPcmTrackSourceFactory`/`SynthPcmTrackSource`. |
 
 The `Fake*` prefix is reserved for the test stub; the runtime synth is named

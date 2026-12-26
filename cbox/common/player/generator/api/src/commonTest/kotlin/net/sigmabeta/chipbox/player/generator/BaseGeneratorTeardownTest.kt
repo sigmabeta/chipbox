@@ -5,6 +5,7 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.yield
@@ -163,6 +164,35 @@ class BaseGeneratorTeardownTest {
     }
 
     @Test
+    fun `the next track is loading only once the one that ended has closed`() = runTest {
+        val closing = CompletableDeferred<Unit>()
+        val source = RecordingSource(closing)
+        val generator = TestGenerator(
+            repository = FakeRepository(listOf(TRACK_ID, NEXT_TRACK_ID).associateWith { trackOf(it) }),
+            contentSourceRegistry = ContentSourceRegistry(setOf(EmptyContentSource())),
+            bufferManager = NoopBufferManager(),
+            pcmSourceFactory = RecordingFactory(source),
+            dispatcher = StandardTestDispatcher(testScheduler),
+        )
+        val loading = mutableListOf<Long>()
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+            generator.events().collect { if (it is GeneratorEvent.Loading) loading += it.trackId }
+        }
+        generator.startTrack(TRACK_ID)
+        advanceUntilIdle()
+
+        generator.startTrack(NEXT_TRACK_ID)
+        advanceUntilIdle()
+        assertTrue(source.closeStarted && !source.closeCompleted)
+        assertEquals(listOf(TRACK_ID), loading, "whatever goes wrong now isn't about the next track")
+
+        closing.complete(Unit)
+        advanceUntilIdle()
+        assertEquals(listOf(TRACK_ID, NEXT_TRACK_ID), loading)
+        generator.release()
+    }
+
+    @Test
     fun `a cold start resets the buffer pool before producing`() = runTest {
         // The buffer manager is a process singleton; a relaunch that finds the process still alive
         // can inherit a drained pool at the same rate, which setSampleRate would no-op on. A fresh
@@ -255,6 +285,7 @@ class BaseGeneratorTeardownTest {
 
     private companion object {
         const val TRACK_ID = 1L
+        const val NEXT_TRACK_ID = 2L
         const val SAMPLE_RATE = 44_100
         const val BUFFER_SHORTS = 8
         const val SOURCE_NAME = "test"

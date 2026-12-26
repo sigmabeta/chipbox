@@ -15,8 +15,9 @@ sealed class GeneratorEvent {
         val reason: PlaybackErrorReason = PlaybackErrorReason.TRACK_FAILED,
     ) : GeneratorEvent()
 
-    /** A new track has been requested and the generator is loading it. Emitted before the
-     *  emulator actually starts producing samples for [trackId]. */
+    /** A new track has been requested and the generator is loading it. Emitted once the source of the
+     *  track before it has closed, and before the emulator actually starts producing samples for
+     *  [trackId]. */
     data class Loading(
         val trackId: Long
     ) : GeneratorEvent()
