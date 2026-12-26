@@ -236,6 +236,9 @@ Chipbox's axes, fixture hash and provenance are tested in
 `benchmarkScriptTest` (part of `check`) runs `scripts/tests/benchmark-scripts-test.sh`:
 the `scripts/benchmark/device-<axis>.sh` wrappers against SAGE's stub `adb` and
 `gradlew`, with no phone and no build (needs `bash` and `jq`). It covers the
-corpus argument, the per-device staging hook (one snapshot scan per run, the
-pushes, a failed scan or push), the cache probe's TSV, and the wrapper shape
-sagefarm reads.
+corpus argument, the plain per-device staging hook (one snapshot scan per run for
+every phone, the pushes, a failed scan or push), the prepared snapshot for
+`--prepare` (one scan, the bundle untouched, two corpora side by side, failed
+scans) and `--serial` (no Gradle, overlapping phones pushing their own corpus's
+snapshot, missing or changed corpus), the cache probe's TSV in both modes, and
+the wrapper shape sagefarm reads.

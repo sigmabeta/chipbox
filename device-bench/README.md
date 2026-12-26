@@ -204,15 +204,39 @@ checks it).
 
 Each takes the host corpus as its (positional) argument — it is what the audio
 axis renders and what every result is pinned to, so use a **small corpus** for
-the audio axis. It runs on **every attached device**: it wakes and portrait-locks
-each one, then the staging hook scans the corpus into a snapshot (once per run,
-into `build/perfbench-device/<axis>/library-snapshot.json`) and pushes the
-corpus + snapshot to each device; then it runs **only that axis's test class**
-(AGP fanning out to all connected devices, in the reused Gradle daemon), and
-keeps each device's `results-<axis>.json` under
+the audio axis. A plain run measures on **every attached device**: it wakes and
+portrait-locks each one, then the staging hook scans the corpus into a snapshot
+(once per run, into `build/perfbench-device/<axis>/library-snapshot.json`) and
+pushes the corpus + snapshot to each device; then it runs **only that axis's test
+class** (AGP fanning out to all connected devices, in the reused Gradle daemon),
+and keeps each device's `results-<axis>.json` under
 `build/perfbench-device/<axis>/current/<device>/`. It only measures: it prints one
 `<device>  measured` line per device with a result, and compares nothing. Comparing
 runs is up to whoever reads the result documents.
+
+SAGE's engine also splits a run in two so phones can be measured one at a time:
+
+- `device-<axis>.sh <corpus-dir> --prepare` builds the device bundle under
+  `build/perfbench-device/bundle/` (SAGE's export task, no phone, no hook) and then
+  chipbox scans the corpus into a folder of its own per corpus under
+  `build/perfbench-device/corpora/<key>/`: `library-snapshot.json` plus
+  `corpus-info.txt` recording the corpus's absolute path and its manifest fixture
+  hash (`chipbox-corpus-v1`, class `host`, the same definition as
+  `corpusFixtureHash` in `:testing:bench-results`). Prepare each corpus you will
+  measure — ui and startup share one, audio has its own — and their snapshots
+  live side by side outside `bundle/`. The corpus's old snapshot is removed before
+  the new scan, and the new one is moved into place only when the scan succeeds; a
+  failed scan exits 1 with a clear error and leaves none.
+- `device-<axis>.sh <corpus-dir> --serial <serial>` measures that one phone from
+  the prepared bundle without Gradle. Its staging hook only checks and pushes that
+  corpus's prepared snapshot and the corpus (each phone pushes from the same
+  read-only prepared folder), failing with a message naming `--prepare` when no
+  snapshot exists for this corpus or its manifest changed since `--prepare`. It
+  writes only under `build/perfbench-device/<axis>/devices/<sanitised serial>/`,
+  so different phones' runs may overlap; the cache probe's `cache-device.tsv` is
+  copied beside that phone's `results-cache.json` there. A run with neither option
+  behaves as before, scanning once per run and reusing that snapshot for every
+  phone in the run.
 
 A phone attached over two transports at once (mDNS *and* IP) would be run twice
 and collide, so the scripts group the online serials by `ro.serialno` and **skip**
@@ -247,19 +271,22 @@ erasing everyone else's measurement:
 
 The production-cache probe's wrapper, `scripts/benchmark/device-cache.sh
 <corpus-dir>`, is the same engine with one more step: it copies each device's
-`cache-device.tsv` beside its result. Its test's own assertions are a gate of
-their own (a failing phone writes no result).
+`cache-device.tsv` beside its result (under that phone's folder in a `--serial`
+run, reading only that phone's additional output). Its test's own assertions are a
+gate of their own (a failing phone writes no result).
 
-SAGE's engine adds two options: `--scenario <id>` measures one scenario only
-(it writes under `build/perfbench-device/<axis>/scenario-<id>/`),
-and `--iterations <n>` sets the measured iterations per scenario (default 5),
-which the ui and startup tests read.
+SAGE's engine adds `--scenario <id>` (measures one scenario only, writing under
+`build/perfbench-device/<axis>/scenario-<id>/`), `--iterations <n>` (measured
+iterations per scenario, default 5, read by the ui and startup tests),
+`--prepare`, and `--serial <serial>`.
 
 ```sh
 scripts/benchmark/device-audio.sh   /path/to/small-corpus
 scripts/benchmark/device-ui.sh      /path/to/small-corpus --iterations 3
 scripts/benchmark/device-startup.sh /path/to/small-corpus
 scripts/benchmark/device-ui.sh      /path/to/small-corpus --scenario ui.home_scroll   # one scenario
+scripts/benchmark/device-ui.sh      /path/to/small-corpus --prepare                    # build + scan once
+scripts/benchmark/device-ui.sh      /path/to/small-corpus --serial PHONE_A &           # one phone, no Gradle
 scripts/benchmark/device-cache.sh   /path/to/corpus                  # cache probe (asserts + measures)
 scripts/ci/verify.sh --device-ui /path/to/small-corpus                  # the same run inside verify.sh
 ```

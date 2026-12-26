@@ -168,7 +168,9 @@ scripts/ci/verify.sh --web                    # opt-in web suite (WASM bundle + 
   macrobenchmark would otherwise wipe an earlier non-macrobenchmark axis's result.
   The wrappers run on SAGE's perfbench harness (`sage/testing/perfbench`: its
   `device-common.sh` and the result schema); chipbox adds only the
-  corpus staging (`scripts/benchmark/device-setup.sh`) and its `audio`/`cache` axes.
+  corpus staging (`scripts/benchmark/device-setup.sh`, including the per-corpus
+  prepared snapshot that `--prepare` builds and `--serial <serial>` pushes without
+  Gradle) and its `audio`/`cache` axes.
   The modules are named by role: `:device-bench` (the device test APK the wrappers
   run), `:testing:host-bench` (the host CLI: host axes, `snapshot`, `reader-parity`)
   and `:testing:bench-results` (chipbox's side of the result contract, used by both).

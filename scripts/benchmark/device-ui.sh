@@ -6,10 +6,13 @@
 # detail), measured with a macrobenchmark (per-scenario compilation reset). device-setup.sh stages
 # the corpus; SAGE's device-common.sh runs and keeps the result.
 #
-# Runs on every attached device.
+# Runs on every attached device; --prepare builds once and --serial <serial> measures one phone with
+# the corpus's prepared snapshot (see device-setup.sh).
 #
 # Usage:
 #   scripts/benchmark/device-ui.sh <corpus-dir> [--scenario <id>] [--iterations <n>]
+#   scripts/benchmark/device-ui.sh <corpus-dir> --prepare
+#   scripts/benchmark/device-ui.sh <corpus-dir> --serial <serial> [--scenario <id>] [--iterations <n>]
 set -uo pipefail
 AXIS="ui"
 TEST_CLASS="net.sigmabeta.chipbox.benchmark.UiScrollBenchmark"

@@ -11,10 +11,11 @@
 # wipes the additional-test-output directory the first time a macrobenchmark initialises it, so an
 # audio result written earlier in the same run would be gone before the run ends.
 #
-# Runs on every attached device.
+# Runs on every attached device; --prepare builds once and --serial <serial> measures one phone with
+# the corpus's prepared snapshot (see device-setup.sh).
 #
 # Usage:
-#   scripts/benchmark/device-audio.sh <corpus-dir>
+#   scripts/benchmark/device-audio.sh <corpus-dir> [options]
 set -uo pipefail
 AXIS="audio"
 TEST_CLASS="net.sigmabeta.chipbox.benchmark.DeviceAudioBenchmark"
