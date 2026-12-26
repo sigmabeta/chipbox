@@ -72,6 +72,7 @@ data class BrowserStateEvent(
             BrowserStateKeys.PLAYLISTS -> "playlists"
             BrowserStateKeys.PLAYBACK_HISTORY -> "play history"
             BrowserStateKeys.PLAYBACK_SESSION -> "playback session"
+            BrowserStateKeys.LOOP_SEARCHES -> "track lengths"
             else -> key
         }
 

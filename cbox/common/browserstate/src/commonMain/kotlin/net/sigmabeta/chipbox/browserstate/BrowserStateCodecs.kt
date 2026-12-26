@@ -1,6 +1,7 @@
 package net.sigmabeta.chipbox.browserstate
 
 import kotlinx.serialization.builtins.ListSerializer
+import kotlinx.serialization.json.Json
 import net.sigmabeta.chipbox.player.persistence.SessionSnapshot
 
 /** The codecs for the browser-local stores. */
@@ -16,6 +17,16 @@ object BrowserStateCodecs {
     /** Browser-local recent searches; the server never sees them. */
     val searchHistory: VersionedJsonCodec<SearchHistoryState> =
         VersionedJsonCodec(SearchHistoryState.serializer(), CURRENT_VERSION)
+
+    /** Loop search results. Nulls are left out, since there can be thousands of entries. */
+    val loopSearches: VersionedJsonCodec<LoopSearchState> = VersionedJsonCodec(
+        payloadSerializer = LoopSearchState.serializer(),
+        currentVersion = CURRENT_VERSION,
+        json = Json {
+            ignoreUnknownKeys = true
+            explicitNulls = false
+        },
+    )
 
     /**
      * Play history. The pre-versioning web app stored a bare JSON array of plays at

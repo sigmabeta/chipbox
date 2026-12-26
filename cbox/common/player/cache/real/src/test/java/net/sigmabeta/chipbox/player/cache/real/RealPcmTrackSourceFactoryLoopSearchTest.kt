@@ -15,6 +15,7 @@ import net.sigmabeta.chipbox.models.TrackLengthSource
 import net.sigmabeta.chipbox.player.cache.PcmCacheFormat
 import net.sigmabeta.chipbox.player.cache.PcmCacheKey
 import net.sigmabeta.chipbox.player.cache.PcmTrackSource
+import net.sigmabeta.chipbox.player.cache.fake.SyntheticMusic
 import net.sigmabeta.chipbox.player.cache.fake.parityTrack
 import net.sigmabeta.chipbox.player.common.LOOP_DETECTOR_VERSION
 import net.sigmabeta.chipbox.player.common.RenderCommitGate

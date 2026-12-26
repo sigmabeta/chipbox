@@ -205,9 +205,8 @@ streams committed chunks back under a credit window, so the page's main thread
 only appends. Both apply the same commit rule, `RenderCommitGate` (silence end
 and loudness), per 4096-frame buffer, so they write identical files.
 
-**Loop search** (on where the app supplies a `LoopSearchStore`: Android and desktop, not the web app
-yet). A track whose length was made up is rendered past it, for up to 5 minutes, while a
-`LoopDetector` beside the gate looks for its loop. The answer travels as a
+**Loop search** (on where the app supplies a `LoopSearchStore`, as all of them do). A track whose length was made up is rendered past it, for up to 5 minutes, while a
+`LoopDetector` beside the gate looks for its loop, in the emulator worker on web. The answer travels as a
 `RenderStep.LoopSearched`; `CachingPcmSource` seals the file at the length found, and ends the open
 play there too when its cursor is still early enough, reporting the length as
 `PcmTrackSource.playLengthMs`. The answer is saved only once the file is sealed. A render that fails

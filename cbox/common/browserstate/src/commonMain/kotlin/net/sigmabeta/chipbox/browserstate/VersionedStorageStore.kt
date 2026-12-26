@@ -7,6 +7,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlin.concurrent.Volatile
 import net.sigmabeta.sage.storage.common.Storage
 
 /**
@@ -35,6 +36,10 @@ class VersionedStorageStore<T>(
      * remain last-writer-wins: two tabs have two stores and no shared lock.
      */
     private val updateMutex = Mutex()
+
+    /** The last blob read or written, so that every reader of it shares one parse. */
+    @Volatile
+    private var parsed: Parsed<T>? = null
 
     fun values(): Flow<T> = flow {
         val source = try {
@@ -65,7 +70,16 @@ class VersionedStorageStore<T>(
      * intent (the session store's save/clear), where the caller has decided the write must land.
      */
     fun write(value: T): Boolean = try {
-        storage.saveString(key, codec.encode(value))
+        val raw = codec.encode(value)
+        val before = parsed
+        // Before the save, which wakes the readers.
+        parsed = Parsed(raw, Decoded(value, corrupt = false))
+        try {
+            storage.saveString(key, raw)
+        } catch (t: Throwable) {
+            parsed = before
+            throw t
+        }
         true
     } catch (t: Throwable) {
         t.rethrowIfCancellation()
@@ -103,7 +117,12 @@ class VersionedStorageStore<T>(
         return decode(raw)
     }
 
-    private fun decode(raw: String?): Decoded<T> = when (val outcome = codec.decode(raw)) {
+    private fun decode(raw: String?): Decoded<T> {
+        parsed?.let { if (it.raw == raw) return it.decoded }
+        return parse(raw).also { parsed = Parsed(raw, it) }
+    }
+
+    private fun parse(raw: String?): Decoded<T> = when (val outcome = codec.decode(raw)) {
         DecodeOutcome.Missing -> {
             events.report(BrowserStateEvent(key, BrowserStateReason.MISSING))
             Decoded(emptyValue, corrupt = false)
@@ -141,6 +160,8 @@ class VersionedStorageStore<T>(
     }
 
     private class Decoded<T>(val value: T, val corrupt: Boolean)
+
+    private class Parsed<T>(val raw: String?, val decoded: Decoded<T>)
 
     private fun Throwable.rethrowIfCancellation() {
         if (this is CancellationException) throw this

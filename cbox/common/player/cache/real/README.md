@@ -51,8 +51,8 @@ Grouped by role:
   system, and each chain file is fetched once per open for both the hash and
   the render (a memo local to the open). The in-process launcher keeps the
   defaults, so Android and desktop stage and fetch exactly as before.
-- **Loop search** — `LoopSearch.kt`: `LoopSearchStore` (the switch: null, as in the
-  web app, means no searching) and the internal `LoopSearch`, which turns a
+- **Loop search** — `LoopSearch.kt`: `LoopSearchStore` (the switch: null means
+  no searching) and the internal `LoopSearch`, which turns a
   render's answer into the file's end and the play's. See "Loop search" below.
 - **On-disk format** — `PcmCacheFile` (okio-backed read/write `object` with nested
   `Writer`/`Reader`/`Header`: writes the 128-byte little-endian header, appends
@@ -130,15 +130,16 @@ The in-process render and the web emulator worker share that decision through
 
 ## Loop search
 
-Off unless `RealPcmTrackSourceFactory` gets a `loopSearchStore`: Android and desktop
-pass one (`RepositoryLoopSearchStore` in `:cbox:common:player:generator:real`), the web app
-doesn't yet. With one, and a launcher whose `searchesForLoops` is true:
+Off unless `RealPcmTrackSourceFactory` gets a `loopSearchStore`, as it does in every app
+(`RepositoryLoopSearchStore` in `:cbox:common:player:generator:real` on Android and desktop,
+`StorageLoopSearchStore` in `:cbox:common:browserstate` on web). With one, and a launcher whose
+`searchesForLoops` is true:
 
 - A track with a made-up length (`Track.hasMadeUpLength`) that this detector version
   hasn't searched always misses the cache. Its render gets a budget of the detector's
-  5 minutes, and `InProcessCommittedRender` feeds the committed audio to a
-  `LoopDetector` and sends one `RenderStep.LoopSearched`. A track that ends or falls
-  silent first sends `NoLoop`.
+  5 minutes, and the render (`InProcessCommittedRender`, or `ChunkedRender` in
+  the web app's emulator worker) feeds the committed audio to a `LoopDetector` and
+  sends one `RenderStep.LoopSearched`. A track that ends or falls silent first sends `NoLoop`.
 - The file is sealed at the length found (2:30 for no loop) plus the fade, or where the
   audio ends if that is earlier. The header holds that length and the loudness up to
   the last chunk that ends by there.
@@ -165,7 +166,8 @@ doesn't yet. With one, and a launcher whose `searchesForLoops` is true:
 - Every other track hits only an entry whose header has the track's own length, since
   two copies of a song share a key but may not share a length.
 
-A search needs up to 5 minutes of audio on disk (53 MB at 44.1 kHz) until the source closes.
+A search needs up to 5 minutes of audio on disk (53 MB at 44.1 kHz) until the source closes. In the
+web app that is memory; `MemoryFileSystem` drops the blocks past the end when the sealed file is cut.
 
 ## Why depend on this module
 

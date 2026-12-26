@@ -51,7 +51,7 @@ class EmulatorWorkerClient(
 ) {
     /** What a worker render's owner receives. */
     interface RenderListener {
-        /** A `render-chunk` (in order), `render-end` or `render-closed` for this render. */
+        /** A `render-chunk` (in order), `render-loop-searched`, `render-end` or `render-closed` for this render. */
         fun onMessage(response: EmulatorWorkerResponse)
 
         /**
@@ -225,6 +225,7 @@ class EmulatorWorkerClient(
         }
         val render = when (response) {
             is EmulatorWorkerResponse.RenderChunk -> response.render
+            is EmulatorWorkerResponse.RenderLoopSearched -> response.render
             is EmulatorWorkerResponse.RenderEnd -> response.render
             is EmulatorWorkerResponse.RenderClosed -> response.render
             else -> null
@@ -296,6 +297,10 @@ class EmulatorWorkerClient(
      * watched and no timer runs. A render still in flight is watched even while the page is
      * paused and grants no credit: a worker that died meanwhile would otherwise leave the writer
      * waiting forever when playback resumes.
+     *
+     * A render whose loop search let the page seal its cache file early never ends: the page takes no
+     * more chunks, so the worker waits for credit and sends no `render-end`. It counts as in flight,
+     * and is pinged, until its source closes.
      */
     private fun ensureTicking() {
         if (ticking || worker == null || routes.values.none { it.inFlight }) return

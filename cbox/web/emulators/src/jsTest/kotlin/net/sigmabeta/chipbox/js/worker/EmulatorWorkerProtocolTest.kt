@@ -1,5 +1,6 @@
 package net.sigmabeta.chipbox.js.worker
 
+import net.sigmabeta.chipbox.player.common.LoopDetection
 import org.khronos.webgl.ArrayBuffer
 import org.khronos.webgl.Int16Array
 import org.khronos.webgl.Uint8Array
@@ -8,6 +9,7 @@ import org.khronos.webgl.set
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertNull
 import kotlin.test.assertSame
@@ -148,6 +150,56 @@ class EmulatorWorkerProtocolTest {
         assertEquals(failed, decoded)
         assertNull(decoded.droppedFrames)
         assertNull(decoded.silentFromFrame)
+    }
+
+    @Test
+    fun aRenderEndCarriesTheFramesRendered() {
+        val failed = EmulatorWorkerResponse.RenderEnd(9, 4, "core exploded", true, -20.0, -1.0, framesRendered = 5_000_000_000L)
+        assertEquals(failed, roundTripResponse(failed))
+    }
+
+    @Test
+    fun aLoopSearchRoundTrips() {
+        val found = LoopDetection.Found(loopStartSec = 0.0, loopLengthSec = 38.571, confirmSec = 90.86)
+        for (detection in listOf(found, LoopDetection.NoLoop)) {
+            val response = EmulatorWorkerResponse.RenderLoopSearched(13, render = 4, detection)
+            assertEquals(response, roundTripResponse(response))
+        }
+        for (searchForLoop in listOf(true, false)) {
+            val request = EmulatorWorkerRequest.OpenRender(
+                id = 5,
+                render = 12,
+                core = "gme",
+                mainFile = "main.nsf",
+                files = listOf(StagedFile("main.nsf", bytesOf(1))),
+                trackNumber = 3,
+                trackLengthMs = 305_000L,
+                fadeLengthMs = 6_000L,
+                title = "Stage 1",
+                chunkFrames = 65_536,
+                window = 2,
+                searchForLoop = searchForLoop,
+            )
+            assertEquals(searchForLoop, assertIs<EmulatorWorkerRequest.OpenRender>(roundTripRequest(request)).searchForLoop)
+        }
+        assertFalse(EmulatorWorkerRequest.OpenRender(1, 1, "gme", "a", emptyList(), 0, 0L, 0L, "t", 1, 1).searchForLoop)
+    }
+
+    @Test
+    fun aLoopNoLengthCanBeComputedFromIsRejected() {
+        val impossible = listOf(-1.0 to 10.0, Double.NaN to 10.0, 0.0 to 0.0, 0.0 to Double.POSITIVE_INFINITY, null to 10.0)
+        for ((start, length) in impossible) {
+            val message = obj(
+                "id" to 1,
+                "type" to "render-loop-searched",
+                "render" to 1,
+                "found" to true,
+                "loopStartSec" to start,
+                "loopLengthSec" to length,
+                "confirmSec" to 90.0,
+            )
+            assertFailsWith<MalformedWorkerMessage>("$start $length") { EmulatorWorkerProtocol.decodeResponse(message) }
+        }
     }
 
     @Test

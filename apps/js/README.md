@@ -88,7 +88,7 @@ removes the `index.html` splash, and mounts `ChipboxAppUi` in a
   (`@DependencyGraph(AppScope)`, factory takes caller-built `Hatchet` +
   `StringProvider`; exposes `appInfo` + `appCapabilities` to the entry point),
   `di/WebModules.kt` (binds real localStorage settings/favorites/playlists/
-  history/session, the real playback chain, a web `AppInfo` generated from git,
+  history/session/loop searches, the real playback chain, a web `AppInfo` generated from git,
   and the web `AppCapabilities`). The graph lists SAGE's `ViewModelFactoryBindings`, `AppScopeBindings` and `AllDefaultDispatcherBindings` containers, and its `TelemetryBindings` and `StoredTelemetryConsentBindings`.
 - **Telemetry:** `di/WebTelemetryBindings.kt` provides the browser's half of
   [`:cbox:common:telemetry`](../../cbox/common/telemetry/README.md): the Ktor JS engine, SAGE's
@@ -128,9 +128,9 @@ removes the `index.html` splash, and mounts `ChipboxAppUi` in a
   `contentsource/HttpContentSource.kt`,
   (settings use sage's `LocalStorageStorage` over `window.localStorage`, bound in `WebSettingsModule`),
   `cbox/common/browserstate` (versioned favorites/playlists, bounded play
-  history, recent searches, and the playback-session store; keys `chipbox.favorites` /
+  history, recent searches, loop search results, and the playback-session store; keys `chipbox.favorites` /
   `chipbox.playlists` / `chipbox.playback_history` / `chipbox.search_history` /
-  `playback.session.snapshot`), `mediasession/WebMediaSession.kt`,
+  `chipbox.loop_searches` / `playback.session.snapshot`), `mediasession/WebMediaSession.kt`,
   `speaker/WebAudioSpeaker.kt`. `JsMain` installs SAGE's browser image loader
   (`sage.common.images.coil`'s `buildWebImageLoader`), given the API base URL and
   the `GridImageSize` buckets.
@@ -207,8 +207,10 @@ removes the `index.html` splash, and mounts `ChipboxAppUi` in a
   the bytes the factory fetched (nothing is staged on the page, and each chain
   file is fetched once per selection) and opens a worker render, and `WorkerCommittedRender` hands each
   committed chunk to the cache writer and returns one credit for it
-  (65536-frame chunks, a 2-chunk window). It logs `Worker render N (<title>): K
-  chunk(s); main-thread handling per chunk max X ms, total Y ms.` A lost worker
+  (65536-frame chunks, a 2-chunk window). A track with a made-up length is searched
+  for its loop there on first play; the length goes to `StorageLoopSearchStore`,
+  and `LoopSearchedRepository` around `RemoteRepository` applies it. It logs
+  `Worker render N (<title>): K chunk(s); main-thread handling per chunk max X ms, total Y ms.` A lost worker
   or a crashed render surfaces as `Writer crash: …`; there is no main-thread
   fallback.
 - **Emulator worker bundle:** `chipbox-worker.js`, built by
@@ -246,7 +248,7 @@ removes the `index.html` splash, and mounts `ChipboxAppUi` in a
 - **SAGE/module dependencies:** `cbox/common` `appui`, `webroutes` (route↔URL
   codec), `strings`, `repository`,
   `contentsource`, `capabilities` (web policy), `browserstate` (localStorage favorites/playlists/history/
-  session), `history` (shared recorder + bounded log), `player.persistence`
+  session/loop searches), `history` (shared recorder + bounded log), `player.persistence`
   (`RealPlaybackSessionPersister`; store implemented in `browserstate`), the full
   `player` chain (director/generator/buffer/cache/resampler/speaker — `.real` +
   `.fake` mix), `scanner` (API only; bound to the inert `NoopScanner`),

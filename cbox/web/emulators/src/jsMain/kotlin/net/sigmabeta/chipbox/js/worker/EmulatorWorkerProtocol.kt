@@ -1,6 +1,7 @@
 package net.sigmabeta.chipbox.js.worker
 
 import kotlin.js.jsTypeOf
+import net.sigmabeta.chipbox.player.common.LoopDetection
 import org.khronos.webgl.ArrayBuffer
 
 /**
@@ -17,7 +18,7 @@ import org.khronos.webgl.ArrayBuffer
  * | `load-core` | `core` | `core-loaded` (`core`, `elapsedMs`) or `failed` |
  * | `list-extensions` | `core` | `extensions` (`core`, `extensions`: array of strings) or `failed` |
  * | `render-probe` | `core`, `extension`, `track`, `bytes` (ArrayBuffer), `frames`, optional `siblings` | `rendered` (`core`, `sampleRate`, `frames`, `pcm`) or `failed` |
- * | `open-render` | `render`, `core`, `mainFile`, `files`, `trackNumber`, `trackLengthMs`, `fadeLengthMs`, `title`, `chunkFrames`, `window` | `render-opened` (`render`, `sampleRate`) or `failed`; then `render-chunk`s and one `render-end` |
+ * | `open-render` | `render`, `core`, `mainFile`, `files`, `trackNumber`, `trackLengthMs`, `fadeLengthMs`, `title`, `chunkFrames`, `window`, `searchForLoop` | `render-opened` (`render`, `sampleRate`) or `failed`; then `render-chunk`s, at most one `render-loop-searched` and one `render-end` |
  * | `render-ack` | `render`, `chunks` | — |
  * | `close-render` | `render` | `render-closed` (`render`) |
  *
@@ -38,8 +39,13 @@ import org.khronos.webgl.ArrayBuffer
  * and the emulator's latest `diagnostics`. At most `window` chunks are unacknowledged at a time:
  * the worker stops rendering until the page returns credit with `render-ack`. `render-end` closes
  * the stream: `error` (null when the track ended), `crashed` (the render threw, rather than the
- * emulator reporting an error), the final loudness and, when trailing silence was trimmed,
- * `droppedFrames` and `silentFromFrame`. `close-render` stops a render at any point, even before it
+ * emulator reporting an error), `framesRendered` (every frame the emulator produced, held silence
+ * included), the final loudness and, when trailing silence was trimmed, `droppedFrames` and
+ * `silentFromFrame`. With `searchForLoop` the worker also searches the committed audio for a loop and
+ * posts the answer once, as `render-loop-searched`: `found` and, when it is true, `loopStartSec`,
+ * `loopLengthSec` and `confirmSec`. It follows the chunk that ends with the audio that decided it, or
+ * comes just before a `render-end` without an error when the track ended first; a render that fails
+ * first never sends it. It costs no credit. `close-render` stops a render at any point, even before it
  * opened; `render-closed` follows once the worker has torn the emulator down and deleted the
  * render's files. Each core renders one track at a time, so a render waits for the previous render
  * on its core to be torn down before it loads.
@@ -75,7 +81,8 @@ sealed interface EmulatorWorkerRequest {
     /**
      * Starts worker render [render]: stages [files] (the track itself is [mainFile]) and renders
      * sub-track [trackNumber] with [core]'s emulator for [trackLengthMs] plus [fadeLengthMs], in
-     * chunks of up to [chunkFrames] frames, with at most [window] unacknowledged.
+     * chunks of up to [chunkFrames] frames, with at most [window] unacknowledged. With
+     * [searchForLoop] it also searches the committed audio for a loop.
      */
     class OpenRender(
         override val id: Int,
@@ -89,6 +96,7 @@ sealed interface EmulatorWorkerRequest {
         val title: String,
         val chunkFrames: Int,
         val window: Int,
+        val searchForLoop: Boolean = false,
     ) : EmulatorWorkerRequest
 
     /** The file extensions [core] claims, as its emulator's `supportedFileExtensions` lists them. */
@@ -145,10 +153,18 @@ sealed interface EmulatorWorkerResponse {
         val diagnostics: String?,
     ) : EmulatorWorkerResponse
 
+    /** Worker render [render]'s loop search is over; [detection] is never [LoopDetection.Searching]. */
+    data class RenderLoopSearched(
+        override val id: Int,
+        val render: Int,
+        val detection: LoopDetection,
+    ) : EmulatorWorkerResponse
+
     /**
      * Worker render [render] is over: the track ended ([error] null) or failed with [error]
-     * ([crashed] when the render threw). [droppedFrames] and [silentFromFrame] are set when
-     * trailing silence was trimmed. The loudness figures are final.
+     * ([crashed] when the render threw), after the emulator had produced [framesRendered] frames.
+     * [droppedFrames] and [silentFromFrame] are set when trailing silence was trimmed. The loudness
+     * figures are final.
      */
     data class RenderEnd(
         override val id: Int,
@@ -159,6 +175,7 @@ sealed interface EmulatorWorkerResponse {
         val truePeakDbtp: Double,
         val droppedFrames: Long? = null,
         val silentFromFrame: Long? = null,
+        val framesRendered: Long = 0L,
     ) : EmulatorWorkerResponse
 
     /** Worker render [render] is closed: its emulator is torn down and its files are deleted. */
@@ -190,7 +207,7 @@ class MalformedWorkerMessage(message: String) : IllegalArgumentException(message
 
 object EmulatorWorkerProtocol {
     /** Bumped whenever a message's shape changes. */
-    const val VERSION = 4
+    const val VERSION = 5
 
     /** The worker bundle's file name, which is also its identity in [EmulatorWorkerResponse.Pong]. */
     const val BUNDLE = "chipbox-worker.js"
@@ -205,6 +222,7 @@ object EmulatorWorkerProtocol {
     const val OPEN_RENDER = "open-render"
     const val RENDER_OPENED = "render-opened"
     const val RENDER_CHUNK = "render-chunk"
+    const val RENDER_LOOP_SEARCHED = "render-loop-searched"
     const val RENDER_END = "render-end"
     const val RENDER_ACK = "render-ack"
     const val CLOSE_RENDER = "close-render"
@@ -259,6 +277,7 @@ object EmulatorWorkerProtocol {
                 message.title = request.title
                 message.chunkFrames = request.chunkFrames
                 message.window = request.window
+                message.searchForLoop = request.searchForLoop
                 EncodedWorkerMessage(message, request.files.map<StagedFile, Any> { it.bytes }.toTypedArray())
             }
 
@@ -323,6 +342,19 @@ object EmulatorWorkerProtocol {
                 EncodedWorkerMessage(message, arrayOf(response.pcm))
             }
 
+            is EmulatorWorkerResponse.RenderLoopSearched -> {
+                message.type = RENDER_LOOP_SEARCHED
+                message.render = response.render
+                val found = response.detection as? LoopDetection.Found
+                message.found = found != null
+                if (found != null) {
+                    message.loopStartSec = found.loopStartSec
+                    message.loopLengthSec = found.loopLengthSec
+                    message.confirmSec = found.confirmSec
+                }
+                EncodedWorkerMessage(message, emptyArray())
+            }
+
             is EmulatorWorkerResponse.RenderEnd -> {
                 message.type = RENDER_END
                 message.render = response.render
@@ -330,6 +362,7 @@ object EmulatorWorkerProtocol {
                 message.crashed = response.crashed
                 message.loudnessLufs = response.loudnessLufs
                 message.truePeakDbtp = response.truePeakDbtp
+                message.framesRendered = response.framesRendered.toDouble()
                 message.droppedFrames = response.droppedFrames?.toDouble()
                 message.silentFromFrame = response.silentFromFrame?.toDouble()
                 EncodedWorkerMessage(message, emptyArray())
@@ -396,6 +429,7 @@ object EmulatorWorkerProtocol {
                 title = data.string("title"),
                 chunkFrames = data.int("chunkFrames"),
                 window = data.int("window"),
+                searchForLoop = data.boolean("searchForLoop"),
             )
 
             RENDER_ACK -> EmulatorWorkerRequest.RenderAck(id, data.int("render"), data.int("chunks"))
@@ -436,6 +470,9 @@ object EmulatorWorkerProtocol {
                 diagnostics = data.optionalString("diagnostics"),
             ).also(::checkChunkSizes)
 
+            RENDER_LOOP_SEARCHED ->
+                EmulatorWorkerResponse.RenderLoopSearched(id, data.int("render"), loopDetection(data))
+
             RENDER_END -> EmulatorWorkerResponse.RenderEnd(
                 id = id,
                 render = data.int("render"),
@@ -443,6 +480,7 @@ object EmulatorWorkerProtocol {
                 crashed = data.boolean("crashed"),
                 loudnessLufs = data.number("loudnessLufs"),
                 truePeakDbtp = data.number("truePeakDbtp"),
+                framesRendered = data.long("framesRendered"),
                 droppedFrames = data.optionalLong("droppedFrames"),
                 silentFromFrame = data.optionalLong("silentFromFrame"),
             )
@@ -480,6 +518,20 @@ object EmulatorWorkerProtocol {
                 "'pcm' holds ${chunk.pcm.byteLength} bytes; ${chunk.frames} frames need $expected",
             )
         }
+    }
+
+    /** A loop the page can compute a play length from: a start from 0 and a positive length, both finite. */
+    private fun loopDetection(data: Any?): LoopDetection {
+        if (!data.boolean("found")) return LoopDetection.NoLoop
+        val found = LoopDetection.Found(
+            loopStartSec = data.number("loopStartSec"),
+            loopLengthSec = data.number("loopLengthSec"),
+            confirmSec = data.number("confirmSec"),
+        )
+        val valid = found.loopStartSec.isFinite() && found.loopStartSec >= 0.0 &&
+            found.loopLengthSec.isFinite() && found.loopLengthSec > 0.0
+        if (!valid) throw MalformedWorkerMessage("not a loop: $found")
+        return found
     }
 
     /** The `type` of [data] when it has one, for a failure reply to a message that did not decode. */

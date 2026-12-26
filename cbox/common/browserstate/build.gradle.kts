@@ -28,6 +28,8 @@ kotlin {
                 api(projects.cbox.common.playlists.api)
                 api(projects.cbox.common.history.api)
                 api(projects.cbox.common.models.api)
+                // LoopSearchedRepository wraps the server's library.
+                api(projects.cbox.common.repository.api)
                 // The web playback-session store persists SessionSnapshot (player.persistence.api);
                 // history/session state share the envelope in this module.
                 api(projects.cbox.common.player.persistence.api)
@@ -40,6 +42,7 @@ kotlin {
         named("commonTest") {
             dependencies {
                 implementation(libs.sage.testing.testSupport)
+                implementation(projects.cbox.common.repository.fake)
             }
         }
     }

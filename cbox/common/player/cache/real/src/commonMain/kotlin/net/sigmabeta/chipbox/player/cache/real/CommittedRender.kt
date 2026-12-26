@@ -20,7 +20,10 @@ interface CommittedRender {
     /** The emulator's output rate for this track, in Hz. */
     val sampleRate: Int
 
-    /** The track's length in frames, or null when unknown. */
+    /**
+     * The track's length in frames, or null when unknown. A render that searches for a loop was given the
+     * search's budget for a length, so what it reports, if anything, is that and not the track's.
+     */
     val totalFrames: Long?
 
     /**
@@ -80,7 +83,8 @@ sealed interface RenderStep {
     companion object {
         /**
          * The step a render reported from elsewhere (the web emulator worker) ends with: finished
-         * when [error] is null, with the trim when [droppedFrames] is set; failed otherwise.
+         * when [error] is null, with the trim when [droppedFrames] is set; failed after
+         * [framesRendered] frames otherwise.
          */
         fun ofEnd(
             error: String?,
@@ -88,10 +92,11 @@ sealed interface RenderStep {
             truePeakDbtp: Double,
             droppedFrames: Long?,
             silentFromFrame: Long?,
+            framesRendered: Long? = null,
         ): RenderStep = if (error == null) {
             Finished(loudnessLufs, truePeakDbtp, droppedFrames?.let { RenderCommit.Ended(it, silentFromFrame ?: 0L) })
         } else {
-            Failed(error)
+            Failed(error, framesRendered)
         }
     }
 }
@@ -133,7 +138,8 @@ interface LiveRenderLauncher {
     ): CommittedRender = start(emulator, track, stagedFile, stagingTrackDir)
 
     /**
-     * True when [start] honours `searchForLoop`. The factory never searches with a launcher that
+     * True when [start], or [startInMemory] for a launcher that [takesTrackInMemory], honours
+     * `searchForLoop`. The factory never searches with a launcher that
      * doesn't: its render would run for the search's 5 minutes and never answer.
      */
     val searchesForLoops: Boolean get() = false
@@ -154,4 +160,15 @@ interface LiveRenderLauncher {
      */
     suspend fun startInMemory(emulator: Emulator, track: Track, staged: StagedTrack): CommittedRender =
         throw UnsupportedOperationException("${this::class.simpleName} renders tracks staged on a file system")
+
+    /**
+     * As the other [startInMemory]; with [searchForLoop] as in [start]. Only a launcher that
+     * [searchesForLoops] is asked to search.
+     */
+    suspend fun startInMemory(
+        emulator: Emulator,
+        track: Track,
+        staged: StagedTrack,
+        searchForLoop: Boolean,
+    ): CommittedRender = startInMemory(emulator, track, staged)
 }

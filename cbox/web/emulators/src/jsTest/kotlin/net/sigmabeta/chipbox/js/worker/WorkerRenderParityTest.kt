@@ -10,15 +10,22 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import net.sigmabeta.chipbox.contentsource.ContentSourceRegistry
+import net.sigmabeta.chipbox.models.DEFAULT_LENGTH_MS
+import net.sigmabeta.chipbox.models.Track
+import net.sigmabeta.chipbox.models.TrackLengthSource
+import net.sigmabeta.chipbox.player.cache.PcmCacheFormat
 import net.sigmabeta.chipbox.player.cache.PcmTrackSource
 import net.sigmabeta.chipbox.player.cache.fake.ScriptedEmulator
 import net.sigmabeta.chipbox.player.cache.fake.Segment
+import net.sigmabeta.chipbox.player.cache.fake.SyntheticEmulator
 import net.sigmabeta.chipbox.player.cache.fake.parityTrack
 import net.sigmabeta.chipbox.player.cache.real.InProcessRenderLauncher
 import net.sigmabeta.chipbox.player.cache.real.LiveRenderLauncher
+import net.sigmabeta.chipbox.player.cache.real.LoopSearchStore
 import net.sigmabeta.chipbox.player.cache.real.MemoryFileSystem
 import net.sigmabeta.chipbox.player.cache.real.RealPcmTrackSourceFactory
 import net.sigmabeta.chipbox.player.emulators.Emulator
+import net.sigmabeta.chipbox.player.emulators.RENDER_BUFFER_FRAMES
 import net.sigmabeta.sage.logging.BasicHatchet
 import okio.FileSystem
 import okio.Path.Companion.toPath
@@ -27,6 +34,8 @@ import kotlin.random.Random
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
 import kotlin.time.Duration.Companion.minutes
 
 /**
@@ -44,6 +53,10 @@ import kotlin.time.Duration.Companion.minutes
  * then compares the cache files' bytes (PCM, frame count and stored loudness), the error each
  * source reports, and the loudness it reports, at the production chunk size and at sizes that end
  * chunks mid-gap and flush twice in one buffer.
+ *
+ * With a loop search on, the saved answer and the length the play is shown with are compared too. The
+ * loudness stored then is that of the last chunk before the end, so it is compared only where a chunk is
+ * one buffer, as in process.
  */
 class WorkerRenderParityTest {
 
@@ -93,6 +106,60 @@ class WorkerRenderParityTest {
 
     @Test
     fun randomisedTracks() = assertParity(*randomScripts())
+
+    @Test
+    fun aFoundLoopChangesTheShownLengthAndIsSaved() {
+        assertSearchParity(saves = 1, core = { SyntheticEmulator(SEARCH_RATE, loopSeconds = 4) }) { found ->
+            val lengthMs = assertNotNull(found.playLengthMs)
+            assertEquals(46_000.0, lengthMs.toDouble(), 300.0)
+            assertEquals<List<Long?>>(listOf(lengthMs), found.saved)
+            assertNotNull(found.cacheFile)
+        }
+    }
+
+    @Test
+    fun aGapBeforeTheLoopCountsTheSame() =
+        assertSearchParity(saves = 1, core = { SyntheticEmulator(SEARCH_RATE, loopSeconds = 4, silentSeconds = 10..13) }) {
+            assertNotNull(it.saved.single())
+        }
+
+    @Test
+    fun aTrackThatEndsBeforeALoopIsFoundHasNone() =
+        assertSearchParity(saves = 1, core = { SyntheticEmulator(SEARCH_RATE, loopSeconds = 4, silentSeconds = 30..60) }) {
+            assertEquals(listOf(null), it.saved)
+            assertEquals(DEFAULT_LENGTH_MS, it.playLengthMs)
+        }
+
+    @Test
+    fun aSearchingRenderThatFailsOrCrashesFailsTheSame() {
+        for (throwsAtEnd in listOf(false, true)) {
+            fun failingAt(second: Long): () -> Emulator = {
+                SyntheticEmulator(
+                    rate = SEARCH_RATE,
+                    loopSeconds = 4,
+                    endFrame = second * SEARCH_RATE + 300,
+                    error = "core exploded",
+                    throwsAtEnd = throwsAtEnd,
+                )
+            }
+            val message = if (throwsAtEnd) "Writer crash: core crashed" else "core exploded"
+            // Before the answer the play lost audio it needed.
+            assertSearchParity(saves = 0, core = failingAt(30L)) {
+                assertEquals(message, it.error)
+                assertNull(it.cacheFile)
+            }
+            // After it, but short of the length found plus the fade: the play lost audio too.
+            assertSearchParity(saves = 0, core = failingAt(50L)) {
+                assertEquals(message, it.error)
+                assertNull(it.cacheFile)
+            }
+            // Past the end of what the file needs, nobody notices.
+            assertSearchParity(saves = 1, core = failingAt(60L)) {
+                assertNull(it.error)
+                assertNotNull(it.cacheFile)
+            }
+        }
+    }
 
     private fun randomScripts(): Array<Script> {
         val random = Random(SEED)
@@ -188,7 +255,87 @@ class WorkerRenderParityTest {
         }
     }
 
-    private class Outcome(val cacheFile: ByteArray?, val error: String?, val loudnessLufs: Double, val truePeakDbtp: Double)
+    private class Outcome(
+        val cacheFile: ByteArray?,
+        val error: String?,
+        val loudnessLufs: Double,
+        val truePeakDbtp: Double,
+        val playLengthMs: Long? = null,
+        val saved: List<Long?> = emptyList(),
+    )
+
+    /**
+     * Compares both renders of [core] with a loop search on, over a track with a made-up length, and gives
+     * each outcome to [check]. [saves] is how many answers are saved.
+     */
+    private fun assertSearchParity(saves: Int, core: () -> Emulator, check: (Outcome) -> Unit) =
+        runTest(timeout = TEST_TIMEOUT) {
+            withContext(Dispatchers.Default) {
+                val inProcess = playSearching(core(), launcher = null, saves = saves)
+                check(inProcess)
+                for (chunkFrames in CHUNK_SIZES) {
+                    val where = "chunkFrames=$chunkFrames"
+                    val scope = CoroutineScope(Dispatchers.Default + SupervisorJob())
+                    try {
+                        val emulator = core()
+                        val launcher = launcherOver(InMemoryWorker(scope, emulator), chunkFrames)
+                        val viaWorker = playSearching(emulator, launcher, saves)
+                        check(viaWorker)
+                        assertEquals(inProcess.error, viaWorker.error, "outcome, $where")
+                        assertEquals(inProcess.playLengthMs, viaWorker.playLengthMs, "shown length, $where")
+                        assertEquals(inProcess.saved, viaWorker.saved, "saved, $where")
+                        val hasSameLoudness = chunkFrames == RENDER_BUFFER_FRAMES
+                        assertContentEquals(
+                            inProcess.cacheFile?.comparable(hasSameLoudness),
+                            viaWorker.cacheFile?.comparable(hasSameLoudness),
+                            "cache file, $where",
+                        )
+                    } finally {
+                        scope.cancel()
+                    }
+                }
+            }
+        }
+
+    /** This cache file, with the header's two loudness fields blanked unless [withLoudness]. */
+    private fun ByteArray.comparable(withLoudness: Boolean): ByteArray =
+        if (withLoudness) this else copyOf().also { it.fill(0, LOUDNESS_OFFSET, LOUDNESS_OFFSET + 2 * Double.SIZE_BYTES) }
+
+    /** Plays a track that is searched for its loop, starting to read only once its cache file is written. */
+    private suspend fun playSearching(emulator: Emulator, launcher: LiveRenderLauncher?, saves: Int): Outcome {
+        val saved = mutableListOf<Long?>()
+        val savedTracks = mutableListOf<Track>()
+        val fileSystem = MemoryFileSystem { 0L }
+        val store = LoopSearchStore { track, _, lengthMs ->
+            // The track as opened: not the render's copy, which has the search's budget as its length.
+            savedTracks.add(track)
+            saved.add(lengthMs)
+        }
+        val source = factory(emulator, launcher, fileSystem, store).open(searchableTrack, byteArrayOf(1, 2, 3))
+        withTimeout(DRAIN_TIMEOUT_MS) { while (!isWritten(fileSystem)) delay(1) }
+        drain(source)
+        val outcome = outcomeOf(source, fileSystem)
+        withTimeout(DRAIN_TIMEOUT_MS) { while (saved.size < saves) delay(1) }
+        assertEquals(saves, saved.size)
+        assertEquals(List(saves) { searchableTrack }, savedTracks)
+        return Outcome(
+            cacheFile = outcome.cacheFile,
+            error = outcome.error,
+            loudnessLufs = outcome.loudnessLufs,
+            truePeakDbtp = outcome.truePeakDbtp,
+            playLengthMs = source.playLengthMs,
+            saved = saved,
+        )
+    }
+
+    /** Whether the cache writer has sealed its file, or dropped it. */
+    private fun isWritten(fileSystem: FileSystem): Boolean {
+        val file = fileSystem.list(CACHE_DIR).singleOrNull() ?: return true
+        return fileSystem.read(file) {
+            skip(COMPLETION_OFFSET)
+            readIntLe()
+        } == PcmCacheFormat.COMPLETION_COMPLETE
+    }
 
     private fun assertParity(vararg scripts: Script, lengthMs: Long = 600_000L) = runTest(timeout = TEST_TIMEOUT) {
         // The cache writer runs on a real dispatcher (Default, as the web graph's disk dispatcher
@@ -202,20 +349,8 @@ class WorkerRenderParityTest {
                     try {
                         val emulator = scriptedEmulator(script)
                         val worker = InMemoryWorker(scope, emulator)
-                        val client = EmulatorWorkerClient(
-                            hatchet = BasicHatchet(),
-                            createWorker = { worker.worker },
-                            // Liveness and start timers never fire: the in-memory worker is healthy.
-                            schedule = { _, _ -> {} },
-                            now = { 0.0 },
-                        )
                         val fileSystem = MemoryFileSystem { 0L }
-                        val launcher = WorkerRenderLauncher(
-                            client = client,
-                            hatchet = BasicHatchet(),
-                            chunkFrames = chunkFrames,
-                            coreName = { CORE },
-                        )
+                        val launcher = launcherOver(worker, chunkFrames)
                         val viaWorker = play(script, lengthMs, launcher, fileSystem, emulator)
                         assertEquals(inProcess.error, viaWorker.error, "outcome for $where")
                         assertEquals(inProcess.cacheFile == null, viaWorker.cacheFile == null, "a cache file exists for $where")
@@ -232,6 +367,19 @@ class WorkerRenderParityTest {
         }
     }
 
+    private fun launcherOver(worker: InMemoryWorker, chunkFrames: Int) = WorkerRenderLauncher(
+        client = EmulatorWorkerClient(
+            hatchet = BasicHatchet(),
+            createWorker = { worker.worker },
+            // Liveness and start timers never fire: the in-memory worker is healthy.
+            schedule = { _, _ -> {} },
+            now = { 0.0 },
+        ),
+        hatchet = BasicHatchet(),
+        chunkFrames = chunkFrames,
+        coreName = { CORE },
+    )
+
     /** Plays [script] to its end through a fresh factory; [launcher] null means in process. */
     private suspend fun play(
         script: Script,
@@ -240,8 +388,19 @@ class WorkerRenderParityTest {
         fileSystem: FileSystem = MemoryFileSystem { 0L },
         emulator: Emulator = scriptedEmulator(script),
     ): Outcome {
+        val source = factory(emulator, launcher, fileSystem, store = null).open(trackOf(lengthMs), byteArrayOf(1, 2, 3))
+        drain(source)
+        return outcomeOf(source, fileSystem)
+    }
+
+    private fun factory(
+        emulator: Emulator,
+        launcher: LiveRenderLauncher?,
+        fileSystem: FileSystem,
+        store: LoopSearchStore?,
+    ): RealPcmTrackSourceFactory {
         val hatchet = BasicHatchet()
-        val factory = RealPcmTrackSourceFactory(
+        return RealPcmTrackSourceFactory(
             emulators = listOf(emulator),
             stagingDir = STAGING_DIR,
             pcmCacheDir = CACHE_DIR,
@@ -251,9 +410,12 @@ class WorkerRenderParityTest {
             diskDispatcher = Dispatchers.Default,
             emulatorDispatcher = Dispatchers.Default,
             renderLauncher = launcher ?: InProcessRenderLauncher(fileSystem, hatchet, Dispatchers.Default),
+            loopSearchStore = store,
         )
-        val source = factory.open(trackOf(lengthMs), byteArrayOf(1, 2, 3))
-        drain(source)
+    }
+
+    /** What [source] ended with, and the cache file it leaves when it is closed. */
+    private suspend fun outcomeOf(source: PcmTrackSource, fileSystem: FileSystem): Outcome {
         val error = source.getLastError()
         val loudnessLufs = source.loudnessLufs
         val truePeakDbtp = source.truePeakDbtp
@@ -272,10 +434,18 @@ class WorkerRenderParityTest {
         }
     }
 
+    private val searchableTrack: Track = trackOf(DEFAULT_LENGTH_MS)
+        .copy(trackNumber = 3, fadeLengthMs = 6_000L, lengthSource = TrackLengthSource.DEFAULT, fileStamp = "10-20")
+
     private fun trackOf(lengthMs: Long) = parityTrack(lengthMs, extension = EXTENSION)
 
     private companion object {
         const val RATE = 44_100
+        const val SEARCH_RATE = 8_000
+
+        /** Where the cache file's header has its completion flag, and its loudness and true peak. */
+        const val COMPLETION_OFFSET = 24L
+        const val LOUDNESS_OFFSET = 64
         const val TONE_HZ = 441.0
         const val RANDOM_TRACKS = 6
         const val SEED = 20_261_216

@@ -109,6 +109,7 @@ class RealPcmTrackSourceFactory(
         // of upfront WASM transfer. A warm hit above never needs it.
         renderLauncher.prepare(emulator)
 
+        val stagedTrack = track.asStagedPlaybackTrack().let { if (searchForLoop) it.withLoopSearchBudget() else it }
         val render = if (renderLauncher.takesTrackInMemory) {
             // The web app's worker stages its own copy: writing the track to the page's file
             // system only to read it back would cost the main thread a copy each way.
@@ -120,7 +121,7 @@ class RealPcmTrackSourceFactory(
                 hatchet = hatchet,
                 fetchChain = checkNotNull(chainFiles)::fetch,
             )
-            renderLauncher.startInMemory(emulator, track.asStagedPlaybackTrack(), staged)
+            renderLauncher.startInMemory(emulator, stagedTrack, staged, searchForLoop)
         } else {
             val stagingTrackDir = stagingDir / "track-${track.id}"
             val stagedFile = stageTrack(
@@ -135,7 +136,7 @@ class RealPcmTrackSourceFactory(
 
             renderLauncher.start(
                 emulator = emulator,
-                track = track.asStagedPlaybackTrack().let { if (searchForLoop) it.withLoopSearchBudget() else it },
+                track = stagedTrack,
                 stagedFile = stagedFile,
                 stagingTrackDir = stagingTrackDir,
                 searchForLoop = searchForLoop,
