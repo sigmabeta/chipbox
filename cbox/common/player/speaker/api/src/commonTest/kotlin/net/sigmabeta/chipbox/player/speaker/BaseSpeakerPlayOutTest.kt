@@ -5,10 +5,13 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withTimeoutOrNull
 import net.sigmabeta.chipbox.player.buffer.AudioBuffer
 import net.sigmabeta.chipbox.player.buffer.ProducerBufferManager
 import net.sigmabeta.chipbox.player.buffer.real.RealBufferManager
@@ -100,6 +103,60 @@ class BaseSpeakerPlayOutTest {
         speaker.play()
         delay(100)
         assertEquals(1, speaker.played.size)
+        speaker.release()
+    }
+
+    @Test
+    fun `a sink that is blocked while it plays out ends in one error and not as played`() = runTest {
+        val speaker = newSpeaker()
+        speaker.buffers.send(frameIndex = 0L)
+        speaker.holdsAudio = true
+        speaker.play()
+        delay(100)
+
+        speaker.positionMs = 1_500L
+        speaker.isReady.value = false
+        delay(10_000)
+        val error = SpeakerEvent.Error("blocked", SpeakerErrorCause.Blocked(positionMs = 1_500L))
+        assertEquals(listOf(SpeakerEvent.Starting, error), speaker.events.drop(1))
+        speaker.release()
+    }
+
+    @Test
+    fun `a sink that recovers from a short block plays the rest out`() = runTest {
+        val speaker = newSpeaker()
+        speaker.buffers.send(frameIndex = 0L)
+        speaker.holdsAudio = true
+        speaker.play()
+        delay(100)
+
+        speaker.isReady.value = false
+        delay(READY_TIMEOUT_MS - 100)
+        speaker.isReady.value = true
+        // Longer than what the block left of the time a sink has to play out.
+        delay(900)
+        assertEquals(0, speaker.dryCount)
+
+        speaker.holdsAudio = false
+        delay(10)
+        assertEquals(1, speaker.dryCount)
+        assertTrue(speaker.events.none { it is SpeakerEvent.Error })
+        speaker.release()
+    }
+
+    @Test
+    fun `a sink that is blocked with everything played has finished`() = runTest {
+        val speaker = newSpeaker()
+        speaker.buffers.send(frameIndex = 0L)
+        speaker.holdsAudio = true
+        speaker.play()
+        delay(102)
+
+        speaker.isReady.value = false
+        speaker.holdsAudio = false
+        delay(10_000)
+        assertEquals(1, speaker.dryCount)
+        assertTrue(speaker.events.none { it is SpeakerEvent.Error })
         speaker.release()
     }
 
@@ -228,6 +285,18 @@ class BaseSpeakerPlayOutTest {
         /** The frame index of every buffer played. */
         val played = mutableListOf<Long>()
         var holdsAudio = false
+        val isReady = MutableStateFlow(true)
+        var positionMs = 0L
+
+        override fun isSinkReady(): Boolean = isReady.value
+
+        override suspend fun awaitSinkReady(): Boolean {
+            val ready = withTimeoutOrNull(READY_TIMEOUT_MS) { isReady.first { it } } != null
+            if (!ready) emitBlocked("blocked")
+            return ready
+        }
+
+        override fun readSinkPositionMs(): Long = positionMs
 
         override fun hasAudioToPlay(): Boolean = holdsAudio
 
@@ -243,5 +312,6 @@ class BaseSpeakerPlayOutTest {
     private companion object {
         const val RATE = 44_100
         const val OTHER_RATE = 32_000
+        const val READY_TIMEOUT_MS = 3_000L
     }
 }

@@ -261,7 +261,8 @@ buffer's track frame. A disconnect reopens the output; other output failures emi
 - `SourceDataLineSpeaker` (jvmMain) — SAGE `DesktopAudioOutput` (`SourceDataLine`).
 - `WebAudioSpeaker` (apps/js) — chipbox's own `AudioWorklet` sink. A suspended
   `AudioContext` takes buffers without playing them, so before each one it waits
-  up to 3 s for the browser to resume the context, then reports an `Error`. That wait
+  up to 3 s for the browser to resume the context, then reports an `Error`. It does the same
+  when the context is suspended while the worklet plays out the end of the queue. That wait
   and the one for the worklet to load are reported as `Starting`. Its position runs with
   the context's clock, from when what was queued before a track has played out, and
   leaves out the time the queue was dry (`ClockPosition`). A context that is still
