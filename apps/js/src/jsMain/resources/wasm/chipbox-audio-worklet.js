@@ -40,8 +40,8 @@ class ChipboxAudioProcessor extends AudioWorkletProcessor {
     process(inputs, outputs) {
         const channels = outputs[0];
         const left = channels[0];
-        // WebAudioSpeaker asks for two channels, but this file's URL never changes, so a page from before it
-        // did can load it too, with one channel. Without the fallback that page would be silent.
+        // A page loaded before WebAudioSpeaker asked for two channels can still fetch this version of the
+        // file, and its node has one. Without the fallback, process() would throw and that page would be silent.
         const right = channels.length > 1 ? channels[1] : channels[0];
         const frames = left.length;
 
