@@ -18,8 +18,11 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.window.ComposeViewport
 import coil3.PlatformContext
 import coil3.SingletonImageLoader
+import coil3.util.Logger
 import dev.zacsweers.metro.createGraphFactory
 import dev.zacsweers.metrox.viewmodel.LocalMetroViewModelFactory
+import io.ktor.client.HttpClient
+import io.ktor.client.engine.js.Js
 import kotlinx.browser.document
 import kotlinx.browser.window
 import kotlinx.coroutines.MainScope
@@ -31,12 +34,15 @@ import net.sigmabeta.chipbox.common.strings.real.generated.resources.Res
 import net.sigmabeta.chipbox.common.strings.real.generated.resources.allStringResources
 import net.sigmabeta.chipbox.common.ui.components.api.ProvideChipboxText
 import net.sigmabeta.chipbox.js.di.WebChipboxGraph
-import net.sigmabeta.chipbox.js.image.buildWebImageLoader
 import net.sigmabeta.chipbox.js.mediasession.WebMediaSession
 import net.sigmabeta.chipbox.js.repository.RemoteRepository
 import net.sigmabeta.chipbox.player.persistence.PlaybackSessionPersister
 import net.sigmabeta.chipbox.strings.api.chipboxStringIds
+import net.sigmabeta.sage.analytics.NoopAnalytics
 import net.sigmabeta.sage.appinfo.isDevelopmentBuild
+import net.sigmabeta.sage.components.GridImageSize
+import net.sigmabeta.sage.images.coil.HatchetCoilLogger
+import net.sigmabeta.sage.images.coil.buildWebImageLoader
 import net.sigmabeta.sage.logging.ConsoleHatchet
 import net.sigmabeta.sage.telemetry.PendingCrashes
 import net.sigmabeta.sage.telemetry.TelemetryErrorForwarder
@@ -116,7 +122,13 @@ fun main() {
             buildWebImageLoader(
                 context = context,
                 baseUrl = apiBaseUrl,
-                hatchet = hatchet,
+                // Warn, not Verbose: Coil logs every cache check and pipeline stage at Verbose, which piles
+                // up visibly in the console during grid scroll. NoopAnalytics, not the reporter: Coil reports
+                // every failed load, including a missing picture, and its only reporter would send the
+                // error's text off the device.
+                logger = HatchetCoilLogger(hatchet, NoopAnalytics(hatchet), minLevel = Logger.Level.Warn),
+                httpClient = { HttpClient(Js) },
+                sizeBuckets = GridImageSize.entries.map { it.pixels },
             )
         }
         // Make the shipped build identity visible in the console alongside errors. This is the

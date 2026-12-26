@@ -287,25 +287,24 @@ kotlin {
 
                 // Ktor JS HTTP client + JSON content negotiation — RemoteRepository fans every
                 // Repository call out to GET/POST/DELETE against chipbox-server. The same client
-                // engine backs Coil's network image fetcher below.
+                // engine backs Coil's network image fetcher: JsMain gives SAGE's browser image
+                // loader an `HttpClient(Js)`.
                 implementation(libs.ktor.client.core)
                 implementation(libs.ktor.client.js)
                 implementation(libs.ktor.client.content.negotiation)
                 implementation(libs.ktor.serialization.kotlinx.json)
 
-                // Coil's Ktor3-backed network image fetcher. The default Coil ImageLoader on JS
-                // has no fetcher for http(s) URLs, so without this every photo request errors.
-                // Configured in `WebImageLoader.kt` together with a Mapper that rewrites the
-                // server-side local file paths the scanner stored into `/api/files/by-path`.
-                // The `coil` meta artifact carries `SingletonImageLoader` which `JsMain.kt`
-                // installs the configured loader into. SAGE's `images-coil` supplies the
-                // `HatchetCoilLogger` we route Coil's diagnostics through so image-load failures
-                // land in the same console stream as the rest of the app's logging.
+                // Coil's loader setup. SAGE's `images-coil` supplies `buildWebImageLoader`, which
+                // registers the browser network fetcher and rewrites the server's relative image
+                // paths with a `?size=<bucket>` query, plus the `HatchetCoilLogger` we route Coil's
+                // diagnostics through so image-load failures land in the same console stream as
+                // the rest of the app's logging. The `coil` meta artifact carries
+                // `SingletonImageLoader`, which `JsMain.kt` installs the configured loader into.
+                // `coil-core` is its explicit Coil dependency (also re-exported by images-coil).
                 implementation(libs.coil.kt.core)
                 implementation(libs.coil.kt.meta)
-                implementation(libs.coil.kt.ktor3)
                 implementation(libs.sage.common.images.coil)
-                // GridImageSize bucket enum — the WebImageLoader Mapper appends ?size=<bucket>
+                // GridImageSize bucket enum — SAGE's browser image loader appends ?size=<bucket>
                 // to image URLs so the server can serve a pre-resized thumbnail rather than
                 // the full-res cover.
                 implementation(libs.sage.common.ui.components)

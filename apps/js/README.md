@@ -75,7 +75,7 @@ acceptance checklist.
 `JsMain.kt`'s `main()` builds a SAGE `ConsoleHatchet`, then in a
 `MainScope().launch` preloads i18n strings (suspend), builds the
 `WebChipboxGraph`, starts this page load's Telemetry (`telemetryReporter.start()`), installs
-the Coil image loader with the graph's `Analytics`, installs the browser `WebMediaSession`, starts playback-history
+SAGE's browser image loader (with a `HatchetCoilLogger`), installs the browser `WebMediaSession`, starts playback-history
 recording, restores the saved playback session (paused) and registers the
 page-teardown flush, wires Escape→back and arrow-key→focus handling, creates the
 `chipboxBrowserNavigation` bridge (`pushState`/`popstate` ↔ Voyager routes, SAGE's `BrowserHistoryBridge`),
@@ -131,7 +131,9 @@ removes the `index.html` splash, and mounts `ChipboxAppUi` in a
   history, recent searches, and the playback-session store; keys `chipbox.favorites` /
   `chipbox.playlists` / `chipbox.playback_history` / `chipbox.search_history` /
   `playback.session.snapshot`), `mediasession/WebMediaSession.kt`,
-  `image/WebImageLoader.kt`, `speaker/WebAudioSpeaker.kt`.
+  `speaker/WebAudioSpeaker.kt`. `JsMain` installs SAGE's browser image loader
+  (`sage.common.images.coil`'s `buildWebImageLoader`), given the API base URL and
+  the `GridImageSize` buckets.
   - `WebAudioSpeaker` implements `Speaker.prepareForPlayback()`, called
     synchronously from `RealDirector.request` for Start/Play/PlayPosition, to
     create and resume the `AudioContext` inside the user gesture (Safari). The
@@ -251,6 +253,6 @@ removes the `index.html` splash, and mounts `ChipboxAppUi` in a
   `settings`/`debug`/`debugInfo`, `models`,
   `ui.*`; `cbox/web/emulators` (the WASM emulators and loader); every
   `features/*` `:real` with a non-assisted VM; `sage.common.*`
-  (di, logging, appinfo, freeform, list, storage, ui); Ktor JS client, Coil
-  (ktor3), kotlinx serialization/coroutines, okio (+ FakeFileSystem),
+  (di, logging, appinfo, freeform, list, storage, ui, images-coil); Ktor JS
+  client, Coil core, kotlinx serialization/coroutines, okio (+ FakeFileSystem),
   `metrox.viewmodel`, JetBrains Compose runtime/foundation/material3/ui.
