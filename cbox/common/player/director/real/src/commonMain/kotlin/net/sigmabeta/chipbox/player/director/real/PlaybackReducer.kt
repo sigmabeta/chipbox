@@ -438,7 +438,7 @@ internal class PlaybackReducer(private val hatchet: Hatchet) {
         if (nextPosition == null || nextTrackId == null) {
             hatchet.i("Setlist complete.")
             // The highlight is on it already, unless the last track had nothing in it to play.
-            return m.copy(audibleSlotId = currentSlotId(m)).inState(PlayerState.STOPPED)
+            return m.copy(audibleSlotId = currentSlotId(m), slotsAhead = emptyList()).inState(PlayerState.STOPPED)
                 .with(Effect.CancelWatchdog, Effect.StopSpeaker, Effect.StopGenerator)
         }
         hatchet.i("Rendered audio played out; loading the next track.")
@@ -481,10 +481,7 @@ internal class PlaybackReducer(private val hatchet: Hatchet) {
      *  The same track again (a repeat, its next copy in the queue, or a seek back to its start) is on
      *  screen already. */
     private fun reduceSpeakerTrackChange(m: Model, newTrackId: Long): Pair<Model, List<Effect>> {
-        val slotId = m.nextAudibleSlot(newTrackId)
-        // An offset that was sought was in the slot being left; the next one starts at its beginning.
-        val unheardFromMs = if (slotId == m.audibleSlotId) m.unheardFromMs else m.unheardFromMs?.let { 0L }
-        val crossed = m.copy(audibleSlotId = slotId, unheardFromMs = unheardFromMs)
+        val crossed = m.crossedInto(newTrackId)
         return if (newTrackId == m.shownTrackId) crossed.with() else crossed.showing(newTrackId)
     }
 

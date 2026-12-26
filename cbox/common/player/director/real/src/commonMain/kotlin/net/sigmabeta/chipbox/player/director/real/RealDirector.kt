@@ -144,6 +144,10 @@ class RealDirector(
          *  when playback is directed at a track (start/skip), advanced on the speaker's track-change.
          *  Drives the UI's "now playing" highlight so it matches what you hear, not what's buffering. */
         val audibleSlotId: Long? = null,
+        /** The slots the generator has gone on to since the one being heard, in playing order. The last is
+         *  the one it is on. The slot being heard is among them when it repeats. Empty while the
+         *  generator is on the play that is heard. */
+        val slotsAhead: List<Long> = emptyList(),
         /** Generator errors since the last successful audio emission; drives the give-up cutoff. */
         val consecutiveFailures: Int,
         /** Highest render watermark (ms) seen for the current track, so a render that's still

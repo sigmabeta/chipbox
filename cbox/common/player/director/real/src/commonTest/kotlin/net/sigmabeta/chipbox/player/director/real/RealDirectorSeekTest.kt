@@ -4,12 +4,14 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import net.sigmabeta.chipbox.player.common.RepeatMode
 import net.sigmabeta.chipbox.player.director.PlayerState
 import net.sigmabeta.chipbox.player.director.SessionRequest
 import net.sigmabeta.chipbox.player.generator.GeneratorEvent
@@ -144,6 +146,43 @@ class RealDirectorSeekTest {
         harness.request(SessionRequest.Seek(40_000L))
 
         assertEquals(listOf(0L, 0L), positions)
+        harness.release()
+    }
+
+    @Test
+    fun `a track that starts over after a seek past its end is at its beginning`() = runTest {
+        for (mode in listOf(RepeatMode.ONE, RepeatMode.ALL)) {
+            val harness = DirectorHarness(this)
+            harness.startPlaying(1L)
+            harness.request(SessionRequest.SetRepeatMode(mode))
+            harness.request(SessionRequest.Seek(60_000L))
+            harness.emit(GeneratorEvent.TrackChange)
+            harness.load(1L)
+            harness.emit(SpeakerEvent.TrackChange(1L))
+
+            harness.request(SessionRequest.Pause)
+
+            assertEquals(0L, harness.playback().position, "repeat $mode")
+            harness.release()
+        }
+    }
+
+    @Test
+    fun `resuming at the end of a track doesn't highlight a later copy of it`() = runTest {
+        val harness = DirectorHarness(this)
+        val session = setlistSession(listOf(1L, 2L, 1L))
+        harness.request(SessionRequest.Restore(session, positionMs = 59_700L))
+        harness.load(1L)
+        harness.request(SessionRequest.Play)
+        harness.emit(GeneratorEvent.TrackChange)
+        harness.load(2L)
+
+        harness.emit(SpeakerEvent.TrackChange(1L))
+        assertEquals(listOf(true, false, false), harness.director.setlistState().first().map { it.active })
+
+        harness.emit(SpeakerEvent.Playing(59_700L))
+        harness.emit(SpeakerEvent.TrackChange(2L))
+        harness.assertOnTrack(2L)
         harness.release()
     }
 

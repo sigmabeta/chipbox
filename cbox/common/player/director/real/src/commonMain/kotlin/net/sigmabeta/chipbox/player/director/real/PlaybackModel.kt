@@ -63,6 +63,7 @@ internal fun Model.soughtTo(positionMs: Long): Model =
         pendingResumeMs = null,
         resumeWhenLoaded = false,
         unheardFromMs = positionMs,
+        slotsAhead = emptyList(),
         isSpeakerDry = false,
         isSpeakerStarting = false,
     )
@@ -76,6 +77,7 @@ internal fun Model.soughtTo(positionMs: Long): Model =
 internal fun Model.cutTo(position: Int): Model = copy(
     session = session?.copy(currentPosition = position),
     audibleSlotId = setlistSlotIds?.getOrNull(position),
+    slotsAhead = emptyList(),
     startStage = StartStage.LOADING,
     pendingResumeMs = null,
     isOffsetFromBlock = false,
@@ -95,6 +97,7 @@ internal fun Model.cutTo(position: Int): Model = copy(
  *  before is still heard. */
 internal fun Model.renderingNext(position: Int?): Model = copy(
     session = session?.copy(currentPosition = position),
+    slotsAhead = slotsAhead + listOfNotNull(position?.let { setlistSlotIds?.getOrNull(it) }),
     sourceLoaded = false,
     lastRenderProgressMs = NOT_OPENED,
     isClosingPrevious = true,
@@ -107,7 +110,8 @@ internal fun Model.audiblePosition(): Int? =
 
 /** This model with the queue back on the track being heard, given up on whatever was rendered ahead of
  *  it: for a stop, or a failure that isn't about the track ahead. */
-internal fun Model.backToAudible(): Model = copy(session = session?.copy(currentPosition = audiblePosition()))
+internal fun Model.backToAudible(): Model =
+    copy(session = session?.copy(currentPosition = audiblePosition()), slotsAhead = emptyList())
 
 /** This model ended by a fatal [error]. Nothing is on its way or paused any more. A restored session
  *  nothing was heard of keeps its place, also when the seek to it was already made. */
@@ -115,6 +119,7 @@ internal fun Model.failed(error: PlaybackError): Model = copy(
     playback = playback.copy(state = PlayerState.ERROR, error = error),
     pendingResumeMs = pendingResumeMs ?: unheardFromMs.takeIf { restored },
     startStage = StartStage.NONE,
+    slotsAhead = emptyList(),
     pausedForFocus = false,
 )
 
@@ -125,23 +130,28 @@ internal fun Model.setlistEntries(): List<SetlistEntry> =
         SetlistEntry(slotId = slotId, trackId = trackId, active = slotId == audibleSlotId)
     }
 
-// The audible slot after the speaker crosses into [reportedTrackId]. If the slot we already
-// consider audible plays that track and it is still the one the generator is on (start/skip just set
-// it and the speaker is confirming, or repeat-one started it over), or its own start is what is to be
-// heard next (a seek back to it), keep it; otherwise advance to the
-// next slot in play order whose track matches — searching forward with wrap so repeat-all wraps (and
-// duplicate track ids) resolve to the right copy.
-internal fun Model.nextAudibleSlot(reportedTrackId: Long): Long? {
-    val ids = setlist.orEmpty()
-    val slots = setlistSlotIds.orEmpty()
-    val currentIndex = slots.indexOf(audibleSlotId)
-    val isStillAudible = unheardFromMs == 0L || audibleSlotId == currentSlotId(this)
-    val firstStep = if (currentIndex >= 0 && isStillAudible) 0 else 1
-    val index = (firstStep..ids.size)
-        .map { (currentIndex + it).mod(ids.size) }
-        .firstOrNull { ids[it] == reportedTrackId }
-    return index?.let(slots::getOrNull) ?: audibleSlotId
+/**
+ * This model after the speaker crossed into [reportedTrackId]: the first of [Model.slotsAhead] with that
+ * track is being heard. One before it had nothing in it to play.
+ *
+ * The report can also be about the slot that is audible already: a start or skip set it and the speaker
+ * confirms it, or a seek went back to its start. Then nothing changes.
+ */
+internal fun Model.crossedInto(reportedTrackId: Long): Model {
+    val isStartOfAudible = unheardFromMs == 0L && reportedTrackId == audibleTrackId(this)
+    val index = tracksAhead().indexOf(reportedTrackId)
+    if (isStartOfAudible || index < 0) return this
+    return copy(
+        audibleSlotId = slotsAhead[index],
+        slotsAhead = slotsAhead.drop(index + 1),
+        // An offset that was sought was in the slot being left; the next one starts at its beginning.
+        unheardFromMs = unheardFromMs?.let { 0L },
+    )
 }
+
+/** The track of each of [Model.slotsAhead]. */
+internal fun Model.tracksAhead(): List<Long?> =
+    slotsAhead.map { slotId -> setlistSlotIds?.indexOf(slotId)?.let { setlist?.getOrNull(it) } }
 
 /** Whether "skip forward" has somewhere to go from the track being heard: another track ahead,
  *  or a wrap to the top when repeat-all is on. The UI's enabled state; the skip itself applies
