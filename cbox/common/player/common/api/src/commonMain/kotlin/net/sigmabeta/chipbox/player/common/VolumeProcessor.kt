@@ -17,9 +17,9 @@ import kotlin.math.roundToInt
  *
  *  1. **End-of-track fade-out** — positional, derived per-buffer from the track's declared length
  *     and fade window (most chiptune emulators loop forever, so the player schedules a fade rather
- *     than relying on an "end of file"). The gain ramps linearly from 1.0 to 0.0 across the fade
- *     window and clamps to 0.0 past the end so any extra samples the emulator hands back are
- *     silent.
+ *     than relying on an "end of file"). The gain stays at 1.0 before the fade start, ramps
+ *     linearly from 1.0 to 0.0 across the fade window, and clamps to 0.0 past the end so any extra
+ *     samples the emulator hands back are silent.
  *
  *  2. **Persistent modifications** — a keyed registry of constant gain multipliers, each fully
  *     independent of the others and of the fade. OS-driven ducking ([setDucked]) and an arbitrary
@@ -280,8 +280,9 @@ class VolumeProcessor(private val hatchet: Hatchet) {
     }
 
     /**
-     * The end-of-track fade-out for a buffer starting at [inputStartFrames]: 1.0 down to 0.0
-     * across the fade window, and 0.0 past its end. `frame` is relative to the buffer's start.
+     * The end-of-track fade-out for a buffer starting at [inputStartFrames]: 1.0 before the fade
+     * window, ramping linearly down to 0.0 across it, and 0.0 past its end. `frame` is relative to
+     * the buffer's start.
      */
     private fun fadeEnvelope(inputStartFrames: Int, fadeStartFrames: Int, fadeLengthFrames: Int) =
         FrameEnvelope { frame ->
@@ -289,7 +290,11 @@ class VolumeProcessor(private val hatchet: Hatchet) {
                 .plus(fadeLengthFrames)
                 .minus(frame + inputStartFrames)
                 .toDouble()
-            if (fadeFramesRemaining > 0) fadeFramesRemaining / fadeLengthFrames else 0.0
+            if (fadeFramesRemaining > 0) {
+                (fadeFramesRemaining / fadeLengthFrames).coerceAtMost(1.0)
+            } else {
+                0.0
+            }
         }
 
     /** Copy a changed [modifications] registry into [gain]'s stages. Speaker coroutine only. */
