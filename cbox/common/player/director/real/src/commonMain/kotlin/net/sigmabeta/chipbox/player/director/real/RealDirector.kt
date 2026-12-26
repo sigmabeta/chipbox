@@ -1264,11 +1264,19 @@ class RealDirector(
      */
     private suspend fun changeQueue(changed: Model) {
         val realigned = changed.realigned(model.tracksAhead())
+        val offset = model.pendingResumeMs
         when {
             realigned != null -> commit(realigned)
 
             // Another session is on its way, and what was rendered of this one was given up for it.
             model.startStage != StartStage.NONE -> commit(changed.backToAudible())
+
+            // The track starts over, to be played from an offset once it has loaded. That is no less wanted
+            // now, but what was loading is dropped, so load it for the offset alone. While paused, play does.
+            offset != null && !model.isHeld() -> {
+                commit(changed.backToAudible())
+                reloadAudibleTrack(offset)
+            }
 
             else -> update(reducer.reduceAheadDropped(changed))
         }

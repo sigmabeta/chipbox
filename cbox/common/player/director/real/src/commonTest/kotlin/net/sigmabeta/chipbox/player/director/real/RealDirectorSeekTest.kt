@@ -167,6 +167,58 @@ class RealDirectorSeekTest {
         }
     }
 
+    // ---- a queue change while a seek waits for the track to load ----
+
+    @Test
+    fun `repeat turned off keeps a seek in the track that starts over`() = runTest {
+        for ((ids, mode) in listOf(longArrayOf(1L, 2L) to RepeatMode.ONE, longArrayOf(1L) to RepeatMode.ALL)) {
+            val harness = DirectorHarness(this)
+            harness.startPlaying(*ids)
+            harness.request(SessionRequest.SetRepeatMode(mode))
+            harness.emit(GeneratorEvent.TrackChange)
+            harness.request(SessionRequest.Seek(10_000L))
+
+            harness.request(SessionRequest.SetRepeatMode(RepeatMode.OFF))
+            harness.emit(SpeakerEvent.Buffering(0L))
+
+            harness.assertReloadsFirstTrackAt10Seconds()
+            harness.release()
+        }
+    }
+
+    @Test
+    fun `repeat turned off keeps a paused seek before and after play`() = runTest {
+        for (playFirst in listOf(true, false)) {
+            val harness = DirectorHarness(this)
+            harness.startPlaying(1L, 2L)
+            harness.request(SessionRequest.SetRepeatMode(RepeatMode.ONE))
+            harness.request(SessionRequest.Pause)
+            harness.emit(GeneratorEvent.TrackChange)
+            harness.request(SessionRequest.Seek(10_000L))
+
+            if (playFirst) harness.request(SessionRequest.Play)
+            harness.request(SessionRequest.SetRepeatMode(RepeatMode.OFF))
+            assertEquals(10_000L, harness.playback().position)
+            if (!playFirst) {
+                assertEquals(PlayerState.PAUSED, harness.state())
+                harness.request(SessionRequest.Play)
+            }
+
+            harness.assertReloadsFirstTrackAt10Seconds()
+            harness.release()
+        }
+    }
+
+    private suspend fun DirectorHarness.assertReloadsFirstTrackAt10Seconds() {
+        assertEquals(PlayerState.BUFFERING, state())
+        assertEquals(listOf(1L, 1L, 1L), generator.startTrackCalls)
+        load(1L)
+        emit(SpeakerEvent.Playing(10_000L))
+        assertEquals(listOf(10_000L), generator.seekCalls)
+        assertEquals(PlayerState.PLAYING, state())
+        assertOnTrack(1L)
+    }
+
     @Test
     fun `resuming at the end of a track doesn't highlight a later copy of it`() = runTest {
         val harness = DirectorHarness(this)
