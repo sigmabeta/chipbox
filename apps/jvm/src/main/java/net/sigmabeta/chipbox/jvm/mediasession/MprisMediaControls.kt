@@ -60,8 +60,9 @@ class MprisMediaControls(
             return
         }
 
+        // The length of a track can change while it plays.
         director.metadataState()
-            .distinctUntilChanged { a, b -> a?.id == b?.id }
+            .distinctUntilChanged { a, b -> a?.id == b?.id && a?.trackLengthMs == b?.trackLengthMs }
             .onEach { track -> signal(PLAYER_IFACE, state.applyTrack(track)) }
             .launchIn(scope)
 

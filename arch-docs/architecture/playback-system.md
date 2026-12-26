@@ -305,6 +305,11 @@ in the next track.
 
 An answer that comes too late for the play counts from the next one.
 
+Whoever compares two emissions of `metadataState()` to skip repeats must compare the length as well as the id
+(`MprisMediaControls`, `WebMediaSession`). Now playing and playlist detail keep the tracks they have read, and
+give the played one the length it is sent with; a length that only counts from the next play shows there
+once that begins.
+
 ## UI observation — `cbox/common/player-status`
 
 `PlayerStatusViewModel` injects the `Director` and `combine`s

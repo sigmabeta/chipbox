@@ -487,6 +487,12 @@ class ChipboxUiTest internal constructor(
         compose.onAllNodes(hasContentDescription(SETLIST_DRAG_HANDLE_DESCRIPTION))[row].assertIsDisplayed()
     }
 
+    /** Where every [SessionRequest.Seek] the fake director received goes to, in order. */
+    fun directorSeeks(): List<Long> {
+        compose.waitForIdle()
+        return graph.fakeDirector.seekCalls
+    }
+
     /** The queue positions of every [SessionRequest.RemoveTrack] the fake director received, in order. */
     fun directorRemovals(): List<Int> {
         compose.waitForIdle()

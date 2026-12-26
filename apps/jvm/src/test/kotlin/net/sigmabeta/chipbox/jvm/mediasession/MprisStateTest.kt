@@ -86,6 +86,21 @@ class MprisStateTest {
     }
 
     @Test
+    fun `a new length of the same track keeps the position and isn't a seek`() {
+        val state = MprisState()
+        val track = trackOf(id = 1, title = "x")
+        state.applyTrack(track)
+        state.applyPlayback(playbackOf(PlayerState.PLAYING, positionMs = 30_000))
+
+        val changed = state.applyTrack(track.copy(trackLengthMs = 46_000L))
+
+        assertEquals(setOf("Metadata"), changed.keys)
+        assertEquals(46_000L * 1_000L, metadataOf(changed)["mpris:length"]?.value)
+        assertEquals(30_000L * 1_000L, state.positionUs)
+        assertNull(state.applyPlayback(playbackOf(PlayerState.PLAYING, positionMs = 30_100)).seekedUs)
+    }
+
+    @Test
     fun `applySession maps repeat-all and shuffle`() {
         val state = MprisState()
 
