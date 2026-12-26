@@ -116,6 +116,16 @@ internal class DirectorHarness(
         emit(SpeakerEvent.Playing(0L))
     }
 
+    /** [startPlaying] on a dispatcher that queues. */
+    suspend fun startPlayingQueued(vararg ids: Long) {
+        request(SessionRequest.Start(setlistSession(ids.toList())))
+        scheduler.runCurrent()
+        load(ids.first())
+        scheduler.runCurrent()
+        emit(SpeakerEvent.Playing(0L))
+        scheduler.runCurrent()
+    }
+
     /** The generator loads [trackId] and produces its first buffer. */
     suspend fun load(trackId: Long) {
         emit(GeneratorEvent.Loading(trackId))

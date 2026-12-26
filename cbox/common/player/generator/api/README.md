@@ -18,6 +18,7 @@ lives in `:cbox:common:player:generator:real`; in-memory doubles in
 | `GeneratorEvent.kt` | Sealed event type the loop emits: `Loading`, `Emitting(producedMs, trackId, cachedMs)`, `Rendering(cachedMs)`, `TrackChange` (a `data object`), `Error(message, reason)` (diagnostic text plus the user-facing `PlaybackErrorReason`: `NO_AUDIO` for the silence rule, otherwise `TRACK_FAILED`). |
 | `GeneratorDebugInfo.kt` | Observational snapshot (current track, sample rate, `producedMs`, `looping`, last event/error, source diagnostics) for the debug PlaybackStatus screen. |
 | `BaseGeneratorTeardownTest.kt` | `commonTest` regression guard: `stop()` must await the source close (so the next track's load can't race the singleton emulator's teardown) and a cold start resets the buffer pool. |
+| `BaseGeneratorSeekTest.kt` | `commonTest` guard: `seek` returns false once the track was found to be over, so the director loads it again instead of taking the end for the new position's; a buffer that a seek landed in is read again from the target. |
 | `BaseGeneratorSilenceRuleTest.kt` | `commonTest` guard on a one-buffer pool: 5 s of leading silence aborts with the shared message, and a shorter mid-track gap is emitted intact. |
 
 ## Why depend on this module
@@ -48,7 +49,7 @@ generator.events()
     .launchIn(scope)
 
 generator.startTrack(trackId)   // queue + start the loop
-generator.seek(positionMs)      // reposition; director drains/flushes the speaker first
+generator.seek(positionMs)      // reposition; the director then drains/flushes the speaker. False: the track had ended
 generator.stop()                // tears down current track (awaits source close)
 
 // To add a decode strategy, subclass BaseGenerator and supply a factory:

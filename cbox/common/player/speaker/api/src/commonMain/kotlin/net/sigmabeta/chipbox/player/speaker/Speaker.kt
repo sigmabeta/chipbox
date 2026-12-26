@@ -59,7 +59,8 @@ interface Speaker {
 
     /** Cancel the consume loop, drain pending buffers, flush the sink, and restart consumption.
      *  Used by the director during an in-track seek so post-seek audio isn't preceded by stale
-     *  frames already in flight. */
+     *  frames already in flight. What was reported of the audio before is delivered to a collector on
+     *  the caller's single-threaded dispatcher before this returns, and nothing of the audio after. */
     suspend fun seek()
 
     /** Like [seek], but for a forced *track* change: discards every buffer that isn't from

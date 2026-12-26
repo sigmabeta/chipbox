@@ -150,6 +150,9 @@ class RealDirector(
          *  advancing (healthy uncached seek) can be told apart from a wedged one. [NOT_OPENED] until
          *  the generator reports anything of the track: it may still be reading its file. */
         val lastRenderProgressMs: Long,
+        /** The generator was given the current track at the end of the one before, and hasn't reported it
+         *  as loading: it is still closing that one's source. */
+        val isClosingPrevious: Boolean = false,
         /** An offset (ms) to start the current track at, once there is a source to seek in and playback
          *  is wanted: the saved one of a restored session, a seek made while paused or loading, or where
          *  the track was when the browser blocked audio.
@@ -184,7 +187,8 @@ class RealDirector(
          *  before. Null when there was no audio to cut over from. */
         val unheardFromMs: Long? = null,
         /** The track whose details were last asked for, so that they aren't read again when it starts
-         *  over. Null once playback is directed at a track, until that one loads. */
+         *  over. Null once playback is directed at a track, until that one loads, and when the read was
+         *  given up on. */
         val shownTrackId: Long? = null,
         /** The speaker has run dry, and nothing was produced or played since. It says so only once, so a
          *  render that ends while this is true has no tail to wait for. */
@@ -282,8 +286,8 @@ class RealDirector(
     // rest the speaker reported before it (a track change, a failure) still holds.
     private var seeks = 0
 
-    // The read of the track last asked to be shown, and its number. Replaced by the next one, and
-    // dropped when playback is directed elsewhere.
+    // The read of the track last asked to be shown, until its answer is handled, and its number. Replaced by
+    // the next one, and dropped when playback is directed elsewhere.
     private var trackRead: Job? = null
     private var trackReads = 0
 
@@ -395,6 +399,16 @@ class RealDirector(
         val (next, effects) = reduced
         commit(next)
         apply(effects)
+        showEndedTrack()
+    }
+
+    /** Once the session has ended, nothing is heard any more that would bring up the title of its track:
+     *  read it now, unless it is on screen or on its way there. */
+    private fun showEndedTrack() {
+        val trackId = audibleTrackId(model)
+        if (!model.hasEnded() || trackId == null || trackId == model.shownTrackId) return
+        model = model.copy(shownTrackId = trackId)
+        readTrack(trackId)
     }
 
     /** Whether playback was directed elsewhere since this was reported, so that it is about a track
@@ -507,7 +521,7 @@ class RealDirector(
                 Effect.StopGenerator -> stopGenerator()
                 Effect.StopSpeaker -> stopSpeaker()
                 Effect.SpeakerPlay -> speaker.play()
-                is Effect.Seek -> seekPipeline(effect.positionMs)
+                is Effect.Seek -> seekLoaded(effect.positionMs)
                 Effect.ArmWatchdog -> armStallWatchdog()
                 Effect.CancelWatchdog -> cancelStallWatchdog()
                 is Effect.EmitMetadata -> directorScope.launch { metadataStateMutable.emit(effect.track) }
@@ -524,6 +538,8 @@ class RealDirector(
             handOver(switchSpeaker = effects.any { it is Effect.SwitchSpeaker })
         } else {
             generator.startTrack(trackId)
+            // It closes the source of the track before first, which may take as long as opening one.
+            armStallWatchdog()
         }
     }
 
@@ -531,7 +547,10 @@ class RealDirector(
     private fun leaveBehind() {
         cutOver++
         starting?.cancel()
+        // What was being read won't be shown.
+        if (trackRead != null) model = model.copy(shownTrackId = null)
         trackRead?.cancel()
+        trackRead = null
         trackReads++
     }
 
@@ -545,8 +564,8 @@ class RealDirector(
     }
 
     /**
-     * Send the generator to the model's current track once the source it has open is closed, and then,
-     * with [switchSpeaker], the speaker. The model must already be on that track. Until then the user can
+     * Send the generator to the model's current track once the source it has open is closed, after cutting
+     * the speaker over to it if [switchSpeaker]. The model must already be on that track. Until then the user can
      * still pause it, stop it, edit the queue around it or pick another; only the last one picked loads.
      * A source that doesn't close in time fails the track: opening it anyway could load it into the
      * emulator that is still being torn down. Play waits for the source again.
@@ -563,9 +582,11 @@ class RealDirector(
             yield()
             pipeline.withLock {
                 val trackId = currentTrackId(model) ?: return@withLock
+                // The speaker first: it throws away all that is queued, which is only the old track's as
+                // long as nothing renders.
+                if (switchSpeaker) switchSpeaker(trackId)
                 liveRender = ++renders
                 generator.startTrack(trackId)
-                if (switchSpeaker) switchSpeaker(trackId)
             }
         }
     }
@@ -734,6 +755,7 @@ class RealDirector(
         commit(model.backToAudible().failed(error))
         publishError(error, trackId = null)
         if (stopSpeaker) stopSpeaker()
+        showEndedTrack()
     }
 
     private suspend fun stopSpeaker() {
@@ -895,7 +917,7 @@ class RealDirector(
             // any audio is heard, resuming and seeking in one step.
             resumeMs != null -> {
                 commit(resumed.soughtTo(resumeMs).inState(PlayerState.PLAYING))
-                seekPipeline(resumeMs)
+                seekOrReload(resumeMs)
                 armStallWatchdog()
             }
 
@@ -918,12 +940,24 @@ class RealDirector(
         }
     }
 
-    /** Move the open source to [positionMs], then the speaker: that drains what was already produced
-     *  and starts the consume loop. */
-    private suspend fun seekPipeline(positionMs: Long) {
-        generator.seek(positionMs)
-        // Let what it has reported so far arrive first, and be tagged as from before the seek. So is the
-        // buffer it is still writing, which it reports before its loop ends.
+    /** Seek to [positionMs] in the track being heard, which the generator has open. It may have ended
+     *  already, without the director having got to that: then it is loaded again, and its end is dropped
+     *  as the old render's. */
+    private suspend fun seekOrReload(positionMs: Long) {
+        if (generator.seek(positionMs)) seekSpeaker() else reloadAudibleTrack(positionMs)
+    }
+
+    /** Seek to [positionMs] in a track that was only just loaded for that. If it is so short that it has
+     *  ended by now, loading it again would end the same way. */
+    private suspend fun seekLoaded(positionMs: Long) {
+        val _ = generator.seek(positionMs)
+        seekSpeaker()
+    }
+
+    /** Drain what was produced before the generator's seek, and start the consume loop. */
+    private suspend fun seekSpeaker() {
+        // Let what it has reported so far arrive first, and be tagged as from before the seek. The speaker
+        // does the same for the buffer it is still writing, which it reports before its loop ends.
         yield()
         speaker.seek()
         seeks++
@@ -1066,6 +1100,7 @@ class RealDirector(
             ).inState(PlayerState.STOPPED),
         )
         stopGenerator()
+        showEndedTrack()
     }
 
     private fun seek(positionMs: Long) {
@@ -1093,9 +1128,13 @@ class RealDirector(
                     ),
                 )
 
+            // Nothing is open to seek in, and play starts the track over. Say so even if that is no change:
+            // whoever asked may be showing the target already.
+            !isLoading -> commit(model.copy(unheardFromMs = 0L))
+
             else -> {
                 commit(model.soughtTo(offset))
-                seekPipeline(offset)
+                seekOrReload(offset)
             }
         }
     }

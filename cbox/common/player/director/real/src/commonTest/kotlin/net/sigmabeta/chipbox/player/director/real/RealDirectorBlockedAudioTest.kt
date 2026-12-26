@@ -47,6 +47,20 @@ class RealDirectorBlockedAudioTest {
     }
 
     @Test
+    fun `a seek after any other failure starts nothing`() = runTest {
+        val harness = playingAt(HEARD_MS)
+        harness.emit(SpeakerEvent.Error("Audio output failed: it stopped playing"))
+
+        harness.request(SessionRequest.Seek(50_000L))
+        assertEquals(0, harness.speaker.seekCalls, "a speaker seek starts the consume loop")
+        assertEquals(PlayerState.ERROR, harness.state())
+        harness.playAgain(1L)
+
+        assertEquals(emptyList(), harness.generator.seekCalls, "play starts the track over")
+        harness.release()
+    }
+
+    @Test
     fun `a failure after a block that play got past starts the track over`() = runTest {
         val harness = playingAt(HEARD_MS)
         harness.block(HEARD_MS)

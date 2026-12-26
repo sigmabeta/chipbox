@@ -90,6 +90,16 @@ abstract class BaseGenerator(
 
     private var currentSource: PcmTrackSource? = null
 
+    /** Held to seek, and by the loop to take note of what it read or that the track is over: a seek comes
+     *  either before that, which it then undoes, or after it. Never held while rendering or waiting. */
+    private val seekLock = Mutex()
+
+    /** Counts the seeks, so that the loop can tell whether one landed while it was reading. */
+    private var seeks = 0
+
+    /** The current track was found to be over, and the loop waits for the next one. */
+    private var hasEnded = false
+
     /** The close of the last source that was let go of; see [closeSource]. */
     @Volatile
     private var closing: Job? = null
@@ -185,14 +195,22 @@ abstract class BaseGenerator(
      * The audio currently queued in the buffer manager is not flushed by this call — the
      * caller (typically [net.sigmabeta.chipbox.player.director.Director]) is responsible for
      * draining the queue and flushing the speaker so the seek isn't preceded by stale frames.
+     * False when the track was already found to be over ([findEnd]).
      */
-    override suspend fun seek(positionMs: Long) {
-        val source = currentSource ?: return
-        val rate = sampleRate ?: return
+    override suspend fun seek(positionMs: Long): Boolean = seekLock.withLock {
+        val source = currentSource ?: return true
+        val rate = sampleRate ?: return true
         val targetFrame = (positionMs * rate / MILLIS_PER_SECOND).coerceAtLeast(0L)
         source.seek(targetFrame)
         framesPlayed = targetFrame.toInt()
-        hatchet.d("Seek to ${positionMs}ms (frame $targetFrame).")
+        seeks++
+        hatchet.d("Seek to ${positionMs}ms (frame $targetFrame, ended=$hasEnded).")
+        return !hasEnded
+    }
+
+    /** Whether the current track is over. Once it is, no [seek] can bring it back. */
+    private suspend fun findEnd(): Boolean = seekLock.withLock {
+        (currentSource?.isOver == true).also { hasEnded = it }
     }
 
     private suspend fun loop() {
@@ -202,7 +220,7 @@ abstract class BaseGenerator(
 
             while (true) {
                 // When track is over, block waiting for the next one.
-                if (nextTrackId == null && currentSource?.isOver == true) {
+                if (nextTrackId == null && findEnd()) {
                     hatchet.d("Track ${currentTrack?.title} reached natural end.")
                     updateDebug { it.copy(lastEvent = GeneratorEvent.TrackChange) }
                     eventSink.emit(GeneratorEvent.TrackChange)
@@ -235,44 +253,12 @@ abstract class BaseGenerator(
                 }
 
                 val generatedAudio = bufferManager.getNextEmptyBuffer()
-                var framesGenerated = fillBuffer(source, generatedAudio)
-
-                // Trim the run of silence many tracks open with so playback (and the fade
-                // timeline) begins at the music. Reuses `generatedAudio` rather than
-                // re-borrowing, since the producer side has no way to return a buffer to
-                // the pool.
-                if (!audibleStarted) {
-                    when (
-                        val trim = trimLeadingSilence(source, generatedAudio, framesGenerated, rate)
-                    ) {
-                        is TrimResult.Aborted -> {
-                            error = trim.error
-                            break
-                        }
-
-                        is TrimResult.Audible -> {
-                            framesGenerated = trim.frames
-                            audibleStarted = true
-                            if (trim.trimmedFrames > 0) {
-                                hatchet.i(
-                                    "Track ${currentTrack?.title}: trimmed " +
-                                        "${trim.trimmedFrames} frame(s) of leading silence."
-                                )
-                            }
-                        }
-
-                        is TrimResult.PassThrough -> framesGenerated = trim.frames
-                    }
-                }
-
-                if (framesGenerated <= 0 && !source.isOver) {
-                    error = source.getLastError()
-                        ?: "Source returned $framesGenerated frames."
+                val rendered = renderBuffer(source, generatedAudio, rate)
+                if (rendered is RenderResult.Failed) {
+                    error = rendered.error
                     break
                 }
-
-                val bufferStartFrame = framesPlayed
-                framesPlayed += framesGenerated
+                val (bufferStartFrame, framesGenerated) = rendered as RenderResult.Frames
 
                 source.getDiagnostics()?.let {
                     hatchet.w("Source diagnostics: $it")
@@ -316,7 +302,7 @@ abstract class BaseGenerator(
                 }
 
                 val emittingEvent = GeneratorEvent.Emitting(
-                    producedMs = framesPlayed.framesToMillis(rate).toLong(),
+                    producedMs = (bufferStartFrame + framesGenerated).framesToMillis(rate).toLong(),
                     trackId = track.id,
                     // Snapshot the source's cache watermark each cycle so the now-playing screen
                     // can render a cached-portion overlay. Live caching sources publish how much
@@ -358,18 +344,74 @@ abstract class BaseGenerator(
         }
     }
 
+    /**
+     * Render the next buffer of [source] into [buffer]. When a seek lands meanwhile, what was read is from
+     * before it, or from both sides, and finding nothing says nothing about the target: it is read again
+     * from there. The source's cursor has to be set again for that, since the read moves it as well.
+     */
+    private suspend fun renderBuffer(source: PcmTrackSource, buffer: ShortArray, rate: Int): RenderResult {
+        while (true) {
+            val seeksBefore = seekLock.withLock { seeks }
+            val read = readBuffer(source, buffer, rate)
+            seekLock.withLock {
+                if (seeks == seeksBefore) return takeNote(source, read)
+                source.seek(framesPlayed.toLong())
+                leadingSilence = null
+            }
+            // All of it is played, also when the source has nothing left at the target.
+            buffer.fill(0)
+        }
+    }
+
+    /** Count what was [read] as played, unless that is a failure. */
+    private fun takeNote(source: PcmTrackSource, read: TrimResult): RenderResult {
+        val frames = when (read) {
+            is TrimResult.Aborted -> 0
+            is TrimResult.Audible -> read.frames
+            is TrimResult.PassThrough -> read.frames
+        }
+        return when {
+            read is TrimResult.Aborted -> RenderResult.Failed(read.error)
+
+            frames <= 0 && !source.isOver ->
+                RenderResult.Failed(source.getLastError() ?: "Source returned $frames frames.")
+
+            else -> RenderResult.Frames(framesPlayed, frames).also { framesPlayed += frames }
+        }
+    }
+
+    /**
+     * Fill [buffer] from [source], without the run of silence many tracks open with, so that playback (and
+     * the fade timeline) begins at the music. That reuses [buffer] rather than borrowing another, since the
+     * producer side has no way to return a buffer to the pool.
+     */
+    private suspend fun readBuffer(source: PcmTrackSource, buffer: ShortArray, rate: Int): TrimResult {
+        val frames = fillBuffer(source, buffer)
+        if (audibleStarted) return TrimResult.PassThrough(frames)
+
+        val trim = trimLeadingSilence(source, buffer, frames, rate)
+        if (trim is TrimResult.Audible) {
+            audibleStarted = true
+            if (trim.trimmedFrames > 0) {
+                hatchet.i("Track ${currentTrack?.title}: trimmed ${trim.trimmedFrames} frame(s) of leading silence.")
+            }
+        }
+        return trim
+    }
+
     private suspend fun loadNextTrack(trackId: Long?): String? {
         if (trackId == null) {
             return null
         }
 
+        // Before Loading: until the last source has closed, this track isn't what is being waited for.
+        closeSource()
+        framesPlayed = 0
+
         hatchet.i("loadNextTrack($trackId): emitting Loading.")
         val loadingEvent = GeneratorEvent.Loading(trackId)
         updateDebug { it.copy(lastEvent = loadingEvent, currentTrackId = trackId) }
         eventSink.emit(loadingEvent)
-
-        closeSource()
-        framesPlayed = 0
 
         val newTrack = repository.getTrack(trackId) ?: return "Failed to load track."
         // Factories that synthesize audio from the track alone (the dev synth) don't need the
@@ -384,6 +426,7 @@ abstract class BaseGenerator(
         }
 
         currentTrack = newTrack
+        hasEnded = false
         audibleStarted = false
         leadingSilence = null
         val pcmSource = pcmSourceFactory.open(newTrack, bytes)
@@ -473,8 +516,16 @@ abstract class BaseGenerator(
         lastSilenceTrackId = track.id
     }
 
+    /** Outcome of [renderBuffer]. */
+    private sealed interface RenderResult {
+        /** [count] frames, the first of which is frame [start] of the track. None at its end. */
+        data class Frames(val start: Int, val count: Int) : RenderResult
+
+        data class Failed(val error: String) : RenderResult
+    }
+
     /**
-     * Outcome of [trimLeadingSilence].
+     * Outcome of [readBuffer].
      */
     private sealed interface TrimResult {
         /** Audio found. [frames] valid frames sit at the front of the buffer; [trimmedFrames]
@@ -484,8 +535,8 @@ abstract class BaseGenerator(
         /** The track stayed silent past the timeout — abort with [error]. */
         data class Aborted(val error: String) : TrimResult
 
-        /** The source ended (or errored) before producing audio. Hand [frames] back so the
-         *  caller's normal end/error handling runs. */
+        /** There was nothing to trim: audio had started, or the source ended (or errored) before
+         *  producing any. Hand [frames] back so the caller's normal end/error handling runs. */
         data class PassThrough(val frames: Int) : TrimResult
     }
 

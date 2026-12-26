@@ -35,8 +35,14 @@ class FakeGenerator : Generator {
     val seekCalls = mutableListOf<Long>()
     var releaseCalls: Int = 0
 
-    /** Push [event] into the events flow that the Director subscribes to in its `init`. */
-    suspend fun emit(event: GeneratorEvent) = eventSink.emit(event)
+    private var hasEnded = false
+
+    /** Push [event] into the events flow that the Director subscribes to in its `init`. After a
+     *  [GeneratorEvent.TrackChange] a [seek] comes too late, until the next track is started. */
+    suspend fun emit(event: GeneratorEvent) {
+        if (event is GeneratorEvent.TrackChange) hasEnded = true
+        eventSink.emit(event)
+    }
 
     override fun events() = eventSink.asSharedFlow()
     override fun debugInfo() = debugInfo.asStateFlow()
@@ -45,6 +51,7 @@ class FakeGenerator : Generator {
     }
     override suspend fun startTrack(trackId: Long) {
         startTrackCalls += trackId
+        hasEnded = false
     }
     override fun play() {
         playCalls++
@@ -55,7 +62,8 @@ class FakeGenerator : Generator {
     override suspend fun stop() {
         stopCalls++
     }
-    override suspend fun seek(positionMs: Long) {
+    override suspend fun seek(positionMs: Long): Boolean {
         seekCalls += positionMs
+        return !hasEnded
     }
 }

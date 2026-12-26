@@ -30,7 +30,12 @@ internal class PlayingSpeaker(
     dispatcher: CoroutineDispatcher,
     private val positionMs: Long,
 ) : BaseSpeaker(buffers, BluntHatchet(), dispatcher) {
-    override fun onAudioReceived(audio: AudioBuffer) = Unit
+    /** The track and first frame of each buffer that was played. */
+    val played = mutableListOf<Pair<Long, Long>>()
+
+    override fun onAudioReceived(audio: AudioBuffer) {
+        played += audio.trackId to audio.frameIndex
+    }
 
     override fun readSinkPositionMs(): Long = positionMs
 
