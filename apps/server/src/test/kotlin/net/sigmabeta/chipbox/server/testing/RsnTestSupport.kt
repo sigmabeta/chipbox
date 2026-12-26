@@ -39,8 +39,8 @@ import okio.Path.Companion.toOkioPath
  * The RAR4 archive is generated here rather than committed: junrar is read-only and no external
  * `rar`/`7z` tool is available (or assumed in CI). Each member is a stored (method 0x30) entry, so
  * the archive is a plain container around the bytes — deterministic and tiny relative to a real
- * RSN. Header CRCs are not validated by junrar for RAR4 headers, but the member CRC32 is, so the
- * bytes are checked to be a genuinely readable archive whenever a test scans them.
+ * RSN. Both header CRCs and member CRC32s are written correctly, so the bytes are a genuinely
+ * readable archive whenever a test scans them.
  */
 internal data class RarEntry(val name: String, val bytes: ByteArray)
 
@@ -50,44 +50,51 @@ internal fun rar4(vararg entries: RarEntry): ByteArray {
     // Signature block: the RAR4 marker is itself a 7-byte block header.
     out.write(byteArrayOf(0x52, 0x61, 0x72, 0x21, 0x1A, 0x07, 0x00))
 
-    // Main archive header: CRC (unchecked by junrar), type 0x73, flags 0, size 13, 6 reserved bytes.
-    out.writeLe16(0)
-    out.write(0x73)
-    out.writeLe16(0)
-    out.writeLe16(13)
-    out.writeLe16(0)
-    out.writeLe32(0)
+    // Main archive header: type 0x73, flags 0, six reserved bytes.
+    out.writeRar4Header(type = 0x73, flags = 0, body = ByteArray(6))
 
     for (entry in entries) {
         val name = entry.name.encodeToByteArray()
         val data = entry.bytes
         val crc = CRC32().apply { update(data) }
 
-        // File header: base block + packed size + unpacked size + host OS + CRC + DOS time +
-        // unpack version + method + name length + attributes + name (32 + name bytes total).
-        out.writeLe16(0)
-        out.write(0x74)
-        out.writeLe16(0x8000) // LONG_BLOCK
-        out.writeLe16(32 + name.size)
-        out.writeLe32(data.size) // packed size
-        out.writeLe32(data.size) // unpacked size
-        out.write(0) // MS-DOS host
-        out.writeLe32(crc.value.toInt())
-        out.writeLe32(0) // DOS timestamp
-        out.write(20) // unpack version 2.0
-        out.write(0x30) // stored, no compression
-        out.writeLe16(name.size)
-        out.writeLe32(0x20) // archive attribute
-        out.write(name)
+        // File header body after the base block: packed size, unpacked size, host OS, CRC, DOS
+        // time, unpack version, method, name length, attributes, name.
+        val body = ByteArrayOutputStream().apply {
+            writeLe32(data.size) // packed size
+            writeLe32(data.size) // unpacked size
+            write(0) // MS-DOS host
+            writeLe32(crc.value.toInt())
+            writeLe32(0) // DOS timestamp
+            write(20) // unpack version 2.0
+            write(0x30) // stored, no compression
+            writeLe16(name.size)
+            writeLe32(0x20) // archive attribute
+            write(name)
+        }.toByteArray()
+        out.writeRar4Header(type = 0x74, flags = 0x8000, body = body) // LONG_BLOCK
         out.write(data)
     }
 
-    // End-of-archive header: junrar validates the fixed CRC/type/flags/size of this block.
-    out.writeLe16(0x3DC4)
-    out.write(0x7B)
-    out.writeLe16(0x4000)
-    out.writeLe16(7)
+    // End-of-archive header.
+    out.writeRar4Header(type = 0x7B, flags = 0x4000, body = ByteArray(0))
     return out.toByteArray()
+}
+
+/**
+ * Writes a RAR4 block header: the low 16 bits of the CRC32 over the header from its type byte to
+ * the end of [body], then type, flags, total header size (7 + body) and [body].
+ */
+private fun ByteArrayOutputStream.writeRar4Header(type: Int, flags: Int, body: ByteArray) {
+    val payload = ByteArrayOutputStream().apply {
+        write(type)
+        writeLe16(flags)
+        writeLe16(7 + body.size)
+        write(body)
+    }.toByteArray()
+    val crc = CRC32().apply { update(payload) }.value.toInt() and 0xFFFF
+    writeLe16(crc)
+    write(payload)
 }
 
 /**
