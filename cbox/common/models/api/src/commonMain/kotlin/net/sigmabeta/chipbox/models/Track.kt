@@ -35,7 +35,10 @@ data class Track(
     // Size and modified time of the track's own files, "" if not recorded. It is opaque: compare it to
     // tell whether a loop search's result still belongs to the file.
     val fileStamp: String = "",
-)
+) {
+    /** Whether loop detection may replace [trackLengthMs]; see [TrackLengthSource.isMadeUpLength]. */
+    val hasMadeUpLength: Boolean get() = lengthSource.isMadeUpLength(trackLengthMs)
+}
 
 /**
  * Default fade-out duration used when a reader determines a track should fade but provides no

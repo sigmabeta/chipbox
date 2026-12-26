@@ -24,8 +24,9 @@ the `@Dao` interfaces directly (not the Room `@Database`), so it builds for the
   `folderSnapshots` (signature + track count + per-extension reader versions),
   `clearLibrary` — is traced with `traceAsync` (from `:cbox:common:perf:api`) and
   serializes artist get-or-create through a `Mutex`. `saveLoopSearch` stores a
-  search's result, but only while the track still has the `fileStamp` read before
-  the search; when a version finds no loop on a track an earlier one did
+  search's result, but only on a track with a made-up length (`UNKNOWN` at exactly
+  the default length included) that still has the `fileStamp` read before the
+  search; a rescan that reads a track stored with an empty stamp replaces the result; when a version finds no loop on a track an earlier one did
   measure, the track goes back to the default length. Open flows that hydrate
   track lists re-emit after a save. A second `Mutex` keeps a save and a scan's
   rewrite of existing track rows apart, so neither overwrites the other.

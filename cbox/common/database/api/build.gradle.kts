@@ -17,6 +17,8 @@ kotlin {
             dependencies {
                 api(libs.room.common)
                 api(projects.cbox.common.entities.api)
+                // DEFAULT_LENGTH_MS, for the loop-search writes' SQL guard.
+                implementation(projects.cbox.common.models.api)
                 implementation(libs.kotlinx.coroutines.core)
             }
         }

@@ -351,9 +351,8 @@ open class MemoryRepository(
         require(detectedLengthMs == null || detectedLengthMs > 0L) {
             "Detected length must be positive, was $detectedLengthMs."
         }
-        val searchable = setOf(TrackLengthSource.DEFAULT, TrackLengthSource.DETECTED)
         val track = tracksById[trackId]
-            ?.takeIf { it.lengthSource in searchable && it.fileStamp == expectedFileStamp }
+            ?.takeIf { it.lengthSource.isMadeUpLength(it.trackLengthMs) && it.fileStamp == expectedFileStamp }
             ?: return false
         if (detectedLengthMs != null) {
             track.trackLengthMs = detectedLengthMs

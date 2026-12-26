@@ -12,7 +12,7 @@ module is the production binding the app wires.
 
 | File | What it is |
 | --- | --- |
-| `RealGenerator.kt` | Subclasses `BaseGenerator` and sets `pcmSourceFactory` to a `RealPcmTrackSourceFactory`. Constructor takes the `Repository`, `ContentSourceRegistry`, `ProducerBufferManager`, the list of `Emulator`s, the staging + PCM-cache dirs as okio `Path`s, the `FileSystem`, a `Hatchet`, the dispatcher the generation loop and the render-ahead cache writer run on (the graphs pass `SageDispatchers.disk`), and a `renderLauncher` (`LiveRenderLauncher`, default `InProcessRenderLauncher` on the app-local emulator thread; the web app passes its emulator-worker launcher). |
+| `RealGenerator.kt` | Subclasses `BaseGenerator` and sets `pcmSourceFactory` to a `RealPcmTrackSourceFactory`. Constructor takes the `Repository`, `ContentSourceRegistry`, `ProducerBufferManager`, the list of `Emulator`s, the staging + PCM-cache dirs as okio `Path`s, the `FileSystem`, a `Hatchet`, the dispatcher the generation loop and the render-ahead cache writer run on (the graphs pass `SageDispatchers.disk`), and a `renderLauncher` (`LiveRenderLauncher`, default `InProcessRenderLauncher` on the app-local emulator thread; the web app passes its emulator-worker launcher), and a `loopSearchStore` (`LoopSearchStore`, default null: no loop searching, as in every app today). |
 
 The cache directories arrive as plain `Path` params (the Android graph derives
 them from `Context.cacheDir` with `FileSystem.SYSTEM`; the JVM app passes a work

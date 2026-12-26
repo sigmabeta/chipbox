@@ -18,6 +18,7 @@ kotlin {
                 api(projects.cbox.common.database.api)
                 api(projects.cbox.common.entities.api)
 
+                implementation(projects.cbox.common.models.api)
                 implementation(libs.kotlinx.coroutines.core)
             }
         }

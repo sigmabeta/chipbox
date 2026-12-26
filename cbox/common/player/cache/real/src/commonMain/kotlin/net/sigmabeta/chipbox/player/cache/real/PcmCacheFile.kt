@@ -8,6 +8,7 @@ import okio.FileHandle
 import okio.FileSystem
 import okio.IOException
 import okio.Path
+import okio.use
 
 /**
  * Read/write handle to a single `.pcm` cache file, backed by an injected [FileSystem] so the
@@ -60,6 +61,22 @@ internal object PcmCacheFile {
         }
 
         return Writer(fileSystem, handle, tempPath, finalPath, key, sampleRate)
+    }
+
+    /**
+     * The complete entry for [key], or null. With [trackLengthMs] the entry must also have been
+     * rendered for that length: the key doesn't hold it, and two copies of one song can differ.
+     */
+    fun openForRead(
+        fileSystem: FileSystem,
+        cacheDir: Path,
+        key: PcmCacheKey,
+        trackLengthMs: Long,
+    ): Reader? {
+        val reader = openForRead(fileSystem, cacheDir, key)
+        if (reader?.header?.trackLengthMs == trackLengthMs) return reader
+        reader?.close()
+        return null
     }
 
     fun openForRead(fileSystem: FileSystem, cacheDir: Path, key: PcmCacheKey): Reader? {
@@ -229,6 +246,13 @@ internal object PcmCacheFile {
         @Volatile
         private var promoted = false
 
+        @Volatile
+        private var tempDeleted = false
+
+        /** What [complete] put in the header. */
+        private var sealedFrames = 0L
+        private var sealedLengthMs = 0L
+
         val framesWritten: Long get() = framesWrittenInternal
 
         fun appendFrames(buffer: ShortArray, framesToWrite: Int) {
@@ -242,18 +266,23 @@ internal object PcmCacheFile {
             framesWrittenInternal += framesToWrite.toLong()
         }
 
+        /**
+         * Seals the header. [frameCount] is the track's end when more was written than belongs to it;
+         * the frames past it stay readable through an open handle until [promote] cuts them off.
+         */
         fun complete(
             trackId: Long,
             trackLengthMs: Long,
             integratedLufs: Double,
             truePeakDbtp: Double,
+            frameCount: Long = framesWritten,
         ) {
             if (closed) return
             try {
                 writeHeader(
                     handle = handle,
                     sampleRate = sampleRate,
-                    frameCount = framesWrittenInternal,
+                    frameCount = frameCount,
                     completion = PcmCacheFormat.COMPLETION_COMPLETE,
                     sourceHash = key.sourceHash,
                     trackId = trackId,
@@ -268,6 +297,8 @@ internal object PcmCacheFile {
                 closed = true
                 handle.close()
             }
+            sealedFrames = frameCount
+            sealedLengthMs = trackLengthMs
             completed = true
         }
 
@@ -278,27 +309,59 @@ internal object PcmCacheFile {
          * any handle is open. Call only once every other handle on the temp file is closed (POSIX
          * would tolerate an earlier rename; doing it in one place keeps both platforms identical).
          * No-op unless [complete] succeeded; idempotent.
+         *
+         * An existing final file of the same track length is kept. One of another length is replaced:
+         * a loop search changed the length, or it was rendered for another copy of the song.
+         *
+         * Throws when the file can't be renamed (Windows, while another reader has the final file open);
+         * the temp file is deleted then, since nothing would ever promote it again.
          */
         fun promote() {
             if (!completed || promoted) return
             promoted = true
-            // If the destination already exists (a concurrent writer won), keep the older one.
-            if (!fileSystem.exists(finalPath)) {
-                fileSystem.atomicMove(tempPath, finalPath)
-            } else {
-                fileSystem.delete(tempPath, mustExist = false)
+            try {
+                moveToFinal()
+            } catch (@Suppress("TooGenericExceptionCaught") t: Throwable) {
+                deleteTemp()
+                throw t
             }
         }
 
-        fun abort() {
-            if (closed) return
-            closed = true
-            try {
-                handle.close()
-            } catch (_: IOException) {
+        private fun moveToFinal() {
+            if (fileSystem.exists(finalPath) && readHeader(fileSystem, finalPath)?.trackLengthMs == sealedLengthMs) {
+                fileSystem.delete(tempPath, mustExist = false)
+                return
             }
+            if (sealedFrames < framesWrittenInternal) truncateToSealed()
+            fileSystem.atomicMove(tempPath, finalPath)
+        }
+
+        private fun truncateToSealed() = fileSystem.openReadWrite(tempPath, mustExist = true).use {
+            it.resize(PcmCacheFormat.HEADER_SIZE_BYTES + sealedFrames * PcmCacheFormat.BYTES_PER_FRAME)
+            it.flush()
+        }
+
+        /**
+         * Drops an unsealed file. Windows can't delete it while a reader has it open, so call this again
+         * once the reader is closed. After a delete that worked it does nothing: the path may belong to
+         * the next writer by then.
+         */
+        fun abort() {
+            if (completed || tempDeleted) return
+            if (!closed) {
+                closed = true
+                try {
+                    handle.close()
+                } catch (_: IOException) {
+                }
+            }
+            deleteTemp()
+        }
+
+        private fun deleteTemp() {
             try {
                 fileSystem.delete(tempPath, mustExist = false)
+                tempDeleted = true
             } catch (_: IOException) {
             }
         }

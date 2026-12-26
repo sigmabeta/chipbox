@@ -14,6 +14,9 @@ import kotlin.math.sin
  */
 const val LOOP_DETECTOR_VERSION: Int = 1
 
+/** How much audio [LoopDetector] takes before it answers [LoopDetection.NoLoop]. */
+const val LOOP_SEARCH_LIMIT_SECONDS: Int = 300
+
 /** Verdict of [LoopDetector]: still searching, a detected loop, or no loop found in 5 minutes. */
 sealed interface LoopDetection {
     /** Not enough audio yet to decide. */
@@ -302,7 +305,7 @@ class LoopDetector(private val sampleRate: Int) {
     }
 
     private companion object {
-        const val MAX_SECONDS = 300
+        const val MAX_SECONDS = LOOP_SEARCH_LIMIT_SECONDS
         const val HOP_SECONDS = 512.0 / 44_100.0
         const val WINDOW_SECONDS = 2048.0 / 44_100.0
         const val THETA_DB = 4f

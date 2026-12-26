@@ -6,6 +6,7 @@ import net.sigmabeta.chipbox.player.buffer.ProducerBufferManager
 import net.sigmabeta.chipbox.player.cache.PcmTrackSource
 import net.sigmabeta.chipbox.player.cache.real.InProcessRenderLauncher
 import net.sigmabeta.chipbox.player.cache.real.LiveRenderLauncher
+import net.sigmabeta.chipbox.player.cache.real.LoopSearchStore
 import net.sigmabeta.chipbox.player.cache.real.RealPcmTrackSourceFactory
 import net.sigmabeta.chipbox.player.emulators.Emulator
 import net.sigmabeta.chipbox.player.generator.BaseGenerator
@@ -30,6 +31,9 @@ import okio.Path
  * [renderLauncher] decides where a cache miss's emulator runs; it defaults to
  * [InProcessRenderLauncher] (in process, on the emulator thread), which is what Android and
  * desktop use. The web app passes its emulator-worker launcher.
+ *
+ * [loopSearchStore] turns on searching rendered tracks for loops. It is null in every app, and stays
+ * so until playback follows the new length; see [LoopSearchStore].
  */
 class RealGenerator(
     repository: Repository,
@@ -42,6 +46,7 @@ class RealGenerator(
     hatchet: Hatchet,
     dispatcher: CoroutineDispatcher,
     renderLauncher: LiveRenderLauncher = InProcessRenderLauncher(fileSystem, hatchet, emulatorDispatcher),
+    loopSearchStore: LoopSearchStore? = null,
 ) : BaseGenerator(repository, contentSourceRegistry, bufferManager, hatchet, dispatcher) {
 
     override val pcmSourceFactory: PcmTrackSource.Factory = RealPcmTrackSourceFactory(
@@ -53,5 +58,6 @@ class RealGenerator(
         hatchet = hatchet,
         diskDispatcher = dispatcher,
         renderLauncher = renderLauncher,
+        loopSearchStore = loopSearchStore,
     )
 }

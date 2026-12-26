@@ -6,6 +6,10 @@ import androidx.room.Query
 import androidx.room.Update
 import kotlinx.coroutines.flow.Flow
 import net.sigmabeta.chipbox.entities.TrackEntity
+import net.sigmabeta.chipbox.models.DEFAULT_LENGTH_MS
+
+private const val MADE_UP_LENGTH = "(length_source IN ('DEFAULT', 'DETECTED') " +
+    "OR (length_source = 'UNKNOWN' AND trackLengthMs = $DEFAULT_LENGTH_MS))"
 
 @Dao
 interface TrackDao {
@@ -72,11 +76,13 @@ interface TrackDao {
 
     // The two loop-search writes. The guards are in the SQL: length_source (TrackLengthSource's names)
     // so that no caller can replace a real length, and file_stamp so that a search of an older version
-    // of the file isn't saved over a newer one. Each returns the number of rows changed.
+    // of the file isn't saved over a newer one. As in TrackLengthSource.isMadeUpLength, an UNKNOWN
+    // length may be replaced when it is exactly the default one; such a row has an empty file_stamp,
+    // and so does the track that was searched. Each returns the number of rows changed.
     @Query(
         "UPDATE track SET trackLengthMs = :lengthMs, length_source = 'DETECTED', " +
             "loop_detector_version = :detectorVersion " +
-            "WHERE id = :trackId AND length_source IN ('DEFAULT', 'DETECTED') " +
+            "WHERE id = :trackId AND $MADE_UP_LENGTH " +
             "AND file_stamp = :expectedFileStamp"
     )
     suspend fun saveDetectedLength(
@@ -91,7 +97,7 @@ interface TrackDao {
         "UPDATE track SET " +
             "trackLengthMs = CASE length_source WHEN 'DETECTED' THEN :defaultLengthMs ELSE trackLengthMs END, " +
             "length_source = 'DEFAULT', loop_detector_version = :detectorVersion " +
-            "WHERE id = :trackId AND length_source IN ('DEFAULT', 'DETECTED') " +
+            "WHERE id = :trackId AND $MADE_UP_LENGTH " +
             "AND file_stamp = :expectedFileStamp"
     )
     suspend fun saveNoLoopFound(
