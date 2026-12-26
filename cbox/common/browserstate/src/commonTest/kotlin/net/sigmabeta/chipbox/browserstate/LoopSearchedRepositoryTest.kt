@@ -202,8 +202,10 @@ class LoopSearchedRepositoryTest {
         override fun getArtistsByIds(ids: List<Long>, withTracks: Boolean, withGames: Boolean) =
             answer { listOf(artist) }
 
-        override suspend fun getTracksForGame(id: Long, withGame: Boolean, withArtists: Boolean) = once(listOf(fullTrack))
-        override suspend fun getTracksForArtist(id: Long, withGame: Boolean, withArtists: Boolean) = once(listOf(fullTrack))
+        override suspend fun getTracksForGame(id: Long, withGame: Boolean, withArtists: Boolean) =
+            once(listOf(fullTrack))
+        override suspend fun getTracksForArtist(id: Long, withGame: Boolean, withArtists: Boolean) =
+            once(listOf(fullTrack))
         override suspend fun getTracksForPlatform(platform: Platform, withGame: Boolean, withArtists: Boolean) =
             once(listOf(fullTrack))
 
@@ -214,7 +216,8 @@ class LoopSearchedRepositoryTest {
         override fun searchSongs(query: String) = songs()
         override fun searchArtists(query: String) = answer { listOf(artist) }
         override fun getGame(id: Long, withTracks: Boolean, withArtists: Boolean): Flow<Data<Game?>> = answer { game }
-        override fun getArtist(id: Long, withTracks: Boolean, withGames: Boolean): Flow<Data<Artist?>> = answer { artist }
+        override fun getArtist(id: Long, withTracks: Boolean, withGames: Boolean): Flow<Data<Artist?>> =
+            answer { artist }
         override suspend fun getTrack(id: Long, withGame: Boolean, withArtists: Boolean): Track = once(fullTrack)
         override suspend fun getRandomTrack(): Track = once(fullTrack)
         override suspend fun getRandomGame(): Game = once(game)

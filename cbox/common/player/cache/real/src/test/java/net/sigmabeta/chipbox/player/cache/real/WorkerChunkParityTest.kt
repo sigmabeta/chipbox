@@ -192,7 +192,7 @@ internal class WorkerChunkParityTest {
 
     @Test
     fun `a long gap is searched over several steps, so that the worker can yield`() {
-        val core = SyntheticEmulator(SEARCH_RATE, loopSeconds = null, silentSeconds = 5..8, endFrame = 12L * SEARCH_RATE)
+        val core = SyntheticEmulator(SEARCH_RATE, null, silentSeconds = 5..8, endFrame = 12L * SEARCH_RATE)
         core.loadTrack(trackOf(100_000L))
         val render = ChunkedRender(core, chunkFrames = 65_536, searchForLoop = true)
         var steps = 0

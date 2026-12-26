@@ -92,7 +92,10 @@ class ChunkedRender(private val emulator: Emulator, chunkFrames: Int, searchForL
 
     fun step(): List<Output> {
         check(!ended) { "The render has already ended" }
-        awaitingGap?.let { return searchGap(it) }
+        return awaitingGap?.let(::searchGap) ?: renderBuffer()
+    }
+
+    private fun renderBuffer(): List<Output> {
         val frames = emulator.generateBuffer(scratch)
         framesRendered += frames.coerceAtLeast(0)
         diagnostics = emulator.getDiagnostics()

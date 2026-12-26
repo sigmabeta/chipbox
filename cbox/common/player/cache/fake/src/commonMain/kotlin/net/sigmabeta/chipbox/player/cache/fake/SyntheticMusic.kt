@@ -10,9 +10,9 @@ import net.sigmabeta.chipbox.player.emulators.Emulator
  * 2 s intro they repeat every [loopSeconds], or never (within 400 s) when it is null.
  */
 class SyntheticMusic(private val rate: Int, private val loopSeconds: Int?) {
-    private val tones = Random(7).let { random ->
-        List(400 * TONES_PER_SECOND) {
-            (100.0 + random.nextDouble() * 3_000.0) to (4_000.0 + random.nextDouble() * 12_000.0)
+    private val tones = Random(SEED).let { random ->
+        List(LONGEST_SECONDS * TONES_PER_SECOND) {
+            (MIN_HZ + random.nextDouble() * HZ_RANGE) to (MIN_AMPLITUDE + random.nextDouble() * AMPLITUDE_RANGE)
         }
     }
 
@@ -24,7 +24,13 @@ class SyntheticMusic(private val rate: Int, private val loopSeconds: Int?) {
     }
 
     private companion object {
+        const val SEED = 7
+        const val LONGEST_SECONDS = 400
         const val TONES_PER_SECOND = 8
+        const val MIN_HZ = 100.0
+        const val HZ_RANGE = 3_000.0
+        const val MIN_AMPLITUDE = 4_000.0
+        const val AMPLITUDE_RANGE = 12_000.0
     }
 }
 

@@ -158,7 +158,8 @@ class StorageLoopSearchStoreTest {
         val first = store.results().first()
         assertSame(first, store.results().first())
 
-        val other = BrowserStateCodecs.loopSearches.encode(LoopSearchState(listOf(found.copy(detectedLengthMs = 50_000L))))
+        val otherTab = LoopSearchState(listOf(found.copy(detectedLengthMs = 50_000L)))
+        val other = BrowserStateCodecs.loopSearches.encode(otherTab)
         storage.writeExternally(BrowserStateKeys.LOOP_SEARCHES, other)
         assertEquals(50_000L, store.applyTo(track).trackLengthMs, "another tab's save is read")
     }
