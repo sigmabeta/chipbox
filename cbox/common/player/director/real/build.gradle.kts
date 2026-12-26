@@ -45,6 +45,9 @@ kotlin {
                 // RealDirectorHungOutputTest runs the director over the real speaker.
                 implementation(projects.cbox.common.player.speaker.real)
                 implementation(libs.sage.common.audio.output.fake)
+                // RealDirectorLoopSearchTest runs it over the real generator, cache and buffers.
+                implementation(projects.cbox.common.player.generator.real)
+                implementation(projects.cbox.common.player.buffer.real)
             }
         }
     }

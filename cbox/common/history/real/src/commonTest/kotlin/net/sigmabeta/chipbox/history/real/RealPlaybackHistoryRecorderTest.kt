@@ -125,6 +125,48 @@ class RealPlaybackHistoryRecorderTest {
     }
 
     @Test
+    fun `a length that changes while the track plays is still one play`() = runTest {
+        val director = FakeDirector()
+        val repo = FakePlaybackHistoryRepository()
+        val telemetry = FakeTelemetry()
+        val recorder = newRecorder(director, repo, telemetry)
+        recorder.observe()
+
+        director.emitSession(session())
+        director.emitMetadata(trackOf(9L, trackLengthMs = 150_000L))
+        director.emitPlayback(playback(PlayerState.PLAYING, positionMs = 11_000L))
+        director.emitMetadata(trackOf(9L, trackLengthMs = 46_000L))
+        director.emitPlayback(playback(PlayerState.PLAYING, positionMs = 12_000L))
+        director.emitPlayback(playback(PlayerState.PLAYING, positionMs = 46_000L))
+        director.emitPlayback(playback(PlayerState.STOPPED, positionMs = 46_000L))
+
+        assertEquals(listOf(9L), repo.recordedPlays.map { it.id })
+        assertEquals(1, telemetry.plays.size)
+        recorder.release()
+    }
+
+    @Test
+    fun `whether a track was played to its end goes by the length it has by then`() = runTest {
+        // Shorter, longer: heard up to 4 s each time.
+        for ((newLengthMs, plays) in listOf(4_000L to 1, 9_000L to 0)) {
+            val director = FakeDirector()
+            val repo = FakePlaybackHistoryRepository()
+            val recorder = newRecorder(director, repo)
+            recorder.observe()
+
+            director.emitSession(session())
+            director.emitMetadata(trackOf(9L, trackLengthMs = 5_000L))
+            director.emitPlayback(playback(PlayerState.PLAYING, positionMs = 2_000L))
+            director.emitMetadata(trackOf(9L, trackLengthMs = newLengthMs))
+            director.emitPlayback(playback(PlayerState.PLAYING, positionMs = 4_000L))
+            director.emitMetadata(trackOf(10L))
+
+            assertEquals(plays, repo.recordedPlays.size, "at $newLengthMs ms")
+            recorder.release()
+        }
+    }
+
+    @Test
     fun `records the song, its game, and all artists via recordPlay`() = runTest {
         val director = FakeDirector()
         val repo = FakePlaybackHistoryRepository()

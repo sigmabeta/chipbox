@@ -32,8 +32,8 @@ import okio.Path
  * [InProcessRenderLauncher] (in process, on the emulator thread), which is what Android and
  * desktop use. The web app passes its emulator-worker launcher.
  *
- * [loopSearchStore] turns on searching rendered tracks for loops. It is null in every app, and stays
- * so until playback follows the new length; see [LoopSearchStore].
+ * [loopSearchStore] turns on searching rendered tracks for loops; see [LoopSearchStore]. Android and
+ * desktop pass a [RepositoryLoopSearchStore], the web app none.
  */
 class RealGenerator(
     repository: Repository,

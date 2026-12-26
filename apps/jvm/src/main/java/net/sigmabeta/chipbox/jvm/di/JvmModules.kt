@@ -47,6 +47,7 @@ import net.sigmabeta.chipbox.player.emulators.vgmstream.VgmstreamEmulator
 import net.sigmabeta.chipbox.player.generator.Generator
 import net.sigmabeta.chipbox.player.generator.fake.SynthGenerator
 import net.sigmabeta.chipbox.player.generator.real.RealGenerator
+import net.sigmabeta.chipbox.player.generator.real.RepositoryLoopSearchStore
 import net.sigmabeta.chipbox.player.resampler.Resampler
 import net.sigmabeta.chipbox.player.speaker.Speaker
 import net.sigmabeta.chipbox.player.speaker.file.FileSpeaker
@@ -365,6 +366,7 @@ object JvmGeneratorModule {
         FileSystem.SYSTEM,
         hatchet,
         dispatchers.disk,
+        loopSearchStore = RepositoryLoopSearchStore(repository),
     )
 
     @Provides @SingleIn(AppScope::class)

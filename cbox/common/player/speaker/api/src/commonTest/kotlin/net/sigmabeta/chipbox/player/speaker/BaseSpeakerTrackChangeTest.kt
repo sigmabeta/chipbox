@@ -109,6 +109,22 @@ class BaseSpeakerTrackChangeTest {
         speaker.release()
     }
 
+    @Test
+    fun `each buffer played is reported with its track and the length that play has`() = runTest {
+        val speaker = newSpeaker()
+        speaker.play()
+
+        speaker.buffers.queue(trackId = 1L, frameIndex = 0L)
+        speaker.buffers.queue(trackId = 1L, frameIndex = 2_048L, lengthMs = 46_000L)
+        speaker.buffers.queue(trackId = 2L, frameIndex = 0L, lengthMs = 90_000L)
+
+        assertEquals(
+            listOf(1L to 60_000L, 1L to 46_000L, 2L to 90_000L),
+            speaker.events.filterIsInstance<SpeakerEvent.Playing>().map { it.trackId to it.trackLengthMs },
+        )
+        speaker.release()
+    }
+
     private fun TestScope.newSpeaker(): RecordingSpeaker {
         val dispatcher = UnconfinedTestDispatcher(testScheduler)
         val speaker = RecordingSpeaker(QueuedBuffers(), dispatcher)
@@ -136,13 +152,13 @@ class BaseSpeakerTrackChangeTest {
     private class QueuedBuffers : ConsumerBufferManager {
         private val full = Channel<AudioBuffer>(Channel.UNLIMITED)
 
-        suspend fun queue(trackId: Long, frameIndex: Long) = full.send(
+        suspend fun queue(trackId: Long, frameIndex: Long, lengthMs: Long = 60_000L) = full.send(
             AudioBuffer(
                 trackId = trackId,
                 sampleRate = 44_100,
                 frameIndex = frameIndex,
                 data = ShortArray(4),
-                fadeStartMs = 60_000L,
+                fadeStartMs = lengthMs,
                 fadeLengthMs = 0L,
             ),
         )

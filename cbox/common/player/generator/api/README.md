@@ -13,12 +13,14 @@ lives in `:cbox:common:player:generator:real`; in-memory doubles in
 
 | File | What it is |
 | --- | --- |
-| `Generator.kt` | The producer interface the `Director` drives: `events()`/`debugInfo()` hot flows plus the transport surface `startTrack`/`play`/`pause`/`stop`/`seek`/`release`. |
-| `BaseGenerator.kt` | Production base class implementing `Generator`. Owns the single-coroutine decode loop, the 1-slot next-track `Channel`, leading-silence trimming (with the shared `SilenceTracker` abort; the trailing cut is the cache writer's), render-ahead wait (`Rendering` heartbeats), buffer fill/recycle, and source teardown. Subclasses supply only a `PcmTrackSource.Factory`. |
+| `Generator.kt` | The producer interface the `Director` drives: `events()`/`debugInfo()` hot flows plus the transport surface `startTrack`/`play`/`pause`/`stop`/`seek`/`seekOrRestart`/`release`. |
+| `BaseGenerator.kt` | Production base class implementing `Generator`. Owns the single-coroutine decode loop, the 1-slot next-track `Channel`, leading-silence trimming (with the shared `SilenceTracker` abort; the trailing cut is the cache writer's), render-ahead wait (`Rendering` heartbeats), buffer fill/recycle, the fade start of each buffer (the length the source has by then), and source teardown. Subclasses supply only a `PcmTrackSource.Factory`. |
 | `GeneratorEvent.kt` | Sealed event type the loop emits: `Loading`, `Emitting(producedMs, trackId, cachedMs)`, `Rendering(cachedMs)`, `TrackChange` (a `data object`), `Error(message, reason)` (diagnostic text plus the user-facing `PlaybackErrorReason`: `NO_AUDIO` for the silence rule, otherwise `TRACK_FAILED`). |
 | `GeneratorDebugInfo.kt` | Observational snapshot (current track, sample rate, `producedMs`, `looping`, last event/error, source diagnostics) for the debug PlaybackStatus screen. |
 | `BaseGeneratorTeardownTest.kt` | `commonTest` regression guard: `stop()` must await the source close (so the next track's load can't race the singleton emulator's teardown) and a cold start resets the buffer pool. |
 | `BaseGeneratorSeekTest.kt` | `commonTest` guard: `seek` returns false once the track was found to be over, so the director loads it again instead of taking the end for the new position's; a buffer that a seek landed in is read again from the target. |
+| `BaseGeneratorRenderRaceTest.kt` | `commonTest` guard: audio the cache writer adds right after a read that found none is waited for, not taken as the end or filled with silence. |
+| `BaseGeneratorPlayLengthTest.kt` | `commonTest` guard: buffers fade at the source's `playLengthMs` once it has one, and `seekOrRestart` starts a track over only if it is over at the offset because it got shorter. |
 | `BaseGeneratorSilenceRuleTest.kt` | `commonTest` guard on a one-buffer pool: 5 s of leading silence aborts with the shared message, and a shorter mid-track gap is emitted intact. |
 
 ## Why depend on this module
@@ -50,6 +52,7 @@ generator.events()
 
 generator.startTrack(trackId)   // queue + start the loop
 generator.seek(positionMs)      // reposition; the director then drains/flushes the speaker. False: the track had ended
+generator.seekOrRestart(positionMs, chosenLengthMs) // the same, but starts the track over if it got too short since
 generator.stop()                // tears down current track (awaits source close)
 
 // To add a decode strategy, subclass BaseGenerator and supply a factory:

@@ -35,6 +35,7 @@ transitions between the info and setlist panes); `NowPlayingInfoPane.kt`,
 `NowPlayingTransport.kt` (artwork/title, seek `ProgressSection`, transport row;
 the play/pause control carries `NOW_PLAYING_PLAY_PAUSE_BUTTON_TAG` and a
 "Play"/"Pause" content description naming its action),
+`SeekDrag.kt` (a drag of the seek bar, which keeps the length it began with when the track's changes),
 `NowPlayingContextMenu.kt` (the in-place LINKS/ARTISTS/CONTROLS/TAG menus),
 `NowPlayingSetlistPane.kt` (the reorderable, swipe-to-remove inline queue),
 `ErrorSection.kt` (the rolling error log), `NowPlayingDimens.kt` (shared
