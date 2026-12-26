@@ -28,11 +28,5 @@ kotlin {
                 implementation(kotlin("test"))
             }
         }
-
-        named("jvmTest") {
-            dependencies {
-                implementation(kotlin("test"))
-            }
-        }
     }
 }
