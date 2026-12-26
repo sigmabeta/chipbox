@@ -15,6 +15,7 @@ scripted tone/silence fixture shared by the render/cache parity tests.
 | --- | --- |
 | `FakePcmTrackSource.kt` | A `PcmTrackSource` whose frames come from an enqueued `Chunk` queue (`Audible(frames, pattern)` / `Silent(frames)`). `enqueueAudible`/`enqueueSilent` script the stream; oversized chunks split across `readFrames` calls; `setLastError` injects a failure; `parkOnEmpty()` makes the next read past the queue suspend cancellably (to exercise a caller's cancel-mid-read path); `seek` throws; `closed` records teardown. |
 | `ScriptedTrack.kt` | The parity fixture: `Segment` (`Tone(frames, amplitude)` / `Silence(frames)`), `scriptedToneSample`, `ScriptedSource` (`PcmTrackSource`, mono), `ScriptedEmulator` (`Emulator`, anti-phase stereo, optional load/render errors and a mid-render throw), `parityTrack` and `parityKey`. Shared by `CachingPcmSourceParityTest`, `WorkerChunkParityTest` and `WorkerRenderParityTest`. |
+| `SyntheticMusic.kt` | Audio with a known loop (or none) for loop search tests: `SyntheticMusic`, and `SyntheticEmulator`, which plays it with optional silent seconds and an end that stops, fails or throws. |
 
 ## Why depend on this module
 
