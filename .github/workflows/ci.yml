@@ -202,8 +202,9 @@ jobs:
     # Runs alongside android-apk and desktop-linux straight off static-analysis: each job's Kotlin
     # compiles are remote-cache hits from the previous push's entries, so the old chain that warmed
     # the cache job by job only cost wall-clock. Also the one place the `:device-bench` device-test
-    # module is compiled — ktlint/detekt lint it, but nothing else builds it, so a compile break
-    # would otherwise only surface on a device run.
+    # module and every module's `androidDeviceTest` sources are compiled (deviceTestCompile) —
+    # ktlint/detekt lint them, but nothing else builds them, so a compile break would otherwise only
+    # surface on a device run.
     needs: static-analysis
     runs-on: ubuntu-latest
     steps:
@@ -215,8 +216,8 @@ jobs:
           cache-user: ${{ secrets.GRADLE_CACHE_USER || 'ci' }}
           cache-password: ${{ secrets.GRADLE_CACHE_PASSWORD }}
           cache-encryption-key: ${{ secrets.GRADLE_ENCRYPTION_KEY }}
-      - name: Android lint (release) + device-benchmark compile
-        run: ./gradlew :apps:android:lintRelease :device-bench:compileBenchmarkKotlin --build-cache --no-daemon --max-workers=4 -Pchipbox.skipNative
+      - name: Android lint (release) + device-test compiles
+        run: ./gradlew :apps:android:lintRelease :device-bench:compileBenchmarkKotlin deviceTestCompile --build-cache --no-daemon --max-workers=4 -Pchipbox.skipNative
       - uses: actions/upload-artifact@v7
         if: always()
         with:
