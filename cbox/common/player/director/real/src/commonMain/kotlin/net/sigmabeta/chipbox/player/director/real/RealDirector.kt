@@ -1331,7 +1331,7 @@ class RealDirector(
             // started meanwhile isn't the one it was for.
             pipeline.withLock {
                 if (change == shuffleChanges && model.session?.id == session.id) {
-                    replaceQueue(trackIds.arranged(changed, keep = currentTrackId(model)), shuffled)
+                    replaceQueue(trackIds.arranged(changed, keep = audibleTrackId(model)), shuffled)
                 }
             }
         }
@@ -1407,7 +1407,7 @@ class RealDirector(
         speaker.setVolume(scale)
     }
 
-    /** These tracks in [session]'s play order. [keep] is the track the session is on: a shuffled list
+    /** These tracks in [session]'s play order. [keep] is the track being heard, or to start with: a shuffled list
      *  keeps it whatever its length, and a list it has since left (an unfavorited track) does too. */
     private fun List<Long>.arranged(session: Session, keep: Long?): List<Long> {
         val missing = keep?.takeIf { isNotEmpty() && it !in this }

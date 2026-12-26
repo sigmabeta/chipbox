@@ -100,6 +100,22 @@ class RealDirectorShuffleToggleTest {
     }
 
     @Test
+    fun `a track removed from favorites stays while its end is heard and the next is rendered`() = runTest {
+        val harness = DirectorHarness(this, library)
+        harness.favorites.trackIds.value = listOf(1L, 4L, 5L)
+        harness.request(SessionRequest.Start(listSession(SessionType.FAVORITES)))
+        harness.load(1L)
+        harness.emit(GeneratorEvent.TrackChange) // on to track 4
+        harness.favorites.trackIds.value = listOf(4L, 5L)
+
+        harness.request(SessionRequest.SetShuffled(true))
+
+        assertEquals(listOf(1L, 4L, 5L), harness.setlist().sorted())
+        assertEquals(listOf(1L), harness.activeTrackIds())
+        harness.release()
+    }
+
+    @Test
     fun `a track rendered ahead while the list reloads leaves the one being heard the current one`() = runTest {
         val harness = DirectorHarness(this, library)
         harness.request(SessionRequest.Start(listSession(SessionType.GAME).copy(startingPosition = 3)))

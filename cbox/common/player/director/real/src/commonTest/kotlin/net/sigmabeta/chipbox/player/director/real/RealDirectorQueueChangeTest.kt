@@ -12,6 +12,7 @@ import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import net.sigmabeta.chipbox.player.common.RepeatMode
 import net.sigmabeta.chipbox.player.common.Session
+import net.sigmabeta.chipbox.player.common.SessionType
 import net.sigmabeta.chipbox.player.director.PlayerState
 import net.sigmabeta.chipbox.player.director.SessionRequest
 import net.sigmabeta.chipbox.player.generator.Generator
@@ -99,6 +100,25 @@ class RealDirectorQueueChangeTest {
 
         player.assertPlaysOutInto(2L)
         player.release()
+    }
+
+    @Test
+    fun `shuffle keeps the short track that plays out and goes on with the one shown after it`() = runTest {
+        // Enough rounds for the short track to land last, and before the one rendered ahead.
+        repeat(20) {
+            val library = ScriptedLibrary(listOf(trackOf(1L, 5_000L), trackOf(2L), trackOf(3L)))
+            val player = playerAhead(listSession(SessionType.GAME), next = 2L, library = library)
+
+            player.request(SessionRequest.SetShuffled(true))
+
+            val setlist = player.harness.setlist()
+            assertEquals(listOf(1L, 2L, 3L), setlist.sorted())
+            assertEquals(listOf(1L), player.harness.activeTrackIds())
+            val next = setlist.getOrNull(setlist.indexOf(1L) + 1)
+            assertEquals(next != null, player.harness.playback().skipForwardAllowed)
+            if (next != 2L) player.assertPlaysOutInto(next)
+            player.release()
+        }
     }
 
     @Test
