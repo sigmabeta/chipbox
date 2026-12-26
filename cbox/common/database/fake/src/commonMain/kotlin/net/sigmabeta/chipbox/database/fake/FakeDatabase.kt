@@ -19,6 +19,7 @@ import net.sigmabeta.chipbox.entities.SearchHistoryEntity
 import net.sigmabeta.chipbox.entities.TrackEntity
 import net.sigmabeta.chipbox.entities.joins.GameArtistJoin
 import net.sigmabeta.chipbox.entities.joins.TrackArtistJoin
+import net.sigmabeta.chipbox.models.TrackLengthSource
 
 /**
  * In-memory backing for the 6 DAO fakes the production Room runtime in `:database:real`
@@ -277,15 +278,15 @@ class FakeDatabase(private val random: Random = Random(0)) {
                 )
             }
 
-        // Mirrors `WHERE id = :trackId AND length_source IN ('DEFAULT', 'DETECTED')
-        // AND file_stamp = :expectedFileStamp`.
+        // Mirrors the WHERE clause of both queries: a made-up length, and the expected file stamp.
         private fun updateSearchable(
             trackId: Long,
             expectedFileStamp: String,
             change: (TrackEntity) -> TrackEntity,
         ): Int {
             val track = tracks[trackId]
-                ?.takeIf { it.lengthSource in setOf("DEFAULT", "DETECTED") && it.fileStamp == expectedFileStamp }
+                ?.takeIf { TrackLengthSource.valueOf(it.lengthSource).isMadeUpLength(it.trackLengthMs) }
+                ?.takeIf { it.fileStamp == expectedFileStamp }
                 ?: return 0
             tracks[trackId] = change(track)
             bump()

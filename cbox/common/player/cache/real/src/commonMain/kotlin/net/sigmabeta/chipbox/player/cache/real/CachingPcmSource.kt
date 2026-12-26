@@ -6,11 +6,15 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.getAndUpdate
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.flow.updateAndGet
 import kotlinx.coroutines.launch
 import net.sigmabeta.chipbox.models.Track
 import net.sigmabeta.chipbox.player.cache.PcmCacheFormat
 import net.sigmabeta.chipbox.player.cache.PcmCacheKey
 import net.sigmabeta.chipbox.player.cache.PcmTrackSource
+import net.sigmabeta.chipbox.player.common.LoopDetection
 import net.sigmabeta.chipbox.player.emulators.RENDER_BUFFER_FRAMES
 import net.sigmabeta.chipbox.utils.formatDecimal
 import net.sigmabeta.sage.logging.Hatchet
@@ -39,6 +43,19 @@ import okio.FileSystem
  * open, so we promote only after it's closed. The next time this track plays,
  * [RealPcmTrackSourceFactory] finds the complete file and returns a [CachedFilePcmSource] instead
  * of going through this class.
+ *
+ * ### Loop search
+ * With a [loopSearchStore] the render was given a longer budget than [track]'s length and sends a
+ * [RenderStep.LoopSearched] when it knows the track's loop. Until then this play is planned to end
+ * where [track] says. The answer decides where the file is sealed, and also ends this play there if
+ * its cursor is still early enough ([LoopSearch]); if not, the play goes on as planned and the writer
+ * renders to the later of the two ends. [window] is what the reader and that decision share. Frames
+ * past the sealed end are cut off in [close].
+ *
+ * The answer is saved only once the file is sealed: a length the core can't render to must never be
+ * stored. A render that fails is an error only if this play lost audio it needed; otherwise the file is
+ * sealed if everything it needs was rendered ([LoopSearch.onFailed]), or dropped with nothing saved, and
+ * the next play searches again.
  */
 internal class CachingPcmSource(
     private val render: CommittedRender,
@@ -50,6 +67,7 @@ internal class CachingPcmSource(
     private val onWriteComplete: () -> Unit = {},
     private val onWriteAbort: () -> Unit = {},
     dispatcher: CoroutineDispatcher,
+    loopSearchStore: LoopSearchStore? = null,
 ) : PcmTrackSource {
 
     /** Render-ahead over an in-process live [emulatorSource], gated where the writer runs. */
@@ -63,8 +81,9 @@ internal class CachingPcmSource(
         onWriteComplete: () -> Unit = {},
         onWriteAbort: () -> Unit = {},
         dispatcher: CoroutineDispatcher,
+        loopSearchStore: LoopSearchStore? = null,
     ) : this(
-        render = InProcessCommittedRender(emulatorSource),
+        render = InProcessCommittedRender(emulatorSource, searchForLoop = loopSearchStore != null),
         writer = writer,
         fileSystem = fileSystem,
         track = track,
@@ -73,20 +92,34 @@ internal class CachingPcmSource(
         onWriteComplete = onWriteComplete,
         onWriteAbort = onWriteAbort,
         dispatcher = dispatcher,
+        loopSearchStore = loopSearchStore,
     )
 
     override val sampleRate: Int = render.sampleRate
 
-    override val totalFrames: Long? = render.totalFrames
+    // A track without a sample rate has no frame positions to plan with, so it isn't searched.
+    private val search: LoopSearch? = loopSearchStore
+        ?.takeIf { sampleRate > 0 }
+        ?.let { LoopSearch(track, sampleRate, it, hatchet, dispatcher) }
+
+    // A searching render reports its longer budget, not the track's length.
+    override val totalFrames: Long? = if (search == null) render.totalFrames else search.plannedFrames
+
+    private val window = MutableStateFlow(search?.plannedWindow ?: PlayWindow())
+
+    override val playLengthMs: Long? get() = window.value.lengthMs
 
     override val isOver: Boolean
-        get() = writerComplete && cursor >= writer.framesWritten
+        get() {
+            val play = window.value
+            return play.cursor >= play.endFrame || (writerComplete && play.cursor >= writer.framesWritten)
+        }
 
     /** Writer's high-water mark in frames — how much of this track is on disk and instantly
      *  readable. Reads cleanly even mid-render: the writer publishes to [watermark] after each
-     *  buffer it appends. */
+     *  buffer it appends. Never more than this play covers. */
     override val cachedFrames: Long
-        get() = watermark.value.coerceAtLeast(0L)
+        get() = watermark.value.coerceAtMost(window.value.endFrame).coerceAtLeast(0L)
 
     // BS.1770 figures of every committed (non-trimmed-silence) buffer, as the render reports them.
     // The writer races well past the play head, so [loudnessLufs]/[truePeakDbtp] settle within
@@ -113,75 +146,44 @@ internal class CachingPcmSource(
     private var writerError: String? = null
 
     @Volatile
-    private var cursor: Long = 0L
-
-    @Volatile
     private var lastError: String? = null
 
     private val readHandle: FileHandle = fileSystem.openReadOnly(writer.tempPath)
 
+    private val zeroBuf = ShortArray(RENDER_BUFFER_FRAMES * 2)
+
+    /**
+     * Where the last silent gap ends, written or not. Used only by the writer coroutine, which may run
+     * as soon as it is launched, so this has to be declared before [writerJob].
+     */
+    private var gapEndFrame = 0L
+
     private val writerJob: Job = writerScope.launch {
         val writeStart = TimeSource.Monotonic.markNow()
-        val zeroBuf = ShortArray(RENDER_BUFFER_FRAMES * 2)
         try {
-            while (true) {
-                when (val step = render.next()) {
-                    is RenderStep.Chunk -> {
-                        if (step.zeroFramesBefore > 0) {
-                            // Mid-track silent gap shorter than the timeout; persist it as
-                            // zero frames so it plays back in the right spot.
-                            writeZeroFrames(writer, zeroBuf, step.zeroFramesBefore)
-                            watermark.value = writer.framesWritten
-                        }
-                        measuredLufs = step.loudnessLufs
-                        measuredTruePeakDbtp = step.truePeakDbtp
-                        writer.appendFrames(step.pcm, step.frames)
-                        watermark.value = writer.framesWritten
-                    }
-
-                    is RenderStep.Finished -> {
-                        step.trimmed?.let { trim ->
-                            // Trailing silence — the held silent buffers were never committed,
-                            // so the cache is sealed where the music actually ended. The last
-                            // written buffer keeps its own sub-threshold tail.
-                            hatchet.d(
-                                "Cache trim for ${track.title}: dropping " +
-                                    "${trim.droppedFrames} trailing silent frames " +
-                                    "(silent from frame ${trim.silentFromFrame})."
-                            )
-                        }
-                        measuredLufs = step.loudnessLufs
-                        measuredTruePeakDbtp = step.truePeakDbtp
-                        break
-                    }
-
-                    is RenderStep.Failed -> {
-                        writerError = step.message
-                        break
+            val failure = writeRender()
+            when (if (failure == null) FailedRenderOutcome.SEAL else outcomeOf(failure)) {
+                FailedRenderOutcome.SEAL -> {
+                    seal()
+                    search?.save()
+                    logWriteComplete(writeStart)
+                    LoudnessLog.report(hatchet, track.title, measuredLufs, measuredTruePeakDbtp)
+                    runCatching { onWriteComplete() }.onFailure {
+                        hatchet.w("onWriteComplete callback failed: ${it.message}")
                     }
                 }
-            }
-            if (writerError == null) {
-                writer.complete(
-                    trackId = track.id,
-                    trackLengthMs = track.trackLengthMs,
-                    integratedLufs = measuredLufs,
-                    truePeakDbtp = measuredTruePeakDbtp,
-                )
-                writerComplete = true
-                watermark.value = writer.framesWritten
-                logWriteComplete(writeStart)
-                LoudnessLog.report(hatchet, track.title, measuredLufs, measuredTruePeakDbtp)
-                runCatching { onWriteComplete() }.onFailure {
-                    hatchet.w("onWriteComplete callback failed: ${it.message}")
+
+                FailedRenderOutcome.ABANDON -> abandonSearch(failure?.message)
+
+                FailedRenderOutcome.ERROR -> {
+                    writerError = failure?.message
+                    writer.abort()
+                    // Bump the watermark so the writer's failure is observable: a reader (or the
+                    // generator's render-progress poll) re-reads state and surfaces writerError
+                    // instead of spinning on a watermark that an all-silent track never moved.
+                    watermark.value = -1L
+                    val _ = runCatching { onWriteAbort() }
                 }
-            } else {
-                writer.abort()
-                // Bump the watermark so the writer's failure is observable: a reader (or the
-                // generator's render-progress poll) re-reads state and surfaces writerError
-                // instead of spinning on a watermark that an all-silent track never moved.
-                watermark.value = -1L
-                val _ = runCatching { onWriteAbort() }
             }
         } catch (e: CancellationException) {
             // Caller discarded this track mid-render. Drop the partial .pcm.tmp instead of
@@ -190,25 +192,168 @@ internal class CachingPcmSource(
             val _ = runCatching { onWriteAbort() }
             throw e
         } catch (t: Throwable) {
-            writerError = "Writer crash: ${t.message}"
-            writer.abort()
-            val _ = runCatching { onWriteAbort() }
+            // Losing the rest of a silent gap costs this play nothing it would hear.
+            val covered = maxOf(writer.framesWritten, gapEndFrame)
+            if (search?.coversPlay(covered, window.value.endFrame) == true) {
+                // Only the search's extra audio couldn't be written (a full disk, say).
+                abandonSearch(t.message)
+            } else {
+                writerError = "Writer crash: ${t.message}"
+                writer.abort()
+                val _ = runCatching { onWriteAbort() }
+            }
         }
     }
 
+    /** What a failed render means: always an error, unless it was searching for a loop. */
+    private fun outcomeOf(failure: RenderStep.Failed): FailedRenderOutcome {
+        val rendered = failure.framesRendered ?: writer.framesWritten
+        val outcome = search?.onFailed(rendered, window.value.endFrame) ?: FailedRenderOutcome.ERROR
+        if (outcome == FailedRenderOutcome.SEAL) {
+            hatchet.w("Render of ${track.title} failed after all it needed: ${failure.message}")
+        }
+        return outcome
+    }
+
+    /** Drops the file and the search, and lets this play end with what is written. */
+    private fun abandonSearch(reason: String?) {
+        hatchet.w("Loop search of ${track.title} stopped: $reason")
+        val written = writer.framesWritten
+        // A write that failed inside a silent gap left frames that were never published; the reader
+        // would wait for them for good.
+        watermark.value = written
+        window.update { it.copy(endFrame = minOf(it.endFrame, written)) }
+        writer.abort()
+        val _ = runCatching { onWriteAbort() }
+    }
+
+    /**
+     * Appends the render's steps until it ends, or until neither the file nor this play needs more.
+     * Returns the failure that ended it, or null.
+     */
+    private suspend fun writeRender(): RenderStep.Failed? {
+        var failure: RenderStep.Failed? = null
+        var rendering = true
+        while (rendering) {
+            when (val step = nextStep()) {
+                is RenderStep.Chunk -> append(step)
+
+                is RenderStep.LoopSearched -> search?.let { onSearched(it, step.detection) }
+
+                is RenderStep.Finished -> {
+                    onFinished(step)
+                    rendering = false
+                }
+
+                is RenderStep.Failed -> {
+                    failure = step
+                    rendering = false
+                }
+            }
+            if (search != null && writer.framesWritten >= search.writeUntilFrame) rendering = false
+        }
+        return failure
+    }
+
+    /** The render's next step; one that throws during a loop search counts as failed. */
+    private suspend fun nextStep(): RenderStep = try {
+        render.next()
+    } catch (e: CancellationException) {
+        throw e
+    } catch (t: Throwable) {
+        if (search == null) throw t
+        RenderStep.Failed("Writer crash: ${t.message}")
+    }
+
+    private fun append(step: RenderStep.Chunk) {
+        if (step.zeroFramesBefore > 0) {
+            // Mid-track silent gap shorter than the timeout; persist it as
+            // zero frames so it plays back in the right spot.
+            gapEndFrame = writer.framesWritten + step.zeroFramesBefore
+            writeZeroFrames(writer, zeroBuf, step.zeroFramesBefore)
+            watermark.value = writer.framesWritten
+        }
+        if (search == null) {
+            measuredLufs = step.loudnessLufs
+            measuredTruePeakDbtp = step.truePeakDbtp
+        }
+        writer.appendFrames(step.pcm, step.frames)
+        if (search != null) {
+            search.markLoudness(writer.framesWritten, step.loudnessLufs, step.truePeakDbtp)
+            reportLoudnessAt(search, window.value.endFrame)
+        }
+        watermark.value = writer.framesWritten
+    }
+
+    private fun onSearched(search: LoopSearch, detection: LoopDetection) {
+        search.answer(detection) { change -> window.updateAndGet(change) }
+        reportLoudnessAt(search, window.value.endFrame)
+    }
+
+    private fun onFinished(step: RenderStep.Finished) {
+        step.trimmed?.let { trim ->
+            // Trailing silence — the held silent buffers were never committed,
+            // so the cache is sealed where the music actually ended. The last
+            // written buffer keeps its own sub-threshold tail.
+            hatchet.d(
+                "Cache trim for ${track.title}: dropping " +
+                    "${trim.droppedFrames} trailing silent frames " +
+                    "(silent from frame ${trim.silentFromFrame})."
+            )
+        }
+        if (search == null) {
+            measuredLufs = step.loudnessLufs
+            measuredTruePeakDbtp = step.truePeakDbtp
+        }
+    }
+
+    /** Reports the loudness of the audio up to [frame], leaving out what only the search rendered. */
+    private fun reportLoudnessAt(search: LoopSearch, frame: Long) {
+        val (loudness, truePeak) = search.loudnessAt(frame)
+        measuredLufs = loudness
+        measuredTruePeakDbtp = truePeak
+    }
+
+    private fun seal() {
+        if (search == null) {
+            writer.complete(track.id, track.trackLengthMs, measuredLufs, measuredTruePeakDbtp)
+        } else {
+            val sealedFrames = minOf(search.sealFrame, writer.framesWritten)
+            val (loudness, truePeak) = search.loudnessAt(sealedFrames)
+            writer.complete(
+                trackId = track.id,
+                trackLengthMs = checkNotNull(search.finalLengthMs),
+                integratedLufs = loudness,
+                truePeakDbtp = truePeak,
+                frameCount = sealedFrames,
+            )
+        }
+        writerComplete = true
+        watermark.value = writer.framesWritten
+    }
+
     override val awaitingRender: Boolean
-        get() = writerError == null && !writerComplete && watermark.value < cursor + 1L
+        get() {
+            val play = window.value
+            return writerError == null && !writerComplete &&
+                play.cursor < play.endFrame && watermark.value < play.cursor + 1L
+        }
 
     override suspend fun readFrames(buffer: ShortArray): Int {
-        val maxFramesPerCall = (buffer.size / 2).toLong()
-
         if (writerError != null) {
             lastError = writerError
             return 0
         }
 
-        val available = (watermark.value - cursor).coerceAtMost(maxFramesPerCall).toInt()
-        if (available <= 0) {
+        // The frames are claimed before they are read, so a loop search's answer that arrives in
+        // between can't end this play before a frame it is about to return.
+        var claimed = 0
+        val start = window.getAndUpdate { play ->
+            val readable = minOf(watermark.value, play.endFrame) - play.cursor
+            claimed = readable.coerceIn(0L, (buffer.size / 2).toLong()).toInt()
+            play.copy(cursor = play.cursor + claimed)
+        }.cursor
+        if (claimed == 0) {
             // Nothing to hand back yet. Either the writer has sealed the track and we're at
             // end-of-stream (writerComplete -> isOver), or it simply hasn't rendered past the
             // cursor yet (awaitingRender). Either way return without blocking — the generator
@@ -217,9 +362,9 @@ internal class CachingPcmSource(
             return 0
         }
 
-        val byteCount = available * PcmCacheFormat.BYTES_PER_FRAME
+        val byteCount = claimed * PcmCacheFormat.BYTES_PER_FRAME
         val byteOffset = PcmCacheFormat.HEADER_SIZE_BYTES.toLong() +
-            cursor * PcmCacheFormat.BYTES_PER_FRAME
+            start * PcmCacheFormat.BYTES_PER_FRAME
         val bytes = ByteArray(byteCount)
         var totalRead = 0
         while (totalRead < byteCount) {
@@ -230,12 +375,15 @@ internal class CachingPcmSource(
         val shortsRead = totalRead / 2
         decodeLittleEndianShorts(bytes, shortsRead, buffer)
         val framesRead = shortsRead / 2
-        cursor += framesRead.toLong()
+        if (framesRead < claimed) {
+            // Unless a seek moved the cursor meanwhile, give back what the file didn't have.
+            window.update { if (it.cursor == start + claimed) it.copy(cursor = start + framesRead) else it }
+        }
         return framesRead
     }
 
     override suspend fun seek(framePosition: Long) {
-        cursor = framePosition.coerceAtLeast(0L)
+        window.update { it.copy(cursor = framePosition.coerceAtLeast(0L)) }
     }
 
     private fun logWriteComplete(writeStart: TimeSource.Monotonic.ValueTimeMark) {
@@ -262,8 +410,9 @@ internal class CachingPcmSource(
                 readHandle.close()
             } catch (_: Throwable) {
             }
-            // The writer coroutine's finally block tears down the emulator and aborts/completes
-            // the file. If we got cancelled before it ran, abort here as a safety net.
+            // The writer coroutine aborts or completes the file. If we got cancelled before it ran,
+            // abort here as a safety net; also where Windows refused to delete the temp file while
+            // our readHandle was open.
             if (!writerComplete) {
                 writer.abort()
                 val _ = runCatching { onWriteAbort() }

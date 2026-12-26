@@ -51,10 +51,15 @@ Grouped by role:
   system, and each chain file is fetched once per open for both the hash and
   the render (a memo local to the open). The in-process launcher keeps the
   defaults, so Android and desktop stage and fetch exactly as before.
+- **Loop search** — `LoopSearch.kt`: `LoopSearchStore` (the switch: null, as in every
+  app today, means no searching) and the internal `LoopSearch`, which turns a
+  render's answer into the file's end and the play's. See "Loop search" below.
 - **On-disk format** — `PcmCacheFile` (okio-backed read/write `object` with nested
   `Writer`/`Reader`/`Header`: writes the 128-byte little-endian header, appends
-  body frames, flips the completion flag, atomically renames temp→final; readers
-  reject incomplete/mismatched files) and `PcmCacheHasher` (FNV-1a 64-bit hash of
+  body frames, flips the completion flag, cuts off frames past the
+  sealed end and atomically renames temp→final, replacing a file of another track
+  length, or deletes the temp when that fails; a delete Windows refuses while the reader
+  is open is retried by `CachingPcmSource.close`; readers reject incomplete/mismatched files) and `PcmCacheHasher` (FNV-1a 64-bit hash of
   source bytes **plus** sorted chain files → the key's `sourceHash`; its fold is an
   `expect`: the JVM's uses `Long`, the browser's 32-bit halves, since Kotlin/JS `Long`
   arithmetic made hashing a 10 MB `_lib` a ~250 ms main-thread task, against ~20 ms now.
@@ -94,7 +99,10 @@ Grouped by role:
   `RealPcmTrackSourceFactoryTest`, `PcmCacheFileTest`, `PcmCacheJanitorTest`, and
   `CachingPcmSourceParityTest` (the writer before the seam, kept verbatim as a
   reference, against the seam over fixed and randomized emulators: same file
-  bytes, frame count, loudness and errors).
+  bytes, frame count, loudness and errors). Loop search: `CachingPcmSourceLoopSearchTest`
+  (a render scripted step by step), `RealPcmTrackSourceFactoryLoopSearchTest` (the real
+  detector over `SyntheticMusic`), `InProcessCommittedRenderLoopSearchTest` and
+  `PcmCacheFilePromoteTest` (every file system the cache runs on).
 
 ## Silence handling
 
@@ -119,6 +127,45 @@ was committed fails with `NO_AUDIO_ERROR_MESSAGE` instead of sealing an empty
 cache file; a declared end or a stop after committed audio finishes normally.
 The in-process render and the web emulator worker share that decision through
 `renderStopError`.
+
+## Loop search
+
+Off unless `RealPcmTrackSourceFactory` gets a `loopSearchStore`, and no app passes
+one yet: playback doesn't follow a length that changes while a track plays. With
+one, and a launcher whose `searchesForLoops` is true:
+
+- A track with a made-up length (`Track.hasMadeUpLength`) that this detector version
+  hasn't searched always misses the cache. Its render gets a budget of the detector's
+  5 minutes, and `InProcessCommittedRender` feeds the committed audio to a
+  `LoopDetector` and sends one `RenderStep.LoopSearched`. A track that ends or falls
+  silent first sends `NoLoop`.
+- The file is sealed at the length found (2:30 for no loop) plus the fade, or where the
+  audio ends if that is earlier. The header holds that length and the loudness up to
+  the last chunk that ends by there.
+- The play that is open ends at the new length too, and reports it as `playLengthMs`,
+  unless its cursor has passed that length or reached the planned one, where the fade
+  begins. Then it goes on as planned and the writer renders to the later of the two
+  ends. The cursor and the end are one value (`PlayWindow`), changed by compare-and-set,
+  and a read claims its frames before reading them, so the two can't cross.
+- The answer is saved only once the file is sealed, so a length the core can't render to
+  is never stored. The save runs on its own and never holds up playback or the close. A
+  search that is closed before the file is sealed saves nothing, keeps no file and is
+  repeated on the next play.
+- A render that fails is judged by the frames it *rendered*, silence it still held
+  included (`RenderStep.Failed.framesRendered`):
+  - The play lost audio: a playback error, as without a search. What counts is the
+    planned end, or the play's own end if the answer moved it up.
+  - Everything up to the sealed end was rendered: sealed and saved, as if the track had
+    ended there. With no answer yet this counts as no loop, at 2:30 plus the fade,
+    except on a `DETECTED` track, whose earlier length a failure must not withdraw.
+  - Anything else: no error, no file, nothing saved. The play ends with what is written.
+- A write that fails (a full disk) never seals the file or saves anything. It is an error
+  only if the play lost audio: when all that is missing before its end is a silent gap
+  that reaches it, the play ends with what is written.
+- Every other track hits only an entry whose header has the track's own length, since
+  two copies of a song share a key but may not share a length.
+
+A search needs up to 5 minutes of audio on disk (53 MB at 44.1 kHz) until the source closes.
 
 ## Why depend on this module
 
