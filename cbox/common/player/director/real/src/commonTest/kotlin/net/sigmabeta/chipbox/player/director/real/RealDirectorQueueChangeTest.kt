@@ -4,10 +4,12 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import net.sigmabeta.chipbox.player.common.RepeatMode
@@ -168,6 +170,46 @@ class RealDirectorQueueChangeTest {
         }
     }
 
+    // ---- the speaker crosses into the track rendered ahead just as the queue changes ----
+
+    @Test
+    fun `a crossing the director has yet to hear of plays one buffer of the dropped track`() = runTest {
+        val off = SessionRequest.SetRepeatMode(RepeatMode.OFF)
+        assertEquals(
+            listOf(1L, 1L, 2L) to 3L,
+            crossingDuring(SessionRequest.Reorder(2, 1), setlistSession(listOf(1L, 2L, 3L)), next = 2L),
+        )
+        assertEquals(
+            listOf(1L, 1L, 1L) to 2L,
+            crossingDuring(off, setlistSession(listOf(1L, 2L)).copy(repeatMode = RepeatMode.ONE), next = 1L),
+        )
+        assertEquals(
+            listOf(1L, 1L, 1L) to 3L,
+            crossingDuring(SessionRequest.Reorder(2, 1), setlistSession(listOf(1L, 1L, 3L)), next = 1L),
+        )
+    }
+
+    /** The tracks of the buffers that are played, and the track loaded after that, when the speaker takes the
+     *  first buffer of [next] just before the director gets to [change]. */
+    private suspend fun TestScope.crossingDuring(
+        change: SessionRequest,
+        session: Session,
+        next: Long,
+    ): Pair<List<Long>, Long> {
+        // The speaker has a thread of its own: here, it runs before the director does.
+        val player = playerAhead(session, next, speakerDispatcher = UnconfinedTestDispatcher(testScheduler))
+        player.playNextBuffer()
+        runCurrent()
+        player.harness.request(change)
+        player.playNextBuffer()
+        runCurrent()
+        player.playOut()
+        val result = player.speaker.played.map { it.first } to player.harness.generator.startTrackCalls.last()
+        assertEquals(3, player.harness.generator.startTrackCalls.size)
+        player.release()
+        return result
+    }
+
     // ---- the track rendered ahead still is the next one ----
 
     @Test
@@ -228,10 +270,11 @@ class RealDirectorQueueChangeTest {
         next: Long,
         library: ScriptedLibrary = ScriptedLibrary(),
         closing: CompletableDeferred<Unit> = CompletableDeferred(Unit),
+        speakerDispatcher: CoroutineDispatcher = StandardTestDispatcher(testScheduler),
     ): Player {
         val dispatcher = StandardTestDispatcher(testScheduler)
         val buffers = QueuedBuffers()
-        val speaker = PlayingSpeaker(buffers, dispatcher, positionMs = 0L)
+        val speaker = PlayingSpeaker(buffers, speakerDispatcher, positionMs = 0L)
         val harness = DirectorHarness(
             scope = this,
             library = library,
@@ -275,6 +318,13 @@ class RealDirectorQueueChangeTest {
         fun request(request: SessionRequest) {
             harness.request(request)
             scope.runCurrent()
+        }
+
+        /** The output has taken the buffer it was given, and is given the next one. */
+        fun playNextBuffer() {
+            val written = buffers.writing
+            buffers.writing = CompletableDeferred()
+            written?.complete(Unit)
         }
 
         /** The output takes everything from here on. */

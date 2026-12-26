@@ -344,7 +344,10 @@ class RealDirectorRenderAheadTest {
         assertEquals(listOf(1L), harness.speaker.playOutTrackCalls)
 
         harness.emit(SpeakerEvent.TrackChange(2L))
+        assertEquals(emptyList(), harness.speaker.switchToCalls, "the output still holds the end of track 1")
+        assertEquals(listOf(1L), harness.activeTrackIds())
 
+        harness.emit(SpeakerEvent.Buffering(0L))
         harness.assertOnTrack(3L)
         assertEquals(listOf(3L), harness.speaker.switchToCalls)
         harness.release()

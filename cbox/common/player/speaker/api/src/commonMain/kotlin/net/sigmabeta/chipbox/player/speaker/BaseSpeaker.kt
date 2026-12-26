@@ -135,7 +135,9 @@ abstract class BaseSpeaker(
     @Volatile
     private var lastTrackId: Long? = null
 
-    /** The consume loop has reached the end of [lastTrackId]. Touched like [pendingTargetTrackId]. */
+    /** The consume loop has reached the end of [lastTrackId], or was told so by [discardRest]. Both only ever
+     *  set it; it is cleared along with [lastTrackId]. */
+    @Volatile
     private var isPlayedOut = false
 
     /**
@@ -312,6 +314,12 @@ abstract class BaseSpeaker(
         lastTrackId = trackId
     }
 
+    override fun discardRest() {
+        if (lastTrackId == null) return
+        hatchet.i("discardRest: the last track is over.")
+        isPlayedOut = true
+    }
+
     private fun forgetLastTrack() {
         lastTrackId = null
         isPlayedOut = false
@@ -323,7 +331,7 @@ abstract class BaseSpeaker(
         val last = lastTrackId ?: return false
         val isAwaited = pendingTargetTrackId != null || isAnnouncementOwed
         val startsOver = next.frameIndex == 0L && playingTrackId == last && !isAwaited
-        isPlayedOut = isPlayedOut || next.trackId != last || startsOver
+        if (next.trackId != last || startsOver) isPlayedOut = true
         return isPlayedOut
     }
 

@@ -492,12 +492,9 @@ internal class PlaybackReducer(private val hatchet: Hatchet) {
      *  The same track again (a repeat, its next copy in the queue, or a seek back to its start) is on
      *  screen already. */
     private fun reduceSpeakerTrackChange(m: Model, newTrackId: Long): Pair<Model, List<Effect>> {
-        // The speaker crossed into what was rendered ahead just before that was dropped: the track before it is
-        // over. A paused session goes on from there when it is resumed.
-        val isDropped = m.renderFinished && m.slotsAhead.isEmpty() && newTrackId != audibleTrackId(m)
-        if (isDropped && m.playback.state == PlayerState.ENDING) return reduceTailPlayed(m)
+        if (m.isDroppedAhead(newTrackId)) return m.with(Effect.DiscardRest)
         val crossed = m.crossedInto(newTrackId)
-        return if (isDropped || newTrackId == m.shownTrackId) crossed.with() else crossed.showing(newTrackId)
+        return if (newTrackId == m.shownTrackId) crossed.with() else crossed.showing(newTrackId)
     }
 
     /** This model with [trackId]'s details asked for, after [effects]. */

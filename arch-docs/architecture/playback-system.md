@@ -98,7 +98,8 @@ track, otherwise it goes to the slot before it.
 included; the speaker's `TrackChange` moves the highlight along it. What the queue shows is what plays:
 when a reorder, a removal, a shuffle or a repeat mode puts something else after the heard track,
 what was rendered ahead is dropped (`RealDirector.changeQueue`). The heard track plays to its end
-(`Speaker.playOutTrack` discards what is queued after it), the session is left as at the end of a queue,
+(`Speaker.playOutTrack` discards what is queued after it, and `discardRest` the rest of a
+second play the speaker had just started), the session is left as at the end of a queue,
 and the track that now follows is loaded once that end is reached, with the gap a skip has. If the
 same tracks still follow, nothing is interrupted. A skip uses `playOutTrack` too, so that the start of
 the next track isn't heard while the old source closes, and then again.

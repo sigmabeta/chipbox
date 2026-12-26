@@ -239,6 +239,9 @@ class RealDirector(
 
         /** Let the speaker play nothing after [trackId], the track being heard. */
         data class PlayOutTrack(val trackId: Long) : Effect
+
+        /** Let the speaker play nothing more: the track of [PlayOutTrack] was over already. */
+        data object DiscardRest : Effect
         data class SwitchSpeaker(val trackId: Long) : Effect
         data class Seek(val positionMs: Long) : Effect
         data object ArmWatchdog : Effect
@@ -477,6 +480,7 @@ class RealDirector(
         Effect.StopSpeaker -> "StopSpeaker"
         Effect.SpeakerPlay -> "SpeakerPlay"
         is Effect.PlayOutTrack -> "PlayOutTrack($trackId)"
+        Effect.DiscardRest -> "DiscardRest"
         is Effect.SwitchSpeaker -> "SwitchSpeaker($trackId)"
         is Effect.Seek -> "Seek($positionMs)"
         Effect.ArmWatchdog -> "ArmWatchdog"
@@ -530,6 +534,7 @@ class RealDirector(
                 Effect.StopSpeaker -> stopSpeaker()
                 Effect.SpeakerPlay -> speaker.play()
                 is Effect.PlayOutTrack -> speaker.playOutTrack(effect.trackId)
+                Effect.DiscardRest -> speaker.discardRest()
                 is Effect.Seek -> seekLoaded(effect.positionMs)
                 Effect.ArmWatchdog -> armStallWatchdog()
                 Effect.CancelWatchdog -> cancelStallWatchdog()

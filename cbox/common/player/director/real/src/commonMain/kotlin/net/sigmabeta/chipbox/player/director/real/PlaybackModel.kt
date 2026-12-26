@@ -149,6 +149,19 @@ internal fun Model.crossedInto(reportedTrackId: Long): Model {
     )
 }
 
+/**
+ * Whether the speaker, now that it has crossed into [reportedTrackId], did so just before what was rendered
+ * ahead was dropped. The end of the track before is still in the output then, so the queue goes on only once
+ * the speaker has run dry, which it reports as after any other track: at most one buffer is heard too much.
+ *
+ * The same track can also be reported when it is first heard, or a seek went back to its start.
+ */
+internal fun Model.isDroppedAhead(reportedTrackId: Long): Boolean {
+    if (!renderFinished || slotsAhead.isNotEmpty()) return false
+    val isFirstHeard = unheardFromMs == 0L || restored || reportedTrackId != shownTrackId
+    return reportedTrackId != audibleTrackId(this) || !isFirstHeard
+}
+
 /** The track of each of [Model.slotsAhead]. */
 internal fun Model.tracksAhead(): List<Long?> =
     slotsAhead.map { slotId -> setlistSlotIds?.indexOf(slotId)?.let { setlist?.getOrNull(it) } }
