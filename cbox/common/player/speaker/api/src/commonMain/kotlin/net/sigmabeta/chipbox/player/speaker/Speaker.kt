@@ -67,6 +67,17 @@ interface Speaker {
      *  [trackId] until the new track's first buffer arrives, then announces the change. */
     suspend fun switchTo(trackId: Long)
 
+    /** Play [trackId], the track being heard, to its end, and discard whatever is queued after it, up to the
+     *  next [switchTo], [seek] or [stop]. It doesn't interrupt what is played, and holds through a pause.
+     *  [SpeakerEvent.Buffering] says when that end was reached. If the speaker is past the track already,
+     *  which it has reported then, it plays nothing more; but when that is the same track starting over,
+     *  it can't tell, and has to be told with [discardRest]. */
+    fun playOutTrack(trackId: Long)
+
+    /** The track of [playOutTrack] was over when that was called: discard all that is still queued, up to the
+     *  same point. Does nothing without a [playOutTrack] before it. */
+    fun discardRest()
+
     /** Duck output to 50% while [ducked] (transient OS audio-focus loss), restoring full
      *  volume when not. */
     fun setDucked(ducked: Boolean)

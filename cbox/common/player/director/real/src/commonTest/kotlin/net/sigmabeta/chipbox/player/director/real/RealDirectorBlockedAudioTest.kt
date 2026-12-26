@@ -3,14 +3,21 @@ package net.sigmabeta.chipbox.player.director.real
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withTimeoutOrNull
+import net.sigmabeta.chipbox.player.buffer.AudioBuffer
 import net.sigmabeta.chipbox.player.common.RepeatMode
 import net.sigmabeta.chipbox.player.director.PlayerState
 import net.sigmabeta.chipbox.player.director.SessionRequest
 import net.sigmabeta.chipbox.player.generator.GeneratorEvent
+import net.sigmabeta.chipbox.player.speaker.BaseSpeaker
 import net.sigmabeta.chipbox.player.speaker.SpeakerErrorCause
 import net.sigmabeta.chipbox.player.speaker.SpeakerEvent
+import net.sigmabeta.sage.logging.BluntHatchet
 
 /** Play after the browser blocked audio goes on from where the track was, unlike after a failure. */
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -292,6 +299,78 @@ class RealDirectorBlockedAudioTest {
 
         assertEquals(emptyList(), harness.generator.seekCalls)
         harness.release()
+    }
+
+    @Test
+    fun `a block while a track plays out before another than was rendered is one error on that track`() = runTest {
+        val speaker = BlockableSpeaker(this)
+        val harness = DirectorHarness(this, wrapSpeaker = { speaker })
+        harness.request(SessionRequest.Start(setlistSession(listOf(1L, 2L, 3L))))
+        harness.load(1L)
+        speaker.buffers.queue(trackId = 1L, frameIndex = 0L)
+        harness.emit(GeneratorEvent.TrackChange)
+        harness.load(2L)
+        harness.request(SessionRequest.Reorder(fromIndex = 2, toIndex = 1))
+        speaker.buffers.queue(trackId = 2L, frameIndex = 0L)
+        harness.scheduler.advanceTimeBy(100L)
+        assertEquals(PlayerState.ENDING, harness.state())
+
+        speaker.isReady.value = false
+        harness.scheduler.advanceTimeBy(60_000L)
+
+        assertEquals(PlayerState.ERROR, harness.state())
+        assertEquals(listOf(1L), harness.errors.map { it.track?.id })
+        assertEquals(HEARD_MS, harness.playback().position)
+        assertEquals(listOf(1L, 2L), harness.generator.startTrackCalls)
+        assertEquals(listOf(1L), speaker.played)
+
+        speaker.isReady.value = true
+        harness.request(SessionRequest.Play)
+        harness.load(1L)
+        speaker.buffers.queue(trackId = 1L, frameIndex = 44_100L * 30)
+        assertEquals(listOf(HEARD_MS), harness.generator.seekCalls)
+        assertEquals(PlayerState.PLAYING, harness.state())
+        assertEquals(listOf(1L, 1L), speaker.played)
+        assertEquals(1, harness.errors.size)
+        harness.assertOnTrack(1L)
+        harness.release()
+        speaker.release()
+    }
+
+    /** The real consume loop over an output that still holds audio when the browser blocks it. */
+    private class BlockableSpeaker(
+        scope: TestScope,
+        val buffers: QueuedBuffers = QueuedBuffers(),
+    ) : BaseSpeaker(
+        buffers,
+        BluntHatchet(),
+        UnconfinedTestDispatcher(scope.testScheduler),
+        scope.testScheduler.timeSource,
+    ) {
+        val isReady = MutableStateFlow(true)
+        val played = mutableListOf<Long>()
+        private var holdsAudio = false
+
+        override fun isSinkReady(): Boolean = isReady.value
+
+        override suspend fun awaitSinkReady(): Boolean {
+            val ready = withTimeoutOrNull(3_000L) { isReady.first { it } } != null
+            if (!ready) emitBlocked("Audio output stalled")
+            return ready
+        }
+
+        override fun readSinkPositionMs(): Long = HEARD_MS
+
+        override fun hasAudioToPlay(): Boolean = holdsAudio
+
+        override fun onAudioReceived(audio: AudioBuffer) {
+            played += audio.trackId
+            holdsAudio = true
+        }
+
+        override fun teardown() {
+            holdsAudio = false
+        }
     }
 
     private suspend fun TestScope.playingAt(positionMs: Long, vararg ids: Long = longArrayOf(1L, 2L, 3L)) =

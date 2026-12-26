@@ -25,7 +25,9 @@ enum class PlayerState {
     /** User-initiated pause. The generator may keep producing buffers; the speaker is stopped. */
     PAUSED,
 
-    /** Speaker is still draining buffered audio for the final track in the setlist. */
+    /** Speaker is still draining buffered audio, and nothing is rendered after it: it is the end of the final
+     *  track in the setlist, or of one that is followed by another than was rendered ahead, which is loaded
+     *  once the speaker is done. */
     ENDING,
 
     /** Something went wrong. See [ChipboxPlaybackState.error]. */

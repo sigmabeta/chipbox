@@ -11,11 +11,11 @@ import net.sigmabeta.chipbox.player.common.SessionType
  *
  * Only the fields a session is *resolved from* are stored ([type] + [contentId], plus the ad-hoc
  * [explicitSetlist]/[sourceName] for `SETLIST` sessions); the director re-resolves the actual
- * setlist on restore. The active track is captured as a concrete [currentTrackId] rather than a
- * setlist index, because a shuffled session's order isn't reproducible — re-resolving would
- * reshuffle into a different sequence, so a saved index would point at the wrong track. On restore
- * the id is handed back as the session's `startingTrackId`, which the director prioritises and
- * locates in whatever order it resolves.
+ * setlist on restore. The active track is captured as a concrete [currentTrackId], because a shuffled
+ * session's order isn't reproducible — re-resolving would reshuffle into a different sequence, so a
+ * saved index alone would point at the wrong track. On restore the id is handed back as the session's
+ * `startingTrackId`, which the director prioritises and locates in whatever order it resolves.
+ * [currentPosition] only says which copy it is when the setlist holds the track more than once.
  *
  * @property positionMs Playback offset within [currentTrackId] to seek to on resume.
  * @property resolvedSetlist The exact play order (track ids) at save time, captured from the
@@ -24,6 +24,8 @@ import net.sigmabeta.chipbox.player.common.SessionType
  *           faithfully. Null in legacy snapshots, which fall back to re-resolution.
  * @property modified Whether the user had reordered/removed tracks in this session (mirrors
  *           `Session.modified`); drives the "(Modified)" label after a resume.
+ * @property currentPosition Where in the setlist [currentTrackId] was. It counts only if that track is
+ *           still there. Null in snapshots of older versions, which ignore it in newer ones.
  */
 @Serializable
 data class SessionSnapshot(
@@ -37,4 +39,5 @@ data class SessionSnapshot(
     val positionMs: Long = 0L,
     val resolvedSetlist: List<Long>? = null,
     val modified: Boolean = false,
+    val currentPosition: Int? = null,
 )

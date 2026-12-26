@@ -69,6 +69,20 @@ class StoragePlaybackSessionStoreTest {
     }
 
     @Test
+    fun `a snapshot without a place or with fields of a newer build is still read`() = runTest {
+        for (extra in listOf("", ""","addedLater":[1]""")) {
+            val raw = """{"schemaVersion":1,"payload":{"snapshot":""" +
+                """{"type":"GAME","contentId":7,"currentTrackId":11,"resolvedSetlist":[10,11]$extra}}}"""
+            val storage = FakeStorage(mapOf(BrowserStateKeys.PLAYBACK_SESSION to raw))
+
+            val loaded = StoragePlaybackSessionStore(storage, BrowserStateEvents()).load()
+
+            assertEquals(11L, loaded?.currentTrackId)
+            assertNull(loaded?.currentPosition)
+        }
+    }
+
+    @Test
     fun `corrupt session data falls back to none with a non-fatal message`() = runTest {
         val storage = FakeStorage(mapOf(BrowserStateKeys.PLAYBACK_SESSION to "{not json"))
         val events = BrowserStateEvents()

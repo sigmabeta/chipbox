@@ -11,7 +11,7 @@ import net.sigmabeta.chipbox.player.persistence.SessionSnapshot
  * would leave the director pointing at a track it cannot load, so:
  *
  * - the saved queue keeps its order, minus unknown ids;
- * - the current track stays if it survived, otherwise the track at the same index (clamped to the
+ * - the current track stays, in its own place, if it survived, otherwise the track at the same index (clamped to the
  *   end) becomes current, so "resume where I was" stays as close as the surviving queue allows;
  * - a single-track session whose only track vanished is dropped;
  * - a snapshot with nothing usable (no queue and no known current track) returns null, telling the
@@ -23,7 +23,8 @@ fun SessionSnapshot.withKnownTracks(knownTrackIds: Set<Long>): SessionSnapshot? 
     val resolvedQueue = resolvedSetlist?.takeIf { it.isNotEmpty() }
     val queue = resolvedQueue ?: explicitSetlist ?: emptyList()
     val hasQueue = resolvedQueue != null || explicitSetlist != null
-    val oldIndex = currentTrackId?.let { id -> queue.indexOfFirst { it == id }.takeIf { it >= 0 } }
+    val savedIndex = currentPosition?.takeIf { currentTrackId != null && queue.getOrNull(it) == currentTrackId }
+    val oldIndex = savedIndex ?: queue.indexOf(currentTrackId).takeIf { it >= 0 }
     val surviving = queue.filter { it in knownTrackIds }
 
     val knownCurrent = currentTrackId?.takeIf { it in knownTrackIds }
@@ -36,10 +37,18 @@ fun SessionSnapshot.withKnownTracks(knownTrackIds: Set<Long>): SessionSnapshot? 
     if (!hasQueue && remappedCurrent == null) return null
     if (surviving.isEmpty() && remappedCurrent == null) return null
 
+    // The current track moved up by the tracks dropped before it; one that replaces it is where it was.
+    val newIndex = when {
+        savedIndex == null -> null
+        knownCurrent != null -> queue.take(savedIndex).count { it in knownTrackIds }
+        else -> savedIndex.coerceAtMost(surviving.lastIndex)
+    }
+
     return copy(
         resolvedSetlist = resolvedQueue?.let { surviving },
         explicitSetlist = explicitSetlist?.let { surviving },
         currentTrackId = remappedCurrent,
+        currentPosition = newIndex?.takeIf { it in surviving.indices },
     )
 }
 

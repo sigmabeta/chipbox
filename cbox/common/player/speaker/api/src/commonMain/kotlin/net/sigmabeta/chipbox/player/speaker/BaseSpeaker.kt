@@ -121,12 +121,27 @@ abstract class BaseSpeaker(
      */
     private var pendingTargetTrackId: Long? = null
 
+    /** Nothing was played since the last [switchTo] or [seek]. Touched like [pendingTargetTrackId]. */
+    private var isFirstAfterDrain = false
+
     /**
      * A buffer already taken from the queue that waits for the sink to play out what comes before it
      * ([playOutBefore]). Kept here so that a pause meanwhile doesn't lose it: the loop goes on with it.
      * Touched like [pendingTargetTrackId].
      */
     private var heldBuffer: AudioBuffer? = null
+
+    /**
+     * Set by [playOutTrack]: the track after which nothing more is played. Written on the director's side
+     * and read on the consume coroutine, hence `@Volatile`. Cleared only with that coroutine cancel-joined.
+     */
+    @Volatile
+    private var lastTrackId: Long? = null
+
+    /** The consume loop has reached the end of [lastTrackId], or was told so by [discardRest]. Both only ever
+     *  set it; it is cleared along with [lastTrackId]. */
+    @Volatile
+    private var isPlayedOut = false
 
     /**
      * (LUFS, dBTP) pair the [volumeProcessor]'s normalization is currently configured for. The
@@ -213,6 +228,7 @@ abstract class BaseSpeaker(
         playingTrackId = null
         isAnnouncementOwed = false
         pendingTargetTrackId = null
+        forgetLastTrack()
         appliedNormalizationLufs = Double.NaN
         appliedNormalizationTruePeakDbtp = Double.NaN
         lastKnownPositionMs = 0L
@@ -297,6 +313,33 @@ abstract class BaseSpeaker(
     override suspend fun switchTo(trackId: Long) =
         drainAndRestart(targetTrackId = trackId, label = "switchTo($trackId)")
 
+    override fun playOutTrack(trackId: Long) {
+        hatchet.i("playOutTrack($trackId): discarding what comes after it.")
+        lastTrackId = trackId
+    }
+
+    override fun discardRest() {
+        if (lastTrackId == null) return
+        hatchet.i("discardRest: the last track is over.")
+        isPlayedOut = true
+    }
+
+    private fun forgetLastTrack() {
+        lastTrackId = null
+        isPlayedOut = false
+    }
+
+    /** Whether [next] comes after the end of [lastTrackId]: it is of another track, or starts the same one
+     *  over. The first buffer after a [switchTo] or [seek] is taken for the track's own, also when it starts
+     *  at frame 0: that is what a seek back to the start gives. After a seek past the end it may be the
+     *  next play's instead, which the director can tell ([discardRest]). */
+    private fun isAfterLastTrack(next: AudioBuffer): Boolean {
+        val last = lastTrackId ?: return false
+        val startsOver = next.frameIndex == 0L && playingTrackId == last && !isFirstAfterDrain
+        if (next.trackId != last || startsOver) isPlayedOut = true
+        return isPlayedOut
+    }
+
     private suspend fun drainAndRestart(targetTrackId: Long?, label: String) {
         hatchet.i("$label: cancelling consume loop.")
         ongoingPlaybackJob?.cancelAndJoin()
@@ -313,6 +356,8 @@ abstract class BaseSpeaker(
         isAnnouncementOwed = targetTrackId == null &&
             (isAnnouncementOwed || pendingTargetTrackId != null || playingTrackId == null)
         pendingTargetTrackId = targetTrackId
+        isFirstAfterDrain = true
+        forgetLastTrack()
         hatchet.i("$label: sink flushed, restarting consume loop (playingTrackId=$playingTrackId).")
         startPlayback()
         hatchet.i("$label: startPlayback returned.")
@@ -351,16 +396,9 @@ abstract class BaseSpeaker(
 
             while (true) {
                 val audioBuffer = nextBufferForReadySink() ?: return
+                if (!isToBePlayed(audioBuffer)) continue
 
-                val target = pendingTargetTrackId
-                if (target != null && audioBuffer.trackId != target) {
-                    hatchet.d("Discarding pre-switch buffer (track=${audioBuffer.trackId}, awaiting target $target).")
-                    bufferManager.recycleShortArray(audioBuffer.data)
-                    continue
-                }
-                playOutBefore(audioBuffer)
-
-                if (target != null) {
+                if (pendingTargetTrackId != null) {
                     // Reached the track we were told to switch to. Stop filtering and announce
                     // the change unconditionally so the now-playing metadata refreshes even if the
                     // id coincides with the outgoing one (e.g. the same track twice in a setlist).
@@ -424,6 +462,24 @@ abstract class BaseSpeaker(
         updateDebug { it.copy(lastEvent = SpeakerEvent.Starting) }
         eventSink.emit(SpeakerEvent.Starting)
         return awaitSinkReady()
+    }
+
+    /** Whether [next] is to be played, once the sink can take it. Otherwise it was discarded: it comes before
+     *  the track of a [switchTo], or after that of a [playOutTrack]. */
+    private suspend fun isToBePlayed(next: AudioBuffer): Boolean {
+        val target = pendingTargetTrackId
+        val isBeforeTarget = target != null && next.trackId != target
+        if (!isBeforeTarget) {
+            playOutBefore(next)
+            // Asked only after that wait, which can be long enough for the queue to change.
+            if (!isAfterLastTrack(next)) {
+                isFirstAfterDrain = false
+                return true
+            }
+        }
+        hatchet.d("Discarding buffer (track=${next.trackId}, awaiting target $target, last to play $lastTrackId).")
+        bufferManager.recycleShortArray(next.data)
+        return false
     }
 
     /**

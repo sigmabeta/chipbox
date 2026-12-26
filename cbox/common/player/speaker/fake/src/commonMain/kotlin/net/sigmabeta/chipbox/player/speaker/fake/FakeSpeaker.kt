@@ -36,6 +36,8 @@ class FakeSpeaker : Speaker {
     var stopCalls: Int = 0
     var seekCalls: Int = 0
     val switchToCalls = mutableListOf<Long>()
+    val playOutTrackCalls = mutableListOf<Long>()
+    var discardRestCalls: Int = 0
     var releaseCalls: Int = 0
     val setDuckedCalls = mutableListOf<Boolean>()
     val setVolumeCalls = mutableListOf<Double>()
@@ -68,6 +70,12 @@ class FakeSpeaker : Speaker {
     }
     override suspend fun switchTo(trackId: Long) {
         switchToCalls += trackId
+    }
+    override fun playOutTrack(trackId: Long) {
+        playOutTrackCalls += trackId
+    }
+    override fun discardRest() {
+        discardRestCalls++
     }
     override fun setDucked(ducked: Boolean) {
         setDuckedCalls += ducked
