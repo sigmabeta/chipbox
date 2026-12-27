@@ -109,6 +109,10 @@ class LengthSearchTest {
         assertEquals(LoopDetection.Ended(tenth), Run(looping.heldFrom(tenth)).untilSecond(30))
         assertEquals(LoopDetection.Searching, Run(looping.heldFrom(tenth - 1)).untilSecond(30))
 
+        // Silence doesn't count: a second of it, then 50 ms of tone.
+        val late = looping.with(0..0, 0).heldFrom(RATE + RATE / 20)
+        assertEquals(LoopDetection.Searching, Run(late).untilSecond(30))
+
         // 60 ms, a second at one level, and 60 ms again.
         val parts = Song(loopSeconds = 4, holds = listOf(Hold(480, 480 + RATE, 60))).heldFrom(960 + RATE)
         assertEquals(LoopDetection.Ended(960 + RATE), Run(parts).untilSecond(30))
