@@ -7,8 +7,8 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.yield
 import net.sigmabeta.chipbox.models.Track
 import net.sigmabeta.chipbox.player.cache.PcmTrackSource
+import net.sigmabeta.chipbox.player.common.LengthSearch
 import net.sigmabeta.chipbox.player.common.LoopDetection
-import net.sigmabeta.chipbox.player.common.LoopDetector
 import net.sigmabeta.chipbox.player.common.NO_AUDIO_ERROR_MESSAGE
 import net.sigmabeta.chipbox.player.common.RenderCommit
 import net.sigmabeta.chipbox.player.common.RenderCommitGate
@@ -111,7 +111,7 @@ class InProcessRenderLauncher(
  * was committed fails with [NO_AUDIO_ERROR_MESSAGE] instead of finishing an empty render; a
  * declared end or a stop after committed audio finishes normally (see [renderStopError]).
  *
- * With [searchForLoop] the committed audio, and nothing else, also feeds a [LoopDetector], whose
+ * With [searchForLoop] the committed audio, and nothing else, also feeds a [LengthSearch], whose
  * answer goes out as a [RenderStep.LoopSearched]. A source that reports no sample rate isn't searched.
  * While it is on, a source that throws ends the render with a [RenderStep.Failed] instead, so that the
  * writer learns how much had been rendered.
@@ -136,8 +136,8 @@ internal class InProcessCommittedRender(
 
     private val searchesForLoop = searchForLoop && source.sampleRate > 0
 
-    // Holds over 3 MB, so it is dropped as soon as it has answered.
-    private var detector = if (searchesForLoop) LoopDetector(source.sampleRate) else null
+    /** Null once it has answered. */
+    private var search = if (searchesForLoop) LengthSearch(source.sampleRate) else null
 
     /** The step after the one last returned, when both came from the same buffer. */
     private var queued: RenderStep? = null
@@ -150,22 +150,28 @@ internal class InProcessCommittedRender(
 
     /** Feeds the loop search with [step], and returns the step to send for it. */
     private fun searched(step: RenderStep): RenderStep {
-        val searching = detector
-        if (searching != null && step is RenderStep.Chunk) search(searching, step)
-        if (searching == null || step !is RenderStep.Finished) return step
-        detector = null
-        queued = step
-        return RenderStep.LoopSearched(LoopDetection.NoLoop)
+        val detection = search?.let { search(it, step) } ?: LoopDetection.Searching
+        if (detection == LoopDetection.Searching) return step
+        search = null
+        val answer = RenderStep.LoopSearched(detection)
+        // An answer follows the audio that decided it, but comes before the end of the render.
+        val isAnswerNext = step is RenderStep.Chunk
+        queued = if (isAnswerNext) answer else step
+        return if (isAnswerNext) step else answer
     }
 
-    private fun search(searching: LoopDetector, chunk: RenderStep.Chunk) {
-        // A held gap is shorter than the silence timeout, so its frame count fits an Int.
-        searching.onSilentFrames(chunk.zeroFramesBefore.toInt())
-        val detection = searching.onBuffer(chunk.pcm, chunk.frames)
-        if (detection != LoopDetection.Searching) {
-            detector = null
-            queued = RenderStep.LoopSearched(detection)
+    private fun search(searching: LengthSearch, step: RenderStep): LoopDetection = when (step) {
+        is RenderStep.Chunk -> {
+            // A held gap is shorter than the silence timeout, so its frame count fits an Int.
+            val _ = searching.onSilentFrames(step.zeroFramesBefore.toInt())
+            searching.onBuffer(step.pcm, step.frames)
         }
+
+        is RenderStep.Finished -> searching.onFinished()
+
+        is RenderStep.Failed -> searching.onFailed()
+
+        is RenderStep.LoopSearched -> LoopDetection.Searching
     }
 
     private suspend fun renderOrFail(): RenderStep = try {

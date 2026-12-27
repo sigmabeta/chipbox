@@ -4,7 +4,9 @@ import kotlinx.coroutines.test.runTest
 import net.sigmabeta.chipbox.player.cache.PcmTrackSource
 import net.sigmabeta.chipbox.player.cache.fake.ScriptedSource
 import net.sigmabeta.chipbox.player.cache.fake.Segment
+import net.sigmabeta.chipbox.player.cache.fake.SyntheticEmulator
 import net.sigmabeta.chipbox.player.cache.fake.SyntheticMusic
+import net.sigmabeta.chipbox.player.cache.fake.parityTrack
 import net.sigmabeta.chipbox.player.common.LoopDetection
 import net.sigmabeta.chipbox.player.emulators.RENDER_BUFFER_FRAMES
 import kotlin.test.Test
@@ -15,13 +17,14 @@ import kotlin.test.assertIs
 internal class InProcessCommittedRenderLoopSearchTest {
 
     @Test
-    fun `a track that ends or falls silent sends no loop just before it finishes`() = runTest {
+    fun `a track that ends or falls silent sends its end just before it finishes`() = runTest {
         val tone = Segment.Tone(frames = 10 * RATE, amplitude = 8_000.0)
         for (segments in listOf(listOf(tone), listOf(tone, Segment.Silence(frames = 8 * RATE)))) {
             val steps = steps(segments, searchForLoop = true)
 
             assertIs<RenderStep.Finished>(steps.last())
-            assertEquals(LoopDetection.NoLoop, assertIs<RenderStep.LoopSearched>(steps[steps.size - 2]).detection)
+            val end = assertIs<LoopDetection.Ended>(assertIs<RenderStep.LoopSearched>(steps[steps.size - 2]).detection)
+            assertEquals(10.0 * RATE, end.endFrame.toDouble(), 1.0)
             assertEquals(1, steps.count { it is RenderStep.LoopSearched })
         }
     }
@@ -37,6 +40,16 @@ internal class InProcessCommittedRenderLoopSearchTest {
         assertEquals(300.0 * RATE, committed.toDouble(), RENDER_BUFFER_FRAMES.toDouble())
         assertEquals(1, steps.count { it is RenderStep.LoopSearched })
         assertIs<RenderStep.Chunk>(steps[answer + 1])
+    }
+
+    @Test
+    fun `a loop held back for the ending check goes out before the failure`() = runTest {
+        val core = SyntheticEmulator(RATE, loopSeconds = 4, endFrame = 100L * RATE, error = "core exploded")
+        val failed = steps(SyntheticSource(core))
+
+        assertIs<RenderStep.Failed>(failed.last())
+        assertIs<LoopDetection.Found>(assertIs<RenderStep.LoopSearched>(failed[failed.size - 2]).detection)
+        assertEquals(1, failed.count { it is RenderStep.LoopSearched })
     }
 
     @Test
@@ -74,11 +87,26 @@ internal class InProcessCommittedRenderLoopSearchTest {
         error: String? = null,
     ): List<RenderStep> = steps(ScriptedSource(segments, error, RATE, toneHz = 441.0), searchForLoop)
 
-    private suspend fun steps(source: PcmTrackSource, searchForLoop: Boolean): List<RenderStep> {
+    private suspend fun steps(source: PcmTrackSource, searchForLoop: Boolean = true): List<RenderStep> {
         val render = InProcessCommittedRender(source, searchForLoop)
         val steps = mutableListOf<RenderStep>()
         do steps += render.next() while (steps.last() !is RenderStep.Finished && steps.last() !is RenderStep.Failed)
         return steps
+    }
+
+    /** Plays [core] until it stops. */
+    private class SyntheticSource(private val core: SyntheticEmulator) : PcmTrackSource {
+        init {
+            core.loadTrack(parityTrack(305_000L))
+        }
+
+        override val sampleRate = RATE
+        override val totalFrames: Long? = null
+        override val isOver get() = core.trackOver
+        override suspend fun readFrames(buffer: ShortArray): Int = core.generateBuffer(buffer)
+        override suspend fun seek(framePosition: Long) = throw UnsupportedOperationException()
+        override fun getLastError(): String? = core.getLastError()
+        override suspend fun close() = Unit
     }
 
     /** 310 s that never repeat, with 4 s of silence after every 100 s. */

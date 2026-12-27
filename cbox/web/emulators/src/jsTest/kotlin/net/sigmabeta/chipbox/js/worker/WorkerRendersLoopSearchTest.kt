@@ -64,6 +64,19 @@ class WorkerRendersLoopSearchTest {
         assertTrue(posted.none { it is EmulatorWorkerResponse.RenderLoopSearched || it is EmulatorWorkerResponse.RenderEnd })
     }
 
+    @Test
+    fun aCloseWhileTheSongMayStillEndStopsTheRenderWithoutAnAnswer() = runTest {
+        open()
+        // Chunks of 2 s: the loop is known after a minute, and held back until 3:30.
+        renders.ack(EmulatorWorkerRequest.RenderAck(0, RENDER, 50))
+        runCurrent()
+        assertEquals(50 + WINDOW, chunks())
+        close()
+
+        assertIs<EmulatorWorkerResponse.RenderClosed>(posted.last())
+        assertTrue(posted.none { it is EmulatorWorkerResponse.RenderLoopSearched || it is EmulatorWorkerResponse.RenderEnd })
+    }
+
     private fun TestScope.open() {
         val request = EmulatorWorkerRequest.OpenRender(
             id = 1,

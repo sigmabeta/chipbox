@@ -33,7 +33,7 @@ interface PcmTrackSource {
      * The length this play now has in milliseconds, without the fade, when a loop search changed it
      * while the source was open. Null means the track's own. It is set at most once, and only when the
      * read cursor was early enough for the new length to be used; the source is then over after this
-     * length and the track's fade.
+     * length and the track's fade, or right after this length when the song ends by itself there.
      */
     val playLengthMs: Long? get() = null
 

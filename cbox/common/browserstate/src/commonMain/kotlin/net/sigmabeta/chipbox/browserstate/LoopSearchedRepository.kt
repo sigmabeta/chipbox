@@ -19,10 +19,11 @@ import net.sigmabeta.chipbox.repository.Repository
  * As with a library database, those flows stay open: a save (or another tab's) emits what the server sent
  * again with the new length, without asking the server, and only where it changes something.
  *
- * [getAllTrackIds] is the server's own answer, so its `minLengthMs` compares the server's lengths. That
- * can't differ for any minimum up to 45 s, and the app's only one is 10 s: a made-up length is 2:30, or a
- * detected one, which is never under 45 s (`loopPlayLengthMs`), and a result only turns one of those into
- * another.
+ * [getAllTrackIds] with a `minLengthMs` is the server's answer, by the server's lengths, without the ids
+ * whose saved length is shorter. Two things differ from filtering by the lengths shown, since there is only
+ * an id to go by. A track the server has a too short length for stays out even if the saved one is longer; the
+ * app's only minimum is 10 s, and a length nobody has searched yet is 2:30. And after a server's library was
+ * rebuilt, an id can be left out for the song that had it before, until its new song is searched.
  */
 class LoopSearchedRepository(
     private val server: Repository,
@@ -51,6 +52,16 @@ class LoopSearchedRepository(
         limit: Int?,
         offset: Int,
     ): Flow<Data<List<Track>>> = server.getAllTracks(withGame, withArtists, limit, offset).searchedTracks()
+
+    override fun getAllTrackIds(minLengthMs: Long?): Flow<Data<List<Long>>> {
+        val ids = server.getAllTrackIds(minLengthMs)
+        if (minLengthMs == null) return ids
+        return ids.combine(searches.results()) { data, results ->
+            if (data !is Data.Succeeded) return@combine data
+            val kept = results.withoutShorter(data.data, minLengthMs)
+            if (kept.isEmpty()) Data.Empty else Data.Succeeded(kept)
+        }.distinctUntilChanged()
+    }
 
     override fun getTracksByIds(ids: List<Long>, withGame: Boolean, withArtists: Boolean): Flow<Data<List<Track>>> =
         server.getTracksByIds(ids, withGame, withArtists).searchedTracks()

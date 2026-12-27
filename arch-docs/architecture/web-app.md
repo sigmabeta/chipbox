@@ -172,7 +172,8 @@ The server has no endpoint that takes the answer, so it stays in this browser an
 another browser searches again. The player saves it to `StorageLoopSearchStore`, for
 the track as it was opened. `LoopSearchedRepository` around `RemoteRepository`
 applies the results to every read that returns tracks, and open lists follow a new
-one without a request. An entry counts only while the server's track has the same id,
+one without a request. A read of ids by minimum length leaves out those with a shorter
+saved one. An entry counts only while the server's track has the same id,
 track number, title and file stamp; a track without a stamp is searched on every play.
 
 **Playback session.** On launch the web host starts the shared

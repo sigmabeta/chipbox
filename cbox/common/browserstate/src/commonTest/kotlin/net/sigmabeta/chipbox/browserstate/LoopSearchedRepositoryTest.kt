@@ -122,6 +122,30 @@ class LoopSearchedRepositoryTest {
         assertEquals(97_000L, library.getTrack(7L)?.trackLengthMs, "the song that was searched")
     }
 
+    @Test
+    fun `track ids leave out those whose saved length is under the minimum`() = runTest {
+        server.ids = listOf(9L, 7L, 8L, 6L)
+        save(trackId = 7L, detectedLengthMs = 9_999L)
+        save(trackId = 8L, detectedLengthMs = 10_000L)
+        save(trackId = 9L, detectedLengthMs = null)
+
+        assertEquals(listOf(9L, 8L, 6L), library.getAllTrackIds(10_000L).settled())
+        assertEquals(listOf(9L, 7L, 8L, 6L), library.getAllTrackIds().settled(), "no minimum")
+        assertEquals(listOf<Long?>(10_000L, null), server.minimums, "the server still applies its own lengths")
+    }
+
+    @Test
+    fun `track ids are empty when every saved length is under the minimum`() = runTest {
+        server.ids = listOf(7L)
+        save(trackId = 7L, detectedLengthMs = 9_999L)
+
+        assertEquals(Data.Empty, library.getAllTrackIds(10_000L).first { it !is Data.Loading })
+    }
+
+    private suspend fun save(trackId: Long, detectedLengthMs: Long?) = assertTrue(
+        searches.save(LoopSearchEntry(trackId, 3, "Track $trackId".hashCode(), STAMP, 1, detectedLengthMs)),
+    )
+
     /** Opens the track as the player does and saves a loop search of it. */
     private suspend fun search(): Boolean {
         val track = checkNotNull(library.getTrack(7L))
@@ -167,6 +191,8 @@ class LoopSearchedRepositoryTest {
             fileStamp = STAMP,
         )
         var songs: Data<List<Track>>? = null
+        var ids = listOf(7L)
+        val minimums = mutableListOf<Long?>()
 
         private val artist get() = Artist(1L, "Artist", null, tracks = listOf(track), games = listOf(plainGame))
         private val plainGame get() = Game(1L, "Game", null, artists = null, tracks = listOf(track))
@@ -191,6 +217,10 @@ class LoopSearchedRepositoryTest {
             answer { listOf(game) }
 
         override fun getAllTracks(withGame: Boolean, withArtists: Boolean, limit: Int?, offset: Int) = songs()
+        override fun getAllTrackIds(minLengthMs: Long?): Flow<Data<List<Long>>> {
+            minimums += minLengthMs
+            return answer { ids }
+        }
         override fun getTracksByIds(ids: List<Long>, withGame: Boolean, withArtists: Boolean) = songs()
         override fun getGamesByIds(ids: List<Long>, withTracks: Boolean, withArtists: Boolean) = answer { listOf(game) }
         override fun getArtistsByIds(ids: List<Long>, withTracks: Boolean, withGames: Boolean) =

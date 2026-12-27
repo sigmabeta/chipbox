@@ -69,7 +69,7 @@ internal class RealPcmTrackSourceFactoryLoopSearchTest {
         val first = factory.open(track, BYTES)
         assertIs<CachingPcmSource>(first)
         val lengthMs = assertNotNull(first.playLengthMs)
-        assertEquals(46_000.0, lengthMs.toDouble(), 300.0)
+        assertEquals(14_000.0, lengthMs.toDouble(), 100.0, "2 s of intro and three loops")
         val frames = (lengthMs + track.fadeLengthMs) * RATE / 1_000
         assertEquals(frames, first.drain())
         first.close()
@@ -129,10 +129,39 @@ internal class RealPcmTrackSourceFactoryLoopSearchTest {
     fun `trailing silence beats a loop that was not confirmed yet`() = runTest {
         val source = factory(SyntheticCore(loopSeconds = 4, silentFromSecond = 40), store).open(track, BYTES)
 
-        assertEquals(40.0, source.drain().toDouble() / RATE, RENDER_BUFFER_FRAMES.toDouble() / RATE)
+        val endFrame = source.drain()
+        assertEquals(40.0 * RATE, endFrame.toDouble(), 2.0, "not the end of the buffer the music ended in")
         source.close()
-        assertNull(saves.single().third)
-        assertEquals(DEFAULT_LENGTH_MS, header().trackLengthMs)
+        assertEquals(40_000L, saves.single().third)
+        assertEquals(40_000L, header().trackLengthMs)
+        assertEquals(endFrame, header().frameCount)
+    }
+
+    @Test
+    fun `a song that ends after repeating itself keeps its end, and the next play doesn't search`() = runTest {
+        for (endsHeld in listOf(false, true)) {
+            fileSystem.deleteRecursively(cacheDir, mustExist = false)
+            saves.clear()
+            val core = SyntheticCore(loopSeconds = 4, silentFromSecond = 194, silence = if (endsHeld) 125 else 0)
+            val factory = factory(core, store)
+
+            val first = factory.open(track, BYTES)
+            val lengthMs = assertNotNull(first.playLengthMs)
+            assertEquals(194_000.0, lengthMs.toDouble(), 1.0)
+            val frames = first.drain()
+            first.close()
+            assertEquals(lengthMs, saves.single().third)
+            assertEquals(lengthMs, header().trackLengthMs)
+            assertEquals(frames, header().frameCount, "no fade after it")
+            assertEquals(194.0 * RATE, frames.toDouble(), 2.0)
+            assertTrue(core.frames <= 200L * RATE, "the render must stop with the song")
+
+            val second = factory.open(track.searched(lengthMs), BYTES)
+            assertIs<CachedFilePcmSource>(second)
+            assertEquals(frames, second.drain())
+            second.close()
+            assertEquals(1, core.loads)
+        }
     }
 
     @Test
@@ -283,6 +312,7 @@ internal class RealPcmTrackSourceFactoryLoopSearchTest {
         loopSeconds: Int?,
         private val louderFromSecond: Int = Int.MAX_VALUE,
         private val silentFromSecond: Int = Int.MAX_VALUE,
+        private val silence: Short = 0,
     ) : Emulator() {
         private val music = SyntheticMusic(RATE, loopSeconds)
         var loads = 0
@@ -312,7 +342,7 @@ internal class RealPcmTrackSourceFactoryLoopSearchTest {
         private fun sampleAt(frame: Long): Short {
             val second = frame / RATE
             return when {
-                second >= silentFromSecond -> 0
+                second >= silentFromSecond -> silence
                 second >= louderFromSecond -> music.sampleAt(frame, gain = 1.3)
                 else -> music.sampleAt(frame)
             }

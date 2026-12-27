@@ -37,9 +37,9 @@ class StorageLoopSearchStore(
 
     /**
      * Saves what detector version [detectorVersion] found for [track] as it was when the search began: the
-     * length without the fade, or null for no loop. If the server's library was rebuilt meanwhile, the result
-     * still names the song and file that were searched, so it doesn't apply to whatever has the id now. False
-     * when the track has no file stamp or storage refused it.
+     * length without the fade, or null when it found neither a loop nor an end. If the server's library was
+     * rebuilt meanwhile, the result still names the song and file that were searched, so it doesn't apply to
+     * whatever has the id now. False when the track has no file stamp or storage refused it.
      */
     suspend fun save(track: Track, detectorVersion: Int, detectedLengthMs: Long?): Boolean =
         save(

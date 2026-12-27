@@ -41,11 +41,12 @@ import org.khronos.webgl.ArrayBuffer
  * the stream: `error` (null when the track ended), `crashed` (the render threw, rather than the
  * emulator reporting an error), `framesRendered` (every frame the emulator produced, held silence
  * included), the final loudness and, when trailing silence was trimmed, `droppedFrames` and
- * `silentFromFrame`. With `searchForLoop` the worker also searches the committed audio for a loop and
- * posts the answer once, as `render-loop-searched`: `found` and, when it is true, `loopStartSec`,
- * `loopLengthSec` and `confirmSec`. It follows the chunk that ends with the audio that decided it, or
- * comes just before a `render-end` without an error when the track ended first; a render that fails
- * first never sends it. It costs no credit. `close-render` stops a render at any point, even before it
+ * `silentFromFrame`. With `searchForLoop` the worker also searches the committed audio for a loop, or
+ * for where the song ends by itself, and posts the answer once, as `render-loop-searched`. Its `result` is
+ * `loop` (with `loopStartSec`, `loopLengthSec` and `confirmSec`), `end` (with `endFrame`) or `none`. It
+ * follows the chunk that ends with the audio that decided it, or comes just before the `render-end` when
+ * the track ended first; a render that fails first sends it only if the search was holding back an
+ * answer. It costs no credit. `close-render` stops a render at any point, even before it
  * opened; `render-closed` follows once the worker has torn the emulator down and deleted the
  * render's files. Each core renders one track at a time, so a render waits for the previous render
  * on its core to be torn down before it loads.
@@ -207,7 +208,7 @@ class MalformedWorkerMessage(message: String) : IllegalArgumentException(message
 
 object EmulatorWorkerProtocol {
     /** Bumped whenever a message's shape changes. */
-    const val VERSION = 5
+    const val VERSION = 6
 
     /** The worker bundle's file name, which is also its identity in [EmulatorWorkerResponse.Pong]. */
     const val BUNDLE = "chipbox-worker.js"
@@ -230,6 +231,11 @@ object EmulatorWorkerProtocol {
     const val WORKER_ERROR = "worker-error"
     const val LIST_EXTENSIONS = "list-extensions"
     const val EXTENSIONS = "extensions"
+
+    // The `result` of a RENDER_LOOP_SEARCHED.
+    private const val RESULT_LOOP = "loop"
+    private const val RESULT_END = "end"
+    private const val RESULT_NONE = "none"
 
     /** A stereo 16-bit frame. */
     private const val BYTES_PER_FRAME = 4
@@ -345,13 +351,7 @@ object EmulatorWorkerProtocol {
             is EmulatorWorkerResponse.RenderLoopSearched -> {
                 message.type = RENDER_LOOP_SEARCHED
                 message.render = response.render
-                val found = response.detection as? LoopDetection.Found
-                message.found = found != null
-                if (found != null) {
-                    message.loopStartSec = found.loopStartSec
-                    message.loopLengthSec = found.loopLengthSec
-                    message.confirmSec = found.confirmSec
-                }
+                encodeResult(message, response.detection)
                 EncodedWorkerMessage(message, emptyArray())
             }
 
@@ -520,9 +520,41 @@ object EmulatorWorkerProtocol {
         }
     }
 
-    /** A loop the page can compute a play length from: a start from 0 and a positive length, both finite. */
-    private fun loopDetection(data: Any?): LoopDetection {
-        if (!data.boolean("found")) return LoopDetection.NoLoop
+    private fun encodeResult(message: dynamic, detection: LoopDetection) {
+        when (detection) {
+            is LoopDetection.Found -> {
+                message.result = RESULT_LOOP
+                message.loopStartSec = detection.loopStartSec
+                message.loopLengthSec = detection.loopLengthSec
+                message.confirmSec = detection.confirmSec
+            }
+
+            is LoopDetection.Ended -> {
+                message.result = RESULT_END
+                message.endFrame = detection.endFrame.toDouble()
+            }
+
+            LoopDetection.NoLoop -> message.result = RESULT_NONE
+
+            LoopDetection.Searching -> throw IllegalArgumentException("a search that goes on has no answer to send")
+        }
+    }
+
+    /** An answer the page can compute a play length from. */
+    private fun loopDetection(data: Any?): LoopDetection = when (val result = data.string("result")) {
+        RESULT_LOOP -> loop(data)
+
+        RESULT_END -> LoopDetection.Ended(data.long("endFrame")).also {
+            if (it.endFrame <= 0L) throw MalformedWorkerMessage("not an end: $it")
+        }
+
+        RESULT_NONE -> LoopDetection.NoLoop
+
+        else -> throw MalformedWorkerMessage("unknown result '$result'")
+    }
+
+    /** A loop with a start from 0 and a positive length, both finite. */
+    private fun loop(data: Any?): LoopDetection.Found {
         val found = LoopDetection.Found(
             loopStartSec = data.number("loopStartSec"),
             loopLengthSec = data.number("loopLengthSec"),

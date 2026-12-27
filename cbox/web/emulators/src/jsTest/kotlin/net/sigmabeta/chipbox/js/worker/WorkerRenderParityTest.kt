@@ -108,35 +108,55 @@ class WorkerRenderParityTest {
     fun randomisedTracks() = assertParity(*randomScripts())
 
     @Test
-    fun aFoundLoopChangesTheShownLengthAndIsSaved() {
+    fun aFoundLoopChangesTheShownLengthAndIsSaved() = searchTest {
         assertSearchParity(saves = 1, core = { SyntheticEmulator(SEARCH_RATE, loopSeconds = 4) }) { found ->
             val lengthMs = assertNotNull(found.playLengthMs)
-            assertEquals(46_000.0, lengthMs.toDouble(), 300.0)
+            assertEquals(14_000.0, lengthMs.toDouble(), 100.0)
             assertEquals<List<Long?>>(listOf(lengthMs), found.saved)
             assertNotNull(found.cacheFile)
         }
     }
 
     @Test
-    fun aGapBeforeTheLoopCountsTheSame() =
+    fun aGapBeforeTheLoopCountsTheSame() = searchTest {
         assertSearchParity(saves = 1, core = { SyntheticEmulator(SEARCH_RATE, loopSeconds = 4, silentSeconds = 10..13) }) {
             assertNotNull(it.saved.single())
         }
+    }
 
     @Test
-    fun aTrackThatEndsBeforeALoopIsFoundHasNone() =
-        assertSearchParity(saves = 1, core = { SyntheticEmulator(SEARCH_RATE, loopSeconds = 4, silentSeconds = 30..60) }) {
+    fun noLoopKeepsTheDefaultLength() = searchTest {
+        // One chunk size only: the detector has 5 minutes to go through each time.
+        val chunkSizes = listOf(WorkerRenderLauncher.CHUNK_FRAMES)
+        assertSearchParity(saves = 1, core = { SyntheticEmulator(SEARCH_RATE, loopSeconds = null) }, chunkSizes) {
             assertEquals(listOf(null), it.saved)
             assertEquals(DEFAULT_LENGTH_MS, it.playLengthMs)
         }
+    }
 
     @Test
-    fun aSearchingRenderThatFailsOrCrashesFailsTheSame() {
+    fun aSongThatEndsIsAsLongAsItIsWithALoopBeforeTheEndOrWithout() = searchTest {
+        val cores = mapOf(
+            30 to { SyntheticEmulator(SEARCH_RATE, loopSeconds = 4, silentSeconds = 30..300) },
+            100 to { SyntheticEmulator(SEARCH_RATE, loopSeconds = 4, silentSeconds = 100..300) },
+            101 to { SyntheticEmulator(SEARCH_RATE, loopSeconds = 4, heldSeconds = 101..300) },
+        )
+        for ((endSecond, core) in cores) {
+            assertSearchParity(saves = 1, core = core) {
+                val lengthMs = assertNotNull(it.playLengthMs)
+                assertEquals(endSecond * 1_000.0, lengthMs.toDouble(), 1.0)
+                assertEquals<List<Long?>>(listOf(lengthMs), it.saved)
+            }
+        }
+    }
+
+    @Test
+    fun aSearchingRenderThatFailsOrCrashesFailsTheSame() = searchTest {
         for (throwsAtEnd in listOf(false, true)) {
-            fun failingAt(second: Long): () -> Emulator = {
+            fun failingAt(second: Long, loopSeconds: Int): () -> Emulator = {
                 SyntheticEmulator(
                     rate = SEARCH_RATE,
-                    loopSeconds = 4,
+                    loopSeconds = loopSeconds,
                     endFrame = second * SEARCH_RATE + 300,
                     error = "core exploded",
                     throwsAtEnd = throwsAtEnd,
@@ -144,18 +164,19 @@ class WorkerRenderParityTest {
             }
             val message = if (throwsAtEnd) "Writer crash: core crashed" else "core exploded"
             // Before the answer the play lost audio it needed.
-            assertSearchParity(saves = 0, core = failingAt(30L)) {
+            assertSearchParity(saves = 0, core = failingAt(30L, loopSeconds = 4)) {
                 assertEquals(message, it.error)
                 assertNull(it.cacheFile)
             }
-            // After it, but short of the length found plus the fade: the play lost audio too.
-            assertSearchParity(saves = 0, core = failingAt(50L)) {
+            // After it, but short of the length found plus the fade, 2:08: the play lost audio too.
+            assertSearchParity(saves = 0, core = failingAt(125L, loopSeconds = 60)) {
                 assertEquals(message, it.error)
                 assertNull(it.cacheFile)
             }
-            // Past the end of what the file needs, nobody notices.
-            assertSearchParity(saves = 1, core = failingAt(60L)) {
+            // Past the end of what the file needs, nobody notices, though the loop was still held back.
+            assertSearchParity(saves = 1, core = failingAt(60L, loopSeconds = 4)) {
                 assertNull(it.error)
+                assertNotNull(it.saved.single())
                 assertNotNull(it.cacheFile)
             }
         }
@@ -268,34 +289,40 @@ class WorkerRenderParityTest {
      * Compares both renders of [core] with a loop search on, over a track with a made-up length, and gives
      * each outcome to [check]. [saves] is how many answers are saved.
      */
-    private fun assertSearchParity(saves: Int, core: () -> Emulator, check: (Outcome) -> Unit) =
-        runTest(timeout = TEST_TIMEOUT) {
-            withContext(Dispatchers.Default) {
-                val inProcess = playSearching(core(), launcher = null, saves = saves)
-                check(inProcess)
-                for (chunkFrames in CHUNK_SIZES) {
-                    val where = "chunkFrames=$chunkFrames"
-                    val scope = CoroutineScope(Dispatchers.Default + SupervisorJob())
-                    try {
-                        val emulator = core()
-                        val launcher = launcherOver(InMemoryWorker(scope, emulator), chunkFrames)
-                        val viaWorker = playSearching(emulator, launcher, saves)
-                        check(viaWorker)
-                        assertEquals(inProcess.error, viaWorker.error, "outcome, $where")
-                        assertEquals(inProcess.playLengthMs, viaWorker.playLengthMs, "shown length, $where")
-                        assertEquals(inProcess.saved, viaWorker.saved, "saved, $where")
-                        val hasSameLoudness = chunkFrames == RENDER_BUFFER_FRAMES
-                        assertContentEquals(
-                            inProcess.cacheFile?.comparable(hasSameLoudness),
-                            viaWorker.cacheFile?.comparable(hasSameLoudness),
-                            "cache file, $where",
-                        )
-                    } finally {
-                        scope.cancel()
-                    }
-                }
+    private suspend fun assertSearchParity(
+        saves: Int,
+        core: () -> Emulator,
+        chunkSizes: List<Int> = CHUNK_SIZES,
+        check: (Outcome) -> Unit,
+    ) {
+        val inProcess = playSearching(core(), launcher = null, saves = saves)
+        check(inProcess)
+        for (chunkFrames in chunkSizes) {
+            val where = "chunkFrames=$chunkFrames"
+            val scope = CoroutineScope(Dispatchers.Default + SupervisorJob())
+            try {
+                val emulator = core()
+                val launcher = launcherOver(InMemoryWorker(scope, emulator), chunkFrames)
+                val viaWorker = playSearching(emulator, launcher, saves)
+                check(viaWorker)
+                assertEquals(inProcess.error, viaWorker.error, "outcome, $where")
+                assertEquals(inProcess.playLengthMs, viaWorker.playLengthMs, "shown length, $where")
+                assertEquals(inProcess.saved, viaWorker.saved, "saved, $where")
+                val hasSameLoudness = chunkFrames == RENDER_BUFFER_FRAMES
+                assertContentEquals(
+                    inProcess.cacheFile?.comparable(hasSameLoudness),
+                    viaWorker.cacheFile?.comparable(hasSameLoudness),
+                    "cache file, $where",
+                )
+            } finally {
+                scope.cancel()
             }
         }
+    }
+
+    /** Runs [block] in real time, on the dispatcher the cache writer has on web. */
+    private fun searchTest(block: suspend () -> Unit) =
+        runTest(timeout = TEST_TIMEOUT) { withContext(Dispatchers.Default) { block() } }
 
     /** This cache file, with the header's two loudness fields blanked unless [withLoudness]. */
     private fun ByteArray.comparable(withLoudness: Boolean): ByteArray =

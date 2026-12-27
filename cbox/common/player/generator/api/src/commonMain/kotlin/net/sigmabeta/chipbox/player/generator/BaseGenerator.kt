@@ -304,8 +304,10 @@ abstract class BaseGenerator(
                         frameIndex = bufferStartFrame.toLong(),
                         data = generatedAudio,
                         // The source takes on another length only while its cursor is before the fade it had so
-                        // far and not past the new one. So what was sent with the old length ends before both
-                        // fades, except what a seek back has left in the queue, which that seek drains.
+                        // far. If the cursor is past the length that was found, this play gets a later one: the
+                        // end of the loop it is in, or the cursor itself when the song is over. So what was sent
+                        // with the old length ends before both fades, except what a seek back has left in the
+                        // queue, which that seek drains.
                         fadeStartMs = source.playLengthMs ?: track.trackLengthMs,
                         fadeLengthMs = track.fadeLengthMs,
                         // Live, not snapshotted: a render-ahead source's writer races well past

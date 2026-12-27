@@ -17,7 +17,7 @@ const val LOOP_DETECTOR_VERSION: Int = 1
 /** How much audio [LoopDetector] takes before it answers [LoopDetection.NoLoop]. */
 const val LOOP_SEARCH_LIMIT_SECONDS: Int = 300
 
-/** Verdict of [LoopDetector]: still searching, a detected loop, or no loop found in 5 minutes. */
+/** What a search for a song's length says: [LoopDetector]'s verdict, or [LengthSearch]'s, which adds [Ended]. */
 sealed interface LoopDetection {
     /** Not enough audio yet to decide. */
     data object Searching : LoopDetection
@@ -34,6 +34,9 @@ sealed interface LoopDetection {
 
     /** The full 5 minutes were searched without accepting a loop. */
     data object NoLoop : LoopDetection
+
+    /** The song ended by itself: its first [endFrame] frames, at least one, are all of it. */
+    data class Ended(val endFrame: Long) : LoopDetection
 }
 
 /**

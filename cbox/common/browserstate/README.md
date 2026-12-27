@@ -27,7 +27,7 @@ searches made in this browser, with the library wrapper that applies them.
 | `LoopSearchState.kt` | Payload: `LoopSearchEntry(trackId, trackNumber, titleHash, fileStamp, detectorVersion, detectedLengthMs?)`, one per track id, newest last. `normalized()` drops entries with a blank stamp or a meaningless value and keeps the newest `MAX_ENTRIES` (4,000). |
 | `StorageLoopSearchStore.kt` | The loop search results over the store: `save(track, …)`, which the web app's player calls through its `LoopSearchStore` (false when refused, by the entry's own rules or by storage), and `results()`, a flow of `LoopSearchResults`. |
 | `LoopSearchResults.kt` | The saved results indexed by track id. `applyTo(track / game / artist)` covers nested tracks and returns its argument when nothing changes. |
-| `LoopSearchedRepository.kt` | A `Repository` around the server's: every read that returns tracks has the results applied. It never writes them. Its flows stay open and emit again after a save, without a request, when it changed something in them. |
+| `LoopSearchedRepository.kt` | A `Repository` around the server's: every read that returns tracks has the results applied, and `getAllTrackIds` with a minimum length leaves out the ids whose saved length is shorter. It never writes them. Its flows stay open and emit again after a save, without a request, when it changed something in them. |
 | `PlayHistoryState.kt` | Payload: chronological `PlayHistoryEntry(trackId, gameId, artistIds, timeMs)` plays. `MAX_ENTRIES = 500`; `withPlay()` appends and `bounded()` keeps the newest plays by timestamp. |
 | `StoragePlaybackHistoryRepository.kt` | `PlaybackHistoryRepository` over the store: records plays, folds recently-played / most-played songs, games, and artists, and exposes played game ids. Field names match the old unversioned `WebPlay` array (v0). |
 | `PlaybackSessionState.kt` | Payload: at most one `SessionSnapshot` (queue, current track, position, shuffle, repeat). |
@@ -85,8 +85,8 @@ Every value is one JSON object at a stable key:
                 {"i":8,"n":4,"t":2076557,"s":"393344-1700000000000","v":1}] }
   ```
   What the loop search found for tracks whose length was made up: track id, track number, the
-  title's `hashCode`, file stamp, detector version, and the length in ms without the fade (absent: no
-  loop). An entry applies only to a server track with the same id, number, title **and** stamp, because a
+  title's `hashCode`, file stamp, detector version, and the length in ms without the fade (absent:
+  neither a loop nor an end). An entry applies only to a server track with the same id, number, title **and** stamp, because a
   rebuilt library hands out ids anew. The songs of one file share a stamp, and two single-song files can
   share both the number and the stamp, which is only a size and a time. That track must also still have a made-up length, last searched
   by the server with a detector no newer than the entry's. It then has the fields a library database has
