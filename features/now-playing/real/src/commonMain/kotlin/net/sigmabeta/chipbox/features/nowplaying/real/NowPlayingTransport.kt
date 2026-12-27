@@ -32,6 +32,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -66,8 +67,12 @@ private const val PROGRESS_TWEEN_MS = 1000
 /** How long a jump (seek, track change, pause) or a shrinking cache fill takes to settle. */
 private const val SHORT_TWEEN_MS = 300
 
-/** Largest forward step still treated as ordinary playback progress rather than a seek. */
-private const val ORDINARY_PROGRESS_MAX_STEP_MS = 1_500f
+/**
+ * Largest forward distance the bar may still trail its target and still be treated as ordinary
+ * playback progress rather than a seek: in steady playback the bar trails its target by up to
+ * about a second of tween plus the newly arrived second.
+ */
+private const val ORDINARY_PROGRESS_MAX_LAG_MS = 2_500f
 
 @Composable
 internal fun ColumnScope.TopBar(model: NowPlayingModel, actionSink: ActionSink) {
@@ -142,9 +147,12 @@ internal fun ColumnScope.ProgressSection(
     val target = progressTargetFor(model, drag, activePending)
     val playedFraction = remember { Animatable(target.targetFraction) }
     val cacheFraction = remember { Animatable(target.cacheFraction) }
-    val motion = remember { ProgressMotion(target.displayTargetMs, target.shownLengthMs) }
+    val motion = remember { ProgressMotion(target.shownLengthMs) }
     val sliderState = remember(target.maxValue) {
-        SliderState(target.displayTargetMs, trackRange = 0f..target.maxValue)
+        val shownValue = Snapshot.withoutReadObservation {
+            playedFraction.value * target.maxValue
+        }
+        SliderState(shownValue, trackRange = 0f..target.maxValue)
     }
 
     PlayedProgressAnimation(target, sliderState, playedFraction, motion, drag != null, model.isPlaying)
@@ -234,14 +242,13 @@ private fun PlayedProgressAnimation(
     ) {
         val previousWasDrag = motion.lastWasDrag
         val previousLengthMs = motion.lastLengthMs
-        val deltaMs = target.displayTargetMs - motion.lastTargetMs
+        val lagMs = (target.targetFraction - playedFraction.value) * target.maxValue
         val ordinaryProgress = isOrdinaryProgress(
             isPlaying = isPlaying,
             lengthMs = target.shownLengthMs,
             previousLengthMs = previousLengthMs,
-            deltaMs = deltaMs,
+            lagMs = lagMs,
         )
-        motion.lastTargetMs = target.displayTargetMs
         motion.lastLengthMs = target.shownLengthMs
         motion.lastWasDrag = dragging
 
@@ -277,10 +284,10 @@ private fun isOrdinaryProgress(
     isPlaying: Boolean,
     lengthMs: Long,
     previousLengthMs: Long,
-    deltaMs: Float,
+    lagMs: Float,
 ): Boolean {
     if (!isPlaying || lengthMs != previousLengthMs) return false
-    return deltaMs in 0f..ORDINARY_PROGRESS_MAX_STEP_MS
+    return lagMs in 0f..ORDINARY_PROGRESS_MAX_LAG_MS
 }
 
 private fun progressTween(ordinaryProgress: Boolean) = if (ordinaryProgress) {
@@ -348,9 +355,8 @@ private fun ProgressLabels(elapsedMs: Float, shownLengthMs: Long) {
     }
 }
 
-/** Remembers the last progress target shown, to tell ordinary progress from a jump or a drag. */
-private class ProgressMotion(targetMs: Float, lengthMs: Long) {
-    var lastTargetMs: Float = targetMs
+/** Remembers the length and drag state last shown, to tell ordinary progress from a jump. */
+private class ProgressMotion(lengthMs: Long) {
     var lastLengthMs: Long = lengthMs
     var lastWasDrag: Boolean = false
 }
