@@ -68,8 +68,9 @@ sealed interface RenderStep {
     /**
      * The render's loop search is over, with [detection] as its answer (never
      * [LoopDetection.Searching]). Only a render started with `searchForLoop` sends it, once: right
-     * after the chunk that decided it, or before [Finished] with [LoopDetection.NoLoop] when the track
-     * ended first. A render that fails first never sends it.
+     * after the chunk that decided it, or before [Finished] when the track ended first. A render that
+     * fails first sends it only if it had found a loop, or none, and was waiting to see whether the song
+     * ends by itself ([net.sigmabeta.chipbox.player.common.LengthSearch]); [Failed] is next then.
      */
     class LoopSearched(val detection: LoopDetection) : RenderStep
 

@@ -136,13 +136,17 @@ internal class WorkerChunkParityTest {
 
     @Test
     fun `a loop is found at the same frame`() {
-        val steps = assertSearchParity { SyntheticEmulator(SEARCH_RATE, loopSeconds = 4) }
+        val steps = assertSearchParity(lengthMs = 305_000L) { SyntheticEmulator(SEARCH_RATE, loopSeconds = 4) }
         assertIs<LoopDetection.Found>(steps.detection)
+        assertEquals(210.0 * SEARCH_RATE, steps.answeredAtFrame.toDouble(), 4_096.0, "held back for an ending")
+        assertTrue(steps.answeredAtFrame < steps.pcm.size / 2, "the render goes on after the answer")
     }
 
     @Test
     fun `a silent gap before the loop counts the same`() {
-        val steps = assertSearchParity { SyntheticEmulator(SEARCH_RATE, loopSeconds = 4, silentSeconds = 20..23) }
+        val steps = assertSearchParity(lengthMs = 305_000L) {
+            SyntheticEmulator(SEARCH_RATE, loopSeconds = 4, silentSeconds = 20..23)
+        }
         assertIs<LoopDetection.Found>(steps.detection)
     }
 
@@ -156,16 +160,34 @@ internal class WorkerChunkParityTest {
     }
 
     @Test
-    fun `a track that ends or falls silent before an answer has no loop`() {
-        val cores = listOf(
-            { SyntheticEmulator(SEARCH_RATE, loopSeconds = 4, endFrame = 30L * SEARCH_RATE + 17) },
-            { SyntheticEmulator(SEARCH_RATE, loopSeconds = 4, silentSeconds = 30..90) },
-        )
-        for (core in cores) {
-            val steps = assertSearchParity(core = core)
-            assertEquals(LoopDetection.NoLoop, steps.detection)
-            assertEquals(steps.pcm.size / 2, steps.answeredAtFrame)
+    fun `a track that ends or falls silent ends at the same frame with a loop before that or without`() {
+        for (endSecond in listOf(30, 100)) {
+            val cores = listOf(
+                { SyntheticEmulator(SEARCH_RATE, loopSeconds = 4, endFrame = endSecond.toLong() * SEARCH_RATE) },
+                { SyntheticEmulator(SEARCH_RATE, loopSeconds = 4, silentSeconds = endSecond..300) },
+            )
+            for (core in cores) {
+                val steps = assertSearchParity(lengthMs = 305_000L, core = core)
+                steps.assertEndedAt(endSecond)
+                assertEquals(steps.pcm.size / 2, steps.answeredAtFrame)
+            }
         }
+    }
+
+    @Test
+    fun `a track that holds its last level ends where that began, silent afterwards or not`() {
+        for (silent in listOf(IntRange.EMPTY, 103..300)) {
+            val steps = assertSearchParity(lengthMs = 305_000L) {
+                SyntheticEmulator(SEARCH_RATE, loopSeconds = 4, silentSeconds = silent, heldSeconds = 100..300)
+            }
+            steps.assertEndedAt(100)
+        }
+    }
+
+    private fun Transcript.assertEndedAt(second: Int) {
+        // The last samples of the music may be under the silence threshold.
+        val end = assertIs<LoopDetection.Ended>(detection)
+        assertEquals(second.toDouble() * SEARCH_RATE, end.endFrame.toDouble(), 2.0)
     }
 
     @Test
@@ -324,7 +346,7 @@ internal class WorkerChunkParityTest {
         } catch (failure: IllegalStateException) {
             if (!searchForLoop) throw failure
             crash = failure.message
-            listOfNotNull(chunked.takePendingAfterFailure())
+            chunked.takePendingAfterFailure()
         }
 
         override fun getDiagnostics(): String? = chunked.diagnostics

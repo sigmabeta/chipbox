@@ -161,7 +161,7 @@ class EmulatorWorkerProtocolTest {
     @Test
     fun aLoopSearchRoundTrips() {
         val found = LoopDetection.Found(loopStartSec = 0.0, loopLengthSec = 38.571, confirmSec = 90.86)
-        for (detection in listOf(found, LoopDetection.NoLoop)) {
+        for (detection in listOf(found, LoopDetection.NoLoop, LoopDetection.Ended(5_000_000_000L))) {
             val response = EmulatorWorkerResponse.RenderLoopSearched(13, render = 4, detection)
             assertEquals(response, roundTripResponse(response))
         }
@@ -193,12 +193,26 @@ class EmulatorWorkerProtocolTest {
                 "id" to 1,
                 "type" to "render-loop-searched",
                 "render" to 1,
-                "found" to true,
+                "result" to "loop",
                 "loopStartSec" to start,
                 "loopLengthSec" to length,
                 "confirmSec" to 90.0,
             )
             assertFailsWith<MalformedWorkerMessage>("$start $length") { EmulatorWorkerProtocol.decodeResponse(message) }
+        }
+    }
+
+    @Test
+    fun anEndNoLengthCanBeComputedFromOrAnUnknownResultIsRejected() {
+        for ((result, endFrame) in listOf("end" to 0, "end" to -1, "end" to 1.5, "end" to null, "?" to 1, null to 1)) {
+            val message = obj(
+                "id" to 1,
+                "type" to "render-loop-searched",
+                "render" to 1,
+                "result" to result,
+                "endFrame" to endFrame,
+            )
+            assertFailsWith<MalformedWorkerMessage>("$result $endFrame") { EmulatorWorkerProtocol.decodeResponse(message) }
         }
     }
 

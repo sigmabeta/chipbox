@@ -26,8 +26,8 @@ import org.khronos.webgl.Int8Array
  * window's worth of a track ahead of the cache. Between chunks (and every few buffers while
  * silence is held) the render yields, so credit and close messages are handled promptly.
  *
- * A render opened with `searchForLoop` also looks for the track's loop ([ChunkedRender]) and posts the
- * answer, which costs no credit.
+ * A render opened with `searchForLoop` also looks for the track's loop, or its end ([ChunkedRender]), and
+ * posts the answer, which costs no credit.
  *
  * [register], [ack] and [close] run synchronously in the message handler; [run] is a coroutine.
  */
@@ -179,20 +179,13 @@ class WorkerRenders(
                 } catch (@Suppress("TooGenericExceptionCaught") crash: Throwable) {
                     // What was committed before the failing buffer still reaches the cache, as it
                     // does in process; run() then reports the crash.
-                    chunked.takePendingAfterFailure()?.let(::postChunk)
+                    for (output in chunked.takePendingAfterFailure()) postOutput(output)
                     render.framesRendered = chunked.framesRendered
                     throw crash
                 }
                 for (output in outputs) {
-                    when (output) {
-                        is ChunkedRender.Output.Chunk -> send(output)
-
-                        is ChunkedRender.Output.LoopSearched -> post(
-                            EmulatorWorkerResponse.RenderLoopSearched(request.id, request.render, output.detection),
-                        )
-
-                        is ChunkedRender.Output.End -> post(endOf(output))
-                    }
+                    postOutput(output)
+                    if (output is ChunkedRender.Output.Chunk) awaitCredit()
                 }
                 buffersSinceYield++
                 if (buffersSinceYield >= YIELD_EVERY_BUFFERS) {
@@ -202,10 +195,17 @@ class WorkerRenders(
             }
         }
 
-        /** Posts a chunk, then waits for credit if the window is full. */
-        private suspend fun send(chunk: ChunkedRender.Output.Chunk) {
-            postChunk(chunk)
-            // Let credit and close messages in, then hold while the window is full.
+        private fun postOutput(output: ChunkedRender.Output) = when (output) {
+            is ChunkedRender.Output.Chunk -> postChunk(output)
+
+            is ChunkedRender.Output.LoopSearched ->
+                post(EmulatorWorkerResponse.RenderLoopSearched(request.id, request.render, output.detection))
+
+            is ChunkedRender.Output.End -> post(endOf(output))
+        }
+
+        /** Lets credit and close messages in, then waits while the window is full. */
+        private suspend fun awaitCredit() {
             yield()
             while (render.credit <= 0 && !render.closeRequested) render.awaitWake()
         }

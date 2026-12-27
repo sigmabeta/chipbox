@@ -59,7 +59,7 @@ so the page side uses the same definitions):
   frames and replies `rendered` with the PCM as a **transferred** `ArrayBuffer` and the sample
   rate. The staged files are removed afterwards.
 
-Worker renders (protocol version 5), identified by a page-chosen `render` number:
+Worker renders (protocol version 6), identified by a page-chosen `render` number:
 
 - `open-render` (`core`, `mainFile`, transferred `files`, track number and lengths, `chunkFrames`,
   `window`, `searchForLoop`) → stages the files, loads the track and replies `render-opened` (`sampleRate`), or
@@ -67,8 +67,8 @@ Worker renders (protocol version 5), identified by a page-chosen `render` number
   `RenderCommitGate` and posts committed PCM as `render-chunk` messages (a transferred `Int16Array`
   buffer, leading zero frames as a count, the gate's running loudness), at most `window` of them
   unacknowledged, then `render-end` (the gate's trim, or `error` with `crashed` for a throw, and the frames rendered).
-  With `searchForLoop` a `LoopDetector` gets the committed audio too, and its answer is one
-  `render-loop-searched` message, which costs no credit.
+  With `searchForLoop` a `LengthSearch` gets the committed audio too, and its answer (a loop, the
+  song's own end, or neither) is one `render-loop-searched` message, which costs no credit.
 - `render-ack` (`render`, `chunks`) returns credit; `close-render` stops the render, tears the
   track down and replies `render-closed`.
 

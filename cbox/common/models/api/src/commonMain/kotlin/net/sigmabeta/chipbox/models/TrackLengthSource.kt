@@ -17,7 +17,7 @@ enum class TrackLengthSource {
     /** Nothing gave a length, so the scanner used [DEFAULT_LENGTH_MS]. */
     DEFAULT,
 
-    /** Loop detection found it. */
+    /** A loop search found it: the song loops, or ends by itself. */
     DETECTED,
 
     ;

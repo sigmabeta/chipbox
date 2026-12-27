@@ -138,15 +138,25 @@ Off unless `RealPcmTrackSourceFactory` gets a `loopSearchStore`, as it does in e
 - A track with a made-up length (`Track.hasMadeUpLength`) that this detector version
   hasn't searched always misses the cache. Its render gets a budget of the detector's
   5 minutes, and the render (`InProcessCommittedRender`, or `ChunkedRender` in
-  the web app's emulator worker) feeds the committed audio to a `LoopDetector` and
-  sends one `RenderStep.LoopSearched`. A track that ends or falls silent first sends `NoLoop`.
+  the web app's emulator worker) feeds the committed audio to a `LengthSearch` and
+  sends one `RenderStep.LoopSearched`: a loop, no loop, or where the song ended by itself.
+- A loop is played twice, or three times when twice is under 45 s (`loopPlayLengthMs`). It
+  isn't answered before 3:30 of audio, because a song can repeat itself and still end.
+- A song that ends by itself, with or without a loop before that, is as long as it is. It
+  ends where the last sound does, to the frame (the length is rounded up to a whole
+  millisecond), before any trailing silence the last written buffer still has. A chip that holds
+  its last level for good never goes silent, so a level that hasn't moved for the silence
+  timeout ends the song too, where it began to be held. Only a search looks for that; other
+  tracks have a length of their own.
 - The file is sealed at the length found (2:30 for no loop) plus the fade, or where the
-  audio ends if that is earlier. The header holds that length and the loudness up to
-  the last chunk that ends by there.
+  audio ends if that is earlier; for a song that ends by itself exactly there, without a fade.
+  The header holds that length and the loudness up to the last chunk that ends by there. For a
+  song that ends by itself it is the chunk the end is in, whose remainder is silent.
 - The play that is open ends at the new length too, and reports it as `playLengthMs`,
   unless its cursor has passed that length or reached the planned one, where the fade
-  begins. Then it goes on as planned and the writer renders to the later of the two
-  ends. The cursor and the end are one value (`PlayWindow`), changed by compare-and-set,
+  begins. Past the new length it fades at the end of the loop it is in, if that is no later
+  than its planned end, and reports that. Otherwise it goes on as planned. The writer renders to
+  the later of the two ends. A play that is past the end of a song is over at once. The cursor and the end are one value (`PlayWindow`), changed by compare-and-set,
   and a read claims its frames before reading them, so the two can't cross.
 - The answer is saved only once the file is sealed, so a length the core can't render to
   is never stored. The save runs on its own and never holds up playback or the close. A
@@ -157,12 +167,14 @@ Off unless `RealPcmTrackSourceFactory` gets a `loopSearchStore`, as it does in e
   - The play lost audio: a playback error, as without a search. What counts is the
     planned end, or the play's own end if the answer moved it up.
   - Everything up to the sealed end was rendered: sealed and saved, as if the track had
-    ended there. With no answer yet this counts as no loop, at 2:30 plus the fade,
+    ended there. A loop that was held back until 3:30 is answered before the failure. With no
+    answer at all this counts as no loop, at 2:30 plus the fade,
     except on a `DETECTED` track, whose earlier length a failure must not withdraw.
   - Anything else: no error, no file, nothing saved. The play ends with what is written.
 - A write that fails (a full disk) never seals the file or saves anything. It is an error
   only if the play lost audio: when all that is missing before its end is a silent gap
-  that reaches it, the play ends with what is written.
+  that reaches it, the play ends with what is written. A loop that was still held back is lost with
+  it, as it is when the web app's worker dies.
 - Every other track hits only an entry whose header has the track's own length, since
   two copies of a song share a key but may not share a length.
 

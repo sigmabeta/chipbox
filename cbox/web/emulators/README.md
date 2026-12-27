@@ -59,7 +59,7 @@ files here changed no import in the app.
   names the URL and the likely packaging cause. In a worker, a loader that cannot be fetched (404,
   network, a non-JavaScript MIME type) is `SCRIPT_ERROR`; one that did not parse as JavaScript is
   `FACTORY_MISSING`.
-- **Worker protocol** (`worker/EmulatorWorkerProtocol.kt`, version 5): `EmulatorWorkerRequest`
+- **Worker protocol** (`worker/EmulatorWorkerProtocol.kt`, version 6): `EmulatorWorkerRequest`
   (`ping`, `load-core`, `list-extensions`, `render-probe`, `open-render`, `render-ack`,
   `close-render`) and `EmulatorWorkerResponse` (`pong`, `core-loaded`, `extensions`, `rendered`,
   `render-opened`, `render-chunk`, `render-loop-searched`, `render-end`, `render-closed`, `failed`,
@@ -80,7 +80,7 @@ files here changed no import in the app.
   bytes are transferred without a copy, the caller's main bytes are copied; the launcher takes
   tracks only in memory), and its `WorkerCommittedRender` hands each chunk to the cache writer
   and returns a credit. The launcher searches for loops (`searchesForLoops`): the page asks for it in
-  `open-render`, the detector runs in the worker, and its answer arrives as
+  `open-render`, the search runs in the worker, and its answer arrives as
   `RenderStep.LoopSearched`. Such a render reports a crash as `RenderStep.Failed` with the frames it
   rendered, as the in-process one does. The worker's `WorkerRenders` stages the files, runs `ChunkedRender` and
   posts chunks within the credit window; `WorkerCores` holds one emulator and one lock per core.
@@ -109,7 +109,7 @@ files here changed no import in the app.
   `WorkerRenderParityTest` plays scripted tracks through the production
   `RealPcmTrackSourceFactory` in process and through `WorkerRenderLauncher` over an in-memory worker
   running the real `WorkerRenders` (every message encoded, structured-cloned and decoded), and
-  compares the cache files and outcomes, also with a loop search on (found, not found, failed).
+  compares the cache files and outcomes, also with a loop search on (a loop, none, a song that ends by itself, a failure).
   `WorkerRendersLoopSearchTest` covers credit and close while searching. `WorkerRenderLauncherInMemoryTest` checks what
   `startInMemory` posts: the files and names, which buffers are transferred, and that nothing is
   staged on the page.

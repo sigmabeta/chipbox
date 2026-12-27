@@ -10,6 +10,7 @@ import net.sigmabeta.chipbox.player.common.LOOP_DETECTOR_VERSION
 import net.sigmabeta.chipbox.player.common.LOOP_SEARCH_LIMIT_SECONDS
 import net.sigmabeta.chipbox.player.common.LoopDetection
 import net.sigmabeta.chipbox.player.common.loopPlayLengthMs
+import net.sigmabeta.chipbox.player.common.nextLoopEndMs
 import net.sigmabeta.sage.logging.Hatchet
 
 /**
@@ -22,15 +23,16 @@ import net.sigmabeta.sage.logging.Hatchet
 fun interface LoopSearchStore {
     /**
      * Saves what detector version [detectorVersion] found: the length to play in milliseconds, without
-     * the fade, or null for no loop. [track] is the track as it was opened, so its `fileStamp` is the
-     * one from before the search. Called once the cache file is sealed at that length, so the render is
-     * known to reach it; a search that ends before then saves nothing. Returns false when the answer
-     * was refused. Refusals and exceptions are only logged; playback never waits for this call.
+     * the fade, or null when it found neither a loop nor an end. [track] is the track as it was opened, so
+     * its `fileStamp` is the one from before the search. Called once the cache file is sealed at that
+     * length, so the render is known to reach it; a search that ends before then saves nothing. Returns
+     * false when the answer was refused. Refusals and exceptions are only logged; playback never waits for
+     * this call.
      */
     suspend fun save(track: Track, detectorVersion: Int, detectedLengthMs: Long?): Boolean
 }
 
-/** Whether rendering this track should also search for its loop: made-up length, not yet searched. */
+/** Whether rendering this track should also search for its length: made-up length, not yet searched. */
 internal val Track.needsLoopSearch: Boolean
     get() = hasMadeUpLength && loopDetectorVersion < LOOP_DETECTOR_VERSION
 
@@ -101,8 +103,11 @@ internal class LoopSearch(
     var writeUntilFrame: Long = Long.MAX_VALUE
         private set
 
-    /** What to save once the file is sealed: the length found, or null for no loop. */
+    /** What to save once the file is sealed: the length found, or null for neither a loop nor an end. */
     private var detectedMs: Long? = null
+
+    /** The song ends by itself at [sealFrame], so that whatever was rendered after that is silent. */
+    private var endsAtSeal = false
 
     /**
      * Whether [frames] are all that a play ending at [playEndFrame] can't do without: its audio up to
@@ -130,27 +135,61 @@ internal class LoopSearch(
      * result.
      */
     fun answer(detection: LoopDetection, window: ((PlayWindow) -> PlayWindow) -> PlayWindow) {
-        detectedMs = (detection as? LoopDetection.Found)
-            ?.let { loopPlayLengthMs(it.loopStartSec, it.loopLengthSec) }
+        detectedMs = when (detection) {
+            is LoopDetection.Found -> loopPlayLengthMs(detection.loopStartSec, detection.loopLengthSec)
+            is LoopDetection.Ended -> msUntil(detection.endFrame)
+            LoopDetection.NoLoop, LoopDetection.Searching -> null
+        }
         val lengthMs = detectedMs ?: DEFAULT_LENGTH_MS
         finalLengthMs = lengthMs
-        sealFrame = framesAt(lengthMs + track.fadeLengthMs)
-        val play = window { it.endingAt(lengthMs) }
-        writeUntilFrame = maxOf(sealFrame, play.endFrame)
-        val applied = if (play.lengthMs == null) "from the next play" else "from this play"
-        hatchet.i("Loop search of ${track.title}: $detection; $lengthMs ms $applied.")
+        val play = if (detection is LoopDetection.Ended) {
+            endsAtSeal = true
+            sealFrame = detection.endFrame
+            // Also when the cursor is past that: there is only silence left to render.
+            writeUntilFrame = sealFrame
+            window { it.endingWithSong() }
+        } else {
+            sealFrame = framesAt(lengthMs + track.fadeLengthMs)
+            window { it.endingWithFade(lengthMs, detection as? LoopDetection.Found) }
+                .also { writeUntilFrame = maxOf(sealFrame, it.endFrame) }
+        }
+        val playLength = play.lengthMs?.let { "$it ms" } ?: "as planned"
+        hatchet.i("Loop search of ${track.title}: $detection; $lengthMs ms, this play $playLength.")
     }
 
     /**
-     * This play ending at the answer's length, or unchanged when it is too late for that: the cursor
-     * has passed the new length, or has reached the planned one, where the fade begins.
+     * This play fading out after [lengthMs], or if its cursor has passed that, at the end of the next whole
+     * [loop]. Unchanged when it is too late for that as well: that end is past the planned one, or the
+     * cursor has reached the planned length, where the fade begins.
      */
-    private fun PlayWindow.endingAt(lengthMs: Long): PlayWindow =
-        if (cursor <= framesAt(lengthMs) && cursor < plannedFrames) {
-            copy(endFrame = sealFrame, lengthMs = lengthMs)
-        } else {
-            this
+    private fun PlayWindow.endingWithFade(lengthMs: Long, loop: LoopDetection.Found?): PlayWindow {
+        val isInTime = cursor <= framesAt(lengthMs)
+        return when {
+            cursor >= plannedFrames -> this
+            isInTime -> copy(endFrame = sealFrame, lengthMs = lengthMs)
+            loop == null -> this
+            else -> endingWithLoop(loop)
         }
+    }
+
+    private fun PlayWindow.endingWithLoop(loop: LoopDetection.Found): PlayWindow {
+        val loopEndMs = nextLoopEndMs(loop.loopStartSec, loop.loopLengthSec, positionMs = msUntil(cursor))
+        val end = framesAt(loopEndMs + track.fadeLengthMs)
+        return if (end > plannedEndFrame) this else copy(endFrame = end, lengthMs = loopEndMs)
+    }
+
+    /**
+     * This play ending where the song does, without a fade, or at the cursor if that is past it already.
+     * Once the planned fade has begun it goes on, and the length stays the planned one.
+     */
+    private fun PlayWindow.endingWithSong(): PlayWindow {
+        val songEnd = maxOf(sealFrame, cursor)
+        return if (cursor >= plannedFrames) {
+            copy(endFrame = minOf(plannedEndFrame, songEnd))
+        } else {
+            copy(endFrame = songEnd, lengthMs = msUntil(songEnd))
+        }
+    }
 
     /** Saves the answer on its own, without waiting. Call only once the file is sealed. */
     fun save() {
@@ -166,13 +205,21 @@ internal class LoopSearch(
         marks += LoudnessMark(endFrame, loudnessLufs, truePeakDbtp)
     }
 
-    /** Loudness and true peak of the audio that ends at or before [frame]. */
+    /**
+     * Loudness and true peak of the audio that ends at or before [frame]. For a song that ends by itself
+     * they include the silence after it in the same chunk, which counts for nothing: a song shorter than
+     * a chunk would have no loudness otherwise.
+     */
     fun loudnessAt(frame: Long): Pair<Double, Double> {
-        val mark = marks.lastOrNull { it.endFrame <= frame }
+        val songEnd = if (endsAtSeal) marks.firstOrNull { it.endFrame >= frame } else null
+        val mark = songEnd ?: marks.lastOrNull { it.endFrame <= frame }
         return (mark?.loudnessLufs ?: Double.NaN) to (mark?.truePeakDbtp ?: Double.NEGATIVE_INFINITY)
     }
 
     private fun framesAt(ms: Long): Long = ms * sampleRate / MILLIS_PER_SECOND
+
+    /** The first whole millisecond by which [frame] frames have played. */
+    private fun msUntil(frame: Long): Long = (frame * MILLIS_PER_SECOND + sampleRate - 1) / sampleRate
 }
 
 private const val MILLIS_PER_SECOND = 1_000L

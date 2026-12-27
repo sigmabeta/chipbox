@@ -206,9 +206,11 @@ only appends. Both apply the same commit rule, `RenderCommitGate` (silence end
 and loudness), per 4096-frame buffer, so they write identical files.
 
 **Loop search** (on where the app supplies a `LoopSearchStore`, as all of them do). A track whose length was made up is rendered past it, for up to 5 minutes, while a
-`LoopDetector` beside the gate looks for its loop, in the emulator worker on web. The answer travels as a
+`LengthSearch` beside the gate looks for its loop, in the emulator worker on web. A loop waits until
+3:30 of audio, and a song that ends by itself before that (it falls silent, the core stops, or its level stops
+moving) gets its real end as its length, without a fade. The answer travels as a
 `RenderStep.LoopSearched`; `CachingPcmSource` seals the file at the length found, and ends the open
-play there too when its cursor is still early enough, reporting the length as
+play there too when its cursor is still early enough, or else with the loop it is in, reporting the length as
 `PcmTrackSource.playLengthMs`. The answer is saved only once the file is sealed. A render that fails
 after everything the play needed isn't a playback error: the file is sealed if its whole length was
 rendered, and otherwise dropped with nothing saved. The rules are in
@@ -306,7 +308,8 @@ end, without the fade, goes on in the next track, as does one into silence that 
 the length is still the same then. A session's saved position counts as reached, and starts the track over
 whenever that is over there. A seek made before the track was shown never does.
 
-An answer that comes too late for the play counts from the next one.
+A play that is past the new length when the answer comes takes on the end of the loop it is in instead. If
+that is too late as well, the answer counts from the next play.
 
 Whoever compares two emissions of `metadataState()` to skip repeats must compare the length as well as the id
 (`MprisMediaControls`, `WebMediaSession`). Now playing and playlist detail keep the tracks they have read, and

@@ -46,11 +46,11 @@ import okio.FileSystem
  *
  * ### Loop search
  * With a [loopSearchStore] the render was given a longer budget than [track]'s length and sends a
- * [RenderStep.LoopSearched] when it knows the track's loop. Until then this play is planned to end
- * where [track] says. The answer decides where the file is sealed, and also ends this play there if
- * its cursor is still early enough ([LoopSearch]); if not, the play goes on as planned and the writer
- * renders to the later of the two ends. [window] is what the reader and that decision share. Frames
- * past the sealed end are cut off in [close].
+ * [RenderStep.LoopSearched] when it knows the track's loop, or where the song ends by itself. Until then
+ * this play is planned to end where [track] says. The answer decides where the file is sealed, and also
+ * ends this play there if its cursor is still early enough. If not, the play ends with the loop it is in,
+ * or goes on as planned ([LoopSearch]), and the writer renders to the later of the two ends. [window] is
+ * what the reader and that decision share. Frames past the sealed end are cut off in [close].
  *
  * The answer is saved only once the file is sealed: a length the core can't render to must never be
  * stored. A render that fails is an error only if this play lost audio it needed; otherwise the file is

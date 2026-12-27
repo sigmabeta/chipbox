@@ -1,7 +1,7 @@
 package net.sigmabeta.chipbox.player.emulators
 
+import net.sigmabeta.chipbox.player.common.LengthSearch
 import net.sigmabeta.chipbox.player.common.LoopDetection
-import net.sigmabeta.chipbox.player.common.LoopDetector
 import net.sigmabeta.chipbox.player.common.NO_AUDIO_ERROR_MESSAGE
 import net.sigmabeta.chipbox.player.common.RenderCommit
 import net.sigmabeta.chipbox.player.common.RenderCommitGate
@@ -27,11 +27,11 @@ import net.sigmabeta.chipbox.player.common.renderStopError
  * A chunk starts with the held zero frames that precede it ([Output.Chunk.zeroFramesBefore]), so a
  * gap ends any partial chunk before it. A chunk is sent as soon as another buffer might not fit.
  *
- * With [searchForLoop] the committed audio, held zero frames first, also feeds a [LoopDetector], as the
+ * With [searchForLoop] the committed audio, held zero frames first, also feeds a [LengthSearch], as the
  * in-process render does. Its answer goes out once, as an [Output.LoopSearched]: right after the audio
- * that decided it, which closes the pending chunk early, or as no loop before a clean [Output.End]. A
- * render that fails first never sends it. A core that reports no sample rate isn't searched. A long
- * held gap is fed to the detector over several [step]s that render nothing, because a caller can only
+ * that decided it, which closes the pending chunk early, or before the [Output.End]. A render that fails
+ * sends one only if the search was holding it back. A core that reports no sample rate isn't searched. A
+ * long held gap is searched over several [step]s that render nothing, because a caller can only
  * yield between steps and the detector would take most of a second for all of it.
  */
 class ChunkedRender(private val emulator: Emulator, chunkFrames: Int, searchForLoop: Boolean = false) {
@@ -69,12 +69,12 @@ class ChunkedRender(private val emulator: Emulator, chunkFrames: Int, searchForL
     private var pendingZeros = 0L
     private var hasCommittedAudio = false
 
-    // Holds over 3 MB, so it is dropped as soon as it has answered.
-    private var detector = emulator.getSampleRateInternal()
+    /** Null once it has answered. */
+    private var search = emulator.getSampleRateInternal()
         .takeIf { searchForLoop && it > 0 }
-        ?.let(::LoopDetector)
+        ?.let(::LengthSearch)
 
-    /** The buffer in [scratch], while the detector hasn't taken all of the gap before it. */
+    /** The buffer in [scratch], while the search hasn't taken all of the gap before it. */
     private var awaitingGap: RenderCommit.Commit? = null
     private var gapFramesToSearch = 0L
 
@@ -116,7 +116,7 @@ class ChunkedRender(private val emulator: Emulator, chunkFrames: Int, searchForL
 
             is RenderCommit.Commit -> {
                 hasCommittedAudio = true
-                gapFramesToSearch = if (detector == null) 0L else commit.zeroFramesBefore
+                gapFramesToSearch = if (search == null) 0L else commit.zeroFramesBefore
                 searchGap(commit)
             }
         }
@@ -124,31 +124,36 @@ class ChunkedRender(private val emulator: Emulator, chunkFrames: Int, searchForL
 
     /**
      * After [step] threw (the core failed inside a buffer): the frames committed before that
-     * buffer as a last chunk, or null when there are none. Ends the render. The in-process writer
-     * has appended those buffers by the time its core throws, so the worker sends this before
-     * reporting the crash, and playback reaches the same point.
+     * buffer as a last chunk, if there are any, and then the answer the search was holding back, if it
+     * was. Ends the render. The in-process writer has appended those buffers by the time its core throws,
+     * so the worker sends this before reporting the crash, and playback reaches the same point.
      */
-    fun takePendingAfterFailure(): Output.Chunk? {
+    fun takePendingAfterFailure(): List<Output> {
         ended = true
-        return takePending()
+        return listOfNotNull(takePending(), search?.onFailed()?.let(::takeAnswer))
     }
 
-    /** Feeds the detector up to a buffer's worth of the gap before [commit], and commits it after the last. */
+    /** Feeds the search up to a buffer's worth of the gap before [commit], and commits it after the last. */
     private fun searchGap(commit: RenderCommit.Commit): List<Output> {
         val frames = minOf(gapFramesToSearch, RENDER_BUFFER_FRAMES.toLong())
-        detector?.onSilentFrames(frames.toInt())
+        val _ = search?.onSilentFrames(frames.toInt())
         gapFramesToSearch -= frames
         awaitingGap = commit.takeIf { gapFramesToSearch > 0L }
         return if (awaitingGap == null) commitAndSearch(commit) else emptyList()
     }
 
-    /** Commits the buffer in [scratch] and feeds it to the detector, which has taken the gap before it. */
+    /** Commits the buffer in [scratch] and feeds it to the search, which has taken the gap before it. */
     private fun commitAndSearch(commit: RenderCommit.Commit): List<Output> {
         val committed = commit(commit)
-        val detection = detector?.onBuffer(scratch, commit.frames) ?: LoopDetection.Searching
-        if (detection == LoopDetection.Searching) return committed
-        detector = null
-        return committed + listOfNotNull(takePending(), Output.LoopSearched(detection))
+        val answer = search?.onBuffer(scratch, commit.frames)?.let(::takeAnswer) ?: return committed
+        return committed + listOfNotNull(takePending(), answer)
+    }
+
+    /** The output for [detection], which ends the search, or null while it goes on. */
+    private fun takeAnswer(detection: LoopDetection): Output.LoopSearched? {
+        if (detection == LoopDetection.Searching) return null
+        search = null
+        return Output.LoopSearched(detection)
     }
 
     private fun commit(commit: RenderCommit.Commit): List<Output> {
@@ -176,9 +181,9 @@ class ChunkedRender(private val emulator: Emulator, chunkFrames: Int, searchForL
 
     private fun finish(trimmed: RenderCommit.Ended?, error: String? = null): List<Output> {
         val last = takePending()
-        val unanswered = if (error == null && detector != null) Output.LoopSearched(LoopDetection.NoLoop) else null
-        detector = null
+        val detection = if (error == null) search?.onFinished() else search?.onFailed()
         ended = true
-        return listOfNotNull(last, unanswered, Output.End(error, gate.loudnessLufs, gate.truePeakDbtp, trimmed))
+        val answer = detection?.let(::takeAnswer)
+        return listOfNotNull(last, answer, Output.End(error, gate.loudnessLufs, gate.truePeakDbtp, trimmed))
     }
 }

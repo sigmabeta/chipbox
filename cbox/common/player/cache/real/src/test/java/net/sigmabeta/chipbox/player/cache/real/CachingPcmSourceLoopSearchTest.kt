@@ -120,21 +120,55 @@ internal class CachingPcmSourceLoopSearchTest {
     }
 
     @Test
-    fun `a play already past the new length goes on as planned while the file ends at it`() = runTest {
+    fun `a play already past the new length ends with the loop it is in while the file ends at the length`() = runTest {
         val source = newSource()
         render.audio(untilSecond = 60)
         source.readTo(46 * RATE + 1)
 
         render.send(RenderStep.LoopSearched(LOOP_OF_46_S))
 
-        assertNull(source.playLengthMs)
+        assertEquals(68_000L, source.playLengthMs, "2 s of intro and three loops")
         assertEquals(0, completed, "this play still needs the rest")
         assertEquals(emptyList(), saves, "nothing is saved before the file is sealed")
-        render.audio(untilSecond = 156)
+        render.audio(untilSecond = 74)
         assertEquals(1, completed)
         assertEquals(46_000L, saves.single().third)
-        assertEquals(156 * RATE, source.cachedFrames)
-        assertEquals(156 * RATE, source.readToEnd())
+        assertEquals(74 * RATE, source.cachedFrames)
+        assertEquals(74 * RATE, source.readToEnd())
+        assertTrue(source.isOver)
+        source.close()
+        assertSealed(frames = 52 * RATE, lengthMs = 46_000L)
+    }
+
+    @Test
+    fun `a play exactly at the end of a loop fades there`() = runTest {
+        for ((cursor, lengthMs) in listOf(90 * RATE to 90_000L, 90 * RATE + 1 to 112_000L, 134 * RATE to 134_000L)) {
+            val render = ScriptedRender()
+            val source = newSource(render = render)
+            render.audio(untilSecond = 140)
+            source.seek(cursor)
+
+            render.send(RenderStep.LoopSearched(LOOP_OF_46_S))
+
+            assertEquals(lengthMs, source.playLengthMs)
+            assertEquals((lengthMs / 1_000 + 6) * RATE, source.readToEnd(from = cursor))
+            source.close()
+            assertSealed(frames = 52 * RATE, lengthMs = 46_000L)
+        }
+    }
+
+    @Test
+    fun `a play whose loop would end past the planned end goes on as planned`() = runTest {
+        val source = newSource()
+        render.audio(untilSecond = 140)
+        source.seek(134 * RATE + 1)
+
+        render.send(RenderStep.LoopSearched(LOOP_OF_46_S))
+
+        assertNull(source.playLengthMs, "the next loop ends at 156 s, where the planned fade does")
+        render.audio(untilSecond = 156)
+        assertEquals(1, completed)
+        assertEquals(156 * RATE, source.readToEnd(from = 134 * RATE + 1))
         source.close()
         assertSealed(frames = 52 * RATE, lengthMs = 46_000L)
     }
@@ -166,10 +200,10 @@ internal class CachingPcmSourceLoopSearchTest {
 
         render.send(RenderStep.LoopSearched(LOOP_OF_46_S))
 
-        assertNull(source.playLengthMs)
+        assertEquals(112_000L, source.playLengthMs)
         assertTrue(source.awaitingRender)
-        render.audio(untilSecond = 156)
-        assertEquals(156 * RATE, source.readToEnd(from = 100 * RATE))
+        render.audio(untilSecond = 118)
+        assertEquals(118 * RATE, source.readToEnd(from = 100 * RATE))
         source.close()
     }
 
@@ -185,11 +219,87 @@ internal class CachingPcmSourceLoopSearchTest {
         assertEquals(4 * RATE.toInt(), source.readFrames(ShortArray(8 * RATE.toInt())))
 
         assertNull(hooked.beforeRead, "the answer must have arrived during the read")
-        assertNull(source.playLengthMs, "49 s were handed out, so the play can't end at 46 s")
-        render.audio(untilSecond = 156)
+        assertEquals(68_000L, source.playLengthMs, "49 s were handed out, so the play can't end at 46 s")
+        render.audio(untilSecond = 74)
         assertEquals(46_000L, saves.single().third)
-        assertEquals(156 * RATE, source.readToEnd(from = 49 * RATE))
+        assertEquals(74 * RATE, source.readToEnd(from = 49 * RATE))
         source.close()
+    }
+
+    // ---- a song that ends by itself ----
+
+    @Test
+    fun `a song that ends before the plan ends the play and the file there`() = runTest {
+        val source = newSource()
+        render.audio(untilSecond = 108)
+        source.readTo(10 * RATE)
+
+        render.send(RenderStep.LoopSearched(LoopDetection.Ended(102 * RATE + 1)))
+
+        assertEquals(1, completed, "the 5 s of held level after it are written, and nothing else is needed")
+        assertEquals(102_001L, source.playLengthMs)
+        assertEquals(102 * RATE + 1, source.cachedFrames)
+        assertEquals(102 * RATE + 1, source.readToEnd(), "no fade")
+        assertTrue(source.isOver)
+        assertEquals(102_001L, saves.single().third)
+        source.close()
+        assertSealed(frames = 102 * RATE + 1, lengthMs = 102_001L, loudness = 102.0)
+    }
+
+    @Test
+    fun `a song that ends after the plan makes the play longer`() = runTest {
+        val source = newSource()
+        render.audio(untilSecond = 194)
+        source.readTo(149 * RATE)
+        render.send(RenderStep.LoopSearched(LoopDetection.Ended(194 * RATE)))
+        render.send(finished(second = 193))
+
+        assertEquals(194_000L, source.playLengthMs)
+        assertEquals(194 * RATE, source.readToEnd())
+        assertTrue(source.isOver)
+        source.close()
+        assertSealed(frames = 194 * RATE, lengthMs = 194_000L)
+    }
+
+    @Test
+    fun `a play whose planned fade has begun goes on when the song's end comes, but not past that`() = runTest {
+        for ((songEnd, playEnd) in listOf(194 to 156, 154 to 154)) {
+            saves.clear()
+            val render = ScriptedRender()
+            val source = newSource(render = render)
+            render.audio(untilSecond = songEnd)
+            source.seek(152 * RATE)
+            render.send(RenderStep.LoopSearched(LoopDetection.Ended(songEnd * RATE)))
+
+            assertNull(source.playLengthMs)
+            assertEquals(playEnd * RATE, source.readToEnd(from = 152 * RATE))
+            assertTrue(source.isOver)
+            assertEquals(songEnd * 1_000L, saves.single().third)
+            source.close()
+            assertSealed(frames = songEnd * RATE, lengthMs = songEnd * 1_000L)
+        }
+    }
+
+    @Test
+    fun `a play that is past the song's end is over at once`() = runTest {
+        // Read into the held level, or sought to where nothing is rendered yet.
+        for (cursor in listOf(105 * RATE, 120 * RATE)) {
+            saves.clear()
+            val render = ScriptedRender()
+            val source = newSource(render = render)
+            render.audio(untilSecond = 107)
+            source.seek(cursor)
+            assertFalse(source.isOver)
+
+            render.send(RenderStep.LoopSearched(LoopDetection.Ended(102 * RATE)))
+
+            assertTrue(source.isOver)
+            assertFalse(source.awaitingRender)
+            assertEquals(cursor * 1_000 / RATE, source.playLengthMs, "what this play does")
+            assertEquals(102_000L, saves.single().third, "what the next one will")
+            source.close()
+            assertSealed(frames = 102 * RATE, lengthMs = 102_000L)
+        }
     }
 
     // ---- no loop, and silence ----
@@ -213,7 +323,7 @@ internal class CachingPcmSourceLoopSearchTest {
     }
 
     @Test
-    fun `a track that falls silent before the default length ends where its audio does`() = runTest {
+    fun `no loop in a render that ends before the default length ends the file where the audio does`() = runTest {
         val source = newSource()
         render.audio(untilSecond = 100)
         render.send(RenderStep.LoopSearched(LoopDetection.NoLoop))
@@ -226,18 +336,6 @@ internal class CachingPcmSourceLoopSearchTest {
         assertNull(saves.single().third)
         source.close()
         assertSealed(frames = 100 * RATE, lengthMs = DEFAULT_LENGTH_MS)
-    }
-
-    @Test
-    fun `a track that falls silent after the default length ends at the default`() = runTest {
-        val source = newSource()
-        render.audio(untilSecond = 200)
-        render.send(RenderStep.LoopSearched(LoopDetection.NoLoop))
-
-        assertEquals(1, completed)
-        assertEquals(156 * RATE, source.readToEnd())
-        source.close()
-        assertSealed(frames = 156 * RATE, lengthMs = DEFAULT_LENGTH_MS)
     }
 
     @Test
@@ -342,6 +440,22 @@ internal class CachingPcmSourceLoopSearchTest {
     }
 
     @Test
+    fun `a failure right after a loop that was held back doesn't lose the loop`() = runTest {
+        val source = newSource()
+        render.audio(untilSecond = 120)
+        source.readTo(10 * RATE)
+        render.send(RenderStep.LoopSearched(LOOP_OF_46_S))
+        render.send(RenderStep.Failed("core exploded", framesRendered = 120 * RATE))
+
+        assertNull(source.getLastError())
+        assertEquals(46_000L, source.playLengthMs)
+        assertEquals(46_000L, saves.single().third)
+        assertEquals(52 * RATE, source.readToEnd())
+        source.close()
+        assertSealed(frames = 52 * RATE, lengthMs = 46_000L)
+    }
+
+    @Test
     fun `a core that fails before the length just found keeps the track playable`() = runTest {
         // Saving the 162 s would make every later play ask this core for audio it can't render.
         val source = newSource()
@@ -365,12 +479,12 @@ internal class CachingPcmSourceLoopSearchTest {
         render.audio(untilSecond = 60)
         source.readTo(50 * RATE)
         render.send(RenderStep.LoopSearched(LOOP_OF_46_S))
-        assertNull(source.playLengthMs)
-        render.audio(untilSecond = 153)
+        assertEquals(68_000L, source.playLengthMs)
+        render.audio(untilSecond = 71)
         // 4 s of silence were rendered but never committed.
-        render.send(RenderStep.Failed("core exploded", framesRendered = 157 * RATE))
+        render.send(RenderStep.Failed("core exploded", framesRendered = 75 * RATE))
 
-        assertEquals(153 * RATE, source.readToEnd())
+        assertEquals(71 * RATE, source.readToEnd())
         assertNull(source.getLastError())
         assertEquals(46_000L, saves.single().third)
         source.close()
@@ -624,7 +738,7 @@ internal class CachingPcmSourceLoopSearchTest {
         return read
     }
 
-    private fun assertSealed(frames: Long, lengthMs: Long) {
+    private fun assertSealed(frames: Long, lengthMs: Long, loudness: Double = (frames / RATE - 1).toDouble()) {
         val path = cacheDir / key.filename()
         assertEquals(listOf(path), FileSystem.SYSTEM.list(cacheDir))
         assertEquals(
@@ -634,8 +748,8 @@ internal class CachingPcmSourceLoopSearchTest {
         val header = assertNotNull(PcmCacheFile.readHeader(FileSystem.SYSTEM, path))
         assertEquals(frames, header.frameCount)
         assertEquals(lengthMs, header.trackLengthMs)
-        assertEquals((frames / RATE - 1).toDouble(), header.integratedLufs)
-        assertEquals((frames / RATE - 1).toDouble(), header.truePeakDbtp)
+        assertEquals(loudness, header.integratedLufs)
+        assertEquals(loudness, header.truePeakDbtp)
     }
 
     private fun finished(second: Int) = RenderStep.Finished(second.toDouble(), second.toDouble())
@@ -714,8 +828,8 @@ internal class CachingPcmSourceLoopSearchTest {
         const val RATE = 1_000L
         const val READ_FRAMES = 700L
 
-        /** 2 s of intro and a 4 s loop: 11 repeats reach 45 s. */
-        val LOOP_OF_46_S = LoopDetection.Found(loopStartSec = 2.0, loopLengthSec = 4.0, confirmSec = 52.0)
+        /** 2 s of intro and a 22 s loop, played twice. */
+        val LOOP_OF_46_S = LoopDetection.Found(loopStartSec = 2.0, loopLengthSec = 22.0, confirmSec = 69.0)
 
         /** 2 s of intro and an 80 s loop, played twice. */
         val LOOP_OF_162_S = LoopDetection.Found(loopStartSec = 2.0, loopLengthSec = 80.0, confirmSec = 163.0)

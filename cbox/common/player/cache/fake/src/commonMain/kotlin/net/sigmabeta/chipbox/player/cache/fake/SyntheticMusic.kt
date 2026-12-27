@@ -36,13 +36,15 @@ class SyntheticMusic(private val rate: Int, private val loopSeconds: Int?) {
 
 /**
  * An [Emulator] that plays [SyntheticMusic] for as long as it is asked to, for tests that search for a
- * loop: silent during the seconds in [silentSeconds], and over at frame [endFrame]. There it stops, fails
- * with [error], or with [throwsAtEnd] throws.
+ * loop: silent during the seconds in [silentSeconds], at the constant level [HELD_LEVEL] during those in
+ * [heldSeconds], and over at frame [endFrame]. There it stops, fails with [error], or with [throwsAtEnd]
+ * throws.
  */
 class SyntheticEmulator(
     private val rate: Int,
     loopSeconds: Int?,
     private val silentSeconds: IntRange = IntRange.EMPTY,
+    private val heldSeconds: IntRange = IntRange.EMPTY,
     private val endFrame: Long = Long.MAX_VALUE,
     private val error: String? = null,
     private val throwsAtEnd: Boolean = false,
@@ -74,11 +76,20 @@ class SyntheticEmulator(
             lastError = error
         }
         for (i in 0 until frames) {
-            val sample = if ((frame / rate).toInt() in silentSeconds) 0 else music.sampleAt(frame)
+            val sample = when ((frame / rate).toInt()) {
+                in silentSeconds -> 0
+                in heldSeconds -> HELD_LEVEL
+                else -> music.sampleAt(frame)
+            }
             buffer[i * 2] = sample
             buffer[i * 2 + 1] = sample
             frame++
         }
         return frames
+    }
+
+    companion object {
+        /** Too loud to be digital silence. */
+        const val HELD_LEVEL: Short = 125
     }
 }

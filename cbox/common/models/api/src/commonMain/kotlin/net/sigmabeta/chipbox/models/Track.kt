@@ -30,7 +30,7 @@ data class Track(
     val artistJp: String? = null,
     val lengthSource: TrackLengthSource = TrackLengthSource.UNKNOWN,
     // The loop detector version that last searched this track, 0 if none has. With a DEFAULT
-    // [lengthSource], a non-zero value means that version searched it and found no loop.
+    // [lengthSource], a non-zero value means that version found no loop and no end.
     val loopDetectorVersion: Int = 0,
     // Size and modified time of the track's own files, "" if not recorded. It is opaque: compare it to
     // tell whether a loop search's result still belongs to the file.

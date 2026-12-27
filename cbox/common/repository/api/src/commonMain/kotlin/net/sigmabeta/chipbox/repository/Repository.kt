@@ -181,9 +181,9 @@ interface Repository {
 
     /**
      * Save what loop detector version [detectorVersion] found for one track: [detectedLengthMs], or
-     * null when it found no loop. Both must be positive.
+     * null when it found neither a loop nor an end. Both must be positive.
      *
-     * The stored result is always that version's own. No loop on a track an earlier version did
+     * The stored result is always that version's own. Null for a track an earlier version did
      * measure withdraws that length: the track goes back to the default one, as if it had never been
      * detected. The fade is left alone either way.
      *

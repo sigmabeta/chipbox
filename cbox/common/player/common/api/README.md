@@ -40,13 +40,17 @@ common language. It is a pure types/utilities module: there is **no** matching
   error, not over and with no audio committed yet fails with
   `NO_AUDIO_ERROR_MESSAGE` instead of sealing an empty cache entry; a declared
   end or a stop after committed audio finishes normally.
-- **Loop detection & play length** — `LoopDetector.kt` (`LOOP_DETECTOR_VERSION`, `LOOP_SEARCH_LIMIT_SECONDS`,
+- **Loop detection & play length** — `LengthSearch.kt` (`LengthSearch`, `ENDING_CHECK_SECONDS`): how long a
+  song without a length is, from its committed audio; the one every render uses. It runs the detector, holds
+  a loop back until 3:30 of audio in case the song still ends by itself, and answers `Ended` when the render
+  ends or the level has not moved for the silence timeout. A stretch like that which is open at 3:30 (or at
+  the detector's limit) is followed until it is decided. `LoopDetector.kt` (`LOOP_DETECTOR_VERSION`, `LOOP_SEARCH_LIMIT_SECONDS`,
   `LoopDetection`, `LoopDetector`): finds a repeating section in a rendered stereo stream by
   comparing 32 log-spaced band levels in dB over lags, with the answer final once found or after
   5 minutes (`Searching`, `Found`, `NoLoop`); `onSilentFrames` takes silence by frame count so it
   fits `RenderCommit.Commit.zeroFramesBefore`. `LoopLength.kt` (`loopPlayLengthMs`) is the pure
-  length rule: intro plus the smallest repeat count of at least 2 that reaches 45 s, in
-  milliseconds without the fade.
+  length rule: intro plus the loop twice, or three times when twice is under 45 s, in
+  milliseconds without the fade; `nextLoopEndMs` is where a play past that can still end with a loop.
 - **Playback errors** — `PlaybackError.kt` (`PlaybackErrorReason`, `PlaybackError`):
   a failure's user-facing reason plus its diagnostic `detail` for logs. The player
   never carries user-facing wording; the UI resolves the reason through the

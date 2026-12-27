@@ -60,6 +60,23 @@ class RealDirectorLoopSearchTest {
     }
 
     @Test
+    fun `a song that ends by itself is heard to its end without a fade`() = runTest {
+        for (endSecond in listOf(40L, 160L)) {
+            val rig = ScriptedRig()
+            rig.playWithAudio(untilSecond = 162)
+            rig.run(10.s)
+            rig.answer(LoopDetection.Ended(endSecond * RATE))
+
+            rig.run(170.s)
+            assertEquals(listOf(1L to DEFAULT_LENGTH_MS, 1L to endSecond * 1_000L), rig.shown)
+            assertEquals(endSecond * 1_000L - BUFFER_MS, rig.speaker.played.last().startMs)
+            rig.assertGains(startMs = endSecond * 1_000L)
+            assertEquals(PlayerState.STOPPED, rig.harness.state())
+            rig.release()
+        }
+    }
+
+    @Test
     fun `an answer that comes too late counts from the repeat on`() = runTest {
         val rig = ScriptedRig()
         rig.playWithAudio(untilSecond = 100)
@@ -67,16 +84,16 @@ class RealDirectorLoopSearchTest {
         rig.run(60.s)
         rig.answer(LOOP_OF_46_S, untilSecond = 160)
 
-        rig.run(90.s)
-        assertEquals(listOf(1L to DEFAULT_LENGTH_MS), rig.shown)
-        rig.run(7.s)
-        rig.assertFadedOnce(startMs = DEFAULT_LENGTH_MS, plays = 0)
-        assertEquals(listOf(1L to DEFAULT_LENGTH_MS, 1L to 46_000L), rig.shown, "the repeat")
+        rig.run(1.s)
+        assertEquals(listOf(1L to DEFAULT_LENGTH_MS, 1L to 68_000L), rig.shown, "the end of the loop it is in")
+        rig.run(14.s)
+        rig.assertFadedOnce(startMs = 68_000L, plays = 0)
+        assertEquals(1L to 46_000L, rig.shown.last(), "the repeat")
 
         rig.request(SessionRequest.SetRepeatMode(RepeatMode.OFF))
         rig.run(60.s)
         rig.assertFadedOnce(startMs = 46_000L, plays = 1)
-        assertEquals(2, rig.shown.size)
+        assertEquals(3, rig.shown.size)
         rig.release()
     }
 
@@ -106,7 +123,8 @@ class RealDirectorLoopSearchTest {
             rig.run(130.s)
 
             val lengthMs = rig.shown.last().second
-            assertTrue(lengthMs == DEFAULT_LENGTH_MS || lengthMs == loop.lengthMs, "answered at $heardMs")
+            val lengths = setOf(DEFAULT_LENGTH_MS, loop.lengthMs, NEXT_LOOP_END_MS)
+            assertTrue(lengthMs in lengths, "$lengthMs, answered at $heardMs")
             rig.assertFadedOnce(startMs = lengthMs)
             assertEquals(PlayerState.STOPPED, rig.harness.state())
             rig.release()
@@ -131,7 +149,7 @@ class RealDirectorLoopSearchTest {
     }
 
     @Test
-    fun `a seek past the new end keeps the planned one also after going back`() = runTest {
+    fun `a seek past the new end moves it to the end of that loop also after going back`() = runTest {
         val rig = ScriptedRig()
         rig.playWithAudio(untilSecond = 60)
         rig.run(5.s)
@@ -142,8 +160,8 @@ class RealDirectorLoopSearchTest {
         rig.seek(10.s)
 
         rig.run(150.s)
-        assertEquals(listOf(1L to DEFAULT_LENGTH_MS), rig.shown)
-        rig.assertFadedOnce(startMs = DEFAULT_LENGTH_MS)
+        assertEquals(listOf(1L to DEFAULT_LENGTH_MS, 1L to NEXT_LOOP_END_MS), rig.shown)
+        rig.assertFadedOnce(startMs = NEXT_LOOP_END_MS)
         rig.release()
     }
 
@@ -369,7 +387,7 @@ class RealDirectorLoopSearchTest {
         rig.run(1.s)
         assertEquals(2, rig.shown.size)
         val lengthMs = rig.shown.last().second
-        assertTrue(abs(lengthMs - 46_000L) <= 300L, "$lengthMs ms")
+        assertTrue(abs(lengthMs - 14_000L) <= 100L, "$lengthMs ms")
         assertEquals(listOf<Long?>(lengthMs), rig.saves)
 
         rig.run(60.s)
@@ -408,8 +426,10 @@ class RealDirectorLoopSearchTest {
             rig.play(*ids)
         }
 
+        fun answer(detection: LoopDetection) = launcher.first.answer(detection)
+
         fun answer(loop: Loop, untilSecond: Int) {
-            launcher.first.answer(loop.detection)
+            answer(loop.detection)
             launcher.first.audio(untilSecond)
         }
 
@@ -456,9 +476,12 @@ class RealDirectorLoopSearchTest {
     private class Loop(val lengthMs: Long, val detection: LoopDetection.Found)
 
     private companion object {
-        /** 2 s of intro and a 4 s loop: 11 repeats reach 45 s. */
+        /** 2 s of intro and a 22 s loop, played twice. */
         val LOOP_OF_46_S =
-            Loop(46_000L, LoopDetection.Found(loopStartSec = 2.0, loopLengthSec = 4.0, confirmSec = 52.0))
+            Loop(46_000L, LoopDetection.Found(loopStartSec = 2.0, loopLengthSec = 22.0, confirmSec = 69.0))
+
+        /** Where a play that is just past 46 s ends then. */
+        const val NEXT_LOOP_END_MS = 68_000L
 
         /** 2 s of intro and an 80 s loop, played twice. */
         val LOOP_OF_162_S =
