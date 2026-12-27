@@ -407,7 +407,7 @@ saved snapshot, and reloading a tab restores that snapshot.
     (`-Pchipbox.skipNative -Psage.android.skipNative=true`, which skip chipbox's
     `:native` modules and SAGE's native Android modules, so no Android SDK is
     needed; `scripts/ci/verify-no-android-sdk.sh` dry-runs the Dockerfile's
-    Gradle command against a track-only copy with no SDK variables or
+    Gradle command against a copy of the tracked files with no SDK variables or
     `local.properties` to catch a regression).
   - `runtime-base` (TARGETPLATFORM): JRE 25 on Ubuntu/glibc, non-root uid 10001,
     `/music` (read-only library) and `/data` (DB + work dir, persistent), `curl`
