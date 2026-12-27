@@ -26,14 +26,27 @@ into `SessionRequest`s, owns the error-log / context-menu auto-dismiss timers,
 resolves setlist slot ids to `Track` metadata, and suggests a playlist name when
 capturing the current setlist. Navigates away when playback goes `IDLE`/`STOPPED`.
 Toggling the track's favorite reports `favorite_toggled` with `kind=track` once the
-write succeeded.
+write succeeded. The playback flow goes through `PlaybackProgressLimit.kt`
+(`limitPlaybackProgress()`), which throttles ordinary progress ticks to one per
+second while passing state changes, seeks and track changes through immediately,
+and flushes the latest withheld tick one second later in non-advancing states.
+
+**Progress throttle** — `PlaybackProgressLimit.kt`: the `Flow<ChipboxPlaybackState>`
+operator applied to `Director.playbackState()`; emits a tick at once when anything
+other than progress changes or the whole-second position bucket changes, drops
+ordinary advancing ticks, and emits the latest withheld tick after one second when
+paused/buffering/idle/stopped/error.
 
 **Composables** — `NowPlayingRoute.kt` (the `@Composable` entry point registered
 in `ChipboxScreens.kt`; hides the host top bar + mini-player); `NowPlayingContent.kt`
 (the responsive root — narrow/wide/compact layouts with shared-element
 transitions between the info and setlist panes); `NowPlayingInfoPane.kt`,
 `NowPlayingTransport.kt` (artwork/title, seek `ProgressSection`, transport row;
-the play/pause control carries `NOW_PLAYING_PLAY_PAUSE_BUTTON_TAG` and a
+the played and cache fractions animate with `Animatable`s — a 1000 ms linear tween
+for ordinary progress and growing cache, 300 ms for jumps/seeks/track changes and a
+shrinking cache — following a drag directly and holding the release point until the
+model catches up; the cache fill is read in the layout phase and elapsed stays
+unanimated; the play/pause control carries `NOW_PLAYING_PLAY_PAUSE_BUTTON_TAG` and a
 "Play"/"Pause" content description naming its action),
 `SeekDrag.kt` (a drag of the seek bar, which keeps the length it began with when the track's changes),
 `NowPlayingContextMenu.kt` (the in-place LINKS/ARTISTS/CONTROLS/TAG menus),
