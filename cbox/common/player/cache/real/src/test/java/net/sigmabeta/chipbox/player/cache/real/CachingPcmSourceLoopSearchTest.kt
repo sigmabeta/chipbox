@@ -442,15 +442,19 @@ internal class CachingPcmSourceLoopSearchTest {
     @Test
     fun `a failure right after a loop that was held back doesn't lose the loop`() = runTest {
         val source = newSource()
-        render.audio(untilSecond = 120)
-        source.readTo(10 * RATE)
+        render.audio(untilSecond = 113)
+        source.seek(100 * RATE)
         render.send(RenderStep.LoopSearched(LOOP_OF_46_S))
-        render.send(RenderStep.Failed("core exploded", framesRendered = 120 * RATE))
+        assertEquals(112_000L, source.playLengthMs)
+        assertEquals(0, completed, "the play still needs its fade, up to 118 s")
+        // The fade was rendered, but it was silent and never committed.
+        render.send(RenderStep.Failed("core exploded", framesRendered = 118 * RATE))
 
         assertNull(source.getLastError())
-        assertEquals(46_000L, source.playLengthMs)
+        assertEquals(1, completed)
         assertEquals(46_000L, saves.single().third)
-        assertEquals(52 * RATE, source.readToEnd())
+        assertEquals(113 * RATE, source.readToEnd(from = 100 * RATE))
+        assertTrue(source.isOver)
         source.close()
         assertSealed(frames = 52 * RATE, lengthMs = 46_000L)
     }

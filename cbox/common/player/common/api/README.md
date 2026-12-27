@@ -43,7 +43,7 @@ common language. It is a pure types/utilities module: there is **no** matching
 - **Loop detection & play length** — `LengthSearch.kt` (`LengthSearch`, `ENDING_CHECK_SECONDS`): how long a
   song without a length is, from its committed audio; the one every render uses. It runs the detector, holds
   a loop back until 3:30 of audio in case the song still ends by itself, and answers `Ended` when the render
-  ends or the level has not moved for the silence timeout. A stretch like that which is open at 3:30 (or at
+  ends or the level has not moved for the silence timeout, after at least 100 ms of audio that did. A stretch like that which is open at 3:30 (or at
   the detector's limit) is followed until it is decided. `LoopDetector.kt` (`LOOP_DETECTOR_VERSION`, `LOOP_SEARCH_LIMIT_SECONDS`,
   `LoopDetection`, `LoopDetector`): finds a repeating section in a rendered stereo stream by
   comparing 32 log-spaced band levels in dB over lags, with the answer final once found or after

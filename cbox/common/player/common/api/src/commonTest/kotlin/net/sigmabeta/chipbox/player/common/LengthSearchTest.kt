@@ -97,6 +97,53 @@ class LengthSearchTest {
     }
 
     @Test
+    fun `silence or a level and then another level before the music isn't an ending`() {
+        for (before in listOf<Short>(0, 60)) {
+            assertLoops(Run(looping.with(0..0, before).with(1..7, 125)).untilSecond(300))
+        }
+    }
+
+    @Test
+    fun `a level held after 100 ms of moving audio in total ends the song and after less doesn't`() {
+        val tenth = RATE / 10
+        assertEquals(LoopDetection.Ended(tenth), Run(looping.heldFrom(tenth)).untilSecond(30))
+        assertEquals(LoopDetection.Searching, Run(looping.heldFrom(tenth - 1)).untilSecond(30))
+
+        // 60 ms, a second at one level, and 60 ms again.
+        val parts = Song(loopSeconds = 4, holds = listOf(Hold(480, 480 + RATE, 60))).heldFrom(960 + RATE)
+        assertEquals(LoopDetection.Ended(960 + RATE), Run(parts).untilSecond(30))
+    }
+
+    @Test
+    fun `a level held for good from the start or after a click has no loop and no end`() {
+        for (from in listOf(0L, RATE / 20)) {
+            val run = Run(looping.heldFrom(from))
+            assertEquals(LoopDetection.NoLoop, run.untilSecond(311), "from $from")
+            assertEquals(300.0 * RATE, run.frames.toDouble(), BUFFER.toDouble(), "not held back")
+        }
+    }
+
+    @Test
+    fun `a render that ends without any moving audio has no length`() {
+        for (song in listOf(looping.heldFrom(0L), looping.with(0..0, 0).heldFrom(RATE))) {
+            val run = Run(song)
+            run.untilSecond(30)
+            assertEquals(LoopDetection.NoLoop, run.search.onFinished())
+        }
+    }
+
+    @Test
+    fun `a song shorter than 100 ms ends where its render does or where it stops moving`() {
+        val click = RATE / 20
+        assertEquals(LoopDetection.Ended(click), Run(looping).apply { untilFrame(click) }.search.onFinished())
+        for (level in listOf<Short>(0, 125)) {
+            val run = Run(looping.with(0..99, level).startingWith(click))
+            run.untilSecond(3)
+            assertEquals(LoopDetection.Ended(click), run.search.onFinished(), "level $level")
+        }
+    }
+
+    @Test
     fun `a level then silence ends the song where the level began`() {
         val run = Run(looping.with(30..32, 125).with(33..99, 0))
         run.untilSecond(36)
@@ -140,9 +187,11 @@ class LengthSearchTest {
             looping.with(208..211, 125),
             looping.with(208..209, 125).with(210..211, 0),
             looping.with(206..210, 125),
+            looping.with(0..0, 0).with(1..7, 125),
+            looping.heldFrom(RATE / 20),
         )
         for (song in songs) {
-            val answers = listOf(1, 333, BUFFER, 65_536).map { Run(song, bufferFrames = it).untilSecond(300) }
+            val answers = listOf(1, 333, BUFFER, 65_536).map { Run(song, bufferFrames = it).untilSecond(311) }
             assertEquals(1, answers.toSet().size, "$answers")
         }
     }
@@ -168,6 +217,13 @@ class LengthSearchTest {
         fun with(seconds: IntRange, level: Short) =
             Song(loopSeconds, holds + Hold(seconds.first * RATE, (seconds.last + 1) * RATE, level))
 
+        /** This song at one level from [frame] on. */
+        fun heldFrom(frame: Long) = Song(loopSeconds, holds + Hold(frame, Long.MAX_VALUE, 125))
+
+        /** This song without its holds in the first [frames] frames. */
+        fun startingWith(frames: Long) =
+            Song(loopSeconds, holds.map { Hold(maxOf(it.from, frames), it.until, it.level) })
+
         fun sampleAt(frame: Long): Int {
             for (hold in holds) if (frame in hold.from until hold.until) return hold.level.toInt()
             val intro = 2 * RATE
@@ -191,10 +247,12 @@ class LengthSearchTest {
             private set
 
         /** Goes on until there is an answer or [second] is reached. */
-        fun untilSecond(second: Int): LoopDetection {
+        fun untilSecond(second: Int): LoopDetection = untilFrame(second * RATE)
+
+        fun untilFrame(end: Long): LoopDetection {
             val buffer = ShortArray(bufferFrames * SHORTS_PER_FRAME)
-            while (frames < second * RATE && answer == LoopDetection.Searching) {
-                val count = minOf(bufferFrames.toLong(), second * RATE - frames).toInt()
+            while (frames < end && answer == LoopDetection.Searching) {
+                val count = minOf(bufferFrames.toLong(), end - frames).toInt()
                 for (i in 0 until count) {
                     val sample = song.sampleAt(frames + i)
                     buffer[i * SHORTS_PER_FRAME] = sample.toShort()
