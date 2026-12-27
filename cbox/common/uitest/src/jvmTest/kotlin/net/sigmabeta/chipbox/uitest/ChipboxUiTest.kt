@@ -49,6 +49,7 @@ import net.sigmabeta.chipbox.models.Track
 import net.sigmabeta.chipbox.player.common.PlaybackError
 import net.sigmabeta.chipbox.player.common.PlaybackErrorReason
 import net.sigmabeta.chipbox.player.common.Session
+import net.sigmabeta.chipbox.player.director.ChipboxPlaybackState
 import net.sigmabeta.chipbox.player.director.PlayerErrorEvent
 import net.sigmabeta.chipbox.player.director.PlayerState
 import net.sigmabeta.chipbox.player.director.SessionRequest
@@ -390,6 +391,23 @@ class ChipboxUiTest internal constructor(
             graph.fakeDirector.emitMetadata(track)
             graph.fakeDirector.emitSession(session)
         }
+    }
+
+    /**
+     * Have the fake director emit [playback]. Unlike [startFromSession], this does not wait for
+     * idle or advance the clock, so a spec holding [ComposeUiTest.mainClock] with `autoAdvance =
+     * false` can step a progress animation frame by frame.
+     */
+    fun emitPlayback(playback: ChipboxPlaybackState) {
+        runBlocking { graph.fakeDirector.emitPlayback(playback) }
+    }
+
+    /**
+     * Have the fake director emit [track] metadata (for a track change mid-playback), without
+     * waiting for idle or advancing the clock.
+     */
+    fun emitMetadata(track: Track) {
+        runBlocking { graph.fakeDirector.emitMetadata(track) }
     }
 
     /** Have the fake director report a playback error for [track], or for the session when it's null. */
