@@ -404,7 +404,11 @@ saved snapshot, and reloading a tab restores that snapshot.
   targets on a shared base (SAGE's build-once convention):
   - `build` (BUILDPLATFORM, release path only): JDK 25, Node 22 + Yarn, pinned
     emsdk, CMake → WASM, bundle, bundle assertion, and the server distribution
-    (`-Pchipbox.skipNative`, so no Android SDK is needed).
+    (`-Pchipbox.skipNative -Psage.android.skipNative=true`, which skip chipbox's
+    `:native` modules and SAGE's native Android modules, so no Android SDK is
+    needed; `scripts/ci/verify-no-android-sdk.sh` dry-runs the Dockerfile's
+    Gradle command against a copy of the tracked files with no SDK variables or
+    `local.properties` to catch a regression).
   - `runtime-base` (TARGETPLATFORM): JRE 25 on Ubuntu/glibc, non-root uid 10001,
     `/music` (read-only library) and `/data` (DB + work dir, persistent), `curl`
     healthcheck. No distribution.
@@ -479,7 +483,9 @@ saved snapshot, and reloading a tab restores that snapshot.
   (`/api/health`, `/`, `/chipbox.js`, all nine `/wasm` loader/WASM pairs, and the
   jar contents). `static-analysis` also runs
   `scripts/ci/verify-docker-release.sh` (platform stages, release wiring, no push,
-  native-lib arch, pinned toolchain, digest-pinned base images). Locally,
+  native-lib arch, pinned toolchain, digest-pinned base images) and
+  `scripts/ci/verify-no-android-sdk.sh` (the Dockerfile's Gradle command configures
+  without an Android SDK). Locally,
   `scripts/ci/verify.sh --web` mirrors the main-push job (including
   `jsNodeTest`) and `--web-image` adds the image build + smoke; both are opt-in
   and SKIP (not fail) when the toolchain/daemon is missing.

@@ -12,6 +12,8 @@
 #       smoke reads `dist`; runtime is the last stage (the default target releases build)
 #     - runtime-base: glibc (no alpine), non-root, /data volume, /music convention, curl
 #       healthcheck, no-auth labels
+#     - the build stage's Gradle command skips both chipbox's `:native` modules and SAGE's native
+#       Android modules (the build stage has no Android SDK)
 #     - the image-contents check (server jar carries static/index.html + all nine WASM pairs) is in
 #       scripts/ci/web-image-smoke.sh, which the CI job and both release architectures run
 #     - no native library is packaged (scanning is pure Kotlin; the server does not play audio)
@@ -29,6 +31,7 @@
 #       only the module-qualified jsNodeTest tasks for the modules with JS-only tests
 #       (:cbox:web:emulators, :cbox:common:player:cache:real), and the bare jsNodeTest runs only
 #       outside pull requests (main pushes and workflow_dispatch)
+#     - it passes both no-Android-SDK skip properties
 #     - it does not override either daemon's 4 GB JVM args and caps JS test-executable links at two
 #   Dockerfile
 #     - CHIPBOX_BUILD_* args carry deterministic build identity (the context has no .git)
@@ -186,6 +189,13 @@ grep -q 'wasm-emulators.txt' "$SMOKE" \
   || fail "web-image-smoke.sh must use apps/js/wasm-emulators.txt (single source of the nine pairs)"
 grep -q 'verify-web-bundle.sh' "$DOCKERFILE" \
   || fail "build stage must assert the built bundle (scripts/ci/verify-web-bundle.sh)"
+# The build stage has no Android SDK: its Gradle command must skip both chipbox's `:native` modules
+# and SAGE's native Android modules.
+gradle_run="$(awk '/^RUN[[:space:]]+\.\/gradlew([[:space:]]|$)/ { p = 1 } p { print } p && $0 !~ /\\[[:space:]]*$/ { exit }' "$DOCKERFILE")"
+for prop in -Pchipbox.skipNative -Psage.android.skipNative=true; do
+  grep -q -- "$prop" <<< "$gradle_run" \
+    || fail "Dockerfile build stage must pass $prop (the build stage has no Android SDK)"
+done
 
 # Build identity: .git is not in the build context, so the identity must come in as build args.
 for name in CHIPBOX_BUILD_VERSION CHIPBOX_BUILD_VERSION_CODE CHIPBOX_BUILD_COMMIT \
@@ -225,6 +235,8 @@ bash -n "$ROOT/scripts/ci/verify-no-config-git.sh" \
   || fail "scripts/ci/verify-no-config-git.sh has a syntax error"
 bash -n "$ROOT/scripts/ci/verify-silent-benchmark.sh" \
   || fail "scripts/ci/verify-silent-benchmark.sh has a syntax error"
+bash -n "$ROOT/scripts/ci/verify-no-android-sdk.sh" \
+  || fail "scripts/ci/verify-no-android-sdk.sh has a syntax error"
 bash -n "$ROOT/scripts/ci/verify-docker-release.sh" || fail "this script has a syntax error"
 python3 -c 'import sys; compile(open(sys.argv[1]).read(), sys.argv[1], "exec")' \
   "$ROOT/scripts/ci/verify-oci-index.py" \
@@ -357,9 +369,11 @@ end
 check(!pr_tasks.include?('jsNodeTest'),
       "CI web job's pull_request gradle-tasks must not include the bare jsNodeTest token " \
       "(got #{pr_tasks.join(' ')})")
-check(w['extra-gradle-args'].to_s.split.include?('-Pchipbox.skipNative'),
-      'CI web job must build with -Pchipbox.skipNative')
 web_extra = w['extra-gradle-args'].to_s.split
+check(web_extra.include?('-Pchipbox.skipNative'),
+      'CI web job must build with -Pchipbox.skipNative')
+check(web_extra.include?('-Psage.android.skipNative=true'),
+      'CI web job must build with -Psage.android.skipNative=true (no Android SDK, like the Dockerfile)')
 check(!web_extra.any? { |a| a =~ /\A-[DP](?:org\.gradle\.jvmargs|kotlin\.daemon\.jvmargs)(?:=|\z)/ },
       'CI web job must not override the daemon JVM args: both are capped at 4 GB in gradle.properties')
 check(web_extra.include?('-Psage.js.testLinkParallelism=2'),

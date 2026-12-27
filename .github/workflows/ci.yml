@@ -48,10 +48,13 @@ jobs:
       # :device-bench, cold then configuration-cache-reused. Two config-only `help` runs — no SDK/NDK
       # (-Pchipbox.skipNative, like the lint step above), no device, no browser.
       # The second script sets a dummy Telemetry endpoint and checks that only the release build type
-      # carries it: a benchmark run must never send Telemetry.
+      # carries it: a benchmark run must never send Telemetry. The third copies the tracked files
+      # without .git or local.properties, unsets the Android SDK variables, and dry-runs the
+      # Dockerfile's Gradle command to prove the web/Docker build still configures without an SDK.
       post-script: |
         scripts/ci/verify-no-config-git.sh
         scripts/ci/verify-silent-benchmark.sh
+        scripts/ci/verify-no-android-sdk.sh
       report-name: static-analysis-reports
       report-path: '**/build/reports/**'
       android-native: 'false'
@@ -129,7 +132,7 @@ jobs:
       # here too; a job that needs more memory runs fewer things at once instead of raising it.
       # kotlin.incremental.js.ir=false skips per-executable incremental caches that a fresh runner
       # never reuses (13-26% less link time, same peak memory); locally the caches pay off.
-      extra-gradle-args: -Pchipbox.skipNative --no-parallel -Psage.js.testLinkParallelism=2 -Pkotlin.incremental.js.ir=false
+      extra-gradle-args: -Pchipbox.skipNative -Psage.android.skipNative=true --no-parallel -Psage.js.testLinkParallelism=2 -Pkotlin.incremental.js.ir=false
       verify-bundle: scripts/ci/verify-web-bundle.sh
       distribution-path: apps/server/build/install/chipbox-server
       image-dockerfile: Dockerfile
