@@ -110,8 +110,9 @@ RUN test -f sage/settings.gradle.kts \
     || { echo "sage submodule missing in build context; run: git submodule update --init --recursive" >&2; exit 1; }
 
 # The Gradle build reads these pins too: the CI job builds the same emsdk, and the bundle assertion
-# below is the same script CI runs. -Pchipbox.skipNative keeps the build stage free of an Android SDK
-# (the server distribution ships no host native library).
+# below is the same script CI runs. -Pchipbox.skipNative and -Psage.android.skipNative=true keep the build
+# stage free of an Android SDK (the server distribution ships no host native library, and neither
+# chipbox's `:native` modules nor SAGE's native Android modules need configuring here).
 # The Gradle WASM tasks source $EMSDK/emsdk_env.sh in their own subshells, so the image's PATH
 # keeps the pinned Node 22 (emsdk's bundled Node must not shadow it).
 RUN ./gradlew \
@@ -119,6 +120,7 @@ RUN ./gradlew \
         :apps:server:installDist \
         -Psage.js=true \
         -Pchipbox.skipNative \
+        -Psage.android.skipNative=true \
         -Dorg.gradle.isolated-projects=false \
         -Dorg.gradle.configureondemand=false \
         --no-parallel --no-daemon --max-workers=4

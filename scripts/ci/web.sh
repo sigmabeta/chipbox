@@ -62,6 +62,7 @@ fi
 GRADLE_FLAGS=(
   -Psage.js=true
   -Pchipbox.skipNative
+  -Psage.android.skipNative=true
   -Dorg.gradle.isolated-projects=false
   -Dorg.gradle.configureondemand=false
   --no-parallel

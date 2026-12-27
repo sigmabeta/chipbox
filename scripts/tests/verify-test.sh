@@ -25,6 +25,7 @@ app_test_new_app run
 app_test_stub scripts/ci/check-vendored-changes.sh STUB_VENDOR_RC
 app_test_stub scripts/ci/verify-no-config-git.sh STUB_NOCFG_RC
 app_test_stub scripts/ci/verify-silent-benchmark.sh STUB_SILENT_RC
+app_test_stub scripts/ci/verify-no-android-sdk.sh STUB_NOSDK_RC
 app_test_stub scripts/ci/verify-docker-release.sh STUB_DOCKER_RC
 app_test_stub scripts/ci/web.sh STUB_WEB_RC
 app_test_stub scripts/benchmark/device-audio.sh STUB_DEVICE_RC
@@ -78,7 +79,7 @@ assert_rc "device-test-compile rc" 0 "$RC"
 assert_contains "device-test-compile gradle" "$CALLS" \
   "gradlew deviceTestCompile --continue -Pchipbox.skipNative --build-cache --configuration-cache --console=plain --max-workers=6 -Pchipbox.native.maxParallel=8"
 
-# ---- static-analysis: four script steps + gradle, first failure wins
+# ---- static-analysis: five script steps + gradle, first failure wins
 app_test_run -- static-analysis
 assert_rc "sa rc" 0 "$RC"
 assert_contains "sa strings" "$(cat "$APP/build/verification/logs/static-analysis.log")" \
@@ -87,12 +88,15 @@ assert_contains "sa vendored" "$CALLS" "check-vendored-changes"
 assert_contains "sa gradle" "$CALLS" "gradlew ktlintCheck detekt androidApiCheck buildLogicLint --continue -Pchipbox.skipNative --build-cache"
 assert_contains "sa nocfg" "$CALLS" "verify-no-config-git"
 assert_contains "sa silent benchmark" "$CALLS" "verify-silent-benchmark"
+assert_contains "sa no android sdk" "$CALLS" "verify-no-android-sdk"
 app_test_run STUB_VENDOR_RC=1 -- static-analysis
 assert_rc "sa fail rc" 1 "$RC"
 assert_contains "sa fail" "$OUT" "OVERALL: FAIL"
 assert_contains "sa still ran later steps" "$CALLS" "verify-no-config-git"
 app_test_run STUB_SILENT_RC=1 -- static-analysis
 assert_rc "sa silent benchmark fail rc" 1 "$RC"
+app_test_run STUB_NOSDK_RC=1 -- static-analysis
+assert_rc "sa no android sdk fail rc" 1 "$RC"
 
 # ---- js-lint: the JS-only modules with the sage.js gate
 app_test_run -- js-lint
