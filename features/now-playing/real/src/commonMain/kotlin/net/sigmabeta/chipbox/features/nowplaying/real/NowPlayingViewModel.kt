@@ -127,7 +127,7 @@ class NowPlayingViewModel(
             }
         }
         viewModelScope.launch {
-            director.playbackState().collect { playback ->
+            director.playbackState().limitPlaybackProgress().collect { playback ->
                 updateState { it.copy(playback = playback) }
             }
         }
