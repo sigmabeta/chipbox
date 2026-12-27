@@ -103,6 +103,11 @@ RUN set -eux; \
     /opt/emsdk/upstream/emscripten/embuilder build zlib
 ENV EMSDK=/opt/emsdk
 
+# Node sizes its default heap from the machine's memory: about 2 GB below roughly 15 GB of memory and
+# 4 GB above it. Minifying the web bundle needs more than 2 GB, so set the limit (it applies to
+# webpack's worker threads too) instead of letting the build depend on the machine.
+ENV NODE_OPTIONS=--max-old-space-size=4096
+
 WORKDIR /src
 COPY . .
 
