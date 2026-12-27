@@ -39,6 +39,12 @@ class LoopSearchResults internal constructor(state: LoopSearchState) {
         return artist.copy(tracks = tracks, games = games)
     }
 
+    /** [ids] without the tracks whose saved length is under [minLengthMs]. */
+    internal fun withoutShorter(ids: List<Long>, minLengthMs: Long): List<Long> = ids.filter { id ->
+        val detectedMs = byTrackId[id]?.detectedLengthMs
+        detectedMs == null || detectedMs >= minLengthMs
+    }
+
     /**
      * Whether this result is about [track] as the server has it now, may replace its length, and is no
      * older than the server's own search.

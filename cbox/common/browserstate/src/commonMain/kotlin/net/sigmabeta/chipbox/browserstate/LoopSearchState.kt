@@ -5,7 +5,7 @@ import kotlinx.serialization.Serializable
 
 /**
  * What loop detector version [detectorVersion] found for one track: [detectedLengthMs], without the fade,
- * or null for no loop.
+ * or null when it found neither a loop nor an end.
  *
  * [trackId] alone doesn't say which track that was: a server whose library was rebuilt hands out its ids
  * anew. [trackNumber] tells apart the songs of one file, which share a [fileStamp]. The stamp is only the
