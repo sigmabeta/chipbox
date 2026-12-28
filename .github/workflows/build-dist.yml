@@ -244,7 +244,7 @@ jobs:
       # Download the cross-compiled .dll into apps/jvm so a relative -P path resolves against the
       # project dir on Windows (avoids Git-Bash vs Windows path-separator issues with an absolute path).
       - name: Download cross-compiled natives
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: windows-natives
           path: apps/jvm/prebuilt-natives
