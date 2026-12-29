@@ -153,6 +153,16 @@ last audible buffer, dropping the held trailing silent buffers. The **generator*
 only owns the leading trim/abort, which it re-checks on cached files (a no-op
 there, since the writer only keeps a leading run under 5 s); after audio starts
 it passes PCM through untouched.
+
+**Position 0 is the first sound.** The silence that a track opens with isn't played, so every position (the
+buffers' `frameIndex`, a seek, a resume, the play head) counts from its end: `BaseGenerator.silentStart` is
+added wherever the source's cursor is set. The track's length is the source's and includes that silence, as
+does a length that a loop search finds. So the fade starts that much earlier in positions
+(`AudioBuffer.fadeStartMs`), and the audio ends when it does. `AudioBuffer.trackLengthMs` stays the whole length,
+which is what is shown. Sessions saved before a seek counted this way can hold a position that was off by the
+silence after a seek: they resume that much later in the music (always less than 5 s), or from the
+beginning if the track is over there.
+
 `UncachedPcmTrackSourceFactory` is host-bench-only; `host-bench cache --uncached`
 drains it exactly as the writer would, so both modes report the same errors.
 
@@ -231,7 +241,7 @@ alone, so the end of the track before is still played; `drain` and `reset` disca
 the whole queue. Backpressure is natural: the producer blocks on `getNextEmptyBuffer`
 while every array is in use, the consumer blocks on `waitForNextAudioBuffer` when
 empty. `AudioBuffer` carries `trackId`, `sampleRate`, `frameIndex`, the
-interleaved L/R `ShortArray`, fade params, and loudness/peak.
+interleaved L/R `ShortArray`, fade params, the track's length, and loudness/peak.
 
 ## Speaker — `cbox/common/player/speaker`
 
@@ -289,8 +299,8 @@ buffer's track frame. A disconnect reopens the output; other output failures emi
 A loop search can give the play that is open another length, up or down, at most once. It reaches the
 listener with the audio:
 
-1. The generator stamps each buffer with `playLengthMs ?: trackLengthMs` as its fade start, after
-   the read. The source takes on a length only while its cursor is before the fade it had so far and not
+1. The generator stamps each buffer with `playLengthMs ?: trackLengthMs` as its length, and that less the
+   silence at the start as its fade start, after the read. The source takes on a length only while its cursor is before the fade it had so far and not
    past the new one, so buffers that are queued already end before both fades: there is one fade, and
    no jump in it.
 2. The speaker reports the track and length of each buffer it plays in `Playing`. It is the source, not

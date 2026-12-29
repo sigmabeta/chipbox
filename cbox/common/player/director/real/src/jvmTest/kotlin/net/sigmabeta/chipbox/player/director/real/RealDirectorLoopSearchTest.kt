@@ -131,6 +131,24 @@ class RealDirectorLoopSearchTest {
         }
     }
 
+    @Test
+    fun `a song that opens with silence plays its whole fade`() = runTest {
+        for (loop in listOf(null, LOOP_OF_46_S)) {
+            val rig = ScriptedRig()
+            rig.silentStart(seconds = 2)
+            rig.playWithAudio(untilSecond = 156)
+            rig.run(10.s)
+            loop?.let { rig.answer(it, untilSecond = 156) }
+            rig.run(160.s)
+
+            val lengthMs = loop?.lengthMs ?: DEFAULT_LENGTH_MS
+            rig.assertFadedOnce(startMs = lengthMs - 2_000L)
+            assertEquals(1L to lengthMs, rig.shown.last(), "the length in the library stays on screen")
+            assertEquals(PlayerState.STOPPED, rig.harness.state())
+            rig.release()
+        }
+    }
+
     // ---- seeks ----
 
     @Test
@@ -418,6 +436,8 @@ class RealDirectorLoopSearchTest {
         fun beforeOpen(block: suspend () -> Unit) {
             rig.beforeOpen = block
         }
+
+        fun silentStart(seconds: Int) = launcher.first.silentStart(seconds)
 
         fun renderAudio(untilSecond: Int) = launcher.first.audio(untilSecond)
 

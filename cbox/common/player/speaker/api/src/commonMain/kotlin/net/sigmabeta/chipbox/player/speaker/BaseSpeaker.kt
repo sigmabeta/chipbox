@@ -439,7 +439,7 @@ abstract class BaseSpeaker(
                 val playingEvent = SpeakerEvent.Playing(
                     positionMs = refreshPositionMs(),
                     trackId = audioBuffer.trackId,
-                    trackLengthMs = audioBuffer.fadeStartMs,
+                    trackLengthMs = audioBuffer.trackLengthMs,
                 )
                 updateDebug {
                     it.copy(lastEvent = playingEvent, positionMs = playingEvent.positionMs)

@@ -215,14 +215,22 @@ private val LOUD_SECOND = ShortArray(2 * RATE) { LOUD }
 internal class ScriptedRender : CommittedRender {
     private val steps = Channel<RenderStep>(Channel.UNLIMITED)
     private var second = 0
+    private var silentFrames = 0L
     override val sampleRate = RATE
     override val totalFrames: Long? = null
+
+    /** The first [seconds] are silent. */
+    fun silentStart(seconds: Int) {
+        second = seconds
+        silentFrames = seconds.toLong() * RATE
+    }
 
     fun audio(untilSecond: Int) {
         while (second < untilSecond) {
             second++
             // Without a measured loudness the speaker leaves the level alone.
-            send(RenderStep.Chunk(0L, LOUD_SECOND, RATE, Double.NaN, Double.NEGATIVE_INFINITY))
+            send(RenderStep.Chunk(silentFrames, LOUD_SECOND, RATE, Double.NaN, Double.NEGATIVE_INFINITY))
+            silentFrames = 0L
         }
     }
 
