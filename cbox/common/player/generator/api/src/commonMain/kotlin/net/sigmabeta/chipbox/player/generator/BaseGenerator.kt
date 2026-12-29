@@ -499,7 +499,7 @@ abstract class BaseGenerator(
     /**
      * Close the source that is open, if any, and return once no source is still closing.
      *
-     * The emulator is a process-wide singleton, which close() tears down after joining the render-ahead
+     * Tracks share one emulator per core, which close() tears down after joining the render-ahead
      * writer. A next track that loads before that is done races the native teardown: a use-after-free
      * that crashed the PSF core (SIGSEGV in r3000_setreg) on skip. So the close is a job of its own. A
      * caller that is cancelled stops waiting at once, but doesn't cut the close short, and whoever comes

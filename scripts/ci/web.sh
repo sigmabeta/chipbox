@@ -4,17 +4,17 @@
 #
 # Mirrors CI's main-push `web` job (SAGE's web workflow): one Gradle run builds the WASM emulators +
 # webpack bundle and the server distribution and runs the shared JS-side tests (jsNodeTest); then
-# the bundle assertion. Pull-request CI runs the same job with jsNodeTest only for the
-# modules with JS-only tests (listed in .github/workflows/ci.yml) — every other module's
-# jsNodeTest only re-runs commonTest, which the unit-test job's jvmTest already covers, and linking
-# the JS test executables dominates a cold web build — so running it here (and on pushes to main)
-# keeps the Kotlin/JS-platform coverage. The server tests are plain JVM and run in the unit-test job
-# and verify.sh's default unit-test task. In `image` mode it also builds the Dockerfile's `smoke`
-# target from that distribution (build once: no Gradle inside Docker; amd64, or the host arch when
-# buildx is unavailable) and smokes the container.
+# the bundle assertion and the emulator instance check on the bundle's modules. Pull-request CI runs
+# the same job with jsNodeTest only for the modules with JS-only tests (listed in
+# .github/workflows/ci.yml) — every other module's jsNodeTest only re-runs commonTest, which the
+# unit-test job's jvmTest already covers, and linking the JS test executables dominates a cold
+# web build — so running it here (and on pushes to main) keeps the Kotlin/JS-platform coverage. The
+# server tests are plain JVM and run in the unit-test job and verify.sh's default unit-test task.
+# In `image` mode it also builds the Dockerfile's `smoke` target from that distribution (build once:
+# no Gradle inside Docker; amd64, or the host arch when buildx is unavailable) and smokes the container.
 #
 # Invoked by scripts/ci/verify.sh (opt-in: `--web`, or `--web-image`), or directly:
-#   scripts/ci/web.sh          # bundle + installDist + jsNodeTest + bundle assertion
+#   scripts/ci/web.sh          # bundle + installDist + jsNodeTest + bundle assertion + instances
 #   scripts/ci/web.sh image    # ... plus the smoke-target image build + container smoke
 #
 # Exit codes: 0 = pass, 1 = failure, 3 = SKIP (no emsdk/yarn/node, or no Docker daemon/buildx for
@@ -32,6 +32,7 @@ cd "$ROOT"
 MODE="${1:-web}"
 EMSDK_DIR="${EMSDK:-$HOME/emsdk}"
 PORT="${CHIPBOX_WEB_PORT:-18080}"
+WASM_DIR="apps/js/build/dist/js/productionExecutable/wasm"
 
 skip() {
   echo "SKIP: $*" >&2
@@ -98,9 +99,11 @@ run_gradle() {
 run_gradle :apps:js:verifyWebBundle :apps:server:installDist jsNodeTest \
   "${GRADLE_FLAGS[@]}" || exit 1
 scripts/ci/verify-web-bundle.sh || exit 1
+echo "──▶ scripts/abrender/web-instances.mjs"
+node scripts/abrender/web-instances.mjs --wasm-dir "$WASM_DIR" || exit 1
 
 if [ "$MODE" != "image" ] && [ "$MODE" != "web-image" ]; then
-  echo "web verification passed (bundle + WASM pairs + installDist + jsNodeTest)"
+  echo "web verification passed (bundle + WASM pairs + installDist + jsNodeTest + emulator instances)"
   exit 0
 fi
 

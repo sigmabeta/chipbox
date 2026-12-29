@@ -133,7 +133,10 @@ jobs:
       # kotlin.incremental.js.ir=false skips per-executable incremental caches that a fresh runner
       # never reuses (13-26% less link time, same peak memory); locally the caches pay off.
       extra-gradle-args: -Pchipbox.skipNative -Psage.android.skipNative=true --no-parallel -Psage.js.testLinkParallelism=2 -Pkotlin.incremental.js.ir=false
-      verify-bundle: scripts/ci/verify-web-bundle.sh
+      # The bundle assertion, then the emulator instance check on the WASM modules in that bundle.
+      verify-bundle: >-
+        scripts/ci/verify-web-bundle.sh &&
+        node scripts/abrender/web-instances.mjs --wasm-dir apps/js/build/dist/js/productionExecutable/wasm
       distribution-path: apps/server/build/install/chipbox-server
       image-dockerfile: Dockerfile
       image-dist-path: apps/server/build/install/chipbox-server

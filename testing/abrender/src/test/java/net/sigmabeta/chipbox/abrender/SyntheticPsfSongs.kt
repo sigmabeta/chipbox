@@ -3,8 +3,6 @@ package net.sigmabeta.chipbox.abrender
 import java.io.ByteArrayOutputStream
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
-import java.util.zip.CRC32
-import java.util.zip.DeflaterOutputStream
 
 /**
  * Tiny endless songs for the NCSF, SSF, USF and 2SF cores, built in memory, so the tests need no music
@@ -61,7 +59,7 @@ internal object SyntheticPsfSongs {
         archive.putInts(NCSF_WAVES + 0x48, 16) // length in words
         archive.putSquare(NCSF_WAVES + 0x4C, samples = 32)
 
-        return psf(0x25, exe = archive.array(), reserved = littleEndian(4).array())
+        return psfFile(0x25, program = archive.array(), reserved = littleEndian(4).array())
     }
 
     /** An SSF: a 68000 program that keeps raising the pitch of a looping square wave by [step]. */
@@ -89,7 +87,7 @@ internal object SyntheticPsfSongs {
             0x6000, 0xFFEA, // bra.w loop
         )
         memory.putSquare(SAMPLE, SAMPLE_COUNT)
-        return psf(0x11, exe = littleEndian(4).array() + memory.array())
+        return psfFile(0x11, program = littleEndian(4).array() + memory.array())
     }
 
     /** A DSF: an ARM7 program that keeps raising the pitch of a looping square wave by [step]. */
@@ -126,7 +124,7 @@ internal object SyntheticPsfSongs {
             0x00, 0xC200, // key on, looping
         )
         memory.putSquare(SAMPLE, SAMPLE_COUNT)
-        return psf(0x12, exe = littleEndian(4).array() + memory.array())
+        return psfFile(0x12, program = littleEndian(4).array() + memory.array())
     }
 
     /**
@@ -167,7 +165,7 @@ internal object SyntheticPsfSongs {
         rom.putInts(0x240 + 0x50, 0x807F, TWOSF_ARM7 + 0x80, 0x0001F000, 15, adpcm, 0xE3400040)
         rom.putInts(0x240 + 0x80, 40 shl 16) // ADPCM: start at 0 with step index 40
         repeat(60) { i -> rom.put(0x240 + 0x84 + i, (if (i % 8 < 4) 0x35 else 0xBD).toByte()) }
-        return psf(0x24, exe = littleEndian(8).putInt(0).putInt(TWOSF_ROM_SIZE).array() + rom.array())
+        return psfFile(0x24, program = littleEndian(8).putInt(0).putInt(TWOSF_ROM_SIZE).array() + rom.array())
     }
 
     /**
@@ -234,21 +232,7 @@ internal object SyntheticPsfSongs {
         section(USF_MEMORY + USF_BLOCKS, blocks.swapWords())
         section(USF_MEMORY + USF_MEMORY_SIZE + 0xFC0, task.array())
         state.write(ByteArray(4))
-        return psf(0x21, reserved = state.toByteArray())
-    }
-
-    /** A PSF container of the given [version]. */
-    private fun psf(version: Int, exe: ByteArray = ByteArray(0), reserved: ByteArray = ByteArray(0)): ByteArray {
-        val compressed = if (exe.isEmpty()) {
-            exe
-        } else {
-            ByteArrayOutputStream().also { out -> DeflaterOutputStream(out).use { it.write(exe) } }.toByteArray()
-        }
-        val crc = CRC32().apply { update(compressed) }.value.toInt()
-        val header = littleEndian(16)
-            .put('P'.code.toByte()).put('S'.code.toByte()).put('F'.code.toByte()).put(version.toByte())
-            .putInt(reserved.size).putInt(compressed.size).putInt(crc)
-        return header.array() + reserved + compressed
+        return psfFile(0x21, reserved = state.toByteArray())
     }
 
     private fun littleEndian(size: Int) = ByteBuffer.allocate(size).order(ByteOrder.LITTLE_ENDIAN)

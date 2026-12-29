@@ -3,6 +3,12 @@ package net.sigmabeta.chipbox.player.emulators.ncsf
 import net.sigmabeta.chipbox.player.emulators.NativeEmulator
 
 class NcsfEmulator : NativeEmulator() {
+    /**
+     * 2: each player has its own random numbers, so a sequence that uses them renders the same PCM
+     * every time. Keep in step with `WasmNcsfEmulator`, which runs the same `ncsf.cpp`.
+     */
+    override val renderVersion: Int = 2
+
     override fun loadNativeLib() {
         System.loadLibrary("ncsf")
     }

@@ -4,10 +4,11 @@ import net.sigmabeta.chipbox.player.emulators.NativeEmulator
 
 class PsfEmulator : NativeEmulator() {
     /**
-     * 2: a halted core reports zero frames on every later read instead of claiming a full buffer
-     * of its stale contents. Keep in step with `WasmPsfEmulator`, which runs the same `Psf.cpp`.
+     * 3: the emulated BIOS has its own random numbers, so a song that uses them renders the same PCM
+     * every time. 2: a halted core reports zero frames on every later read instead of claiming a full
+     * buffer of its stale contents. Keep in step with `WasmPsfEmulator`, which runs the same `Psf.cpp`.
      */
-    override val renderVersion: Int = 2
+    override val renderVersion: Int = RENDER_VERSION
 
     override fun loadNativeLib() {
         System.loadLibrary("slopsf")
@@ -35,6 +36,7 @@ class PsfEmulator : NativeEmulator() {
     external override fun instanceSampleRate(instance: Long): Int
 
     private companion object {
+        const val RENDER_VERSION = 3
         const val DEFAULT_SAMPLE_RATE = 44_100
     }
 }

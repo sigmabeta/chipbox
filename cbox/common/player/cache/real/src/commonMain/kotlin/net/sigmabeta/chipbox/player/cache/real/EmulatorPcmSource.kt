@@ -31,10 +31,10 @@ import okio.Path
  *
  * ### Threading
  * Every native-emulator call this class makes ([readFrames], [close]) is confined to
- * [emulatorDispatcher] — the single thread that the process-wide-singleton emulators must be
- * driven from. The constructor itself calls into native ([Emulator.loadTrack]), so the factory
+ * [emulatorDispatcher]: tracks share one emulator object per core, and an object may be driven by
+ * one thread at a time. The constructor itself calls into native ([Emulator.loadTrack]), so the factory
  * **must construct this on [emulatorDispatcher]** too; otherwise a load could race another track's
- * in-flight generate on the shared core.
+ * in-flight generate on the shared emulator.
  */
 internal class EmulatorPcmSource(
     private val emulator: Emulator,
@@ -95,7 +95,7 @@ internal class EmulatorPcmSource(
 
     override suspend fun readFrames(buffer: ShortArray): Int {
         // Generate + read native state on the emulator thread, atomically with respect to any
-        // teardown/load of the shared singleton core (which are confined to the same thread).
+        // teardown/load of the shared emulator (which are confined to the same thread).
         val framesGenerated = withContext(emulatorDispatcher) {
             val frames = emulator.generateBuffer(buffer)
             lastError = emulator.getLastError()
@@ -130,7 +130,7 @@ internal class EmulatorPcmSource(
     override suspend fun close() {
         try {
             // Confined to the emulator thread so the free can't race an in-flight generate of the
-            // shared singleton core (the use-after-free that crashed the native cores on skip).
+            // shared emulator (the use-after-free that crashed the native cores on skip).
             withContext(emulatorDispatcher) { emulator.teardown() }
         } finally {
             fileSystem.deleteRecursively(stagingTrackDir, mustExist = false)

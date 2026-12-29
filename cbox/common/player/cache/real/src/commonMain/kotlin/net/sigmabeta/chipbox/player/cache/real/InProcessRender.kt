@@ -21,7 +21,7 @@ import okio.Path
 
 /**
  * The default [LiveRenderLauncher]: the emulator runs in this process, on [emulatorDispatcher]
- * (the one thread the process-wide-singleton cores may be driven from), through an
+ * (tracks share one emulator per core, and it may be driven by one thread at a time), through an
  * [EmulatorPcmSource], and [InProcessCommittedRender] gates its buffers where the cache writer
  * runs. This is what Android and desktop execute.
  */
@@ -55,7 +55,7 @@ class InProcessRenderLauncher(
     ): CommittedRender {
         // Construct on the emulator thread: the constructor calls into the native core
         // (loadTrack), which must not run concurrently with another track's generate/teardown of
-        // the shared singleton.
+        // the shared emulator.
         var built: EmulatorPcmSource? = null
         try {
             withContext(emulatorDispatcher) {

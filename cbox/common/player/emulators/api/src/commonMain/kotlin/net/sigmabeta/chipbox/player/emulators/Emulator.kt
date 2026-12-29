@@ -23,10 +23,8 @@ import net.sigmabeta.sage.logging.Hatchet
  *
  * ### Instances and threading
  * One instance is driven by one thread at a time, so subclasses can assume single-threaded access.
- * Several instances of a multi-instance backend (a `NativeEmulator` on the JVM and Android) may run
- * at once, on one thread or on several; a backend that is still an `object` over global C state is
- * its library's only instance. Playback uses one instance per backend either way: each app graph
- * holds one, and every call to it runs on the emulator thread.
+ * Several instances of one backend may run at once, on one thread or on several. Playback uses one
+ * per backend: each app graph holds one, and every call to it runs on the emulator thread.
  *
  * ### Native library loading
  * [nativeLibLoaded] is the lazy-init flag callers check before calling [loadNativeLib]; subclasses

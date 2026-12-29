@@ -1,10 +1,7 @@
 package net.sigmabeta.chipbox.abrender
 
-import java.io.ByteArrayOutputStream
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
-import java.util.zip.CRC32
-import java.util.zip.DeflaterOutputStream
 
 /** Tiny GSFs for the GBA core, built in memory from hand-assembled ARM code. */
 internal object SyntheticGsfs {
@@ -52,21 +49,11 @@ internal object SyntheticGsfs {
         rom.position(GSF_HEADER_SIZE + CODE_OFFSET)
         code.forEach { rom.putInt(it.toInt()) }
 
-        val compressed = ByteArrayOutputStream().also { out ->
-            DeflaterOutputStream(out).use { it.write(rom.array()) }
-        }.toByteArray()
-        return ByteBuffer.allocate(PSF_HEADER_SIZE + compressed.size).order(ByteOrder.LITTLE_ENDIAN)
-            .put("PSF".toByteArray(Charsets.US_ASCII)).put(GSF_VERSION)
-            .putInt(0) // reserved area
-            .putInt(compressed.size)
-            .putInt(CRC32().apply { update(compressed) }.value.toInt())
-            .put(compressed)
-            .array()
+        return psfFile(GSF_VERSION, program = rom.array())
     }
 
-    private const val PSF_HEADER_SIZE = 16
     private const val GSF_HEADER_SIZE = 12
-    private const val GSF_VERSION: Byte = 0x22
+    private const val GSF_VERSION = 0x22
     private const val ROM_ADDRESS = 0x08000000
     private const val ROM_SIZE = 0x200
     private const val CODE_OFFSET = 0xC0

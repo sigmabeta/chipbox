@@ -1,10 +1,7 @@
 package net.sigmabeta.chipbox.abrender
 
-import java.io.ByteArrayOutputStream
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
-import java.util.zip.CRC32
-import java.util.zip.DeflaterOutputStream
 
 /**
  * Tiny songs for the PSF core, assembled in memory, so the tests need no music files. Both play one
@@ -180,7 +177,7 @@ internal object SyntheticPlayStationSongs {
 
     /** A PSF2 with [archive] as its reserved area, on top of the PSF2 file named [library]. */
     fun miniPsf2(library: String, archive: ByteArray): ByteArray =
-        psfFile(version = 2, reserved = archive, program = ByteArray(0)) +
+        psfFile(version = 2, reserved = archive) +
             "[TAG]_lib=$library\n".toByteArray(Charsets.US_ASCII)
 
     /** An archive whose first file is sound, but whose second lies about where its data is. */
@@ -261,7 +258,7 @@ internal object SyntheticPlayStationSongs {
         exe.putInt(0x30, 0x1F0000) // stack
         region.toByteArray(Charsets.US_ASCII).copyInto(exe.array(), 0x71)
         code.copyInto(exe.array(), EXE_HEADER_SIZE)
-        return psfFile(version = 1, reserved = ByteArray(0), program = deflate(exe.array()))
+        return psfFile(version = 1, program = exe.array())
     }
 
     /** A version-2 PSF: a directory of one file, in one compressed block, as its reserved area. */
@@ -272,18 +269,8 @@ internal object SyntheticPlayStationSongs {
         reserved.put(name.toByteArray(Charsets.US_ASCII).copyOf(36))
         reserved.putInt(52).putInt(contents.size).putInt(contents.size) // block table, size, block size
         reserved.putInt(block.size).put(block)
-        return psfFile(version = 2, reserved = reserved.array(), program = ByteArray(0))
+        return psfFile(version = 2, reserved = reserved.array())
     }
-
-    private fun psfFile(version: Int, reserved: ByteArray, program: ByteArray): ByteArray =
-        ByteBuffer.allocate(16 + reserved.size + program.size).order(ByteOrder.LITTLE_ENDIAN)
-            .put("PSF".toByteArray(Charsets.US_ASCII)).put(version.toByte())
-            .putInt(reserved.size)
-            .putInt(program.size)
-            .putInt(CRC32().apply { update(program) }.value.toInt())
-            .put(reserved)
-            .put(program)
-            .array()
 
     /** An IOP module of one section, linked for the address the emulated kernel loads it at. */
     private fun elf(program: MipsProgram, entry: Int): ByteArray {
@@ -300,10 +287,6 @@ internal object SyntheticPlayStationSongs {
         code.copyInto(file.array(), ELF_CODE)
         return file.array()
     }
-
-    private fun deflate(bytes: ByteArray): ByteArray = ByteArrayOutputStream().also { out ->
-        DeflaterOutputStream(out).use { it.write(bytes) }
-    }.toByteArray()
 
     /** One ADPCM block, half high and half low, that loops to itself. */
     private val SAMPLE = listOf(0x77770700, 0x77777777, 0x99997777.toInt(), 0x99999999.toInt())

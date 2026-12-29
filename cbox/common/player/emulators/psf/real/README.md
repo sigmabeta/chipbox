@@ -11,7 +11,7 @@ matching `:native` companion.
 
 | File | What it is |
 | --- | --- |
-| `PsfEmulator.kt` | `class PsfEmulator : NativeEmulator()`: each object is its own native instance, and any number may run at once. Loads `libslopsf` via `System.loadLibrary("slopsf")`; declares extensions `psf` / `minipsf` / `psf2` / `minipsf2`. Sets `renderVersion = 2` for the halted-core frame-count fix; keep it in step with the JS `WasmPsfEmulator`, which runs the same `Psf.cpp`. The create/destroy/load/render/error/sample-rate functions are `external`; `NativeEmulator` owns the handle they take. |
+| `PsfEmulator.kt` | `class PsfEmulator : NativeEmulator()`: each object is its own native instance, and any number may run at once. Loads `libslopsf` via `System.loadLibrary("slopsf")`; declares extensions `psf` / `minipsf` / `psf2` / `minipsf2`. Sets `renderVersion = 3` (2: the halted-core frame-count fix; 3: random numbers of the machine's own); keep it in step with the JS `WasmPsfEmulator`, which runs the same `Psf.cpp`. The create/destroy/load/render/error/sample-rate functions are `external`; `NativeEmulator` owns the handle they take. |
 
 ## Why depend on this module
 

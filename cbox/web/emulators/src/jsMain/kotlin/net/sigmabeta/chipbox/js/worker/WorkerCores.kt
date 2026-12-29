@@ -10,10 +10,10 @@ import okio.FileSystem
 /**
  * The worker's emulators, one per core, and one lock per core.
  *
- * Each core's C wrapper keeps one emulator in static state, so everything that loads, renders or
- * tears down a core holds that core's lock: a probe for its whole run, a worker render from before
- * it loads its track until after it has torn the core down. Different cores do not wait for each
- * other.
+ * An emulator plays one track at a time (a load replaces the one before), so everything that loads,
+ * renders or tears down a core holds that core's lock: a probe for its whole run, a worker render
+ * from before it loads its track until after it has torn the core down. Different cores do not wait
+ * for each other.
  */
 class WorkerCores(
     private val fileSystem: FileSystem,

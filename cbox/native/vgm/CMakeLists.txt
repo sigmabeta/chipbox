@@ -88,6 +88,6 @@ else ()
             vgm-emu
             vgm-utils
             z
-            chipbox_jni_bridge
+            chipbox_instance
     )
 endif ()

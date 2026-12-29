@@ -28,7 +28,7 @@ data class SelectedTrack(
     val title: String,
 )
 
-/** Makes [core]'s emulators. A backend that is still an `object` returns that same one every time. */
+/** Makes [core]'s emulators, a new one every time. */
 class EmulatorFactory(val core: String, val create: () -> Emulator)
 
 /**
