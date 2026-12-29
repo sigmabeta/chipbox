@@ -171,12 +171,21 @@ class M3uReaderTest {
     }
 
     @Test
-    fun `missing length and fade fall back to LENGTH_UNKNOWN_MS and zero`() {
+    fun `missing length and fade fall back to LENGTH_UNKNOWN_MS`() {
         val entries = parse("game.nsf::NSF,1,Title")
         assertEquals(1, entries.size)
         val entry = entries[0]
         assertEquals(LENGTH_UNKNOWN_MS, entry.lengthMs)
-        assertEquals(0L, entry.fadeLengthMs)
+        assertEquals(LENGTH_UNKNOWN_MS, entry.fadeLengthMs)
+    }
+
+    @Test
+    fun `blank or zero length and blank fade parse as unknown`() {
+        for (line in listOf("game.nsf::NSF,1,Title,,,", "game.nsf::NSF,1,Title,0:00,,")) {
+            val entry = parse(line).single()
+            assertEquals(LENGTH_UNKNOWN_MS, entry.lengthMs, line)
+            assertEquals(LENGTH_UNKNOWN_MS, entry.fadeLengthMs, line)
+        }
     }
 
     @Test
