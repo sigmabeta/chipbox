@@ -165,7 +165,7 @@ doesn't cut it short, and whoever comes next still waits for it.
 `Emulator` (abstract) defines `loadNativeLib`, `loadTrackInternal(path)`,
 `generateBufferInternal(buffer, frames): Int`, `teardownInternal`,
 `getSampleRateInternal`, `getLastError`, plus a `supportedFileExtensions` list.
-A backend that extends `NativeEmulator` (JVM/Android; so far GME) is a class over
+A backend that extends `NativeEmulator` (JVM/Android; so far GME, VGM, vgmstream and GBA) is a class over
 a handle to its own native instance, so any number can run at once; the browser's
 twin is `WasmInstance`. The rest are `object`s over global C state. Playback uses
 one emulator per backend, on one thread, either way.
@@ -177,7 +177,7 @@ extension list), so the browser's vgmstream backend can load its WASM module
 before answering — a lazy load that happens only when the ordered lookup reaches
 it, never for a shared extension an earlier backend already claimed.
 
-Nine cores, each an `object` JNI wrapper (`external` funs + `System.loadLibrary`):
+Nine cores, each a JNI wrapper (`external` funs + `System.loadLibrary`):
 GME (spc/nsf/nsfe/gbs), VGM (vgm/vgz), PSF (psf/minipsf/psf2…), USF (usf/miniusf),
 SSF/DSF, 2SF (`twosf`), NCSF, GBA/mGBA (gsf), vgmstream (many streamed formats).
 Each has a KMP `:real` wrapper (`cbox/common/player/emulators/<emu>/real`) plus an

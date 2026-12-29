@@ -41,7 +41,8 @@ files here changed no import in the app.
 - **Core bindings** (`wasm/`): per core, `*Wasm.kt` (the `external interface` of the module's
   exports and its `loadChipbox<Name>()`) and `*WasmCore.kt` (heap marshalling: copy the track in,
   render PCM out). `WasmInstance.kt` owns a core object's handle to its own emulator inside the
-  shared module, for the cores that support several (so far `GmeWasmCore`): created by every
+  shared module, for the cores that support several (so far
+  `GmeWasmCore`, `VgmWasmCore`, `VgmstreamWasmCore` and `GbaWasmCore`): created by every
   `loadTrack`, destroyed by the next one or by `teardown`. `WasmPcmOut.kt` is their shared PCM output path: every core renders into one
   reusable WASM-heap staging buffer (allocated on first play, grown on demand, and released on
   every `loadTrack` and `teardown`) and copies each produced buffer straight into the caller's

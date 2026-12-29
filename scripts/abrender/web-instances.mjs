@@ -17,6 +17,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { deflateSync } from 'node:zlib';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const BUFFER_SIZES = [4096, 1021, 2055, 333, 3001];
@@ -26,6 +27,15 @@ const LEAD_BUFFERS = 3;
 // it into an instance and returns the load export's result code.
 const CORES = {
   gme: { module: 'chipbox_gme', songs: [gmeSong('nsf', nsf()), gmeSong('spc', spc())] },
+  vgm: { module: 'chipbox_vgm', songs: [vgmSong('slow nes', nesVgm(1)), vgmSong('fast nes', nesVgm(7))] },
+  vgmstream: {
+    module: 'chipbox_vgmstream',
+    songs: [fileSong('vgmstream', '/song.adx', adx(), 0), fileSong('vgmstream', '/song.lwav', imaWav(), 0)],
+  },
+  gba: {
+    module: 'chipbox_gba',
+    songs: [fileSong('gba', '/slow.gsf', gsf(1)), fileSong('gba', '/fast.gsf', gsf(7))],
+  },
 };
 
 const options = parseOptions(process.argv.slice(2));
@@ -154,6 +164,35 @@ function gmeSong(name, bytes) {
   };
 }
 
+function vgmSong(name, bytes) {
+  return {
+    name,
+    load(module, handle) {
+      const ptr = module._malloc(bytes.length);
+      module.HEAPU8.set(bytes, ptr);
+      const result = module._chipbox_vgm_load_data(handle, ptr, bytes.length);
+      module._free(ptr);
+      return result;
+    },
+  };
+}
+
+/** A song for a core that opens a path, which is a file in the module's own file system. */
+function fileSong(core, path, bytes, ...loadArgs) {
+  return {
+    name: path.slice(1),
+    load(module, handle) {
+      module.FS.writeFile(path, bytes);
+      const size = module.lengthBytesUTF8(path) + 1;
+      const ptr = module._malloc(size);
+      module.stringToUTF8(path, ptr, size);
+      const result = module[`_chipbox_${core}_load_file`](handle, ptr, ...loadArgs);
+      module._free(ptr);
+      return result;
+    },
+  };
+}
+
 /** The songs of SyntheticGmeSongs.kt, which explains the bytes. */
 function nsf() {
   const init = [0xa9, 0x01, 0x8d, 0x15, 0x40, 0xa9, 0xbf, 0x8d, 0x00, 0x40, 0xa9, 0x08, 0x8d, 0x01, 0x40,
@@ -181,6 +220,114 @@ function spc() {
     0x6c: 0x20 };
   for (const [register, value] of Object.entries(dsp)) file[0x10100 + Number(register)] = value;
   return file;
+}
+
+/** The NES song of SyntheticVgmSongs.kt, which explains the registers. */
+function nesVgm(step) {
+  const frames = 600;
+  const commands = [];
+  const write = (register, value) => commands.push(0xb4, register, value & 0xff);
+  const setUp = [[0x15, 0x0f], [0x00, 0xbf], [0x01, 0x08], [0x03, 0x01], [0x08, 0xff], [0x0b, 0x09], [0x0c, 0x3f],
+    [0x0f, 0x08]];
+  for (const [register, value] of setUp) write(register, value);
+  for (let frame = 0; frame < frames; frame++) {
+    write(0x02, frame * step);
+    write(0x0a, frame * step);
+    write(0x0e, (Math.floor(frame / 8) * step) & 0x0f);
+    commands.push(0x62);
+  }
+  commands.push(0x66);
+  const file = Buffer.alloc(0x100 + commands.length);
+  file.write('Vgm ', 'latin1');
+  file.writeUInt32LE(file.length - 0x04, 0x04);
+  file.writeUInt32LE(0x171, 0x08);
+  file.writeUInt32LE(frames * 735, 0x18);
+  file.writeUInt32LE(0x100 - 0x34, 0x34);
+  file.writeUInt32LE(1789772, 0x84);
+  file.set(commands, 0x100);
+  return file;
+}
+
+/** The streams of SyntheticStreams.kt, which explains the headers. */
+function adx() {
+  const samples = 10 * 32000;
+  const frames = (samples / 32) * 2;
+  const file = Buffer.alloc(0x24 + frames * 0x12);
+  file.set([0x80, 0x00, 0x00, 0x20, 3, 0x12, 4, 2]);
+  file.writeUInt32BE(32000, 0x08);
+  file.writeUInt32BE(samples, 0x0c);
+  file.writeUInt16BE(500, 0x10);
+  file.writeUInt16BE(0x0300, 0x12);
+  file.write('(c)CRI', 0x1e, 'latin1');
+  const noise = noiseBytes(1);
+  for (let frame = 0; frame < frames; frame++) {
+    const at = 0x24 + frame * 0x12;
+    file.writeUInt16BE(0x40 + (noise() & 0x7f), at);
+    for (let i = 2; i < 0x12; i++) file[at + i] = noise();
+  }
+  return file;
+}
+
+function imaWav() {
+  const blockSamples = (0x100 - 4) * 2 + 1;
+  const blocks = Math.floor((10 * 22050) / blockSamples);
+  const file = Buffer.alloc(0x30 + blocks * 0x100);
+  file.write('RIFF', 'latin1');
+  file.writeUInt32LE(file.length - 8, 0x04);
+  file.write('WAVEfmt ', 0x08, 'latin1');
+  file.writeUInt32LE(0x14, 0x10);
+  file.writeUInt16LE(0x11, 0x14);
+  file.writeUInt16LE(1, 0x16);
+  file.writeUInt32LE(22050, 0x18);
+  file.writeUInt32LE(Math.floor((22050 * 0x100) / blockSamples), 0x1c);
+  file.writeUInt16LE(0x100, 0x20);
+  file.writeUInt16LE(4, 0x22);
+  file.writeUInt16LE(2, 0x24);
+  file.writeUInt16LE(blockSamples, 0x26);
+  file.write('data', 0x28, 'latin1');
+  file.writeUInt32LE(blocks * 0x100, 0x2c);
+  const noise = noiseBytes(2);
+  for (let block = 0; block < blocks; block++) {
+    const at = 0x30 + block * 0x100;
+    file[at + 2] = noise() % 40;
+    for (let i = 4; i < 0x100; i++) file[at + i] = noise();
+  }
+  return file;
+}
+
+/** The same bytes every time for one seed. */
+function noiseBytes(seed) {
+  let state = seed;
+  return () => {
+    state = (Math.imul(state, 1103515245) + 12345) >>> 0;
+    return (state >>> 16) & 0xff;
+  };
+}
+
+/** The square wave of SyntheticGsfs.kt, which explains the code. */
+function gsf(step) {
+  const code = [0xe3a00301, 0xe3a01080, 0xe1c018b4, 0xe3a01c11, 0xe3811077, 0xe1c018b0, 0xe3a01002, 0xe1c018b2,
+    0xe3a01a0f, 0xe3811080, 0xe1c016b2, 0xe3a02000, 0xe2822000 + step, 0xe20220ff, 0xe3821c84, 0xe1c016b4,
+    0xe3a03901, 0xe2533001, 0x1afffffd, 0xeafffff7];
+  const program = Buffer.alloc(12 + 0x200);
+  [0x08000000, 0x08000000, 0x200, 0xea00002e].forEach((word, i) => program.writeUInt32LE(word, i * 4));
+  program[12 + 0xb2] = 0x96;
+  code.forEach((word, i) => program.writeUInt32LE(word, 12 + 0xc0 + i * 4));
+  const compressed = deflateSync(program);
+  const header = Buffer.alloc(16);
+  header.write('PSF\x22', 'latin1');
+  header.writeUInt32LE(compressed.length, 8);
+  header.writeUInt32LE(crc32(compressed), 12);
+  return Buffer.concat([header, compressed]);
+}
+
+function crc32(bytes) {
+  let crc = 0xffffffff;
+  for (const byte of bytes) {
+    crc ^= byte;
+    for (let bit = 0; bit < 8; bit++) crc = (crc >>> 1) ^ (crc & 1 ? 0xedb88320 : 0);
+  }
+  return ~crc >>> 0;
 }
 
 function parseOptions(args) {
