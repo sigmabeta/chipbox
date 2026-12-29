@@ -15,8 +15,8 @@
 # workers and the desktop native compile are capped (see VERIFY_GRADLE_FLAGS) because one worker
 # runs a test JVM each and the natives otherwise compile with one job per core, which pushes a full
 # run's memory use past what a 32 GB machine comfortably has. The script tests (download-page,
-# r8-keepnames-test, desktop-resources-test, permission-specs-test, abrender-serial-test and verify-test)
-# have no CI job and are local-only.
+# r8-keepnames-test, desktop-resources-test, permission-specs-test, abrender-serial-test,
+# web-image-smoke-test and verify-test) have no CI job and are local-only.
 #
 # The `device-*` tasks are the ones CI does NOT mirror: each runs ONE on-device benchmark axis
 # (scripts/benchmark/device-<axis>.sh) and measures it. They are opt-in, each takes the host corpus to push
@@ -141,6 +141,8 @@ VERIFY_TASKS=(
   "permission-specs-test|shell|scripts/tests/uitest-permission-specs-test.sh"
   # abrender's device renderer against stub adb + gradlew: --serial reaches Gradle, no phone, no build.
   "abrender-serial-test|shell|scripts/tests/abrender-serial-test.sh"
+  # The image smoke's browser requirement against stub docker/unzip/curl/node: no Docker, no Chrome.
+  "web-image-smoke-test|shell|scripts/tests/web-image-smoke-test.sh"
   # verify.sh's own contract against SAGE's stub harness: no build, no device, no network.
   "verify-test|shell|scripts/tests/verify-test.sh"
   "benchmark|gradle|:device-bench:compileBenchmarkKotlin -Pchipbox.skipNative"

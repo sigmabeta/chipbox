@@ -26,7 +26,10 @@
 #     - the image is not uploaded as an artifact, and publish.needs includes web-image
 #   .github/workflows/ci.yml
 #     - the web job calls SAGE's web workflow: bundle assertion, the Dockerfile's smoke target
-#       from the runner's installDist, smoked through the shared script, emsdk outside the workspace
+#       from the runner's installDist, smoked through the shared script with --require-browser (so
+#       missing Node 22 or Chrome fails instead of skipping the browser audio check), emsdk outside
+#       the workspace
+#     - release.yml's amd64 full smoke does not pass --require-browser (its Node version is not pinned)
 #     - its gradle-tasks expression runs the bundle + server tasks on every event; pull requests run
 #       only the module-qualified jsNodeTest tasks for the modules with JS-only tests
 #       (:cbox:web:emulators, :cbox:common:player:cache:real), and the bare jsNodeTest runs only
@@ -187,6 +190,10 @@ grep -q 'static/wasm' "$SMOKE" \
   || fail "web-image-smoke.sh must assert the server jar carries the WASM assets"
 grep -q 'wasm-emulators.txt' "$SMOKE" \
   || fail "web-image-smoke.sh must use apps/js/wasm-emulators.txt (single source of the nine pairs)"
+grep -q -- '--require-browser' "$SMOKE" \
+  || fail "web-image-smoke.sh must implement --require-browser"
+grep -q 'GITHUB_ACTIONS' "$SMOKE" && grep -q '::warning::' "$SMOKE" \
+  || fail "web-image-smoke.sh must warn when it skips the browser smoke on GitHub Actions"
 grep -q 'verify-web-bundle.sh' "$DOCKERFILE" \
   || fail "build stage must assert the built bundle (scripts/ci/verify-web-bundle.sh)"
 # The build stage has no Android SDK: its Gradle command must skip both chipbox's `:native` modules
@@ -391,6 +398,8 @@ check(w['image-platform'].nil? || w['image-platform'] == 'linux/amd64',
       'CI web job must build linux/amd64')
 check(w['image-smoke'].to_s.include?('scripts/ci/web-image-smoke.sh'),
       'CI web job must smoke through scripts/ci/web-image-smoke.sh')
+check(w['image-smoke'].to_s.split.include?('--require-browser'),
+      'CI web job must pass --require-browser so a missing Node 22/Chrome fails the smoke')
 check(w['tool-cache-key-files'].to_s.include?('docker/emsdk-version'),
       'CI web job must key the emsdk cache on docker/emsdk-version')
 check(w['tool-cache-path'].to_s.start_with?('~/'),
@@ -453,8 +462,9 @@ check(img_steps.any? do |s|
 end, 'release job must verify the arm64 image contents')
 check(img_steps.any? do |s|
   run = s.dig('run').to_s
-  run.include?('web-image-smoke.sh') && run.include?('amd64') && !run.include?('--contents-only')
-end, 'release job must run the amd64 image smoke')
+  run.include?('web-image-smoke.sh') && run.include?('amd64') && !run.include?('--contents-only') &&
+    !run.include?('--require-browser')
+end, 'release job must run the amd64 image smoke without --require-browser (its Node version is not pinned)')
 
 # No push anywhere in the release workflow's container job.
 check(!img.to_s.include?('docker push') && !img.to_s.include?('--push'),

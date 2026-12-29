@@ -4,9 +4,11 @@
 #
 # Two modes:
 #   full      start the container, wait for /api/health, fetch the SPA, the emulator worker bundle
-#             and every WASM loader/WASM pair, inspect the server jar, and (when Node 22 and Chrome
-#             are available on the runner) run web-worker-smoke.mjs --tone against the distribution
-#             to check the emulator worker render and the stereo AudioWorklet output.
+#             and every WASM loader/WASM pair, inspect the server jar, and run web-worker-smoke.mjs
+#             --tone against the distribution to check the emulator worker render and the stereo
+#             AudioWorklet output. That browser smoke needs Node 22 (global WebSocket) and Chrome;
+#             --require-browser makes either missing a failure, while without it the smoke is
+#             skipped (with a GitHub ::warning:: when GITHUB_ACTIONS is true).
 #   contents  do not run the container (no QEMU needed): `docker create` + `docker cp` the server
 #             distribution out of the image and check that the server jar carries the worker bundle
 #             and all nine emulator pairs. This is how the release job proves the arm64 image's contents on an amd64 runner.
@@ -16,12 +18,15 @@
 #
 # Usage:
 #   scripts/ci/web-image-smoke.sh <image> [--platform linux/amd64|linux/arm64] [--contents-only]
+#     [--require-browser]
 #
 # Environment:
 #   CHIPBOX_WEB_PORT   host port for the full-mode smoke (default 18080)
 #   CHROME_BIN         Chrome for the full-mode browser smoke (else found on PATH)
+#   GITHUB_ACTIONS     true prints a ::warning:: when the browser smoke is skipped
 #
-# Exit codes: 0 = pass, 1 = failure, 2 = usage.
+# Exit codes: 0 = pass, 1 = failure (including missing Node 22 or Chrome with --require-browser),
+#             2 = usage.
 
 set -uo pipefail
 
@@ -30,7 +35,7 @@ MANIFEST="$ROOT/apps/js/wasm-emulators.txt"
 PORT="${CHIPBOX_WEB_PORT:-18080}"
 
 usage() {
-  echo "usage: $0 <image> [--platform <platform>] [--contents-only]" >&2
+  echo "usage: $0 <image> [--platform <platform>] [--contents-only] [--require-browser]" >&2
   exit 2
 }
 
@@ -39,6 +44,7 @@ IMAGE="$1"
 shift
 PLATFORM=""
 MODE="full"
+REQUIRE_BROWSER=0
 while [ $# -gt 0 ]; do
   case "$1" in
     --platform)
@@ -47,6 +53,7 @@ while [ $# -gt 0 ]; do
       shift
       ;;
     --contents-only) MODE="contents" ;;
+    --require-browser) REQUIRE_BROWSER=1 ;;
     -h|--help) usage ;;
     *) echo "unknown argument: $1" >&2; usage ;;
   esac
@@ -185,10 +192,12 @@ while IFS='|' read -r dir output display; do
 done <"$MANIFEST"
 
 # ---- browser render + audio smoke -----------------------------------------
-# The runner's own Chrome drives the extracted distribution: without Node 22 (global WebSocket) or
-# Chrome this is skipped (a local dev box), while CI's web job has both.
+# The runner's own Chrome drives the extracted distribution. It needs Node 22 (global WebSocket)
+# and Chrome. CI's web job runs this with --require-browser, so a missing prerequisite fails; local
+# and release runs skip it (with a GitHub ::warning:: on Actions) because their Node/Chrome are not
+# pinned.
 run_browser_smoke() {
-  local node chrome candidate dist
+  local node chrome candidate dist missing
   node="$(command -v node 2>/dev/null || true)"
   chrome="${CHROME_BIN:-}"
   if [ -z "$chrome" ] || [ ! -x "$chrome" ]; then
@@ -201,12 +210,25 @@ run_browser_smoke() {
       fi
     done
   fi
+  missing=""
   if [ -z "$node" ] || ! "$node" -e 'process.exit(typeof WebSocket === "function" ? 0 : 1)' 2>/dev/null; then
-    echo "Browser smoke skipped: node with WebSocket not found" >&2
-    return 0
+    missing="Node with WebSocket not found"
   fi
   if [ -z "$chrome" ] || [ ! -x "$chrome" ]; then
-    echo "Browser smoke skipped: Chrome not found (set CHROME_BIN)" >&2
+    if [ -n "$missing" ]; then
+      missing="$missing; Chrome not found (set CHROME_BIN)"
+    else
+      missing="Chrome not found (set CHROME_BIN)"
+    fi
+  fi
+  if [ -n "$missing" ]; then
+    if [ "$REQUIRE_BROWSER" = 1 ]; then
+      fail "browser smoke required: $missing"
+    fi
+    echo "Browser smoke skipped: $missing" >&2
+    if [ "${GITHUB_ACTIONS:-}" = "true" ]; then
+      echo "::warning::Browser smoke skipped: $missing"
+    fi
     return 0
   fi
   dist="$TMP/chipbox"

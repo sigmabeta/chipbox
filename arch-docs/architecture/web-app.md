@@ -296,8 +296,10 @@ saved snapshot, and reloading a tab restores that snapshot.
   `scripts/ci/web-worker-smoke.mjs` is a headless-Chrome check: CI's
   `scripts/ci/web-image-smoke.sh` full mode runs it with `--tone` against the
   built distribution to play the track through the app and assert the worker
-  rendered it and the worklet's output carries each channel's tone; it can also
-  be run by hand with `--file`.
+  rendered it and the worklet's output carries each channel's tone. CI's web job
+  passes `--require-browser`, so a missing Node 22 (global WebSocket) or Chrome
+  fails the smoke; local and release runs skip it with a GitHub `::warning::` on
+  Actions. It can also be run by hand with `--file`.
 - Resampling, the speaker's sink writes and `playbackState` updates still run on
   the main thread.
 
@@ -482,8 +484,9 @@ saved snapshot, and reloading a tab restores that snapshot.
   `chipbox-worker.js` containing Skiko, keeping Compose/Skiko out of the worker bundle),
   an upload of the distribution, the Dockerfile's `smoke` target built from that
   distribution for amd64 **without pushing**, and `scripts/ci/web-image-smoke.sh`
-  (`/api/health`, `/`, `/chipbox.js`, all nine `/wasm` loader/WASM pairs, and the
-  jar contents). `static-analysis` also runs
+  (`/api/health`, `/`, `/chipbox.js`, all nine `/wasm` loader/WASM pairs, the jar
+  contents, and the headless-Chrome worker/audio smoke, which `--require-browser`
+  turns into a failure if Node 22 or Chrome is missing). `static-analysis` also runs
   `scripts/ci/verify-docker-release.sh` (platform stages, release wiring, no push,
   native-lib arch, pinned toolchain, digest-pinned base images) and
   `scripts/ci/verify-no-android-sdk.sh` (the Dockerfile's Gradle command configures
@@ -518,7 +521,9 @@ saved snapshot, and reloading a tab restores that snapshot.
   write-counting repository in `OverlappingRootsTest`.
 - No Playwright or other browser automation suite. UI acceptance is still verified manually;
   the headless-Chrome `web-worker-smoke.mjs` checks worker renders and the AudioWorklet's stereo
-  output, and `scripts/benchmark/web-scroll.sh` is a headless-Chrome scroll measurement that
+  output (required in CI's web job by `--require-browser`; local/release runs skip it with a
+  warning on Actions when Node 22 or Chrome is missing), and `scripts/benchmark/web-scroll.sh` is a
+  headless-Chrome scroll measurement that
   compares an emulator render window against a matched playing-from-cache baseline window over
   the same rows (paused and idle windows are information only) — a measurement tool, not a gate.
 - `scripts/ci/verify.sh --web` mirrors the main-push CI web job (including
