@@ -28,11 +28,22 @@
 #include "iop.h"
 #include "chipbox_env.h"
 
-static PSX_STATE g_ps2;
+uint32 EMU_CALL hle_ps2_get_state_size(void) { return sizeof(PSX_STATE); }
+
+void EMU_CALL hle_ps2_clear_state(void *state) { memset(state, 0, sizeof(PSX_STATE)); }
+
+void EMU_CALL hle_ps2_release_state(void *state) {
+    PSX_STATE *psx = (PSX_STATE *) state;
+    int i;
+    free(psx->elf_scratch);
+    for (i = 0; i < MAX_FILE_SLOTS; i++) free(psx->filename[i]);
+}
+
+static PSX_STATE *ps2_state(void *iop) { return (PSX_STATE *) iop_get_hle_ps2_state(iop); }
 
 // Debug-log switches (HLE_IOP, HLE_DMA, HLE_RPC, IOPHIST, RCLOG, CIRLOG,
-// IRQLOG): resolved once per process by the shared cached helper. Several of
-// these gates are on the per-sample / per-register PS2 path, where an environ
+// IRQLOG): resolved once per process by hle_ps2_init, so that renders on
+// several threads only read them. Several of these gates are on the per-sample / per-register PS2 path, where an environ
 // scan per call was measurable render time.
 static int env_hle_iop = CHIPBOX_ENV_UNREAD;
 static int env_hle_dma = CHIPBOX_ENV_UNREAD;
@@ -41,6 +52,17 @@ static int env_iophist = CHIPBOX_ENV_UNREAD;
 static int env_rclog = CHIPBOX_ENV_UNREAD;
 static int env_cirlog = CHIPBOX_ENV_UNREAD;
 static int env_irqlog = CHIPBOX_ENV_UNREAD;
+
+sint32 EMU_CALL hle_ps2_init(void) {
+    chipbox_env_flag(&env_hle_iop, "HLE_IOP");
+    chipbox_env_flag(&env_hle_dma, "HLE_DMA");
+    chipbox_env_flag(&env_hle_rpc, "HLE_RPC");
+    chipbox_env_flag(&env_iophist, "IOPHIST");
+    chipbox_env_flag(&env_rclog, "RCLOG");
+    chipbox_env_flag(&env_cirlog, "CIRLOG");
+    chipbox_env_flag(&env_irqlog, "IRQLOG");
+    return 0;
+}
 
 // Forward decls (port cross-references)
 static void ps2_reschedule(PSX_STATE *psx);
@@ -56,8 +78,7 @@ void psf2_set_loadaddr(PSX_STATE *psx, uint32 newv);
 // hardware bridges (hle.c). ps2_set_refresh is provided verbatim by the
 // pasted the reference code (just stores psf_refresh).
 static void psx_irq_set(PSX_STATE *psx, uint32 irq) {
-    (void) psx;
-    hle_ps2_irq_set(irq);
+    hle_ps2_irq_set(psx->mipscpu.iop, irq);
 }
 
 // IOP register window access used by psx_iop_call (a few intrman/sif
@@ -79,9 +100,9 @@ static void psx_hw_write(PSX_STATE *psx, uint32 a, uint32 d, uint32 mask) {
 static void call_irq_routine(PSX_STATE *psx, uint32 routine, uint32 parameter,
                              const char *source);
 
-static void spu_interrupt_dma4(void *s);
+static void spu_interrupt_dma4(PSX_STATE *psx);
 
-static void spu_interrupt_dma7(void *s);
+static void spu_interrupt_dma7(PSX_STATE *psx);
 
 static void ps2_set_refresh(PSX_STATE *psx, uint32 refresh);
 
@@ -200,7 +221,6 @@ uint32 psf2_load_elf(PSX_STATE *psx, const uint8 *start, uint32 len) {
             case 9:            // REL: short relocation data
                 for (rec = 0; rec < (size / 8); rec++) {
                     uint32 offs, info, target, temp, val, vallo;
-                    static uint32 hi16offs = 0, hi16target = 0;
 
                     offs = get_le32(start + offset + (rec * 8));
                     info = get_le32(start + offset + 4 + (rec * 8));
@@ -222,27 +242,27 @@ uint32 psf2_load_elf(PSX_STATE *psx, const uint8 *start, uint32 len) {
                             break;
 
                         case 5:        // R_MIPS_HI16
-                            hi16offs = offs;
-                            hi16target = target;
+                            psx->hi16offs = offs;
+                            psx->hi16target = target;
                             break;
 
                         case 6:        // R_MIPS_LO16
                             vallo = ((target & 0xffff) ^ 0x8000) - 0x8000;
 
-                            val = ((hi16target & 0xffff) << 16) + vallo;
+                            val = ((psx->hi16target & 0xffff) << 16) + vallo;
                             val += psx->loadAddr;
 //							val |= 0x80000000;
 
                             /* Account for the sign extension that will happen in the low bits.  */
                             val = ((val >> 16) + ((val & 0x8000) != 0)) & 0xffff;
 
-                            hi16target = (hi16target & ~0xffff) | val;
+                            psx->hi16target = (psx->hi16target & ~0xffff) | val;
 
                             /* Ok, we're done with the HI16 relocs.  Now deal with the LO16.  */
                             val = psx->loadAddr + vallo;
                             target = (target & ~0xffff) | (val & 0xffff);
 
-                            psx->psx_ram[(psx->loadAddr + hi16offs) / 4] = LE32(hi16target);
+                            psx->psx_ram[(psx->loadAddr + psx->hi16offs) / 4] = LE32(psx->hi16target);
                             break;
 
                         default:
@@ -637,8 +657,6 @@ int ProcessEventFlag(uint32 mode, uint32 *value, uint32 mask, uint32 *resultPtr)
 // PS2 IOP callbacks
 /////////////////////////////////////////////////////////////////////////////
 // --- psx_hw.c: psx_iop_call ---
-extern unsigned long long g_hle_pump_sample;
-
 void psx_iop_call(PSX_STATE *psx, uint32 pc, uint32 callnum) {
     uint32 scan;
     char *mname, *str1, *str2, *str3, name[9], out[512];
@@ -928,14 +946,14 @@ void psx_iop_call(PSX_STATE *psx, uint32 pc, uint32 callnum) {
                     psx->rescheduleNeeded = 1;
                     if (chipbox_env_flag(&env_hle_rpc, "HLE_RPC"))
                         fprintf(stderr, "[thr] @%llu SleepThread cur=%d -> SLEEP\n",
-                                g_hle_pump_sample, psx->iCurThread);
+                                iop_get_pump_sample(psx->mipscpu.iop), psx->iCurThread);
                 } else {
                     psx->threads[(psx->iCurThread >= 0 && psx->iCurThread < 32) ? psx->iCurThread
                                                                                 : 0].wakeupcount--;
                     if (chipbox_env_flag(&env_hle_rpc, "HLE_RPC"))
                         fprintf(stderr,
                                 "[thr] @%llu SleepThread cur=%d -> consume wakeup (wc now %u)\n",
-                                g_hle_pump_sample,
+                                iop_get_pump_sample(psx->mipscpu.iop),
                                 psx->iCurThread,
                                 psx->threads[(psx->iCurThread >= 0 && psx->iCurThread < 32)
                                              ? psx->iCurThread : 0].wakeupcount);
@@ -955,13 +973,13 @@ void psx_iop_call(PSX_STATE *psx, uint32 pc, uint32 callnum) {
                     psx->rescheduleNeeded = 1;
                     if (chipbox_env_flag(&env_hle_rpc, "HLE_RPC"))
                         fprintf(stderr, "[thr] @%llu WakeupThread(%d) cur=%d -> WAKE\n",
-                                g_hle_pump_sample, a0, psx->iCurThread);
+                                iop_get_pump_sample(psx->mipscpu.iop), a0, psx->iCurThread);
                 } else {
                     psx->threads[(unsigned) (a0) < 32u ? (a0) : 0].wakeupcount++;
                     if (chipbox_env_flag(&env_hle_rpc, "HLE_RPC"))
                         fprintf(stderr,
                                 "[thr] @%llu WakeupThread(%d) cur=%d state=%d -> wc++ (%u)\n",
-                                g_hle_pump_sample,
+                                iop_get_pump_sample(psx->mipscpu.iop),
                                 a0, psx->iCurThread,
                                 psx->threads[(unsigned) (a0) < 32u ? (a0) : 0].iState,
                                 psx->threads[(unsigned) (a0) < 32u ? (a0) : 0].wakeupcount);
@@ -2333,7 +2351,7 @@ void psx_hw_runcounters(PSX_STATE *psx) {
             psx->dma4_delay--;
 
             if (psx->dma4_delay == 0) {
-                spu_interrupt_dma4(SPUSTATE);
+                spu_interrupt_dma4(psx);
                 if (chipbox_env_flag(&env_hle_dma, "HLE_DMA"))
                     fprintf(stderr,
                             "[dma] DMA4 complete -> cb=%08X flag=%08X\n",
@@ -2349,7 +2367,7 @@ void psx_hw_runcounters(PSX_STATE *psx) {
             psx->dma7_delay--;
 
             if (psx->dma7_delay == 0) {
-                spu_interrupt_dma7(SPUSTATE);
+                spu_interrupt_dma7(psx);
 
                 if (psx->dma7_cb) {
                     call_irq_routine(psx, psx->dma7_cb, psx->dma7_flag, "DMA7");
@@ -2409,23 +2427,22 @@ void psx_hw_runcounters(PSX_STATE *psx) {
 // Glue: continuation-based call_irq_routine, SPU-DMA stubs, boot, and the
 // entry points hle.c calls.
 //
-void   EMU_CALL hle_ps1_softcall_arm(uint32 func, uint32 arg); // hle.c
-sint32 EMU_CALL hle_ps1_softcall_pending(void);                // hle.c
-sint32 EMU_CALL hle_ps1_softcall_has(uint32 func, uint32 arg);  // hle.c
+void   EMU_CALL hle_ps1_softcall_arm(void *iop, uint32 func, uint32 arg); // hle.c
+sint32 EMU_CALL hle_ps1_softcall_pending(void *iop);                      // hle.c
+sint32 EMU_CALL hle_ps1_softcall_has(void *iop, uint32 func, uint32 arg); // hle.c
 
 // the reference call_irq_routine sets psx->irq_mutex around the handler so no
 // cooperative reschedule fires under it (the handler must run to its
 // SOFTCALL_RA return before the woken thread is switched in). hle.c's
 // ps2_sc launch/restore drives this.
-void EMU_CALL hle_ps2_set_irq_mutex(int v) { g_ps2.irq_mutex = v; }
+void EMU_CALL hle_ps2_set_irq_mutex(void *iop, int v) { ps2_state(iop)->irq_mutex = v; }
 
-int  EMU_CALL hle_ps2_irq_mutex(void) { return g_ps2.irq_mutex; }
+int  EMU_CALL hle_ps2_irq_mutex(void *iop) { return ps2_state(iop)->irq_mutex; }
 
 // PS2 IOP timer/DMA handler invocation. the reference ran these nested; we arm a
 // continuation softcall (same mechanism as the PS1 path in hle.c).
 static void call_irq_routine(PSX_STATE *psx, uint32 routine, uint32 parameter,
                              const char *source) {
-    (void) psx;
     if (!routine) return;
     {
         static unsigned long long d4 = 0, d7 = 0, sp = 0, tm = 0, ot = 0;
@@ -2448,7 +2465,7 @@ static void call_irq_routine(PSX_STATE *psx, uint32 routine, uint32 parameter,
     // tick / DMA completion) simply re-triggers next time, exactly as on
     // hardware. Without this the timer/DMA sources flood the FIFO and the
     // chained-softcall mechanism corrupts the CPU ("PSX execution error").
-    if (hle_ps1_softcall_has(routine, parameter)) {
+    if (hle_ps1_softcall_has(psx->mipscpu.iop, routine, parameter)) {
         if (chipbox_env_flag(&env_hle_dma, "HLE_DMA"))
             fprintf(stderr,
                     "[sc] call_irq_routine(%s) DROPPED (same event %08X/%08X in flight)\n",
@@ -2459,42 +2476,41 @@ static void call_irq_routine(PSX_STATE *psx, uint32 routine, uint32 parameter,
         fprintf(stderr,
                 "[sc] call_irq_routine(%s) routine=%08X arg=%08X\n",
                 source ? source : "?", routine, parameter);
-    hle_ps1_softcall_arm(routine, parameter);
+    hle_ps1_softcall_arm(psx->mipscpu.iop, routine, parameter);
 }
 
 // HE owns SPU2; its DMA completion is handled in hle.c. These the reference hooks
 // only need to be inert here.
-static void spu_interrupt_dma4(void *s) {
-    (void) s;
-    hle_ps2_spu_dma_done(0);
+static void spu_interrupt_dma4(PSX_STATE *psx) {
+    hle_ps2_spu_dma_done(psx->mipscpu.iop, 0);
 }
 
-static void spu_interrupt_dma7(void *s) {
-    (void) s;
-    hle_ps2_spu_dma_done(1);
+static void spu_interrupt_dma7(PSX_STATE *psx) {
+    hle_ps2_spu_dma_done(psx->mipscpu.iop, 1);
 }
 
 // the reference ps2_dma4 / ps2_dma7. Called from hle.c hle_dma_sw on the PS2
 // SPU2 DMA-channel CHCR write: do the RAM<->SPU2 sample copy (delegated
-// to HE via hle_ps2_spu_dma -- SPUSTATE is inert in this port) and arm
+// to HE via hle_ps2_spu_dma) and arm
 // dma{4,7}_delay. psx_hw_runcounters counts it down and call_irq_routine
 // invokes the libsd-registered DMA handler, which SetEventFlags the
 // audio thread (the steady-state PSF2 playback heartbeat).
-void EMU_CALL hle_ps2_dma4(uint32 madr, uint32 bcr, uint32 chcr) {
+void EMU_CALL hle_ps2_dma4(void *iop, uint32 madr, uint32 bcr, uint32 chcr) {
+    PSX_STATE *psx = ps2_state(iop);
     int delay;
     uint32 len;
-    g_ps2.dma4_madr = madr;
-    g_ps2.dma4_bcr = bcr;
-    g_ps2.dma4_chcr = chcr;
+    psx->dma4_madr = madr;
+    psx->dma4_bcr = bcr;
+    psx->dma4_chcr = chcr;
     len = (bcr >> 16) * (bcr & 0xffff) * 4;
-    hle_ps2_spu_dma(0, madr, len, (chcr == 0x01000201) ? 1 : 0);
+    hle_ps2_spu_dma(iop, 0, madr, len, (chcr == 0x01000201) ? 1 : 0);
     delay = (int) (((len / 2) * 8 /*cycles/halfword*/) / 768);
     if (!delay) delay = 1;
-    g_ps2.dma4_delay = delay;
+    psx->dma4_delay = delay;
     if (chipbox_env_flag(&env_hle_dma, "HLE_DMA"))
         fprintf(stderr,
                 "[dma] dma4 kick: delay=%d cb=%08X intr_susp=%d curThr=%d\n",
-                delay, g_ps2.dma4_cb, g_ps2.intr_susp, g_ps2.iCurThread);
+                delay, psx->dma4_cb, psx->intr_susp, psx->iCurThread);
 }
 
 // SPU2 IRQ (IOP_INT_SPU). The FFXI sound driver registers a handler via
@@ -2503,9 +2519,10 @@ void EMU_CALL hle_ps2_dma4(uint32 madr, uint32 bcr, uint32 chcr) {
 // through psx_bios_exception; here we arm the registered handler as a
 // softcall (same path as the DMA-completion handlers). Rate-limited to
 // one in-flight so a fast SPU2 IRQA cadence cannot flood the FIFO.
-void EMU_CALL hle_ps2_spu_irq(void) {
-    if (!g_ps2.irq9_cb) return;   // unset until libsd RegisterIntrHandler(9)
-    if (hle_ps1_softcall_pending()) return;
+void EMU_CALL hle_ps2_spu_irq(void *iop) {
+    PSX_STATE *psx = ps2_state(iop);
+    if (!psx->irq9_cb) return;   // unset until libsd RegisterIntrHandler(9)
+    if (hle_ps1_softcall_pending(iop)) return;
     {
         static unsigned long long n = 0;
         if (chipbox_env_flag(&env_irqlog, "IRQLOG")) {
@@ -2513,22 +2530,23 @@ void EMU_CALL hle_ps2_spu_irq(void) {
             if ((n % 500ULL) == 0) fprintf(stderr, "[spuirq] deliveries=%llu\n", n);
         }
     }
-    call_irq_routine(&g_ps2, g_ps2.irq9_cb, g_ps2.irq9_flag, "SPU2");
+    call_irq_routine(psx, psx->irq9_cb, psx->irq9_flag, "SPU2");
 }
 
-void EMU_CALL hle_ps2_dma7(uint32 madr, uint32 bcr, uint32 chcr) {
+void EMU_CALL hle_ps2_dma7(void *iop, uint32 madr, uint32 bcr, uint32 chcr) {
+    PSX_STATE *psx = ps2_state(iop);
     int delay, w;
     uint32 len;
-    g_ps2.dma7_madr = madr;
-    g_ps2.dma7_bcr = bcr;
-    g_ps2.dma7_chcr = chcr;
+    psx->dma7_madr = madr;
+    psx->dma7_bcr = bcr;
+    psx->dma7_chcr = chcr;
     w = (chcr == 0x01000201) || (chcr == 0x00100010) ||
         (chcr == 0x000f0010) || (chcr == 0x00010010);
     len = (bcr >> 16) * (bcr & 0xffff) * 4;
-    hle_ps2_spu_dma(1, madr, len, w ? 1 : 0);
+    hle_ps2_spu_dma(iop, 1, madr, len, w ? 1 : 0);
     delay = (int) (((len / 2) * 8 /*cycles/halfword*/) / 768);
     if (!delay) delay = 1;
-    g_ps2.dma7_delay = delay;
+    psx->dma7_delay = delay;
 }
 
 // True while an SPU2 DMA (core 0 = DMA4, core 1 = DMA7) is still in
@@ -2541,62 +2559,63 @@ void EMU_CALL hle_ps2_dma7(uint32 madr, uint32 bcr, uint32 chcr) {
 // transfer). Always-done made libsd allocate/serve voices before the
 // sample data landed -> notes mapped to the wrong voices -> wrong
 // pitches (song still recognisable).
-int EMU_CALL hle_ps2_dma_busy(int core) {
-    return core ? (g_ps2.dma7_delay != 0) : (g_ps2.dma4_delay != 0);
+int EMU_CALL hle_ps2_dma_busy(void *iop, int core) {
+    PSX_STATE *psx = ps2_state(iop);
+    return core ? (psx->dma7_delay != 0) : (psx->dma4_delay != 0);
 }
 
 /////////////////////////////////////////////////////////////////////////////
 
-static int g_ps2_inited;
-
 void EMU_CALL hle_ps2_reset(void *iop) {
-    memset(&g_ps2, 0, sizeof(g_ps2));
-    g_ps2.psx_ram = (uint32 *) iop_get_ram(iop);
-    g_ps2.mipscpu.r3000 = iop_get_r3000_state(iop);
-    g_ps2.mipscpu.iop = iop;
-    g_ps2.error_ptr = g_ps2.error_buffer;
-    g_ps2.psf_refresh = 60;
-    g_ps2.iCurThread = -1;
-    g_ps2.iNumThreads = 1;            // thread 0 = the boot/main thread
-    g_ps2.threads[0].iState = TS_RUNNING;
-    g_ps2.iCurThread = 0;
-    if (!g_ps2.elf_scratch)
-        g_ps2.elf_scratch = (uint32 *) malloc(2 * 1024 * 1024);
-    g_ps2_inited = 1;
+    PSX_STATE *psx = ps2_state(iop);
+    memset(psx, 0, sizeof(*psx));
+    psx->psx_ram = (uint32 *) iop_get_ram(iop);
+    psx->mipscpu.r3000 = iop_get_r3000_state(iop);
+    psx->mipscpu.iop = iop;
+    psx->error_ptr = psx->error_buffer;
+    psx->psf_refresh = 60;
+    psx->iCurThread = -1;
+    psx->iNumThreads = 1;            // thread 0 = the boot/main thread
+    psx->threads[0].iState = TS_RUNNING;
+    psx->iCurThread = 0;
+    if (!psx->elf_scratch)
+        psx->elf_scratch = (uint32 *) malloc(2 * 1024 * 1024);
+    psx->inited = 1;
 }
 
 // Read a module from the PSF2 filesystem (bridge set up at boot).
 static sint32 ps2_readfile(void *ctx, const char *path, sint32 ofs,
                            char *buf, sint32 len) {
-    (void) ctx;
-    return hle_ps2_readfile_bridge(path, ofs, buf, len);
+    return hle_ps2_readfile_bridge(ctx, path, ofs, buf, len);
 }
 
 // Deferred boot: load psf2.irx, ELF-relocate, set the reference entry
 // register contract. Returns the IRX entry PC, or 0xffffffff on error.
 uint32 EMU_CALL hle_ps2_boot(void *iop) {
+    PSX_STATE *psx = ps2_state(iop);
     uint8 *buf;
     uint32 pc;
     MIPS_CPU_CONTEXT *c;
 
     hle_ps2_reset(iop);
-    c = &g_ps2.mipscpu;
-    g_ps2.readfile = ps2_readfile;
-    g_ps2.loadAddr = 0x23f00;
+    c = &psx->mipscpu;
+    psx->readfile = ps2_readfile;
+    psx->readfile_context = iop;
+    psx->loadAddr = 0x23f00;
 
     buf = (uint8 *) malloc(512 * 1024);
     if (!buf) return 0xffffffff;
     {
-        sint32 n = hle_ps2_readfile_bridge("psf2.irx", 0, (char *) buf, 512 * 1024);
+        sint32 n = hle_ps2_readfile_bridge(iop, "psf2.irx", 0, (char *) buf, 512 * 1024);
         if (n <= 0) {
             free(buf);
             return 0xffffffff;
         }
-        pc = psf2_load_elf(&g_ps2, buf, (uint32) n);
+        pc = psf2_load_elf(psx, buf, (uint32) n);
     }
     free(buf);
     if (chipbox_env_flag(&env_hle_iop, "HLE_IOP"))
-        fprintf(stderr, "[ps2] psf2_load_elf -> pc=%08X loadAddr=%08X\n", pc, g_ps2.loadAddr);
+        fprintf(stderr, "[ps2] psf2_load_elf -> pc=%08X loadAddr=%08X\n", pc, psx->loadAddr);
     if (pc == 0xffffffff) return 0xffffffff;
 
     {
@@ -2613,8 +2632,8 @@ uint32 EMU_CALL hle_ps2_boot(void *iop) {
         m.i = 0x80000004;
         mips_set_info(c, CPUINFO_INT_REGISTER + MIPS_R5, &m);
     }
-    g_ps2.psx_ram[1] = 0x80000008;
-    strcpy((char *) &g_ps2.psx_ram[2], "aofile:/");
+    psx->psx_ram[1] = 0x80000008;
+    strcpy((char *) &psx->psx_ram[2], "aofile:/");
     return pc;
 }
 
@@ -2625,12 +2644,13 @@ uint32 EMU_CALL hle_ps2_boot(void *iop) {
 // PC (LoadStartModule entry, or a thread switch via ps2_reschedule) we
 // hand back target-4 so the +4 lands exactly on the target).
 uint32 EMU_CALL hle_ps2_iop_call(void *iop, uint32 pc, uint32 callnum) {
+    PSX_STATE *psx = ps2_state(iop);
     union cpuinfo m;
     (void) pc;
-    if (!g_ps2_inited) return pc;
-    g_ps2.mipscpu.r3000 = iop_get_r3000_state(iop);
-    g_ps2.mipscpu.iop = iop;
-    g_ps2.error_ptr = g_ps2.error_buffer; // never accumulate (debug only)
+    if (!psx->inited) return pc;
+    psx->mipscpu.r3000 = iop_get_r3000_state(iop);
+    psx->mipscpu.iop = iop;
+    psx->error_ptr = psx->error_buffer; // never accumulate (debug only)
     // Mirror the reference psx.c exactly: psx_iop_call (which already sets PC in
     // the "minus 4" convention for redirects, e.g. LoadStartModule does
     // PC = start-4), THEN advance_pc (+4), THEN reschedule (ThawThread
@@ -2638,9 +2658,9 @@ uint32 EMU_CALL hle_ps2_iop_call(void *iop, uint32 pc, uint32 callnum) {
     // r3000.c caseMAJOR(0x09)'s unconditional PC+=4 lands on finalPC.
     {
         union cpuinfo pcb;
-        mips_get_info(&g_ps2.mipscpu, CPUINFO_INT_PC, &pcb);
-        psx_iop_call(&g_ps2, pc, callnum);
-        mips_get_info(&g_ps2.mipscpu, CPUINFO_INT_PC, &m);
+        mips_get_info(&psx->mipscpu, CPUINFO_INT_PC, &pcb);
+        psx_iop_call(psx, pc, callnum);
+        mips_get_info(&psx->mipscpu, CPUINFO_INT_PC, &m);
         if ((uint32) m.i != (uint32) pcb.i) {
             // psx_iop_call redirected PC itself (clean entry, e.g.
             // LoadStartModule PC=start-4) -- this is NOT a delay-slot branch
@@ -2650,14 +2670,14 @@ uint32 EMU_CALL hle_ps2_iop_call(void *iop, uint32 pc, uint32 callnum) {
             // own DELAYV/DELAYR; we must not clear those.
             union cpuinfo z;
             z.i = 0;
-            mips_set_info(&g_ps2.mipscpu, CPUINFO_INT_REGISTER + MIPS_DELAYR, &z);
+            mips_set_info(&psx->mipscpu, CPUINFO_INT_REGISTER + MIPS_DELAYR, &z);
         }
     }
     m.i += 4;                                         // the reference mips_advance_pc
-    mips_set_info(&g_ps2.mipscpu, CPUINFO_INT_PC, &m);
-    if (!g_ps2.irq_mutex && g_ps2.rescheduleNeeded) {
-        g_ps2.rescheduleNeeded = 0;
-        ps2_reschedule(&g_ps2);
+    mips_set_info(&psx->mipscpu, CPUINFO_INT_PC, &m);
+    if (!psx->irq_mutex && psx->rescheduleNeeded) {
+        psx->rescheduleNeeded = 0;
+        ps2_reschedule(psx);
     }
     // No runnable thread (e.g. the caller just SleepThread/DelayThread'd
     // and nothing else is ready): park the CPU on the idle-spin stub
@@ -2666,16 +2686,16 @@ uint32 EMU_CALL hle_ps2_iop_call(void *iop, uint32 pc, uint32 callnum) {
     // NOT while a ps2_sc IRQ/DMA handler is running (irq_mutex) -- it was
     // launched from the idle snapshot and must run to its SOFTCALL_RA
     // return, not be abandoned to the idle stub.
-    if (g_ps2.iCurThread == -1 && !g_ps2.irq_mutex) {
+    if (psx->iCurThread == -1 && !psx->irq_mutex) {
         union cpuinfo z;
         z.i = 0;
-        mips_set_info(&g_ps2.mipscpu, CPUINFO_INT_REGISTER + MIPS_DELAYR, &z);
-        mips_set_info(&g_ps2.mipscpu, CPUINFO_INT_REGISTER + MIPS_DELAYV, &z);
+        mips_set_info(&psx->mipscpu, CPUINFO_INT_REGISTER + MIPS_DELAYR, &z);
+        mips_set_info(&psx->mipscpu, CPUINFO_INT_REGISTER + MIPS_DELAYV, &z);
         z.i = PS2_IDLE_PC;
-        mips_set_info(&g_ps2.mipscpu, CPUINFO_INT_PC, &z);
+        mips_set_info(&psx->mipscpu, CPUINFO_INT_PC, &z);
         return PS2_IDLE_PC - 4;            // hle_iop_call/+4 -> PS2_IDLE_PC
     }
-    mips_get_info(&g_ps2.mipscpu, CPUINFO_INT_PC, &m);
+    mips_get_info(&psx->mipscpu, CPUINFO_INT_PC, &m);
     return (uint32) m.i - 4;
 }
 
@@ -2684,30 +2704,32 @@ uint32 EMU_CALL hle_ps2_iop_call(void *iop, uint32 pc, uint32 callnum) {
 // into the spawned audio thread(s). Returns the next thread PC, or
 // 0xffffffff if the IOP is now idle (no runnable thread).
 uint32 EMU_CALL hle_ps2_thread_exit(void *iop) {
+    PSX_STATE *psx = ps2_state(iop);
     union cpuinfo m;
-    if (!g_ps2_inited) return 0xffffffff;
-    g_ps2.mipscpu.r3000 = iop_get_r3000_state(iop);
-    g_ps2.mipscpu.iop = iop;
-    if (g_ps2.iCurThread != -1)
-        g_ps2.threads[g_ps2.iCurThread].iState = TS_DORMANT;
-    g_ps2.rescheduleNeeded = 0;
-    ps2_reschedule(&g_ps2);
+    if (!psx->inited) return 0xffffffff;
+    psx->mipscpu.r3000 = iop_get_r3000_state(iop);
+    psx->mipscpu.iop = iop;
+    if (psx->iCurThread != -1)
+        psx->threads[psx->iCurThread].iState = TS_DORMANT;
+    psx->rescheduleNeeded = 0;
+    ps2_reschedule(psx);
     {
         static int n = 0;
         if (chipbox_env_flag(&env_hle_iop, "HLE_IOP") && n++ < 20)
             fprintf(stderr,
-                    "[ps2] thread_exit -> nThreads=%d cur=%d\n", g_ps2.iNumThreads,
-                    g_ps2.iCurThread);
+                    "[ps2] thread_exit -> nThreads=%d cur=%d\n", psx->iNumThreads,
+                    psx->iCurThread);
     }
-    if (g_ps2.iCurThread == -1) return PS2_IDLE_PC;   // park; timers wake a thread
-    mips_get_info(&g_ps2.mipscpu, CPUINFO_INT_PC, &m);
+    if (psx->iCurThread == -1) return PS2_IDLE_PC;   // park; timers wake a thread
+    mips_get_info(&psx->mipscpu, CPUINFO_INT_PC, &m);
     return (uint32) m.i;
 }
 
 void EMU_CALL hle_ps2_runcounters(void *iop) {
-    if (!g_ps2_inited) return;
-    g_ps2.mipscpu.r3000 = iop_get_r3000_state(iop);
-    g_ps2.mipscpu.iop = iop;
+    PSX_STATE *psx = ps2_state(iop);
+    if (!psx->inited) return;
+    psx->mipscpu.r3000 = iop_get_r3000_state(iop);
+    psx->mipscpu.iop = iop;
     // hle_advance runs this from r3000 hw_sync -- i.e. MID-INSTRUCTION.
     // psx_hw_runcounters only does timer/sys_time bookkeeping and sets
     // rescheduleNeeded/timerexp (matches the reference -- it never reschedules
@@ -2716,7 +2738,7 @@ void EMU_CALL hle_ps2_runcounters(void *iop) {
     // corrupting execution -- the libsd-init hang). The deferred
     // reschedule is taken at the safe instruction boundary in
     // hle_ps2_check_resched(), called from r3000.c between instructions.
-    psx_hw_runcounters(&g_ps2);
+    psx_hw_runcounters(psx);
 }
 
 // the reference eng_psf2.c psf2_gen frame model. psf2_gen maintained
@@ -2733,9 +2755,9 @@ void EMU_CALL hle_ps2_runcounters(void *iop) {
 // vblank wait a real multi-sample sleep, matching the BIOS/the reference tempo.
 // Called once per output sample from the pump, right after
 // hle_ps2_runcounters (== the reference ps2_hw_slice's psx_hw_runcounters).
-void EMU_CALL hle_ps2_frame_tick(void) {
-    if (!g_ps2_inited) return;
-    PSX_STATE *psx = &g_ps2;
+void EMU_CALL hle_ps2_frame_tick(void *iop) {
+    PSX_STATE *psx = ps2_state(iop);
+    if (!psx->inited) return;
     int spf = (psx->psf_refresh == 50) ? 960 : 800;   // the reference samples_per_frame
     if (psx->vblank_samples_until_next <= 0)
         psx->vblank_samples_until_next = spf;
@@ -2754,16 +2776,17 @@ void EMU_CALL hle_ps2_frame_tick(void) {
 // Performs a pending cooperative reschedule. Returns the thread PC to
 // resume at (so r3000 can apply it cleanly), or 0xffffffff for none.
 uint32 EMU_CALL hle_ps2_check_resched(void *iop) {
+    PSX_STATE *psx = ps2_state(iop);
     union cpuinfo m;
-    if (!g_ps2_inited || g_ps2.irq_mutex || !g_ps2.rescheduleNeeded)
+    if (!psx->inited || psx->irq_mutex || !psx->rescheduleNeeded)
         return 0xffffffff;
-    g_ps2.mipscpu.r3000 = iop_get_r3000_state(iop);
-    g_ps2.mipscpu.iop = iop;
-    g_ps2.rescheduleNeeded = 0;
-    ps2_reschedule(&g_ps2);
-    if (g_ps2.iCurThread == -1) return PS2_IDLE_PC;   // park; timers wake a thread
-    mips_get_info(&g_ps2.mipscpu, CPUINFO_INT_PC, &m);
+    psx->mipscpu.r3000 = iop_get_r3000_state(iop);
+    psx->mipscpu.iop = iop;
+    psx->rescheduleNeeded = 0;
+    ps2_reschedule(psx);
+    if (psx->iCurThread == -1) return PS2_IDLE_PC;   // park; timers wake a thread
+    mips_get_info(&psx->mipscpu, CPUINFO_INT_PC, &m);
     return (uint32) m.i;
 }
 
-int EMU_CALL hle_ps2_rescheduling(void) { return g_ps2.rescheduleNeeded; }
+int EMU_CALL hle_ps2_rescheduling(void *iop) { return ps2_state(iop)->rescheduleNeeded; }

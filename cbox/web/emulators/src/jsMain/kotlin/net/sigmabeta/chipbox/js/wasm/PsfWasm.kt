@@ -13,6 +13,9 @@ import org.khronos.webgl.Uint8Array
  * Chain files (`_libN.psf` / `_libN.psf2`, plus PSF2's directory-structured wave-bank refs)
  * are read via psflib's `fopen`-backed callbacks against Emscripten MEMFS, which
  * `WasmPsfEmulator` populates from the okio `FakeFileSystem` staging dir before load.
+ *
+ * There is one module per global scope, with any number of emulators in it: `_create` returns a
+ * handle that every other call takes.
  */
 external interface ChipboxPsfModule {
     fun _malloc(size: Int): Int
@@ -20,11 +23,12 @@ external interface ChipboxPsfModule {
     fun stringToUTF8(str: String, ptr: Int, maxBytes: Int)
     fun lengthBytesUTF8(str: String): Int
 
-    fun _chipbox_psf_load_file(pathPtr: Int): Int
-    fun _chipbox_psf_play(targetPtr: Int, frames: Int): Int
-    fun _chipbox_psf_sample_rate(): Int
-    fun _chipbox_psf_last_error(): Int
-    fun _chipbox_psf_teardown()
+    fun _chipbox_psf_create(): Int
+    fun _chipbox_psf_destroy(handle: Int)
+    fun _chipbox_psf_load_file(handle: Int, pathPtr: Int): Int
+    fun _chipbox_psf_play(handle: Int, targetPtr: Int, frames: Int): Int
+    fun _chipbox_psf_sample_rate(handle: Int): Int
+    fun _chipbox_psf_last_error(handle: Int): Int
 
     fun UTF8ToString(ptr: Int): String
 

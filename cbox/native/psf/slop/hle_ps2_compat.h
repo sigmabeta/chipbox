@@ -26,8 +26,6 @@ typedef uint32 UINT32;
 typedef sint32 INT32;
 typedef uint32 offs_t;
 
-#define SPUSTATE ((void*)0)   // SPU2 owned by HE; the reference SPU hooks are inert here
-
 #define LE32(x) (x)                 // little-endian build: identity
 #define AO_SUCCESS (0)
 #define AO_FAIL    (-1)
@@ -100,6 +98,8 @@ typedef struct {
 } EvtCtrlBlk;
 
 typedef struct psx_state {
+    int inited;                   // hle_ps2_reset has run
+
     uint32 *psx_ram;              // aliased to HE IOP RAM (2 MB)
     uint32 *elf_scratch;          // scratch for the ELF loader
     MIPS_CPU_CONTEXT mipscpu;
@@ -138,7 +138,7 @@ typedef struct psx_state {
     IOPTimer iop_timers[8];
     int32 iNumTimers;
 
-    void *root_cnts;      // -> g_hle root-counter ioptimer (bridge)
+    void *root_cnts;      // -> hle.c root-counter ioptimer (bridge)
 
     uint32 eventsAllocated;
     EvtCtrlBlk *Event;
@@ -158,6 +158,8 @@ typedef struct psx_state {
 
     char *error_ptr;
     char error_buffer[1024];
+
+    uint32 hi16offs, hi16target;  // ELF loader: the last R_MIPS_HI16, for the next LO16
 } PSX_STATE;
 
 static int psxcpu_verbose = 0;
@@ -184,17 +186,18 @@ static EMU_INLINE void printlog(PSX_STATE *psx, const char *fmt, ...) {
 #endif
 
 // Bridges implemented in hle.c (HE-owned hardware).
-void   EMU_CALL hle_ps2_irq_set(uint32 irq);
+void   EMU_CALL hle_ps2_irq_set(void *iop, uint32 irq);
 
-sint32 EMU_CALL hle_ps2_readfile_bridge(const char *path, sint32 ofs,
+sint32 EMU_CALL hle_ps2_readfile_bridge(void *iop, const char *path, sint32 ofs,
                                         char *buf, sint32 len);
 
 void   EMU_CALL hle_ps2_set_refresh(uint32 refresh);
 
-// Actual SPU2 sample DMA copy on HE's real SPU2 core (the reference port's
-// SPUSTATE is inert). core 0/1, len bytes, towrite = RAM->SPU2.
-void   EMU_CALL hle_ps2_spu_dma(int core, uint32 madr, uint32 len, int towrite);
+// Actual SPU2 sample DMA copy on HE's real SPU2 core (the reference port
+// has none). core 0/1, len bytes, towrite = RAM->SPU2.
+void   EMU_CALL hle_ps2_spu_dma(void *iop, int core, uint32 madr, uint32 len,
+                                int towrite);
 
-void   EMU_CALL hle_ps2_spu_dma_done(int core);
+void   EMU_CALL hle_ps2_spu_dma_done(void *iop, int core);
 
 #endif

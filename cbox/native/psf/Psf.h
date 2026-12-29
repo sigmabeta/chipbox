@@ -1,46 +1,39 @@
 #ifndef CHIPBOX_PSF_H
 #define CHIPBOX_PSF_H
 
+#include <chipbox_emulator.h>
+
 #include <cstdint>
-#include <cstdlib>
-#include <cstring>
-#include <strings.h>
 
-#include <chipbox_psf_io.h>
+// One PlayStation (PSF1) or PlayStation 2 (PSF2) and its latest error.
+//
+// slopsf runs the PS1/PS2 core purely via the HLE IOP-kernel path -- no copyrighted PS2/PS1 BIOS
+// blob. PSF1 and PSF2 both boot through the HLE.
+class CHIPBOX_HIDDEN PsfInstance final : public ChipboxEmulator {
+public:
+    PsfInstance() = default;
+    ~PsfInstance() override;
 
-#include "slop/psx.h"
-#include "slop/iop.h"
-#include "slop/r3000.h"
+    // Loads a PSF1 or PSF2 file and the `_lib` files beside it. A failure is in lastError().
+    void loadFile(const char *path);
 
-void loadFile(const char *);
+    int32_t generateBuffer(int16_t *target, int32_t frames) override;
+    const char *lastError() const override;
+    int32_t sampleRate() const override;
 
-int32_t generateBuffer(int16_t *, int32_t);
+private:
+    const char *open(const char *path);
+    const char *openPsf1(const char *path);
+    const char *openPsf2(const char *path);
+    void release();
 
-void teardown();
-
-const char *get_last_error();
-
-const char *get_diagnostics();
-
-int32_t get_sample_rate();
-
-// PSF1 spec: the initial PC/SP/region come from the FIRST PS-X EXE in load
-// order (the deepest _lib, i.e. the sound driver), not the main psf. psflib
-// delivers the deepest lib first, so `first` captures exactly that one.
-struct psf1_load_state {
-    void *emu;
-    bool first;
-    unsigned refresh;
+    // The machine: a block of psx_get_state_size() bytes. Null unless the latest load succeeded.
+    void *emu_ = nullptr;
+    // The PSF2 filesystem the machine reads its modules and data from while it runs.
+    void *psf2fs_ = nullptr;
+    bool is_ps2_ = false;
+    // Always a string literal.
+    const char *last_error_ = nullptr;
 };
-
-int psf1_load(
-        void *context,
-        const uint8_t *exe,
-        size_t exe_size,
-        const uint8_t *reserved,
-        size_t reserved_size
-);
-
-static int psf1_info(void *context, const char *name, const char *value);
 
 #endif //CHIPBOX_PSF_H

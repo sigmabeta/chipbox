@@ -24,7 +24,7 @@ same arm64 `:native` cores land in its test APK and its RTF results are the phon
   list of JVM backends, in playback's selection order, that `EmulatorBank` and `host-bench cache`
   both use; `hostEmulatorFactories()` makes them, by core name. `InstanceCheck` renders songs alone,
   interleaved and concurrently, a new emulator each time, and returns what differs: call it from a test
-  with synthetic songs (`GmeInstancesTest` in `:testing:abrender`), or over a corpus through
+  with synthetic songs (`GmeInstancesTest` and `PsfInstancesTest` in `:testing:abrender`), or over a corpus through
   `runInstances` (`InstancesCommand.kt`), which lists every core and can require them all.
 - `src/androidDeviceTest/kotlin/` — `DeviceRenderTest`, an `androidx.test` instrumentation that runs
   `runRender` on-device against a corpus staged in **shared storage**

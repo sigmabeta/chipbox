@@ -4,14 +4,14 @@
 
 The `:real` module: a JNI wrapper that plays the PSF family (`.psf`, `.minipsf`,
 `.psf2`, `.minipsf2`) by driving a native PlayStation sound emulator. It's a thin
-`Emulator` subclass; the audio comes from the native core packaged by the
+`NativeEmulator` subclass; the audio comes from the native core packaged by the
 matching `:native` companion.
 
 ## Contents
 
 | File | What it is |
 | --- | --- |
-| `PsfEmulator.kt` | `object PsfEmulator : Emulator()`. Loads `libslopsf` via `System.loadLibrary("slopsf")`; declares extensions `psf` / `minipsf` / `psf2` / `minipsf2`. Sets `renderVersion = 2` for the halted-core frame-count fix; keep it in step with the JS `WasmPsfEmulator`, which runs the same `Psf.cpp`. Overrides `getDiagnostics` (`external`) to surface non-fatal IOP HLE warnings from PSF2; load/generate/teardown/error/sample-rate are `external` JNI calls. |
+| `PsfEmulator.kt` | `class PsfEmulator : NativeEmulator()`: each object is its own native instance, and any number may run at once. Loads `libslopsf` via `System.loadLibrary("slopsf")`; declares extensions `psf` / `minipsf` / `psf2` / `minipsf2`. Sets `renderVersion = 2` for the halted-core frame-count fix; keep it in step with the JS `WasmPsfEmulator`, which runs the same `Psf.cpp`. The create/destroy/load/render/error/sample-rate functions are `external`; `NativeEmulator` owns the handle they take. |
 
 ## Why depend on this module
 
@@ -24,10 +24,11 @@ host-builds the same native tree. Depend on `:api` for the `Emulator` type.
 ## Using it
 
 ```kotlin
-PsfEmulator.loadNativeLib()        // System.loadLibrary("slopsf")
-PsfEmulator.loadTrack(track)       // track.path ends in .psf / .minipsf / .psf2 / .minipsf2
-val frames = PsfEmulator.generateBuffer(buffer)
-val warnings = PsfEmulator.getDiagnostics()   // e.g. PSF2 IOP HLE warnings, or null
+val emulator = PsfEmulator()
+emulator.loadNativeLib()        // System.loadLibrary("slopsf")
+emulator.loadTrack(track)       // track.path ends in .psf / .minipsf / .psf2 / .minipsf2
+val frames = emulator.generateBuffer(buffer)
+emulator.teardown()             // frees the native instance
 ```
 
 ## Module facts

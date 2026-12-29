@@ -18,9 +18,9 @@ Emscripten/WASM builds):
 
 | File / dir | What it is |
 | --- | --- |
-| `Psf.cpp` / `Psf.h` | Chipbox load/generate/teardown wrapper over the core. |
-| `kotlin-jni.cpp` | JNI bridge mapping `…psf.PsfEmulator` natives onto the wrapper. |
-| `slop/` | The vendored **"slopsf"** PS1/PS2 core (Neill Corlett's PSXCore0008), run purely via the HLE IOP-kernel path — no copyrighted BIOS blob. |
+| `Psf.cpp` / `Psf.h` | `PsfInstance`, one emulated PlayStation behind the shared `ChipboxEmulator` contract (`cbox/native/native-common/include/chipbox_emulator.h`); any number may exist at once. |
+| `kotlin-jni.cpp` | JNI bridge mapping `…psf.PsfEmulator` natives onto a `PsfInstance` handle, through the shared `chipbox_instance_jni.h`. |
+| `slop/` | The vendored **"slopsf"** PS1/PS2 core (Neill Corlett's PSXCore0008), run purely via the HLE IOP-kernel path — no copyrighted BIOS blob. Each machine is one block of memory; `VENDORING.md` lists what must stay true of it. |
 | `CMakeLists.txt` | Builds the `slopsf` target; links the shared `native-common` (psflib, PSF file I/O and the shared `chipbox_env.h` debug-switch header, transitively zlib) and `log`. |
 | `Psf_Web.cpp` | Emscripten/WASM entry point (used by the JS build, not Android). |
 
@@ -39,11 +39,9 @@ There is no Kotlin call surface here. The consumer side looks like:
 
 ```kotlin
 // in :cbox:common:player:emulators:psf:real
-class PsfEmulator : Emulator {
-    companion object {
-        init { System.loadLibrary("slopsf") } // ← libslopsf.so from this module
-    }
-    external fun loadTrackInternal(filename: String)
+class PsfEmulator : NativeEmulator() {
+    override fun loadNativeLib() = System.loadLibrary("slopsf") // ← libslopsf.so from this module
+    external override fun createInstance(): Long
     // …
 }
 ```

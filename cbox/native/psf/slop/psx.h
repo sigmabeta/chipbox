@@ -45,10 +45,16 @@ const char *EMU_CALL psx_getversion(void);
 //   ...
 //   [subsequent emu calls]
 //   ...
+//   psx_release_state(my_psx_state);   // frees what the emulation allocated
+//   free(my_psx_state);
+//
+// One state is driven by one thread at a time; different states may run at once.
 //
 uint32 EMU_CALL psx_get_state_size(uint8 version);
 
 void   EMU_CALL psx_clear_state(void *state, uint8 version);
+
+void   EMU_CALL psx_release_state(void *state);
 
 // Obtain substates
 void *EMU_CALL psx_get_iop_state(void *state);

@@ -30,9 +30,10 @@
 ** Static information
 */
 
-/* (none) */
+static void EMU_CALL pctrace_setup(void);
 
 sint32 EMU_CALL r3000_init(void) {
+    pctrace_setup();
     return 0;
 }
 
@@ -339,9 +340,9 @@ static EMU_INLINE void EMU_CALL update_usage(void *state) {
 ** nothing when it is off, and the decode loop runs it on every emulated
 ** instruction.
 **
-** So the environment is read once per process, through the shared
-** chipbox_env_flag() latch, and the loop tests only the cached `pctrace_on`
-** flag, calling into a cold logger: an untraced run pays a predictable
+** So the environment is read once per process, by r3000_init, and the loop
+** tests only the cached `pctrace_on` flag, calling into a cold logger: an
+** untraced run pays a predictable
 ** not-taken branch (plus one flag load) per instruction instead of the operand
 ** reload, range comparison and second branch it used to pay. Keeping the flag
 ** in a callee-saved register was measured *slower* -- the extra live register
@@ -355,8 +356,7 @@ static int pctrace_on = 0;
 static uint32 pctrace_lo = 1, pctrace_hi = 0;
 static long pctrace_max = 0, pctrace_n = 0;
 
-/* Parse the range once; the env latch above doubles as the "already parsed"
-** marker. */
+/* Parse the range. Called once, before any state exists. */
 static void EMU_CALL pctrace_setup(void) {
     const char *e;
     if (!chipbox_env_flag(&env_pctrace, "HLE_PCTRACE")) return;
@@ -596,10 +596,6 @@ sint32 EMU_CALL r3000_execute(void *state, sint32 cycles) {
     // This guarantees location invariance on fetchbox/fetchbase
     //
     STATE->maxpc = 0;
-
-    /* HLE_PCTRACE is read once per process, not once per instruction; the
-    ** env latch doubles as the "already parsed" marker. */
-    if (env_pctrace == CHIPBOX_ENV_UNREAD) pctrace_setup();
 
     while (STATE->slot || STATE->cycles_remaining > 0) {
         instruction = fetch(state);
