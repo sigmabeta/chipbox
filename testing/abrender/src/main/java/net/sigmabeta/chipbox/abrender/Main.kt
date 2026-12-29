@@ -1,6 +1,7 @@
 package net.sigmabeta.chipbox.abrender
 
 import java.io.File
+import kotlin.system.exitProcess
 
 private const val DEFAULT_SECONDS = 30
 private const val DEFAULT_TOP_N = 20
@@ -25,6 +26,8 @@ fun main(rawArgs: Array<String>) {
     when (command) {
         "render" -> runRender(buildArgs(command, opts))
 
+        "instances" -> if (!runInstances(buildArgs(command, opts))) exitProcess(1)
+
         "diff" -> runDiff(buildArgs(command, opts))
 
         else -> {
@@ -39,7 +42,8 @@ private fun buildArgs(command: String, opts: Map<String, String>): Args {
     return Args(
         command = command,
         label = opts["label"] ?: "run",
-        seconds = opts["seconds"]?.toIntOrNull() ?: DEFAULT_SECONDS,
+        seconds = opts["seconds"]?.toIntOrNull()
+            ?: if (command == "instances") DEFAULT_INSTANCE_SECONDS else DEFAULT_SECONDS,
         outDir = outDir,
         corpusDir = File(opts["dir"] ?: "."),
         extensions = opts["ext"]
@@ -58,6 +62,7 @@ private fun buildArgs(command: String, opts: Map<String, String>): Args {
         topN = opts["top"]?.toIntOrNull() ?: DEFAULT_TOP_N,
         tolerance = opts["tolerance"],
         check = opts.containsKey("check"),
+        rounds = opts["rounds"]?.toIntOrNull() ?: DEFAULT_INSTANCE_ROUNDS,
     ).also { validate(it) }
 }
 
@@ -69,7 +74,11 @@ private fun validate(args: Args) {
             "--tolerance must be one of $TOLERANCES (got '$tolerance')"
         }
     }
-    if (args.command == "render") {
+    if (args.command == "instances") {
+        require(args.seconds >= 1) { "--seconds must be >= 1" }
+        require(args.rounds >= 1) { "--rounds must be >= 1" }
+    }
+    if (args.command == "render" || args.command == "instances") {
         require(args.corpusDir.isDirectory) {
             "Corpus directory not found: ${args.corpusDir.absolutePath}\nPass --dir <folder of audio files>."
         }
@@ -131,10 +140,18 @@ private fun printUsage() {
           --shard <i>          render only slice i (0-based) of --shards        (default: 0)
           --out <dir>          runs root                                       (default: ab-runs)
 
-        Parallelism: one JVM can't render concurrently (singleton native state per backend), so run
+        Parallelism: `render` is single-threaded, so run
         n processes — one per logical core — each over a disjoint --shard of the corpus. A track that
         wedges in an uninterruptible native call only halts its own shard; a watchdog records it as
         WEDGED and exits so a relaunch resumes past it. record.sh --parallel does this for you.
+
+        instances --dir <folder> [options]
+          Check that emulator instances are independent: pairs of songs per core, rendered alone, then
+          interleaved on one thread, then on two threads, must match. Exits non-zero on a mismatch, a
+          silent or failing song, or when nothing was compared. A single-instance core is skipped.
+          --dir, --ext, --game, --every-song, --subsong, --limit   as for render
+          --seconds <n>        seconds of audio per song                       (default: $DEFAULT_INSTANCE_SECONDS)
+          --rounds <n>         interleaved and concurrent rounds per pair       (default: $DEFAULT_INSTANCE_ROUNDS)
 
         diff --a <run> --b <run> [options]
           --a <run>            baseline run (label under <out>, or a path)
