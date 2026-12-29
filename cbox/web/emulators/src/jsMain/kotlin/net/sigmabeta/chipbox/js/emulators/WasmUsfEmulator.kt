@@ -32,6 +32,12 @@ class WasmUsfEmulator(
     private var core: UsfWasmCore? = null
     private var lastErrorMessage: String? = null
 
+    /**
+     * Only to stay in step with `UsfEmulator`: WASM always rounds to nearest, so version 2 changed
+     * nothing here.
+     */
+    override val renderVersion: Int = 2
+
     override val supportedFileExtensions: List<String> = listOf(
         "usf", // Ultra Sound Format (Nintendo 64)
         "miniusf", // USF that depends on a `_lib.usf` sibling

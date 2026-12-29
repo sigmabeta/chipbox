@@ -33,11 +33,12 @@ files here changed no import in the app.
   `FileSystem` (a `FakeFileSystem` in the browser), loads its core lazily in
   `ensureNativeLibReady()` (single-flight, a failed load is not cached) and renders through its
   `*WasmCore`. `WasmPsfEmulator` sets `renderVersion = 3`, `WasmVgmEmulator` and `WasmNcsfEmulator`
-  2 (random numbers belong to the instance, so a song renders the same PCM every time), and
-  `WasmGbaEmulator` 2 (the driver's own output rate); keep each in step with its JVM twin, which runs
-  the same C++ wrapper. `WasmVgmstreamEmulator`
-  answers `supportsExtension` from an extension source (the
-  app asks the worker), so selecting a track never loads vgmstream on the page.
+  2 (random numbers belong to the instance, so a song renders the same PCM every time),
+  `WasmGbaEmulator` 2 (the driver's own output rate) and `WasmUsfEmulator` 2 (only to match the JVM,
+  whose songs now start with the FPU rounding to nearest; WASM always does that); keep each in step
+  with its JVM twin, which runs the same C++ wrapper. `WasmVgmstreamEmulator` answers
+  `supportsExtension` from an extension source (the app asks the worker), so selecting a track never
+  loads vgmstream on the page.
   `WasmCores` maps the manifest's core names (`gme`, `vgm`, `ssf`, `usf`, `psf`, `ncsf`, `2sf`,
   `vgmstream`, `gba`) to new instances, and `WasmCores.nameOf` maps an instance back to its name.
 - **Core bindings** (`wasm/`): per core, `*Wasm.kt` (the `external interface` of the module's
