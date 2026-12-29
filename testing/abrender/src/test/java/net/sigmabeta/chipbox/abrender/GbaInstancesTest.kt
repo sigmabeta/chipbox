@@ -2,7 +2,7 @@ package net.sigmabeta.chipbox.abrender
 
 import java.io.File
 import java.nio.file.Files
-import java.util.concurrent.CountDownLatch
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.concurrent.thread
 import net.sigmabeta.chipbox.player.emulators.Emulator
 import net.sigmabeta.chipbox.player.emulators.gba.GbaEmulator
@@ -40,33 +40,39 @@ class GbaInstancesTest {
         assertEquals(emptyList<String>(), check.checkTogether(listOf(square(1), square(3), square(7))))
     }
 
+    /**
+     * The derailed GSF is loaded again and again until the silent one has rendered whole buffers during
+     * a single load, so the two are sure to have run at once.
+     */
     @Test
     fun `a derailed GSF fails alone`() {
         val silent = newEmulator().apply { loadTrackInternal(silent().path) }
         assertNull(silent.getLastError())
         val derailed = newEmulator()
-        val errors = mutableListOf<String?>()
-        val started = CountDownLatch(1)
         val path = derailed().path
+        val rendered = AtomicInteger()
+        val errors = mutableListOf<String?>()
+        var renderedInOneLoad = 0
         val derailing = thread {
-            started.countDown()
-            repeat(DERAILED_LOADS) {
+            while (renderedInOneLoad < OVERLAP_BUFFERS && errors.size < MAX_DERAILED_LOADS) {
+                val before = rendered.get()
                 derailed.loadTrackInternal(path)
+                renderedInOneLoad = rendered.get() - before
                 errors += derailed.getLastError()
             }
             derailed.teardownInternal()
         }
 
-        started.await()
         val buffer = ShortArray(FRAMES * 2)
         while (derailing.isAlive) {
             assertEquals(FRAMES, silent.generateBufferInternal(buffer, FRAMES))
             assertNull(silent.getLastError())
+            rendered.incrementAndGet()
         }
         derailing.join()
         silent.teardownInternal()
 
-        assertEquals(DERAILED_LOADS, errors.size)
+        assertTrue("$renderedInOneLoad buffers during a load", renderedInOneLoad >= OVERLAP_BUFFERS)
         assertTrue("$errors", errors.all { it.orEmpty().contains("illegal opcode") })
     }
 
@@ -135,6 +141,9 @@ class GbaInstancesTest {
     private companion object {
         const val FRAMES = 4096
         const val DEFAULT_RATE = 32_768
-        const val DERAILED_LOADS = 5
+
+        /** One of these may have begun before the load did; the others lie wholly within it. */
+        const val OVERLAP_BUFFERS = 3
+        const val MAX_DERAILED_LOADS = 500
     }
 }

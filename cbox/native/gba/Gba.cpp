@@ -153,7 +153,14 @@ const char *GbaInstance::open(const char *path) {
     mCoreInitConfig(core, NULL);
     core_ = core;
 
-    core->loadROM(core, rom);
+    if (!core->loadROM(core, rom)) {
+        // The GBA core lets go of a ROM it can't map. The Game Boy core keeps
+        // it, and closes it when unload() deinitializes the core.
+        if (core->platform(core) == mPLATFORM_GBA) {
+            rom->close(rom);
+        }
+        return "Invalid GSF";
+    }
     core->reset(core);
 
     // Pre-roll: render the driver's init so the output rate is the one it
