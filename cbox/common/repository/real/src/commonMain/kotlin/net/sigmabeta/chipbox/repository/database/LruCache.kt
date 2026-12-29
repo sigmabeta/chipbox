@@ -66,6 +66,38 @@ internal class LruCache<K, V>(
         return value
     }
 
+    /** Like [getOrLoad], but a null loader result is returned and not cached. */
+    suspend fun getOrLoadOrNull(key: K, loader: suspend () -> V?): V? {
+        var loadGeneration = 0
+        val cached: V? = mutex.withLock {
+            val hit = map.remove(key)
+            if (hit != null) {
+                map[key] = hit
+                hits++
+            } else {
+                loadGeneration = generation
+            }
+            hit
+        }
+        if (cached != null) return cached
+
+        val loaded = loader()
+        if (loaded != null) {
+            mutex.withLock {
+                if (generation == loadGeneration) {
+                    map.remove(key)
+                    map[key] = loaded
+                    if (map.size > maxSize) {
+                        map.remove(map.keys.iterator().next())
+                    }
+                }
+                misses++
+                logMiss(key)
+            }
+        }
+        return loaded
+    }
+
     suspend fun clear() = mutex.withLock {
         map.clear()
         generation++

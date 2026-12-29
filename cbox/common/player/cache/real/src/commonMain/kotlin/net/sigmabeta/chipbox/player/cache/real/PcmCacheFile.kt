@@ -1,6 +1,8 @@
 package net.sigmabeta.chipbox.player.cache.real
 
 import kotlin.concurrent.Volatile
+import kotlin.concurrent.atomics.AtomicReference
+import kotlin.concurrent.atomics.ExperimentalAtomicApi
 import net.sigmabeta.chipbox.player.cache.PcmCacheFormat
 import net.sigmabeta.chipbox.player.cache.PcmCacheKey
 import okio.Buffer
@@ -20,9 +22,14 @@ import okio.use
  *
  * Writers use a `.pcm.tmp` filename and atomically rename to `.pcm` on completion so that any
  * crash or kill mid-write leaves the cache directory cleanly diagnosable: a stray `.pcm.tmp`
- * means an interrupted write and is sweepable; a `.pcm` is by construction complete.
+ * means an interrupted write and is sweepable; a `.pcm` is by construction complete. An
+ * overlapping writer of the same key gets a numbered `.pcm.tmp` name so the two never share a file.
  */
+@OptIn(ExperimentalAtomicApi::class)
 internal object PcmCacheFile {
+    // Full paths of temp files owned by live writers in this process. The first writer keeps
+    // key.tempFilename(); an overlapping one gets `.N.pcm.tmp` (still swept by the janitor).
+    private val activeTempPaths = AtomicReference<Set<String>>(emptySet())
 
     fun openForWrite(
         fileSystem: FileSystem,
@@ -33,13 +40,17 @@ internal object PcmCacheFile {
         trackLengthMs: Long,
     ): Writer {
         fileSystem.createDirectories(cacheDir)
-        val tempPath = cacheDir / key.tempFilename()
+        val tempPath = reserveTempPath(cacheDir, key)
         val finalPath = cacheDir / key.filename()
 
-        // Discard any prior interrupted write — we're starting fresh.
-        fileSystem.delete(tempPath, mustExist = false)
-
-        val handle = fileSystem.openReadWrite(tempPath)
+        // Discard any prior interrupted write — we're starting fresh at a path no live writer owns.
+        val handle = try {
+            fileSystem.delete(tempPath, mustExist = false)
+            fileSystem.openReadWrite(tempPath)
+        } catch (t: Throwable) {
+            releaseTempPath(tempPath)
+            throw t
+        }
         try {
             writeHeader(
                 handle = handle,
@@ -56,11 +67,46 @@ internal object PcmCacheFile {
             )
         } catch (t: Throwable) {
             handle.close()
-            fileSystem.delete(tempPath, mustExist = false)
+            try {
+                fileSystem.delete(tempPath, mustExist = false)
+            } finally {
+                releaseTempPath(tempPath)
+            }
             throw t
         }
 
         return Writer(fileSystem, handle, tempPath, finalPath, key, sampleRate)
+    }
+
+    private fun reserveTempPath(cacheDir: Path, key: PcmCacheKey): Path {
+        var index = 0
+        while (true) {
+            val name = if (index == 0) {
+                key.tempFilename()
+            } else {
+                "${key.filename().removeSuffix(".pcm")}.$index.pcm.tmp"
+            }
+            val path = cacheDir / name
+            if (activeTempPaths.addKey(path.toString())) return path
+            index++
+        }
+    }
+
+    private fun AtomicReference<Set<String>>.addKey(key: String): Boolean {
+        while (true) {
+            val current = load()
+            if (key in current) return false
+            if (compareAndSet(current, current + key)) return true
+        }
+    }
+
+    private fun releaseTempPath(path: Path) {
+        val key = path.toString()
+        while (true) {
+            val current = activeTempPaths.load()
+            if (key !in current) return
+            if (activeTempPaths.compareAndSet(current, current - key)) return
+        }
     }
 
     /**
@@ -330,10 +376,12 @@ internal object PcmCacheFile {
         private fun moveToFinal() {
             if (fileSystem.exists(finalPath) && readHeader(fileSystem, finalPath)?.trackLengthMs == sealedLengthMs) {
                 fileSystem.delete(tempPath, mustExist = false)
+                releaseTempPath(tempPath)
                 return
             }
             if (sealedFrames < framesWrittenInternal) truncateToSealed()
             fileSystem.atomicMove(tempPath, finalPath)
+            releaseTempPath(tempPath)
         }
 
         private fun truncateToSealed() = fileSystem.openReadWrite(tempPath, mustExist = true).use {
@@ -362,6 +410,7 @@ internal object PcmCacheFile {
             try {
                 fileSystem.delete(tempPath, mustExist = false)
                 tempDeleted = true
+                releaseTempPath(tempPath)
             } catch (_: IOException) {
             }
         }

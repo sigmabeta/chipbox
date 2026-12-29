@@ -68,7 +68,8 @@ produces the installable app.
   edge-to-edge (`ThemedSystemBars`, whose icon colours follow the app's own
   theme setting via `ChipboxAppUiViewModel.themeMode`), provides `LocalMetroViewModelFactory` / `LocalLogger`, installs the string
   and renderer locals via `ProvideChipboxText`, mounts `ChipboxAppUi`, binds the `MediaController` to
-  `ChipboxPlaybackService` in `onStart`, and routes hardware back keys
+  `ChipboxPlaybackService` in `onStart` (ignoring a future cancelled by `onStop` before it connects
+  and logging a real connection failure), and routes hardware back keys
   (Escape/Backspace) into the shell. It decodes native `chipbox://` launch links
   (scheme-only `VIEW`/`DEFAULT`/`BROWSABLE` intent filter, `launchMode="singleTop"`;
   a fresh `onCreate` with no saved state and no `FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY`
