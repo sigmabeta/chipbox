@@ -6,9 +6,15 @@
 // and chipbox_instance_web.h are the two bridges over it.
 //
 // Threading: one instance is driven by one thread at a time; different instances may run at once.
-// Creating, loading and destroying an instance hold chipboxLoadMutex(), so a shared table built
-// during a load, a use counter or a one-time init needs no locking of its own. Rendering never holds
-// it, so nothing written while rendering may be shared between instances.
+// Creating, loading and destroying an instance hold chipboxLoadMutex(), but rendering never does, so
+// other instances may be rendering during any of them. Shared data that rendering reads is therefore
+// safe only if it is built once, before the first instance that reads it has loaded, and is never
+// rewritten or freed while another instance exists. A table that a later load would rebuild, even
+// with the same contents, needs a built-already check; one that depends on the song or its settings
+// belongs in the instance, like everything that rendering writes.
+//
+// Exceptions: the bridges run every load and render through guard(), so a C++ exception becomes the
+// instance's error instead of leaving the library.
 //
 // Visibility: every core library compiles its own copy of this header and they all share a process,
 // so everything here is hidden (CHIPBOX_HIDDEN). Otherwise the weak definitions could be merged
@@ -18,6 +24,8 @@
 #define CHIPBOX_EMULATOR_H
 
 #include <cstdint>
+#include <cstdio>
+#include <exception>
 #include <mutex>
 #include <new>
 
@@ -47,6 +55,28 @@ public:
 
     // Non-fatal notes from the latest generateBuffer call, or null.
     virtual const char *diagnostics() { return nullptr; }
+
+    // Runs a load or a render. If it throws, error() says so from then on and later calls do nothing:
+    // a load gets a new instance, and this one may be half-changed.
+    template <class Call>
+    void guard(Call call) noexcept {
+        if (exception_[0]) {
+            return;
+        }
+        try {
+            call();
+        } catch (const std::exception &e) {
+            snprintf(exception_, sizeof exception_, "C++ exception: %s", e.what());
+        } catch (...) {
+            snprintf(exception_, sizeof exception_, "C++ exception");
+        }
+    }
+
+    // What the bridges report as the last error: an exception guard() caught, else lastError().
+    const char *error() const { return exception_[0] ? exception_ : lastError(); }
+
+private:
+    char exception_[160] = "";
 };
 
 // This library's load mutex. Every `load` takes it first; chipboxCreate and chipboxDestroy take it
@@ -58,11 +88,15 @@ CHIPBOX_HIDDEN inline std::mutex &chipboxLoadMutex() {
 
 using ChipboxLoadLock = std::lock_guard<std::mutex>;
 
-// A new, unloaded instance, or null when out of memory.
+// A new, unloaded instance, or null when it can't be made: out of memory, or its constructor threw.
 template <class Instance>
 CHIPBOX_HIDDEN ChipboxEmulator *chipboxCreate() {
     ChipboxLoadLock lock(chipboxLoadMutex());
-    return new (std::nothrow) Instance();
+    try {
+        return new (std::nothrow) Instance();
+    } catch (...) {
+        return nullptr;
+    }
 }
 
 // Releases an instance and everything it owns. Null is ignored.

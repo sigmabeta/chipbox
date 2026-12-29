@@ -21,7 +21,7 @@ abstract class NativeEmulator : Emulator() {
     /** What [getSampleRateInternal] answers when nothing was loaded, in Hz. */
     protected abstract val defaultSampleRate: Int
 
-    /** A new native instance, or 0 when out of memory. */
+    /** A new native instance, or 0 when it can't be made. */
     protected abstract fun createInstance(): Long
 
     protected abstract fun destroyInstance(instance: Long)
@@ -39,7 +39,7 @@ abstract class NativeEmulator : Emulator() {
     final override fun loadTrackInternal(path: String) {
         teardownInternal()
         instance = createInstance()
-        check(instance != NO_INSTANCE) { "Out of memory creating a native emulator" }
+        check(instance != NO_INSTANCE) { "Couldn't create a native emulator" }
         loadInstance(instance, path)
     }
 

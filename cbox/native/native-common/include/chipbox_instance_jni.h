@@ -5,7 +5,8 @@
 //
 // A core's kotlin-jni.cpp defines CHIPBOX_JNI_CLASS (its JNI prefix, trailing underscore included)
 // and CHIPBOX_INSTANCE_CLASS (its ChipboxEmulator subclass), then includes this header. It writes its
-// own load entry point, because the arguments vary, and gets the instance from chipboxInstance<T>().
+// own load entry point, because the arguments vary: it gets the instance from chipboxInstance<T>() and
+// loads inside its guard(), as renderInstance renders. An exception must not reach the JVM.
 
 #ifndef CHIPBOX_INSTANCE_JNI_H
 #define CHIPBOX_INSTANCE_JNI_H
@@ -53,13 +54,15 @@ JNIEXPORT jint JNICALL CHIPBOX_JNI_FN(renderInstance)(
     if (target == nullptr) {
         return 0; // The JVM has an OutOfMemoryError pending.
     }
-    int32_t written = chipboxInstance(handle)->generateBuffer(target, frames);
+    ChipboxEmulator *instance = chipboxInstance(handle);
+    int32_t written = 0;
+    instance->guard([&] { written = instance->generateBuffer(target, frames); });
     env->ReleaseShortArrayElements(java_array, target, 0);
     return written;
 }
 
 JNIEXPORT jstring JNICALL CHIPBOX_JNI_FN(instanceLastError)(JNIEnv *env, jobject, jlong handle) {
-    const char *error = chipboxInstance(handle)->lastError();
+    const char *error = chipboxInstance(handle)->error();
     return error == nullptr ? nullptr : env->NewStringUTF(error);
 }
 

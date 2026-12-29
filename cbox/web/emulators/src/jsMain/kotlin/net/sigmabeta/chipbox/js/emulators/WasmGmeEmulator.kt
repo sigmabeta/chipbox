@@ -70,6 +70,8 @@ class WasmGmeEmulator(
     }
 
     override fun loadNativeLib() {
+        // A second core would orphan the first one's instance and staging buffer.
+        if (core != null) return
         val module = checkNotNull(loadedModule) {
             "WasmGmeEmulator.loadNativeLib() called before ensureNativeLibReady() — the " +
                 "PcmTrackSource factory should have awaited it before reaching here."

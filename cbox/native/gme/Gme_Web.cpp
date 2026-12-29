@@ -14,8 +14,8 @@ extern "C" {
 // `_malloc` + `HEAPU8.set`). [track] is 0-based; pass 0 for single-track files. Returns 0 on success.
 EMSCRIPTEN_KEEPALIVE
 int chipbox_gme_load_data(ChipboxEmulator* instance, const uint8_t* data, int size, int track) {
-    static_cast<GmeInstance*>(instance)->loadData(data, size, track);
-    return instance->lastError() ? 1 : 0;
+    instance->guard([&] { static_cast<GmeInstance*>(instance)->loadData(data, size, track); });
+    return instance->error() ? 1 : 0;
 }
 
 }  // extern "C"

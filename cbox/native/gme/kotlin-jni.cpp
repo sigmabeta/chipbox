@@ -19,7 +19,8 @@ JNIEXPORT void JNICALL CHIPBOX_JNI_FN(loadInstanceTrack)(
     if (filename == nullptr) {
         return; // The JVM has an OutOfMemoryError pending.
     }
-    chipboxInstance<GmeInstance>(handle)->loadFile(filename, track_number);
+    GmeInstance *instance = chipboxInstance<GmeInstance>(handle);
+    instance->guard([&] { instance->loadFile(filename, track_number); });
     env->ReleaseStringUTFChars(java_filename, filename);
 }
 
