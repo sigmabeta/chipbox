@@ -44,6 +44,11 @@ class VgmInstancesTest {
     }
 
     @Test
+    fun `two YM2610 songs are independent`() {
+        assertEquals(emptyList<String>(), check.checkPair(ym2610(1), ym2610(7)))
+    }
+
+    @Test
     fun `three emulators on three threads are independent`() {
         assertEquals(emptyList<String>(), check.checkTogether(listOf(opl2(1), nes(1), scsp(1))))
     }
@@ -104,6 +109,8 @@ class VgmInstancesTest {
     private fun nes(step: Int) = song("nes-$step.vgm", SyntheticVgmSongs.nes(step))
 
     private fun scsp(step: Int) = song("scsp-$step.vgm", SyntheticVgmSongs.scsp(step))
+
+    private fun ym2610(step: Int) = song("ym2610-$step.vgm", SyntheticVgmSongs.ym2610(step))
 
     private fun song(name: String, bytes: ByteArray) =
         InstanceSong(factory, file(name, bytes).path, trackNumber = 0, name = name)

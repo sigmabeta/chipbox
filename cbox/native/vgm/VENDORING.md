@@ -28,5 +28,12 @@ belong to the chip.
   `emu/cores/fmopn.c` (`jediTableInit`, the ADPCM-A table) and `emu/cores/ym2612.c` (`tablesInit`,
   the Gens core's tables).
 
+`VgmInstancesTest` in `:testing:abrender` covers the changes to the NES, YM3812 and SCSP cores, and plays
+the YM2610's ADPCM-A through `jedi_table`. What it doesn't prove:
+
+- The `jedi_table` guard. Rebuilding the table writes the values it already holds, so without the guard
+  the PCM is the same and the test still passes. The guard is there because that write is a data race.
+- `nes_apu.c` and the Gens `ym2612.c`. They aren't the default cores for their chips, so no test runs them.
+
 Every other table in `emu/cores/` is already built once, by the first chip of its kind. Chips start
 only in `PlayerA::Start`, which `VgmInstance` calls under the library's load mutex.

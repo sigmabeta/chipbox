@@ -3,10 +3,11 @@ package net.sigmabeta.chipbox.abrender
 import java.io.ByteArrayOutputStream
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import kotlin.random.Random
 
 /**
  * Ten-second VGMs for the libvgm core, built in memory. Each uses a chip whose emulation needs random
- * numbers or scratch space while it renders. A song's `step` sets how fast it changes.
+ * numbers, scratch space or a shared table while it renders. A song's `step` sets how fast it changes.
  */
 internal object SyntheticVgmSongs {
     /** A YM3812 with a vibrato voice, and drums, which use the chip's noise. */
@@ -69,6 +70,28 @@ internal object SyntheticVgmSongs {
         if (frame == 0) write(0x00, 0x18A0) // key on, looping noise
     }
 
+    /** A YM2610 ADPCM-A channel, restarted at a new place in its sample ROM every few frames. */
+    fun ym2610(step: Int): ByteArray = vgm(YM2610_CLOCK_OFFSET, clock = 8_000_000) { frame ->
+        fun write(register: Int, value: Int) = command(0x59, register, value)
+        if (frame == 0) {
+            command(0x67, 0x66, 0x82) // ADPCM-A ROM: block size, ROM size, offset, data
+            for (value in listOf(ADPCM_ROM_SIZE + 8, ADPCM_ROM_SIZE, 0)) {
+                command(value, value shr 8, value shr 16, value shr 24)
+            }
+            write(Random(ADPCM_ROM_SEED).nextBytes(ADPCM_ROM_SIZE))
+            write(0x01, 0x3F) // main volume
+            write(0x08, 0xDF) // channel 0: both sides, full volume
+            write(0x20, 0xFF) // end of the sample, in pages
+            write(0x28, 0x00)
+        }
+        if (frame % DRUM_FRAMES == 0) {
+            write(0x00, 0x81) // key off
+            write(0x10, frame / DRUM_FRAMES * step and 0x7F) // start page
+            write(0x18, 0x00)
+            write(0x00, 0x01) // key on
+        }
+    }
+
     /** A VGM for one chip, whose clock field is at [clockOffset]; [frame] adds a 60th of a second's commands. */
     private fun vgm(clockOffset: Int, clock: Int, frame: ByteArrayOutputStream.(Int) -> Unit): ByteArray {
         val commands = ByteArrayOutputStream()
@@ -98,6 +121,9 @@ internal object SyntheticVgmSongs {
     private const val DRUM_FRAMES = 8
     private const val HEADER_SIZE = 0x100
     private const val VERSION = 0x171
+    private const val ADPCM_ROM_SIZE = 0x10000
+    private const val ADPCM_ROM_SEED = 1
+    private const val YM2610_CLOCK_OFFSET = 0x4C
     private const val OPL2_CLOCK_OFFSET = 0x50
     private const val NES_CLOCK_OFFSET = 0x84
     private const val SCSP_CLOCK_OFFSET = 0xB8
