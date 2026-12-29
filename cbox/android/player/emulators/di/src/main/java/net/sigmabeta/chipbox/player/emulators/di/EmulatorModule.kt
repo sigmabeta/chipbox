@@ -25,16 +25,16 @@ object EmulatorModule {
     fun provideEmulatorProvider(): EmulatorProvider = EmulatorProvider(
         listOf(
             TwosfEmulator,
-            GbaEmulator,
+            GbaEmulator(),
             GmeEmulator(),
             NcsfEmulator,
             PsfEmulator,
             SsfEmulator,
-            VgmEmulator,
+            VgmEmulator(),
             UsfEmulator,
             // Last among real emulators: a broad catch-all, so dedicated chiptune emulators
             // win any extension they share with vgmstream.
-            VgmstreamEmulator,
+            VgmstreamEmulator(),
             FakeEmulator
         )
     )

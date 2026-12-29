@@ -38,14 +38,14 @@ class EmulatorFactory(val core: String, val create: () -> Emulator)
  */
 fun hostEmulatorFactories(): List<EmulatorFactory> = listOf(
     EmulatorFactory("2sf") { TwosfEmulator },
-    EmulatorFactory("gba") { GbaEmulator },
+    EmulatorFactory("gba") { GbaEmulator() },
     EmulatorFactory("gme") { GmeEmulator() },
     EmulatorFactory("ncsf") { NcsfEmulator },
     EmulatorFactory("psf") { PsfEmulator },
     EmulatorFactory("ssf") { SsfEmulator },
-    EmulatorFactory("vgm") { VgmEmulator },
+    EmulatorFactory("vgm") { VgmEmulator() },
     EmulatorFactory("usf") { UsfEmulator },
-    EmulatorFactory("vgmstream") { VgmstreamEmulator },
+    EmulatorFactory("vgmstream") { VgmstreamEmulator() },
 )
 
 /** One emulator from each of [hostEmulatorFactories], in the same order. */

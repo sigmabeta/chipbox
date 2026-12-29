@@ -1,11 +1,6 @@
 #include "chipbox_vgmstream.h"
 
-extern "C" {
-#include "libvgmstream.h"
-}
-
 #include <cstring>
-#include <vector>
 
 namespace {
 
@@ -16,34 +11,36 @@ namespace {
 const double LOOP_COUNT = 2.0;
 const double FADE_TIME = 10.0;
 
-libvgmstream_t *g_lib = nullptr;
-int g_channels = 0;
-int32_t g_sample_rate = 0;
-std::vector<int16_t> g_mono_buffer; // scratch for up-mixing mono sources to stereo
-const char *g_last_error = nullptr;
+// What sampleRate() answers when nothing is loaded.
+constexpr int32_t kDefaultSampleRate = 44100;
 
-void teardown_internal() {
-    if (g_lib) {
-        libvgmstream_free(g_lib);
-        g_lib = nullptr;
-    }
-    g_channels = 0;
-    g_sample_rate = 0;
+// vgmstream logs format notes to stdout by default; silence it (Android logcat / desktop noise). The
+// logger is shared and read while decoding, so only the first load sets it.
+void silenceLog() {
+    static const bool silenced = [] {
+        libvgmstream_set_log(LIBVGMSTREAM_LOG_LEVEL_NONE, nullptr);
+        return true;
+    }();
+    (void) silenced;
 }
 
 } // namespace
 
-void loadFile(const char *path, int32_t subsong) {
-    teardown_internal();
-    g_last_error = nullptr;
+void VgmstreamInstance::loadFile(const char *path, int32_t subsong) {
+    ChipboxLoadLock lock(chipboxLoadMutex());
+    stream_.reset();
+    last_error_ = open(path, subsong);
+    if (last_error_) {
+        stream_.reset();
+    }
+}
 
-    // vgmstream logs format notes to stdout by default; silence it (Android logcat / desktop noise).
-    libvgmstream_set_log(LIBVGMSTREAM_LOG_LEVEL_NONE, nullptr);
+const char *VgmstreamInstance::open(const char *path, int32_t subsong) {
+    silenceLog();
 
     libstreamfile_t *sf = libstreamfile_open_from_stdio(path);
     if (!sf) {
-        g_last_error = "Could not open file.";
-        return;
+        return "Could not open file.";
     }
 
     libvgmstream_config_t cfg = {};
@@ -53,65 +50,60 @@ void loadFile(const char *path, int32_t subsong) {
     cfg.force_sfmt = LIBVGMSTREAM_SFMT_PCM16;
 
     const int sub = subsong > 0 ? subsong : 1; // 1..N, 0 = first
-    g_lib = libvgmstream_create(sf, sub, &cfg);
+    stream_.reset(libvgmstream_create(sf, sub, &cfg));
     libstreamfile_close(sf); // vgmstream re-opens internally as needed
 
-    if (!g_lib) {
-        g_last_error = "Unsupported or invalid file.";
-        return;
+    if (!stream_) {
+        return "Unsupported or invalid file.";
     }
-
-    g_channels = g_lib->format->channels;
-    g_sample_rate = g_lib->format->sample_rate;
-    if (g_channels < 1 || g_sample_rate <= 0) {
-        g_last_error = "File has no decodable audio.";
-        teardown_internal();
+    if (stream_->format->channels < 1 || stream_->format->sample_rate <= 0) {
+        return "File has no decodable audio.";
     }
+    return nullptr;
 }
 
-int32_t generateBuffer(int16_t *target_array, int32_t output_size_frames) {
-    if (!g_lib) {
-        g_last_error = "Cannot generate audio: emulator not loaded.";
+int32_t VgmstreamInstance::generateBuffer(int16_t *target, int32_t frames) {
+    if (!stream_) {
+        if (!last_error_) {
+            last_error_ = "Cannot generate audio: emulator not loaded.";
+        }
         return 0;
     }
 
-    if (g_channels == 2) {
+    const int channels = stream_->format->channels;
+    if (channels == 2) {
         // buf must hold channels * sample_size * frames = 2 * 2 * frames bytes = target as-is.
-        if (libvgmstream_fill(g_lib, target_array, output_size_frames) < 0) {
-            g_last_error = "Decode error.";
+        if (libvgmstream_fill(stream_.get(), target, frames) < 0) {
+            last_error_ = "Decode error.";
             return 0;
         }
-    } else if (g_channels == 1) {
-        g_mono_buffer.resize(output_size_frames);
-        if (libvgmstream_fill(g_lib, g_mono_buffer.data(), output_size_frames) < 0) {
-            g_last_error = "Decode error.";
+    } else if (channels == 1) {
+        mono_buffer_.resize(frames);
+        if (libvgmstream_fill(stream_.get(), mono_buffer_.data(), frames) < 0) {
+            last_error_ = "Decode error.";
             return 0;
         }
-        for (int32_t i = 0; i < output_size_frames; ++i) {
-            const int16_t s = g_mono_buffer[i];
-            target_array[i * 2] = s;
-            target_array[i * 2 + 1] = s;
+        for (int32_t i = 0; i < frames; ++i) {
+            const int16_t s = mono_buffer_[i];
+            target[i * 2] = s;
+            target[i * 2 + 1] = s;
         }
     } else {
         // Shouldn't happen (downmix forces <=2), but never hand back uninitialised memory.
-        memset(target_array, 0, static_cast<size_t>(output_size_frames) * 2 * sizeof(int16_t));
+        memset(target, 0, static_cast<size_t>(frames) * 2 * sizeof(int16_t));
     }
 
     // Always report a full buffer (vgmstream zero-fills past EOF); chipbox's per-track frame
     // budget — derived from the scanned length — is what actually ends the track.
-    return output_size_frames;
+    return frames;
 }
 
-void teardown() {
-    teardown_internal();
+const char *VgmstreamInstance::lastError() const {
+    return last_error_;
 }
 
-const char *get_last_error() {
-    return g_last_error;
-}
-
-int32_t get_sample_rate() {
-    return g_sample_rate;
+int32_t VgmstreamInstance::sampleRate() const {
+    return stream_ ? stream_->format->sample_rate : kDefaultSampleRate;
 }
 
 const char *const *get_supported_extensions(int *count) {

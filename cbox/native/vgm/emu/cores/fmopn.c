@@ -2748,11 +2748,16 @@ static const int step_inc[8] = { -1*16, -1*16, -1*16, -1*16, 2*16, 5*16, 7*16, 9
 
 /* speedup purposes only */
 static int jedi_table[ 49*16 ];
+static UINT8 jediTableInit = 0;
 
 
 static void Init_ADPCMATable(void)
 {
 	int step, nib;
+
+	if (jediTableInit)
+		return;
+	jediTableInit = 1;
 
 	for (step = 0; step < 49; step++)
 	{

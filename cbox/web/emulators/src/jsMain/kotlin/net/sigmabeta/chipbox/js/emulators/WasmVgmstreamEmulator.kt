@@ -42,6 +42,7 @@ class WasmVgmstreamEmulator(
 
     private var core: VgmstreamWasmCore? = null
     private var lastErrorMessage: String? = null
+    private var loadedSampleRate: Int = DEFAULT_SAMPLE_RATE
     private var trackNumber: Int = 0
 
     private var sourcedExtensions: List<String>? = null
@@ -83,6 +84,8 @@ class WasmVgmstreamEmulator(
     }
 
     override fun loadNativeLib() {
+        // A second core would orphan the first one's instance and staging buffer.
+        if (core != null) return
         val module = checkNotNull(loadedModule) {
             "WasmVgmstreamEmulator.loadNativeLib() called before ensureNativeLibReady() — the " +
                 "PcmTrackSource factory should have awaited it before reaching here."
@@ -101,6 +104,7 @@ class WasmVgmstreamEmulator(
             lastErrorMessage = "WasmVgmstreamEmulator not initialized — loadNativeLib first."
             return
         }
+        teardownInternal()
         val mainPath = path.toPath()
         val stagingDir = mainPath.parent ?: run {
             lastErrorMessage = "Staged path has no parent dir: $path"
@@ -113,8 +117,7 @@ class WasmVgmstreamEmulator(
             return
         }
         try {
-            core.loadTrack(path, trackNumber)
-            lastErrorMessage = null
+            loadedSampleRate = core.loadTrack(path, trackNumber)
         } catch (t: Throwable) {
             lastErrorMessage = t.message ?: t::class.simpleName
         }
@@ -133,13 +136,17 @@ class WasmVgmstreamEmulator(
 
     override fun teardownInternal() {
         core?.teardown()
+        lastErrorMessage = null
+        loadedSampleRate = DEFAULT_SAMPLE_RATE
     }
 
     override fun getLastError(): String? = lastErrorMessage
 
-    override fun getSampleRateInternal(): Int = core?.sampleRate() ?: 44100
+    override fun getSampleRateInternal(): Int = loadedSampleRate
 
     companion object {
+        private const val DEFAULT_SAMPLE_RATE = 44_100
+
         @Suppress("ObjectPropertyName")
         private var loadedModule: ChipboxVgmstreamModule? = null
 

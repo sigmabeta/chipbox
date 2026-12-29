@@ -1,43 +1,29 @@
-// WASM-target wrapper for vgmstream. Same path-based loadFile pattern as the PSF-family
-// emulators, plus a subsong parameter (vgmstream containers like FSB/AWB pack many subsongs
-// per file). vgmstream's `libstreamfile_open_from_stdio` calls plain `fopen`, which resolves
-// against Emscripten MEMFS once the Kotlin layer has mirrored the staged track dir into it.
+// WASM-target exports for vgmstream. The load export takes a path plus a subsong (vgmstream containers
+// like FSB/AWB pack many subsongs per file): `libstreamfile_open_from_stdio` calls plain `fopen`, which
+// resolves against Emscripten MEMFS once the Kotlin layer has mirrored the staged track dir into it.
+// The other instance exports come from the shared bridge.
 //
 // Also exposes the runtime supported-extension list as a single comma-separated string so the
 // JS-side `WasmVgmstreamEmulator` can derive `supportedFileExtensions` from vgmstream itself
 // (matching the JVM `VgmstreamEmulator` which queries the JNI for the same list) instead of
 // hand-maintaining a list that would drift from the C library.
 
-#include <emscripten.h>
+#include <chipbox_instance_web.h>
+
 #include <cstring>
 #include <string>
 #include "chipbox_vgmstream.h"
 
+CHIPBOX_WEB_INSTANCE(vgmstream, VgmstreamInstance)
+
 extern "C" {
 
+// Returns 0 on success.
 EMSCRIPTEN_KEEPALIVE
-int chipbox_vgmstream_load_file(const char* path, int subsong) {
-    loadFile(path, subsong);
-    const char* err = get_last_error();
-    return err ? 1 : 0;
+int chipbox_vgmstream_load_file(ChipboxEmulator* instance, const char* path, int subsong) {
+    instance->guard([&] { static_cast<VgmstreamInstance*>(instance)->loadFile(path, subsong); });
+    return instance->error() ? 1 : 0;
 }
-
-EMSCRIPTEN_KEEPALIVE
-int chipbox_vgmstream_play(int16_t* target, int frames) {
-    return generateBuffer(target, frames);
-}
-
-EMSCRIPTEN_KEEPALIVE
-int chipbox_vgmstream_sample_rate() { return get_sample_rate(); }
-
-EMSCRIPTEN_KEEPALIVE
-const char* chipbox_vgmstream_last_error() {
-    const char* err = get_last_error();
-    return err ? err : "";
-}
-
-EMSCRIPTEN_KEEPALIVE
-void chipbox_vgmstream_teardown() { teardown(); }
 
 // vgmstream's supported extensions minus the "common" ones (wav/ogg/mp3/...). Returned as a
 // single comma-separated string so the JS binding can split on `,` rather than marshalling an

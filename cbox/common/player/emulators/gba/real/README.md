@@ -4,14 +4,14 @@
 
 The `:real` module: a JNI wrapper that plays the GSF family (`.gsf`, `.minigsf`)
 by driving a native Game Boy Advance (mGBA) sound emulator. It's a thin
-`Emulator` subclass; the audio comes from the native core packaged by the
+`NativeEmulator` subclass; the audio comes from the native core packaged by the
 matching `:native` companion.
 
 ## Contents
 
 | File | What it is |
 | --- | --- |
-| `GbaEmulator.kt` | `object GbaEmulator : Emulator()`. Loads `libgba` via `System.loadLibrary("gba")`; declares extensions `gsf` / `minigsf`; the load/generate/teardown/error/sample-rate methods are `external` JNI calls. Output is at the GSF driver's own settled rate (32768 or 65536 Hz, read after `loadTrack`), not a fixed 44.1 kHz, so `renderVersion = 2`; keep it in step with the JS `WasmGbaEmulator`, which runs the same `Gba.cpp`. |
+| `GbaEmulator.kt` | `class GbaEmulator : NativeEmulator()`: each object is its own native instance, and any number may run at once. Loads `libgba` via `System.loadLibrary("gba")`; declares extensions `gsf` / `minigsf`; the create/destroy/load/render/error/sample-rate functions are `external`, and `NativeEmulator` owns the handle they take. Output is at the GSF driver's own settled rate (32768 or 65536 Hz, read after `loadTrack`), not a fixed 44.1 kHz, so `renderVersion = 2`; keep it in step with the JS `WasmGbaEmulator`, which runs the same `Gba.cpp`. |
 
 ## Why depend on this module
 
@@ -21,15 +21,14 @@ Depend on `:gba:real` to add GSF playback to the `EmulatorProvider`. The Android
 androidMain dependency by the `chipbox.emulator.real` plugin); the JVM target
 host-builds the same native tree. Depend on `:api` for the `Emulator` type.
 
-> This core is the one whose NULL-`m_core` SIGSEGV motivated the `hasLoadedTrack`
-> guard in `Emulator.generateBuffer` (see `:api`'s `EmulatorLoadGuardTest`).
-
 ## Using it
 
 ```kotlin
-GbaEmulator.loadNativeLib()        // System.loadLibrary("gba")
-GbaEmulator.loadTrack(track)       // track.path ends in .gsf / .minigsf
-val frames = GbaEmulator.generateBuffer(buffer)
+val emulator = GbaEmulator()
+emulator.loadNativeLib()        // System.loadLibrary("gba")
+emulator.loadTrack(track)       // track.path ends in .gsf / .minigsf
+val frames = emulator.generateBuffer(buffer)
+emulator.teardown()             // frees the native instance
 ```
 
 ## Module facts

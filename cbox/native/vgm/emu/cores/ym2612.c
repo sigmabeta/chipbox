@@ -144,6 +144,7 @@ static unsigned int NULL_RATE[32];      // Table for NULL rate
 
 static int LFO_ENV_TAB[LFO_LENGTH];             // LFO AMS TABLE (adjusted for 11.8 dB)
 static int LFO_FREQ_TAB[LFO_LENGTH];            // LFO FMS TABLE
+static UINT8 tablesInit = 0;                    // the static tables above are built once
 //static int LFO_ENV_UP[MAX_UPDATE_LENGTH];       // Temporary calculated LFO AMS (adjusted for 11.8 dB)
 //static int LFO_FREQ_UP[MAX_UPDATE_LENGTH];      // Temporary calculated LFO FMS
 
@@ -2050,6 +2051,10 @@ ym2612_ *YM2612_Init(UINT32 Clock, UINT32 Rate, UINT8 Interpolation)
   fprintf(debug_file, "YM2612 frequence = %g rate = %d  interp step = %.8X\n\n", YM2612->Frequence, YM2612->Rate, YM2612->Inter_Step);
 #endif
 
+  if (! tablesInit)
+  {
+  tablesInit = 1;
+
   // Tableau TL :
   // [0     -  4095] = +output  [4095  - ...] = +output overflow (fill with 0)
   // [12288 - 16383] = -output  [16384 - ...] = -output overflow (fill with 0)
@@ -2182,6 +2187,7 @@ ym2612_ *YM2612_Init(UINT32 Clock, UINT32 Rate, UINT8 Interpolation)
   j = ENV_LENGTH - 1;        // special case : volume off
   j <<= ENV_LBITS;
   SL_TAB[15] = j + ENV_DECAY;
+  }
 
   // Tableau Frequency Step
 
@@ -2224,8 +2230,6 @@ ym2612_ *YM2612_Init(UINT32 Clock, UINT32 Rate, UINT8 Interpolation)
   {
     YM2612->AR_TAB[i] = YM2612->AR_TAB[63];
     YM2612->DR_TAB[i] = YM2612->DR_TAB[63];
-
-    NULL_RATE[i - 64] = 0;
   }
 
   // Tableau Detune

@@ -1,31 +1,30 @@
 #include <jni.h>
-#include <cstdio>
 #include <cstring>
 #include "chipbox_vgmstream.h"
 
-extern "C" {
-#include "libvgmstream.h"
-}
-
-// generateBufferInternal / teardownInternal / getLastError /
-// getSampleRateInternal come from the shared bridge.
+// The create, destroy, render, last-error and sample-rate entry points come from the shared bridge.
 #define CHIPBOX_JNI_CLASS Java_net_sigmabeta_chipbox_player_emulators_vgmstream_VgmstreamEmulator_
-#include <chipbox_jni_bridge.h>
+#define CHIPBOX_INSTANCE_CLASS VgmstreamInstance
+#include <chipbox_instance_jni.h>
 
 extern "C" {
 
 // vgmstream formats can carry multiple subsongs; the subsong index rides in as the track number
-// (mirrors GmeEmulator's loadTrackInternalWithNumber).
-JNIEXPORT void JNICALL
-Java_net_sigmabeta_chipbox_player_emulators_vgmstream_VgmstreamEmulator_loadTrackInternalWithNumber(
+// (like GmeEmulator's).
+JNIEXPORT void JNICALL CHIPBOX_JNI_FN(loadInstanceTrack)(
         JNIEnv *env,
-        jobject thiz,
+        jobject,
+        jlong handle,
         jstring java_filename,
         jint subsong
 ) {
-    const char *filename_c_str = env->GetStringUTFChars(java_filename, nullptr);
-    loadFile(filename_c_str, subsong);
-    env->ReleaseStringUTFChars(java_filename, filename_c_str);
+    const char *filename = env->GetStringUTFChars(java_filename, nullptr);
+    if (filename == nullptr) {
+        return; // The JVM has an OutOfMemoryError pending.
+    }
+    VgmstreamInstance *instance = chipboxInstance<VgmstreamInstance>(handle);
+    instance->guard([&] { instance->loadFile(filename, subsong); });
+    env->ReleaseStringUTFChars(java_filename, filename);
 }
 
 // Returns vgmstream's supported extensions minus the "common" ones (wav/ogg/mp3/...), so the
@@ -33,11 +32,7 @@ Java_net_sigmabeta_chipbox_player_emulators_vgmstream_VgmstreamEmulator_loadTrac
 // in the provider list, so existing chiptune emulators win shared extensions). Scanning does not
 // use this: the scanner is pure Kotlin and ships its own vendored-list mirror in
 // `readers/StreamedExtensions.kt`.
-JNIEXPORT jobjectArray JNICALL
-Java_net_sigmabeta_chipbox_player_emulators_vgmstream_VgmstreamEmulator_getSupportedExtensionsInternal(
-        JNIEnv *env,
-        jobject thiz
-) {
+JNIEXPORT jobjectArray JNICALL CHIPBOX_JNI_FN(getSupportedExtensionsInternal)(JNIEnv *env, jobject) {
     int all_count = 0;
     const char *const *all = get_supported_extensions(&all_count);
     int common_count = 0;

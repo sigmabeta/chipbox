@@ -337,17 +337,18 @@ async function pageProbe({ fileBase64, siblingFiles, core, extension, track, fra
       const pathBytes = module.lengthBytesUTF8(path) + 1;
       const pathPtr = module._malloc(pathBytes);
       module.stringToUTF8(path, pathPtr, pathBytes);
-      const rc = module._chipbox_gba_load_file(pathPtr);
+      const handle = module._chipbox_gba_create();
+      const rc = module._chipbox_gba_load_file(handle, pathPtr);
       module._free(pathPtr);
       if (rc !== 0) {
-        report.mainThreadGba.render = { ok: false, error: module.UTF8ToString(module._chipbox_gba_last_error()) };
+        report.mainThreadGba.render = { ok: false, error: module.UTF8ToString(module._chipbox_gba_last_error(handle)) };
       } else {
         const chunk = 4096;
         const out = module._malloc(chunk * 4);
         const pcm = new Int16Array(frames * 2);
         let produced = 0;
         while (produced < frames) {
-          const got = module._chipbox_gba_play(out, Math.min(chunk, frames - produced));
+          const got = module._chipbox_gba_play(handle, out, Math.min(chunk, frames - produced));
           if (got <= 0) break;
           pcm.set(new Int16Array(module.HEAP16.buffer, out, got * 2), produced * 2);
           produced += got;
@@ -356,11 +357,11 @@ async function pageProbe({ fileBase64, siblingFiles, core, extension, track, fra
         report.mainThreadGba.render = {
           ok: produced > 0,
           frames: produced,
-          sampleRate: module._chipbox_gba_sample_rate(),
+          sampleRate: module._chipbox_gba_sample_rate(handle),
           ...pcmStats(pcm.subarray(0, produced * 2)),
         };
-        module._chipbox_gba_teardown();
       }
+      module._chipbox_gba_destroy(handle);
     }
   } catch (error) {
     report.mainThreadGba = { ok: false, error: String(error && (error.message || error)) };

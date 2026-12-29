@@ -16,11 +16,12 @@ external interface ChipboxGbaModule {
     fun stringToUTF8(str: String, ptr: Int, maxBytes: Int)
     fun lengthBytesUTF8(str: String): Int
 
-    fun _chipbox_gba_load_file(pathPtr: Int): Int
-    fun _chipbox_gba_play(targetPtr: Int, frames: Int): Int
-    fun _chipbox_gba_sample_rate(): Int
-    fun _chipbox_gba_last_error(): Int
-    fun _chipbox_gba_teardown()
+    fun _chipbox_gba_create(): Int
+    fun _chipbox_gba_destroy(handle: Int)
+    fun _chipbox_gba_load_file(handle: Int, pathPtr: Int): Int
+    fun _chipbox_gba_play(handle: Int, targetPtr: Int, frames: Int): Int
+    fun _chipbox_gba_sample_rate(handle: Int): Int
+    fun _chipbox_gba_last_error(handle: Int): Int
 
     fun UTF8ToString(ptr: Int): String
 

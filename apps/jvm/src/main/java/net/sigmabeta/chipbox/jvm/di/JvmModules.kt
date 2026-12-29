@@ -300,16 +300,16 @@ object JvmEmulatorsModule {
     @Provides @SingleIn(AppScope::class)
     fun provideEmulatorProvider(): EmulatorProvider = EmulatorProvider(
         listOf<Emulator>(
-            GbaEmulator,
+            GbaEmulator(),
             GmeEmulator(),
             NcsfEmulator,
             PsfEmulator,
             SsfEmulator,
             TwosfEmulator,
             UsfEmulator,
-            VgmEmulator,
+            VgmEmulator(),
             // Last: broad catch-all, so dedicated chiptune emulators win shared extensions.
-            VgmstreamEmulator,
+            VgmstreamEmulator(),
         ),
     )
 }

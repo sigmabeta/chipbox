@@ -121,7 +121,7 @@ static void create_mixer_lut(void)
 
 	if (tablesInit)
 		return;
-	tablesInit = 0;
+	tablesInit = 1;
 
 	// calculate mixer output
 	/*

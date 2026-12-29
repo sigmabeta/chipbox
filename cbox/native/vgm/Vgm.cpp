@@ -1,101 +1,90 @@
 #include "Vgm.h"
 
-#include "player/playera.hpp"
 #include "player/vgmplayer.hpp"
 #include "utils/FileLoader.h"
-#include "utils/DataLoader.h"
+#include "utils/MemoryLoader.h"
 
-static const uint32_t kSampleRate = 44100;
+namespace {
+constexpr uint32_t kSampleRate = 44100;
 // Internal mix buffer size in samples (frames). Must be >= the largest single
 // Render call we will ever issue. Render() clamps to this internally.
-static const uint32_t kInternalBufferFrames = 4096;
+constexpr uint32_t kInternalBufferFrames = 4096;
+}
 
-static PlayerA *g_player = nullptr;
-static DATA_LOADER *g_loader = nullptr;
-static const char *g_last_error = nullptr;
+void VgmInstance::loadFile(const char *path) {
+    ChipboxLoadLock lock(chipboxLoadMutex());
+    unload();
+    loader_.reset(FileLoader_Init(path));
+    finishLoad(loader_ ? start() : "FileLoader_Init failed");
+}
 
-static void teardown_internal() {
-    if (g_player != nullptr) {
-        g_player->Stop();
-        g_player->UnloadFile();
-        g_player->UnregisterAllPlayers();
-        delete g_player;
-        g_player = nullptr;
-    }
-    if (g_loader != nullptr) {
-        DataLoader_Deinit(g_loader);
-        g_loader = nullptr;
+void VgmInstance::loadData(const uint8_t *data, int32_t size) {
+    ChipboxLoadLock lock(chipboxLoadMutex());
+    unload();
+    file_.assign(data, data + size);
+    loader_.reset(MemoryLoader_Init(file_.data(), static_cast<uint32_t>(file_.size())));
+    finishLoad(loader_ ? start() : "MemoryLoader_Init failed");
+}
+
+void VgmInstance::unload() {
+    player_.reset();
+    loader_.reset();
+    file_.clear();
+}
+
+void VgmInstance::finishLoad(const char *error) {
+    last_error_ = error;
+    if (error) {
+        unload();
     }
 }
 
-void loadFile(const char *path) {
-    teardown_internal();
-    g_last_error = nullptr;
-
-    g_loader = FileLoader_Init(path);
-    if (g_loader == nullptr) {
-        g_last_error = "FileLoader_Init failed";
-        return;
+const char *VgmInstance::start() {
+    if (DataLoader_Load(loader_.get())) {
+        return "DataLoader_Load failed";
     }
 
-    if (DataLoader_Load(g_loader)) {
-        g_last_error = "DataLoader_Load failed";
-        DataLoader_Deinit(g_loader);
-        g_loader = nullptr;
-        return;
-    }
-
-    g_player = new PlayerA();
-    g_player->RegisterPlayerEngine(new VGMPlayer());
+    player_ = std::make_unique<PlayerA>();
+    player_->RegisterPlayerEngine(new VGMPlayer());
 
     // Chipbox's Emulator base class owns track-length tracking and triggers
     // end-of-track itself; libvgm should render indefinitely. Disable the
     // per-loop fade-out and silence trim that PlayerA applies by default
     // (loopCount=2, which calls FadeOut() and ultimately sets PLAYSTATE_FIN,
     // making Render() short-circuit — playera.cpp:580, 633).
-    PlayerA::Config cfg = g_player->GetConfiguration();
+    PlayerA::Config cfg = player_->GetConfiguration();
     cfg.loopCount = 0;
     cfg.fadeSmpls = 0;
     cfg.endSilenceSmpls = 0;
-    g_player->SetConfiguration(cfg);
+    player_->SetConfiguration(cfg);
 
-    if (g_player->SetOutputSettings(kSampleRate, 2, 16, kInternalBufferFrames)) {
-        g_last_error = "SetOutputSettings failed";
-        teardown_internal();
-        return;
+    if (player_->SetOutputSettings(kSampleRate, 2, 16, kInternalBufferFrames)) {
+        return "SetOutputSettings failed";
     }
-
-    if (g_player->LoadFile(g_loader)) {
-        g_last_error = "LoadFile failed";
-        teardown_internal();
-        return;
+    if (player_->LoadFile(loader_.get())) {
+        return "LoadFile failed";
     }
-
-    if (g_player->Start()) {
-        g_last_error = "Start failed";
-        teardown_internal();
-        return;
-    }
+    // Starts the sound chips, which builds their shared tables.
+    return player_->Start() ? "Start failed" : nullptr;
 }
 
-int32_t generateBuffer(int16_t *target, int32_t frames) {
-    if (g_player == nullptr) {
+int32_t VgmInstance::generateBuffer(int16_t *target, int32_t frames) {
+    if (!player_) {
+        if (!last_error_) {
+            last_error_ = "No track loaded";
+        }
         return 0;
     }
     // PlayerA::Render takes a byte count and returns bytes written.
     // 16-bit stereo => 4 bytes per frame.
-    uint32_t bytesWritten = g_player->Render(frames * 4u, target);
+    uint32_t bytesWritten = player_->Render(static_cast<uint32_t>(frames) * 4u, target);
     return static_cast<int32_t>(bytesWritten / 4u);
 }
 
-void teardown() {
-    teardown_internal();
+const char *VgmInstance::lastError() const {
+    return last_error_;
 }
 
-const char *get_last_error() {
-    return g_last_error;
-}
-
-int32_t get_sample_rate() {
+int32_t VgmInstance::sampleRate() const {
     return static_cast<int32_t>(kSampleRate);
 }
