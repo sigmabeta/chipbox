@@ -17,8 +17,8 @@
 #   scripts/ci/web.sh          # bundle + installDist + jsNodeTest + bundle assertion + instances
 #   scripts/ci/web.sh image    # ... plus the smoke-target image build + container smoke
 #
-# Exit codes: 0 = pass, 1 = failure, 3 = SKIP (no emsdk/yarn/node, or no Docker daemon/buildx for
-# image mode). verify.sh maps 3 to SKIP, matching the device-axis convention.
+# Exit codes: 0 = pass, 1 = failure, 3 = SKIP (no emsdk/yarn/node, a node too old, or no Docker
+# daemon/buildx for image mode). verify.sh maps 3 to SKIP, matching the device-axis convention.
 #
 # Environment:
 #   EMSDK              emsdk checkout (default: $HOME/emsdk)
@@ -49,6 +49,8 @@ if [ "$MODE" = "image" ] || [ "$MODE" = "web-image" ]; then
 fi
 
 command -v node >/dev/null 2>&1 || skip "node is not on PATH (needed by the Kotlin/JS toolchain)"
+node -e 'process.exit(typeof require("node:zlib").crc32 === "function" ? 0 : 1)' \
+  || skip "node $(node --version) has no zlib.crc32 (web-instances.mjs needs 22.2+ or 20.15+; docker/node-version pins the version)"
 command -v yarn >/dev/null 2>&1 || skip "yarn 1.x is not on PATH (auto-download is disabled)"
 [ -f "$EMSDK_DIR/emsdk_env.sh" ] && [ -x "$EMSDK_DIR/upstream/emscripten/emcc" ] \
   || skip "emsdk not found at $EMSDK_DIR (set EMSDK or install emsdk: docker/emsdk-version pins the version)"

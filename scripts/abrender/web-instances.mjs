@@ -17,8 +17,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { deflateSync } from 'node:zlib';
-import { dsf, ncsf, ssf, twosf, usf } from './psf-songs.mjs';
+import { dsf, ncsf, psf, ssf, twosf, usf } from './psf-songs.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const BUFFER_SIZES = [4096, 1021, 2055, 333, 3001];
@@ -327,21 +326,7 @@ function gsf(step) {
   [0x08000000, 0x08000000, 0x200, 0xea00002e].forEach((word, i) => program.writeUInt32LE(word, i * 4));
   program[12 + 0xb2] = 0x96;
   code.forEach((word, i) => program.writeUInt32LE(word, 12 + 0xc0 + i * 4));
-  const compressed = deflateSync(program);
-  const header = Buffer.alloc(16);
-  header.write('PSF\x22', 'latin1');
-  header.writeUInt32LE(compressed.length, 8);
-  header.writeUInt32LE(crc32(compressed), 12);
-  return Buffer.concat([header, compressed]);
-}
-
-function crc32(bytes) {
-  let crc = 0xffffffff;
-  for (const byte of bytes) {
-    crc ^= byte;
-    for (let bit = 0; bit < 8; bit++) crc = (crc >>> 1) ^ (crc & 1 ? 0xedb88320 : 0);
-  }
-  return ~crc >>> 0;
+  return psf(0x22, program);
 }
 
 /** SyntheticPlayStationSongs.kt's psf1(TIMER, step = 0x35), which explains the program. */
