@@ -704,19 +704,20 @@ function stubAudioContexts({ stateDelayMs, moduleDelaysMs }) {
   };
 }
 
-/** A new page with the stub, playing the tone. Its methods are what the --contexts checks are made of. */
-async function openContextPage(cdp, origin, timeoutMs, stub) {
-  const answer = (method, params, sessionId) => Promise.race([
-    cdp.send(method, params, sessionId),
-    sleep(PAGE_ANSWER_MS).then(() => {
-      throw new Error(`no answer to ${method} ${(params.expression ?? '').slice(0, 120)}`);
-    }),
-  ]);
-  // Its own storage: the app would bring back the session of the check before.
-  const { browserContextId } = await answer('Target.createBrowserContext', {});
-  const { targetId } = await answer('Target.createTarget', { url: 'about:blank', browserContextId });
-  const { sessionId } = await answer('Target.attachToTarget', { targetId, flatten: true });
-  const send = (method, params = {}) => answer(method, params, sessionId);
+/** cdp.send(), but an answer that doesn't come is an error. */
+const askInTime = (cdp, method, params, sessionId) => Promise.race([
+  cdp.send(method, params, sessionId),
+  sleep(PAGE_ANSWER_MS).then(() => {
+    throw new Error(`no answer to ${method} ${(params.expression ?? '').slice(0, 120)}`);
+  }),
+]);
+
+/** A new page in [browserContextId] with the stub, playing the tone. Its methods are what the --contexts
+ *  checks are made of. */
+async function openContextPage(cdp, browserContextId, origin, timeoutMs, stub) {
+  const { targetId } = await askInTime(cdp, 'Target.createTarget', { url: 'about:blank', browserContextId });
+  const { sessionId } = await askInTime(cdp, 'Target.attachToTarget', { targetId, flatten: true });
+  const send = (method, params = {}) => askInTime(cdp, method, params, sessionId);
   const lines = [];
   cdp.on((message) => {
     if (message.sessionId !== sessionId) return;
@@ -786,7 +787,6 @@ async function openContextPage(cdp, origin, timeoutMs, stub) {
       const until = seen.clock + CONTEXTS_TONE_SECONDS - LAST_SECOND_LEFT - seen.position;
       await must('the last second', async () => await page.context('currentTime') >= until, 5000);
     },
-    close: () => answer('Target.disposeBrowserContext', { browserContextId }),
   };
 
   await send('Page.navigate', { url: `${origin}/library/tracks` });
@@ -902,13 +902,21 @@ async function checkContexts(cdp, origin, timeoutMs) {
   let failed = 0;
   for (const check of CONTEXT_CHECKS) {
     let result;
+    let browserContextId;
     try {
+      // Its own storage: the app would bring back the session of the check before.
+      ({ browserContextId } = await askInTime(cdp, 'Target.createBrowserContext', {}));
       const stub = { stateDelayMs: 200, moduleDelaysMs: check.moduleDelaysMs ?? [] };
-      const page = await openContextPage(cdp, origin, timeoutMs, stub);
+      const page = await openContextPage(cdp, browserContextId, origin, timeoutMs, stub);
       result = await check.run(page);
-      await page.close();
     } catch (error) {
       result = { saw: error.message, wrong: 'the check could not finish' };
+    } finally {
+      // Also after a failure: a page left open would play on beside the next check.
+      if (browserContextId) {
+        await askInTime(cdp, 'Target.disposeBrowserContext', { browserContextId })
+          .catch((error) => console.log(`could not close the page: ${error.message}`));
+      }
     }
     if (result.wrong) failed += 1;
     console.log(`${result.wrong ? `FAILED (${result.wrong})` : 'ok'}: ${check.name}\n    ${result.saw}`);
