@@ -64,6 +64,10 @@ class RealBufferManager(
     @Volatile
     private var pool: Pool? = null
 
+    /** Buffers of an earlier [AudioBuffer.seek] are discarded when their turn comes ([discardBefore]). */
+    @Volatile
+    private var oldestSeek = 0
+
     private class Pool(
         val sampleRate: Int,
         val capacity: Int,
@@ -145,6 +149,7 @@ class RealBufferManager(
         // ProducerBufferManager.reset for why a surviving-process pool goes stale.
         val old = pool
         pool = null
+        oldestSeek = 0
         old?.empty?.close()
         while (true) {
             discard(full.tryReceive().getOrNull() ?: break)
@@ -159,18 +164,34 @@ class RealBufferManager(
         publishDebug()
     }
 
+    override fun discardBefore(seek: Int) {
+        oldestSeek = seek
+    }
+
     override fun checkForNextAudioBuffer(): AudioBuffer? {
-        val buffer = full.tryReceive().getOrNull() ?: return null
-        val _ = fullCount.fetchAndAdd(-1)
-        publishDebug()
-        return buffer
+        while (true) {
+            val buffer = full.tryReceive().getOrNull() ?: return null
+            if (take(buffer)) return buffer
+        }
     }
 
     override suspend fun waitForNextAudioBuffer(): AudioBuffer {
-        val buffer = full.receive()
-        val _ = fullCount.fetchAndAdd(-1)
+        while (true) {
+            val buffer = full.receive()
+            if (take(buffer)) return buffer
+        }
+    }
+
+    /** Whether [buffer], which left the queue, is to be played. If not, it was discarded. */
+    private fun take(buffer: AudioBuffer): Boolean {
+        val isStale = buffer.seek < oldestSeek
+        if (isStale) {
+            discard(buffer)
+        } else {
+            val _ = fullCount.fetchAndAdd(-1)
+        }
         publishDebug()
-        return buffer
+        return !isStale
     }
 
     override suspend fun recycleShortArray(data: ShortArray) {

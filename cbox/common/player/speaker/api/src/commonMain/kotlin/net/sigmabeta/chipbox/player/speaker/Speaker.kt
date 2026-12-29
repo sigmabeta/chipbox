@@ -57,11 +57,16 @@ interface Speaker {
     /** Cancel the consume loop, reset speaker state, and tear down the sink. */
     suspend fun stop()
 
-    /** Cancel the consume loop, drain pending buffers, flush the sink, and restart consumption.
-     *  Used by the director during an in-track seek so post-seek audio isn't preceded by stale
-     *  frames already in flight. What was reported of the audio before is delivered to a collector on
+    /** Cancel the consume loop, drain pending buffers, let [moveProducer] make the seek in the producer, flush
+     *  the sink, and restart consumption. Nothing is consumed while the producer moves, so all of what it
+     *  renders from the target on is played, and nothing of what was in flight before.
+     *
+     *  [moveProducer] returns whether the producer has moved. If not, this returns false as well, and leaves
+     *  the consume loop stopped, with what the sink holds still in it.
+     *
+     *  What was reported of the audio before is delivered to a collector on
      *  the caller's single-threaded dispatcher before this returns, and nothing of the audio after. */
-    suspend fun seek()
+    suspend fun seek(moveProducer: suspend () -> Boolean = { true }): Boolean
 
     /** Like [seek], but for a forced *track* change: discards every buffer that isn't from
      *  [trackId] until the new track's first buffer arrives, then announces the change. */

@@ -33,7 +33,9 @@ Implementation notes worth knowing before touching it:
   come back would then park the consume loop.
 - **`drain()`** must never suspend (it runs in the seek path). It discards what is queued at
   any rate, also while `setSampleRate` runs.
-- `RealBufferManagerTest.kt` (`commonTest`) covers the pooling, rate changes, drain and reset,
+- **`discardBefore(seek)`** discards nothing itself: a stale buffer is dropped when its turn comes,
+  so one that is sent only after the seek is caught as well. `reset()` forgets the number.
+- `RealBufferManagerTest.kt` (`commonTest`) covers the pooling, rate changes, drain, reset and stale buffers,
   and `RealBufferManagerThreadsTest.kt` (`jvmTest`) a producer and a consumer on their own threads.
 
 ## Why depend on this module

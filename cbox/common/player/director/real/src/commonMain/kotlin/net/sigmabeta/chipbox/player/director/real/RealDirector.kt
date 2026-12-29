@@ -988,31 +988,37 @@ class RealDirector(
     }
 
     /** Seek to [positionMs] in a track that was only just loaded for that. If it is so short that it has
-     *  ended by now, loading it again would end the same way. */
+     *  ended by now, loading it again would end the same way, and only what the speaker has is dropped. */
     private suspend fun seekLoaded(positionMs: Long) {
-        if (!seekToOffset(positionMs)) seekSpeaker()
+        val _ = seekSpeaker {
+            val _ = seekGenerator(positionMs)
+            true
+        }
     }
 
-    /** Seek to [offsetMs], or to the start of the track if that has become too short for it since the offset
-     *  was chosen ([Model.offsetLengthMs]). False, without the speaker being sought, when the track was already
-     *  found to be over. */
-    private suspend fun seekToOffset(offsetMs: Long): Boolean {
+    /** Seek to [offsetMs], or to where the generator goes on from instead when the track is over there
+     *  ([Generator.seekOrRestart], [Model.offsetLengthMs]). False when the track was already found to be over;
+     *  the speaker has stopped then, and what was queued for it is gone. */
+    private suspend fun seekToOffset(offsetMs: Long): Boolean = seekSpeaker { seekGenerator(offsetMs) }
+
+    /** The generator's part of [seekToOffset]. */
+    private suspend fun seekGenerator(offsetMs: Long): Boolean {
         val startMs = generator.seekOrRestart(offsetMs, model.offsetLengthMs) ?: return false
         if (startMs != offsetMs) {
-            hatchet.i("The track is over before ${offsetMs}ms by now; starting it from its beginning.")
+            hatchet.i("The track is over before ${offsetMs}ms; going on from ${startMs}ms.")
             commit(model.copy(unheardFromMs = startMs))
         }
-        seekSpeaker()
         return true
     }
 
-    /** Drain what was produced before the generator's seek, and start the consume loop. */
-    private suspend fun seekSpeaker() {
+    /** Drop what was produced so far, let [moveGenerator] make its seek while the speaker takes nothing, and
+     *  start the consume loop. In this order: the generator may render from the target at once, and a speaker
+     *  that is emptied only after that loses the start of it. */
+    private suspend fun seekSpeaker(moveGenerator: suspend () -> Boolean): Boolean {
         // Let what it has reported so far arrive first, and be tagged as from before the seek. The speaker
         // does the same for the buffer it is still writing, which it reports before its loop ends.
         yield()
-        speaker.seek()
-        seeks++
+        return speaker.seek(moveGenerator).also { if (it) seeks++ }
     }
 
     /**

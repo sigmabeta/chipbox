@@ -58,6 +58,11 @@ import net.sigmabeta.sage.logging.Hatchet
  * running. The loop drains the channel between buffers, so a queued track takes effect at the
  * next buffer boundary rather than mid-buffer. When a track ends naturally, the loop emits
  * [GeneratorEvent.TrackChange] and blocks on the channel until the director sends the next id.
+ *
+ * ### Positions
+ * The silence a track opens with isn't played, so position 0 is its first sound, after a start, a restart
+ * and a seek alike. A [PcmTrackSource] counts from the start of the silence instead, and so do the lengths
+ * of tracks: [silentStart] is what is between the two.
  */
 abstract class BaseGenerator(
     private val repository: Repository,
@@ -82,6 +87,7 @@ abstract class BaseGenerator(
     @Volatile
     private var ongoingGenerationJob: Job? = null
 
+    /** Position in the current track, in frames from its first sound. */
     private var framesPlayed: Int = 0
 
     private var nextTrackIdChannel = Channel<Long>(1)
@@ -94,7 +100,8 @@ abstract class BaseGenerator(
      *  either before that, which it then undoes, or after it. Never held while rendering or waiting. */
     private val seekLock = Mutex()
 
-    /** Counts the seeks, so that the loop can tell whether one landed while it was reading. */
+    /** Counts the seeks, so that the loop can tell whether one landed while it was reading, and the buffers
+     *  whether one came after them ([AudioBuffer.seek]). */
     private var seeks = 0
 
     /** The current track was found to be over, and the loop waits for the next one. */
@@ -110,12 +117,15 @@ abstract class BaseGenerator(
 
     private var lastSilenceTrackId: Long? = null
 
-    /** False until the current track has produced its first non-silent frame. While false the
-     *  leading silence is trimmed; once true the rest of the track passes through untouched. */
-    private var audibleStarted: Boolean = false
+    /** How many frames of silence the current track opens with, or null until its first sound is found.
+     *  Until then the source is read from its beginning, also after a seek. */
+    private var silentStart: Long? = null
+
+    /** A seek made before [silentStart] was known, to be made again once it is. */
+    private var seekToRepeat: SeekTarget? = null
 
     /** The shared silence rule over the current track's leading silence, created on its first
-     *  buffer. Drives the "no audio within the first N seconds" abort. */
+     *  buffer. Measures that silence, and drives the "no audio within the first N seconds" abort. */
     private var leadingSilence: SilenceTracker? = null
 
     private val eventSink = MutableSharedFlow<GeneratorEvent>(
@@ -192,36 +202,54 @@ abstract class BaseGenerator(
 
     /**
      * Reposition playback within the current track. Effective at the next buffer boundary.
-     * The audio currently queued in the buffer manager is not flushed by this call — the
+     * What was rendered before is not played any more, also when it is only sent after this call; the
      * caller (typically [net.sigmabeta.chipbox.player.director.Director]) is responsible for
-     * draining the queue and flushing the speaker so the seek isn't preceded by stale frames.
+     * keeping the speaker from playing meanwhile, and for flushing what it already took.
      * False when the track was already found to be over ([findEnd]).
      */
     override suspend fun seek(positionMs: Long): Boolean = seekOrRestart(positionMs, chosenLengthMs = null) != null
 
     override suspend fun seekOrRestart(positionMs: Long, chosenLengthMs: Long?): Long? = seekLock.withLock {
+        // First: no buffer can be rendered at the target before this is done.
+        bufferManager.discardBefore(++seeks)
         val source = currentSource ?: return positionMs
         val rate = sampleRate ?: return positionMs
-        val targetFrame = (positionMs * rate / MILLIS_PER_SECOND).coerceAtLeast(0L)
-        source.seek(targetFrame)
-        // Asked only now: with its cursor there, the source can't become shorter than that any more.
-        val isRestart = !hasEnded && source.isOver && source.isShorterThan(chosenLengthMs, positionMs)
-        if (isRestart) source.seek(0L)
-        framesPlayed = if (isRestart) 0 else targetFrame.toInt()
-        seeks++
-        hatchet.d("Seek to ${positionMs}ms (frame $targetFrame, ended=$hasEnded, restart=$isRestart).")
-        return when {
-            hasEnded -> null
-            isRestart -> 0L
-            else -> positionMs
+        val startMs = moveTo(source, rate, positionMs, chosenLengthMs)
+        if (silentStart == null) {
+            // Where the target is can't be told yet: look for the first sound, and make the seek then.
+            seekToRepeat = SeekTarget(startMs, chosenLengthMs)
+            leadingSilence = null
+            source.seek(0L)
         }
+        hatchet.d("Seek to ${positionMs}ms (from ${startMs}ms, ended=$hasEnded).")
+        return startMs.takeUnless { hasEnded }
     }
 
-    /** Whether [positionMs] was before the end when it was chosen, in a track of [chosenLengthMs], and this
-     *  source plays less than that. */
-    private fun PcmTrackSource.isShorterThan(chosenLengthMs: Long?, positionMs: Long): Boolean {
-        val lengthMs = playLengthMs ?: currentTrack?.trackLengthMs
-        return chosenLengthMs != null && lengthMs != null && positionMs < chosenLengthMs && lengthMs < chosenLengthMs
+    /**
+     * Move the cursor of [source] to [positionMs], and return the position that playback goes on from. That is
+     * another one when the source is over there, though the place was before the end when it was chosen, in a
+     * track of [chosenLengthMs]:
+     * - 0 when the source plays less than that by now.
+     * - Earlier by the silence at the start when only that puts it past the end. The length on screen includes
+     *   the silence, so there is a stretch before its end with no sound left. What is played instead is as
+     *   long as what the screen shows to be left.
+     */
+    private suspend fun moveTo(source: PcmTrackSource, rate: Int, positionMs: Long, chosenLengthMs: Long?): Long {
+        val silent = silentStart ?: 0L
+        val target = (positionMs * rate / MILLIS_PER_SECOND).coerceAtLeast(0L)
+        source.seek(silent + target)
+        // Asked only now: with its cursor there, the source can't become shorter than that any more.
+        val lengthMs = (source.playLengthMs ?: currentTrack?.trackLengthMs)
+            .takeIf { source.isOver && !hasEnded }
+        val start = when {
+            lengthMs == null -> target
+            chosenLengthMs != null && positionMs < chosenLengthMs && lengthMs < chosenLengthMs -> 0L
+            positionMs < lengthMs -> (target - silent).coerceAtLeast(0L)
+            else -> target
+        }
+        if (start != target) source.seek(silent + start)
+        framesPlayed = start.toInt()
+        return if (start == target) positionMs else start.framesToMillis(rate)
     }
 
     /** Whether the current track is over. Once it is, no [seek] can bring it back. */
@@ -274,7 +302,7 @@ abstract class BaseGenerator(
                     error = rendered.error
                     break
                 }
-                val (bufferStartFrame, framesGenerated) = rendered as RenderResult.Frames
+                val (bufferStartFrame, framesGenerated, seek) = rendered as RenderResult.Frames
 
                 source.getDiagnostics()?.let {
                     hatchet.w("Source diagnostics: $it")
@@ -289,6 +317,12 @@ abstract class BaseGenerator(
                 }
 
                 val track = currentTrack!!
+                // The source takes on another length only while its cursor is before the fade it had so
+                // far. If the cursor is past the length that was found, this play gets a later one: the
+                // end of the loop it is in, or the cursor itself when the song is over. So what was sent
+                // with the old length ends before both fades, except what a seek back has left in the
+                // queue, which that seek drains.
+                val lengthMs = source.playLengthMs ?: track.trackLengthMs
 
                 if (bufferStartFrame == 0) {
                     hatchet.d(
@@ -303,13 +337,12 @@ abstract class BaseGenerator(
                         sampleRate = rate,
                         frameIndex = bufferStartFrame.toLong(),
                         data = generatedAudio,
-                        // The source takes on another length only while its cursor is before the fade it had so
-                        // far. If the cursor is past the length that was found, this play gets a later one: the
-                        // end of the loop it is in, or the cursor itself when the song is over. So what was sent
-                        // with the old length ends before both fades, except what a seek back has left in the
-                        // queue, which that seek drains.
-                        fadeStartMs = source.playLengthMs ?: track.trackLengthMs,
+                        // The length includes the silence at the start, which positions leave out.
+                        fadeStartMs = lengthMs - (silentStart ?: 0L).framesToMillis(rate),
                         fadeLengthMs = track.fadeLengthMs,
+                        trackLengthMs = lengthMs,
+                        // A seek that landed since this was rendered makes it stale.
+                        seek = seek,
                         // Live, not snapshotted: a render-ahead source's writer races well past
                         // the play head, so the BS.1770 figures are at/near final within the
                         // first 400 ms. The speaker re-derives gain whenever they change.
@@ -369,35 +402,47 @@ abstract class BaseGenerator(
      * Render the next buffer of [source] into [buffer]. When a seek lands meanwhile, what was read is from
      * before it, or from both sides, and finding nothing says nothing about the target: it is read again
      * from there. The source's cursor has to be set again for that, since the read moves it as well.
+     * A seek that landed before the first sound was found is made then.
      */
     private suspend fun renderBuffer(source: PcmTrackSource, buffer: ShortArray, rate: Int): RenderResult {
         while (true) {
             val seeksBefore = seekLock.withLock { seeks }
             val read = readBuffer(source, buffer, rate)
             seekLock.withLock {
-                if (seeks == seeksBefore) return takeNote(source, read)
-                source.seek(framesPlayed.toLong())
-                leadingSilence = null
+                if (seeks == seeksBefore) {
+                    takeNote(source, read, rate)?.let { return it }
+                } else {
+                    source.seek(silentStart?.plus(framesPlayed) ?: 0L)
+                    leadingSilence = null
+                }
             }
             // All of it is played, also when the source has nothing left at the target.
             buffer.fill(0)
         }
     }
 
-    /** Count what was [read] as played, unless that is a failure. */
-    private fun takeNote(source: PcmTrackSource, read: TrimResult): RenderResult {
-        val frames = when (read) {
-            is TrimResult.Aborted -> 0
-            is TrimResult.Audible -> read.frames
-            is TrimResult.PassThrough -> read.frames
+    /** Count what was [read] as played, unless that is a failure. Null when it isn't what is to be played: it
+     *  only told where the first sound is, and the source's cursor is now where a seek before that wanted it. */
+    private suspend fun takeNote(source: PcmTrackSource, read: ReadResult, rate: Int): RenderResult? {
+        if (read is ReadResult.Frames && read.silentStart != null) {
+            silentStart = read.silentStart
+            if (read.silentStart > 0) {
+                hatchet.i("Track ${currentTrack?.title}: trimmed ${read.silentStart} frame(s) of leading silence.")
+            }
+            seekToRepeat?.let {
+                seekToRepeat = null
+                // With the checks again: the track can have got shorter since.
+                val _ = moveTo(source, rate, it.positionMs, it.chosenLengthMs)
+                return null
+            }
         }
         return when {
-            read is TrimResult.Aborted -> RenderResult.Failed(read.error)
+            read is ReadResult.Aborted -> RenderResult.Failed(read.error)
 
-            frames <= 0 && !source.isOver ->
-                RenderResult.Failed(source.getLastError() ?: "Source returned $frames frames.")
+            read is ReadResult.Frames && (read.count > 0 || source.isOver) ->
+                RenderResult.Frames(framesPlayed, read.count, seeks).also { framesPlayed += read.count }
 
-            else -> RenderResult.Frames(framesPlayed, frames).also { framesPlayed += frames }
+            else -> RenderResult.Failed(source.getLastError() ?: "Source returned 0 frames.")
         }
     }
 
@@ -406,18 +451,13 @@ abstract class BaseGenerator(
      * the fade timeline) begins at the music. That reuses [buffer] rather than borrowing another, since the
      * producer side has no way to return a buffer to the pool.
      */
-    private suspend fun readBuffer(source: PcmTrackSource, buffer: ShortArray, rate: Int): TrimResult {
+    private suspend fun readBuffer(source: PcmTrackSource, buffer: ShortArray, rate: Int): ReadResult {
         val frames = fillBuffer(source, buffer)
-        if (audibleStarted) return TrimResult.PassThrough(frames)
-
-        val trim = trimLeadingSilence(source, buffer, frames, rate)
-        if (trim is TrimResult.Audible) {
-            audibleStarted = true
-            if (trim.trimmedFrames > 0) {
-                hatchet.i("Track ${currentTrack?.title}: trimmed ${trim.trimmedFrames} frame(s) of leading silence.")
-            }
+        return if (silentStart == null) {
+            trimLeadingSilence(source, buffer, frames, rate)
+        } else {
+            ReadResult.Frames(frames)
         }
-        return trim
     }
 
     private suspend fun loadNextTrack(trackId: Long?): String? {
@@ -448,7 +488,8 @@ abstract class BaseGenerator(
 
         currentTrack = newTrack
         hasEnded = false
-        audibleStarted = false
+        silentStart = null
+        seekToRepeat = null
         leadingSilence = null
         val pcmSource = pcmSourceFactory.open(newTrack, bytes)
         currentSource = pcmSource
@@ -485,7 +526,8 @@ abstract class BaseGenerator(
         framesPlayed = 0
         lastSilenceState = null
         lastSilenceTrackId = null
-        audibleStarted = false
+        silentStart = null
+        seekToRepeat = null
         leadingSilence = null
         updateDebug {
             GeneratorDebugInfo(
@@ -537,39 +579,38 @@ abstract class BaseGenerator(
         lastSilenceTrackId = track.id
     }
 
+    /** A position to seek to, and the length its track was shown with; see [seekOrRestart]. */
+    private data class SeekTarget(val positionMs: Long, val chosenLengthMs: Long?)
+
     /** Outcome of [renderBuffer]. */
     private sealed interface RenderResult {
-        /** [count] frames, the first of which is frame [start] of the track. None at its end. */
-        data class Frames(val start: Int, val count: Int) : RenderResult
+        /** [count] frames, the first of which is frame [start] of the track. None at its end. [seek] is the
+         *  number of the last seek before them. */
+        data class Frames(val start: Int, val count: Int, val seek: Int) : RenderResult
 
         data class Failed(val error: String) : RenderResult
     }
 
-    /**
-     * Outcome of [readBuffer].
-     */
-    private sealed interface TrimResult {
-        /** Audio found. [frames] valid frames sit at the front of the buffer; [trimmedFrames]
-         *  leading silent frames were discarded. */
-        data class Audible(val frames: Int, val trimmedFrames: Int) : TrimResult
+    /** Outcome of [readBuffer]. */
+    private sealed interface ReadResult {
+        /** [count] frames at the front of the buffer, none at the end of the source or after an error.
+         *  [silentStart] is how many frames of silence were found, and left out, before them; null when that
+         *  was known already. */
+        data class Frames(val count: Int, val silentStart: Long? = null) : ReadResult
 
-        /** The track stayed silent past the timeout — abort with [error]. */
-        data class Aborted(val error: String) : TrimResult
-
-        /** There was nothing to trim: audio had started, or the source ended (or errored) before
-         *  producing any. Hand [frames] back so the caller's normal end/error handling runs. */
-        data class PassThrough(val frames: Int) : TrimResult
+        /** The track stayed silent past the timeout: abort with [error]. */
+        data class Aborted(val error: String) : ReadResult
     }
 
     /**
      * Drop the leading silence at the very start of a track. Called only until the first
-     * audible frame is found ([audibleStarted]). Whole-silent buffers are read over in place —
+     * audible frame is found ([silentStart]). Whole-silent buffers are read over in place —
      * the producer side can't return a buffer to the pool, so re-borrowing would shrink it.
      * Once any audible frame appears, the audible tail is shifted to the front of [buffer] and
      * the freed space refilled so the buffer stays a full, contiguous block (the pipeline
-     * always plays the whole array).
+     * always plays the whole array). A source that ends in that silence keeps its last buffer.
      *
-     * Aborts via [TrimResult.Aborted] when the shared [SilenceTracker] rule finds no audio
+     * Aborts via [ReadResult.Aborted] when the shared [SilenceTracker] rule finds no audio
      * within its timeout. Only the leading half of the rule lives here: the cache writer already
      * cut every played track at its trailing silent run, and on a cached file this re-check is
      * a no-op because the writer only keeps a leading run shorter than the timeout.
@@ -579,20 +620,21 @@ abstract class BaseGenerator(
         buffer: ShortArray,
         initialFrames: Int,
         sampleRate: Int,
-    ): TrimResult {
+    ): ReadResult {
         val tracker = leadingSilence ?: SilenceTracker(sampleRate).also { leadingSilence = it }
         var frames = initialFrames
-        var result: TrimResult? = null
+        var result: ReadResult? = null
         while (result == null) {
-            val decision = if (frames > 0) tracker.onBuffer(buffer, frames) else null
-            val firstAudible = if (frames > 0) firstAudibleFrame(buffer, frames) else 0
+            val silentBefore = tracker.pendingSilentFrames
+            val decision = tracker.onBuffer(buffer, frames)
+            val firstAudible = firstAudibleFrame(buffer, frames)
             when {
-                frames <= 0 -> result = TrimResult.PassThrough(frames)
-
                 // The silent run (whole buffers plus this one's silent prefix) reached the timeout.
-                decision is SilenceDecision.NoAudio -> result = TrimResult.Aborted(NO_AUDIO_ERROR_MESSAGE)
+                decision is SilenceDecision.NoAudio -> result = ReadResult.Aborted(NO_AUDIO_ERROR_MESSAGE)
 
-                firstAudible == 0 -> result = TrimResult.Audible(frames, 0)
+                // Nothing was read, or this is the first sound, or there is none.
+                frames <= 0 || firstAudible == 0 || (firstAudible < 0 && source.isOver) ->
+                    result = ReadResult.Frames(frames, silentBefore)
 
                 firstAudible > 0 -> {
                     val keptShorts = (frames - firstAudible) * SHORTS_PER_FRAME
@@ -604,19 +646,13 @@ abstract class BaseGenerator(
                     val gap = ShortArray(buffer.size - keptShorts)
                     val refilled = fillBuffer(source, gap)
                     gap.copyInto(buffer, keptShorts)
-                    result = TrimResult.Audible((frames - firstAudible) + refilled, firstAudible)
+                    result = ReadResult.Frames((frames - firstAudible) + refilled, silentBefore + firstAudible)
                 }
 
                 else -> {
                     // Whole buffer silent, still under the timeout.
-                    when {
-                        source.isOver -> result = TrimResult.PassThrough(frames)
-
-                        else -> {
-                            yield()
-                            frames = readWaitingForRender(source, buffer)
-                        }
-                    }
+                    yield()
+                    frames = readWaitingForRender(source, buffer)
                 }
             }
         }

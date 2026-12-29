@@ -20,7 +20,7 @@ interface ConsumerBufferManager {
      *  from before a rate change has no pool to go back to, and is dropped. */
     suspend fun recycleShortArray(data: ShortArray)
 
-    /** Discard every queued [AudioBuffer], of any sample rate, recycling each backing array. Used during seek so
-     *  pre-seek audio doesn't continue playing into the post-seek position. */
+    /** Discard every queued [AudioBuffer], of any sample rate, recycling each backing array. Used before a
+     *  seek or a track change is made in the producer: afterwards, it would discard new audio too. */
     suspend fun drain()
 }
