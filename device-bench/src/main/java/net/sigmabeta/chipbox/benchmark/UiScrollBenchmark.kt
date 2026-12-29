@@ -609,15 +609,17 @@ class UiScrollBenchmark {
         }
 
         /**
-         * Drags the search-results grid by [SEARCH_SCROLL_FRACTION] of the screen with SAGE's
-         * no-fling [Gestures.stroke]. The grid is lazy, so an artist section below the fold is not
-         * in the accessibility tree until it composes. A stroke holds still before lifting, so it
-         * carries no fling momentum and cannot jump over a single-row section.
+         * Drags the search-results grid toward its end by [SEARCH_SCROLL_FRACTION] of the screen with
+         * SAGE's no-fling [Gestures.stroke]. The grid is lazy, so an artist section below the fold is
+         * not in the accessibility tree until it composes; [StrokeDirection.DOWN] advances the list
+         * toward its end, where [StrokeDirection.UP] would only scroll back toward the top. A stroke
+         * holds still before lifting, so it carries no fling momentum and cannot jump over a
+         * single-row section.
          */
         fun scrollSearchResults() {
             val scope = MacrobenchmarkScope(DeviceBenchmark.TARGET_PACKAGE, false)
             val _ = runCatching {
-                Gestures(scope).stroke(ScrollerKind.VERTICAL, Stroke(StrokeDirection.UP, SEARCH_SCROLL_FRACTION))
+                Gestures(scope).stroke(ScrollerKind.VERTICAL, Stroke(StrokeDirection.DOWN, SEARCH_SCROLL_FRACTION))
             }
         }
     }
