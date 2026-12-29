@@ -23,13 +23,6 @@ const uint32_t NCSF_VERSION = 0x25;
 const int32_t SAMPLE_RATE = 44100;
 const uint32_t BYTES_PER_STEREO_FRAME = 4; // 2 channels * 16-bit
 
-std::vector<uint8_t> g_rom;
-std::unique_ptr<SDAT> g_sdat;
-std::unique_ptr<Player> g_player;
-std::vector<uint8_t> g_sample_buffer;
-std::string g_error_storage;
-const char *g_last_error = nullptr;
-
 // Accumulated across the _lib chain by psf_load's callback.
 struct LoaderState {
     std::vector<uint8_t> rom; // the assembled SDAT
@@ -66,81 +59,80 @@ size_t round_up_pow2(size_t n) {
     return p ? p : n;
 }
 
-void teardown_internal() {
-    if (g_player) {
-        g_player->Stop(true); // true = kill sound output
-        g_player.reset();
-    }
-    g_sdat.reset();
-    g_rom.clear();
-    g_rom.shrink_to_fit();
-}
-
 } // namespace
 
-void loadFile(const char *path) {
-    teardown_internal();
-    g_last_error = nullptr;
+NcsfInstance::NcsfInstance() = default;
+
+NcsfInstance::~NcsfInstance() = default;
+
+void NcsfInstance::unload() {
+    player_.reset();
+    sdat_.reset();
+    rom_.clear();
+    rom_.shrink_to_fit();
+}
+
+void NcsfInstance::loadFile(const char *path) {
+    ChipboxLoadLock lock(chipboxLoadMutex());
+    unload();
+    error_.clear();
 
     LoaderState loader;
     if (psf_load(path, &psf_file_system, NCSF_VERSION,
                  ncsf_loader, &loader,
                  nullptr, nullptr, 0, nullptr, nullptr) < 0) {
-        g_last_error = "Not a valid NCSF file.";
+        error_ = "Not a valid NCSF file.";
         return;
     }
 
     if (loader.rom.empty()) {
-        g_last_error = "NCSF contains no SDAT data.";
+        error_ = "NCSF contains no SDAT data.";
         return;
     }
 
-    g_rom = std::move(loader.rom);
-    g_rom.resize(round_up_pow2(g_rom.size()), 0);
+    rom_ = std::move(loader.rom);
+    rom_.resize(round_up_pow2(rom_.size()), 0);
 
     try {
         PseudoFile file;
-        file.data = &g_rom;
-        g_sdat = std::make_unique<SDAT>(file, loader.sseq);
+        file.data = &rom_;
+        sdat_ = std::make_unique<SDAT>(file, loader.sseq);
 
-        g_player = std::make_unique<Player>();
-        g_player->sampleRate = SAMPLE_RATE;
-        g_player->interpolation = INTERPOLATION_SINC;
-        if (!g_player->Setup(g_sdat->sseq.get())) {
-            g_last_error = "Failed to set up NCSF player.";
-            teardown_internal();
+        player_ = std::make_unique<Player>();
+        player_->sampleRate = SAMPLE_RATE;
+        player_->interpolation = INTERPOLATION_SINC;
+        if (!player_->Setup(sdat_->sseq.get())) {
+            error_ = "Failed to set up NCSF player.";
+            unload();
             return;
         }
-        g_player->Timer(); // prime the emulation
+        player_->Timer(); // prime the emulation
     } catch (const std::exception &e) {
-        g_error_storage = std::string("Failed to parse SDAT: ") + e.what();
-        g_last_error = g_error_storage.c_str();
-        teardown_internal();
+        error_ = std::string("Failed to parse SDAT: ") + e.what();
+        unload();
     }
 }
 
-int32_t generateBuffer(int16_t *target_array, int32_t output_size_frames) {
-    if (!g_player) {
-        g_last_error = "Cannot generate audio: emulator not loaded.";
+int32_t NcsfInstance::generateBuffer(int16_t *target, int32_t frames) {
+    if (!player_) {
+        if (error_.empty()) {
+            error_ = "Cannot generate audio: emulator not loaded.";
+        }
         return 0;
     }
 
-    const size_t bytes = static_cast<size_t>(output_size_frames) * BYTES_PER_STEREO_FRAME;
-    g_sample_buffer.resize(bytes);
-    g_player->GenerateSamples(g_sample_buffer, 0, output_size_frames);
-    memcpy(target_array, g_sample_buffer.data(), bytes);
+    const size_t bytes = static_cast<size_t>(frames) * BYTES_PER_STEREO_FRAME;
+    sample_buffer_.resize(bytes);
+    player_->GenerateSamples(sample_buffer_, 0, frames);
+    memcpy(target, sample_buffer_.data(), bytes);
 
-    return output_size_frames;
+    return frames;
 }
 
-void teardown() {
-    teardown_internal();
+const char *NcsfInstance::lastError() const {
+    return error_.empty() ? nullptr : error_.c_str();
 }
 
-const char *get_last_error() {
-    return g_last_error;
-}
-
-int32_t get_sample_rate() {
+int32_t NcsfInstance::sampleRate() const {
     return SAMPLE_RATE;
 }

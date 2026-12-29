@@ -15,7 +15,7 @@
 // pre-C++11 standard libraries that lacked them. Modern libc++ (Android NDK) and libstdc++
 // (host JVM build) both provide these, so defining them again is a redefinition error. Removed.
 
-Player::Player() : prio(0), nTracks(0), tempo(0), tempoCount(0), tempoRate(0), masterVol(0), sseqVol(0), sseq(nullptr), sampleRate(0), interpolation(INTERPOLATION_NONE)
+Player::Player() : prio(0), nTracks(0), tempo(0), tempoCount(0), tempoRate(0), masterVol(0), sseqVol(0), sseq(nullptr), sampleRate(0), interpolation(INTERPOLATION_NONE), randomState(0x12345678)
 {
 	memset(this->trackIds, 0, sizeof(this->trackIds));
 	for (size_t i = 0; i < 16; ++i)
@@ -24,6 +24,13 @@ Player::Player() : prio(0), nTracks(0), tempo(0), tempoCount(0), tempoRate(0), m
 		this->channels[i].ply = this;
 	}
 	memset(this->variables, -1, sizeof(this->variables));
+}
+
+// chipbox: replaces std::rand(), whose sequence every player in the process shares.
+int Player::Random()
+{
+	this->randomState = this->randomState * 1664525 + 1013904223;
+	return this->randomState >> 16;
 }
 
 // Original FSS Function: Player_Setup

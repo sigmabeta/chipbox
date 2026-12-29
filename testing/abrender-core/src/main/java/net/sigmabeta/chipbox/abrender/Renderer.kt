@@ -40,7 +40,7 @@ fun hostEmulatorFactories(): List<EmulatorFactory> = listOf(
     EmulatorFactory("2sf") { TwosfEmulator },
     EmulatorFactory("gba") { GbaEmulator },
     EmulatorFactory("gme") { GmeEmulator() },
-    EmulatorFactory("ncsf") { NcsfEmulator },
+    EmulatorFactory("ncsf") { NcsfEmulator() },
     EmulatorFactory("psf") { PsfEmulator },
     EmulatorFactory("ssf") { SsfEmulator },
     EmulatorFactory("vgm") { VgmEmulator },

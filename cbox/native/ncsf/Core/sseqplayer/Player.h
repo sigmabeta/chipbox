@@ -48,5 +48,9 @@ struct Player
 	/* Playback helper */
 	double secondsPerSample, secondsIntoPlayback, secondsUntilNextClock;
 	std::bitset<16> mutes;
+
+	/* chipbox: this player's random numbers, from 0 to 0xFFFF */
+	uint32_t randomState;
+	int Random();
 	void GenerateSamples(std::vector<uint8_t> &buf, unsigned offset, unsigned samples);
 };

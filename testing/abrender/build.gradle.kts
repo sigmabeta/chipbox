@@ -50,7 +50,7 @@ tasks.register<JavaExec>("run") {
     jvmArgumentProviders.add(NativeLibraryPathArgument(jvmNativeLibs))
 }
 
-// The GME, SSF and PSF tests render synthetic songs through the real host cores, so they need the host
+// The instance tests and the SSF and PSF ones render synthetic songs through the real host cores, so they need the host
 // emulator libs on java.library.path too.
 tasks.named<Test>("test") {
     jvmArgumentProviders.add(NativeLibraryPathArgument(jvmNativeLibs))
@@ -100,9 +100,10 @@ dependencies {
 
     // GoldenReportToleranceTest — the diff --check tolerance semantics (GoldenCheck.kt in the core).
     testImplementation(libs.junit4)
-    // GmeInstancesTest / SsfInterruptLevelTest / PsfHaltTest — drive the GME, SSF and PSF JNI wrappers
-    // directly (the core only exposes them at runtime).
+    // *InstancesTest / SsfInterruptLevelTest / PsfHaltTest — drive the JNI wrappers directly (the core
+    // only exposes them at runtime).
     testImplementation(projects.cbox.common.player.emulators.gme.real)
+    testImplementation(projects.cbox.common.player.emulators.ncsf.real)
     testImplementation(projects.cbox.common.player.emulators.ssf.real)
     testImplementation(projects.cbox.common.player.emulators.psf.real)
 }

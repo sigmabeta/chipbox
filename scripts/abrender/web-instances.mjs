@@ -17,6 +17,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { ncsf } from './psf-songs.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const BUFFER_SIZES = [4096, 1021, 2055, 333, 3001];
@@ -26,6 +27,7 @@ const LEAD_BUFFERS = 3;
 // it into an instance and returns the load export's result code.
 const CORES = {
   gme: { module: 'chipbox_gme', songs: [gmeSong('nsf', nsf()), gmeSong('spc', spc())] },
+  ncsf: psfCore('ncsf', { sampled: ncsf(true, 6), chip: ncsf(false, 5) }),
 };
 
 const options = parseOptions(process.argv.slice(2));
@@ -151,6 +153,26 @@ function gmeSong(name, bytes) {
       module._free(ptr);
       return result;
     },
+  };
+}
+
+/** A core that loads PSF files by path, so its songs go through the module's in-memory file system. */
+function psfCore(core, songs) {
+  return {
+    module: `chipbox_${core}`,
+    songs: Object.entries(songs).map(([name, bytes]) => ({
+      name,
+      load(module, handle) {
+        const path = `/${name}.${core}`;
+        module.FS.writeFile(path, bytes);
+        const size = module.lengthBytesUTF8(path) + 1;
+        const ptr = module._malloc(size);
+        module.stringToUTF8(path, ptr, size);
+        const result = module[`_chipbox_${core}_load_file`](handle, ptr);
+        module._free(ptr);
+        return result;
+      },
+    })),
   };
 }
 
