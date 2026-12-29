@@ -34,8 +34,10 @@ import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
+import androidx.lifecycle.viewModelScope
 import dev.zacsweers.metrox.viewmodel.MetroViewModelFactory
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import net.sigmabeta.chipbox.capabilities.AppCapabilities
@@ -43,6 +45,8 @@ import net.sigmabeta.chipbox.common.appui.api.ChipboxAppUi
 import net.sigmabeta.chipbox.common.appui.api.toShellTarget
 import net.sigmabeta.chipbox.common.playerstatus.api.PLAYER_STATUS_TAG
 import net.sigmabeta.chipbox.common.ui.components.api.ProvideChipboxText
+import net.sigmabeta.chipbox.features.nowplaying.real.NowPlayingState
+import net.sigmabeta.chipbox.features.nowplaying.real.NowPlayingViewModel
 import net.sigmabeta.chipbox.models.Artist
 import net.sigmabeta.chipbox.models.Game
 import net.sigmabeta.chipbox.models.Track
@@ -73,6 +77,7 @@ import net.sigmabeta.sage.testing.uitest.UiTestConfig
 import net.sigmabeta.sage.testing.uitest.runSageUiTest
 import net.sigmabeta.sage.ui.SageComponentStringId
 import net.sigmabeta.sage.ui.tabshell.MutableShellDeepLinkSource
+import net.sigmabeta.sage.viewmodel.factory.SageMetroViewModelFactory
 import org.junit.Assume
 import kotlin.reflect.KClass
 import kotlin.time.TimeSource
@@ -134,7 +139,19 @@ class ChipboxUiTest internal constructor(
 
     override val hatchet: Hatchet get() = graph.hatchet
 
-    override val viewModelFactory: MetroViewModelFactory get() = graph.metroViewModelFactory
+    private var nowPlaying: NowPlayingViewModel? = null
+
+    /** The test graph's factory, except that it keeps the Now Playing view model for [awaitNowPlaying]. */
+    override val viewModelFactory: MetroViewModelFactory = SageMetroViewModelFactory(
+        viewModelProviders = graph.viewModelProviders + (
+            NowPlayingViewModel::class to {
+                graph.viewModelProviders.getValue(NowPlayingViewModel::class)()
+                    .also { nowPlaying = it as NowPlayingViewModel }
+            }
+        ),
+        assistedFactoryProviders = graph.assistedFactoryProviders,
+        manualAssistedFactoryProviders = graph.manualAssistedFactoryProviders,
+    )
 
     /** The running Compose test, for device-only specs that measure the scene's semantics bounds. */
     internal val composeTest: ComposeUiTest get() = compose
@@ -394,20 +411,42 @@ class ChipboxUiTest internal constructor(
     }
 
     /**
-     * Have the fake director emit [playback]. Unlike [startFromSession], this does not wait for
-     * idle or advance the clock, so a spec holding [ComposeUiTest.mainClock] with `autoAdvance =
-     * false` can step a progress animation frame by frame.
+     * Have the fake director emit [playback], and wait until an open Now Playing screen has it.
+     *
+     * With [ComposeUiTest.mainClock] held (`autoAdvance = false`) the clock does not move, so a spec
+     * can step a progress animation frame by frame: the next frame is the first to show [playback].
+     * Now Playing withholds a tick that only moves the position within the same second, so emitting
+     * one while it is open fails the wait.
      */
     fun emitPlayback(playback: ChipboxPlaybackState) {
         runBlocking { graph.fakeDirector.emitPlayback(playback) }
+        awaitNowPlaying("the playback state $playback") { it.playback == playback }
     }
 
     /**
-     * Have the fake director emit [track] metadata (for a track change mid-playback), without
-     * waiting for idle or advancing the clock.
+     * Have the fake director emit [track] metadata (for a track change mid-playback), and wait for
+     * it as [emitPlayback] does.
      */
     fun emitMetadata(track: Track) {
         runBlocking { graph.fakeDirector.emitMetadata(track) }
+        awaitNowPlaying("the track '${track.title}'") { it.track == track }
+    }
+
+    /**
+     * Wait, in real time, until an open Now Playing screen renders from a state that [has] what was
+     * just emitted. The view model collects the director on the main thread and builds the screen's
+     * content on the computation dispatcher, neither of which the test clock waits for: on a phone,
+     * [advanceTimeBy][androidx.compose.ui.test.MainTestClock.advanceTimeBy] can finish before the
+     * emission reaches the screen.
+     */
+    private fun awaitNowPlaying(what: String, has: (NowPlayingState) -> Boolean) {
+        val screen = nowPlaying?.takeIf { it.viewModelScope.isActive } ?: return
+        compose.waitUntil("Now Playing has $what", timeoutMillis = LOAD_TIMEOUT_MS) {
+            val state = screen.state.value
+            has(state) && screen.uiStateActual.value == state.toActual(graph.stringProvider)
+        }
+        // On a device the composition collects that content on the main thread, which this waits for.
+        compose.waitForIdle()
     }
 
     /** Have the fake director report a playback error for [track], or for the session when it's null. */
