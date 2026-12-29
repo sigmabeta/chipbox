@@ -80,6 +80,7 @@ static void dir_cleanup_free(struct DIR_ENTRY *dir) {
   while (dir) {
     struct DIR_ENTRY *next = dir->next;
     if (dir->subdir) dir_cleanup_free(dir->subdir);
+    if (dir->offset_table) free(dir->offset_table);
     free(dir);
     dir = next;
   }
@@ -328,14 +329,17 @@ static int addarchive(
   // default to no error
   fs->adderror = 0;
 
+  // an archive holds at least its entry count
+  if (reserved_size < 4) goto error;
+
   // create a source entry for this psf2
   this_source = (struct SOURCE_FILE *) malloc(sizeof(struct SOURCE_FILE));
   if (!this_source) goto outofmemory;
+  memset(this_source, 0, sizeof(struct SOURCE_FILE));
   this_source->reserved_data = (uint8_t *) malloc(reserved_size);
   if (!this_source->reserved_data) goto outofmemory;
   memcpy(this_source->reserved_data, reserved_data, reserved_size);
   this_source->reserved_size = reserved_size;
-  this_source->next = NULL;
   this_dir = makearchivedir(fs, 0, this_source);
   if (fs->adderror) goto error;
 
@@ -349,8 +353,7 @@ static int addarchive(
     outofmemory:
   goto error;
     error:
-  if (dir) dir_cleanup_free(dir);
-  if (source) source_cleanup_free(source);
+  // the caller still owns *psource and *pdir
   if (this_dir) dir_cleanup_free(this_dir);
   if (this_source) source_cleanup_free(this_source);
   return -1;
