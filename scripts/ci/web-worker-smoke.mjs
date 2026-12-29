@@ -79,7 +79,8 @@ const TONE_AMPLITUDE = 8000;
 const CONTEXTS_TONE_SECONDS = 10;
 const PAGE_ANSWER_MS = 20000;
 const AUDIO_MIN_FRAMES = 22050; // ~0.5 s at the AudioContext rate: enough to tell the tones apart.
-const AUDIO_CAPTURE_FRAMES = 96000; // Bounded tap (2 s at 48 kHz); playback is shorter.
+const AUDIO_CAPTURE_FRAMES = 96000; // Bounded tap (2 s at 48 kHz), from the first sound on.
+const AUDIBLE_SAMPLE = 0.005;
 // The app's track list at the fixed 1280x800 viewport: the first row's centre (see
 // scripts/benchmark/web-scroll/main.mjs for the same geometry).
 const VIEWPORT = { width: 1280, height: 800 };
@@ -320,9 +321,10 @@ function tapWorkerChunks() {
 /**
  * Installed before the app's scripts: wraps `AudioNode.connect` so the app's AudioWorkletNode output
  * is also fed to a two-channel ScriptProcessorNode (muted to the destination) whose blocks are kept
- * in `self.__smokeAudio`, capturing the worklet's rounded output rather than its input message.
+ * in `self.__smokeAudio`, capturing the worklet's rounded output rather than its input message. The
+ * context runs from the click on, and the first sound can take any time, so nothing is kept before it.
  */
-function tapAudioOutput(maxFrames) {
+function tapAudioOutput(maxFrames, audibleSample) {
   const capture = {
     blocks: 0,
     frames: 0,
@@ -357,6 +359,8 @@ function tapAudioOutput(maxFrames) {
           if (take <= 0) return;
           const left = input.getChannelData(0);
           const right = input.numberOfChannels > 1 ? input.getChannelData(1) : left;
+          const isAudible = (sample) => Math.abs(sample) > audibleSample;
+          if (capture.frames === 0 && !left.some(isAudible) && !right.some(isAudible)) return;
           capture.left.set(left.subarray(0, take), capture.frames);
           capture.right.set(right.subarray(0, take), capture.frames);
           capture.frames += take;
@@ -414,10 +418,10 @@ function summarizeCapturedAudio(capture, expected) {
   const leftMatches = leftOwn > leftOther * 4;
   const rightMatches = rightOwn > rightOther * 4;
   let reason = capture?.error ?? null;
-  if (!reason && frames === 0) reason = 'no audio reached the worklet output';
+  if (!reason && frames === 0) reason = `no sound reached the worklet output (${capture?.blocks ?? 0} silent block(s))`;
   else if (!reason && frames < expected.minFrames) reason = `captured only ${frames} frames (need ${expected.minFrames})`;
-  else if (!reason && leftPeak <= 0.005) reason = 'the worklet output left channel is silent';
-  else if (!reason && rightPeak <= 0.005) reason = 'the worklet output right channel is silent';
+  else if (!reason && leftPeak <= expected.audibleSample) reason = 'the worklet output left channel is silent';
+  else if (!reason && rightPeak <= expected.audibleSample) reason = 'the worklet output right channel is silent';
   else if (!reason && !leftMatches) {
     reason = `the left output channel does not carry ${expected.leftHz} Hz (it carries ${expected.rightHz} Hz instead?)`;
   } else if (!reason && !rightMatches) {
@@ -953,7 +957,7 @@ async function main() {
   await cdp.send('Page.addScriptToEvaluateOnNewDocument', { source: `(${tapWorkerChunks.toString()})()` }, sessionId);
   if (options.tone) {
     await cdp.send('Page.addScriptToEvaluateOnNewDocument',
-      { source: `(${tapAudioOutput.toString()})(${AUDIO_CAPTURE_FRAMES})` }, sessionId);
+      { source: `(${tapAudioOutput.toString()})(${AUDIO_CAPTURE_FRAMES}, ${AUDIBLE_SAMPLE})` }, sessionId);
   }
   await cdp.send('Emulation.setDeviceMetricsOverride',
     { ...VIEWPORT, deviceScaleFactor: 1, mobile: false }, sessionId);
@@ -1010,14 +1014,7 @@ async function main() {
   if (options.tone) {
     const audioStarted = Date.now();
     while (Date.now() - audioStarted < 15000) {
-      const ready = await evaluate(`(() => {
-        const c = self.__smokeAudio;
-        if (!c || c.frames < ${AUDIO_MIN_FRAMES}) return false;
-        for (let i = 0; i < c.frames; i += 1) {
-          if (Math.abs(c.left[i]) > 0.005 || Math.abs(c.right[i]) > 0.005) return true;
-        }
-        return false;
-      })()`).catch(() => false);
+      const ready = await evaluate(`self.__smokeAudio?.frames >= ${AUDIO_MIN_FRAMES}`).catch(() => false);
       if (ready) break;
       await sleep(100);
     }
@@ -1025,6 +1022,7 @@ async function main() {
       leftHz: TONE_LEFT_HZ,
       rightHz: TONE_RIGHT_HZ,
       minFrames: AUDIO_MIN_FRAMES,
+      audibleSample: AUDIBLE_SAMPLE,
     })})`);
   }
 
