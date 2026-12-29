@@ -60,7 +60,9 @@ abstract class PsfFamilyInstancesTest(
 
     @Test
     fun `loading other songs while one plays changes nothing`() {
-        val alone = newEmulator().run { loadTrackInternal(first.path); play(LONG_FRAMES) }
+        val solo = newEmulator().apply { loadTrackInternal(first.path) }
+        val alone = solo.play(LONG_FRAMES)
+        solo.teardownInternal()
 
         val playing = newEmulator().apply { loadTrackInternal(first.path) }
         val other = newEmulator()
