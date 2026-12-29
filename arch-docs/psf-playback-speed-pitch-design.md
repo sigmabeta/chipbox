@@ -36,7 +36,7 @@ is paced separately — exactly the property these knobs exploit.
 ## Knob 1 — Tempo (pitch preserved)
 
 **Chokepoints:** the two RootCounter advance sites, both calling
-`ioptimer_advance(RCNT(), 768)`:
+`ioptimer_advance(RCNT(hle), 768)`:
 
 - `slop/hle.c` — `hle_advance()` (the `adv_accum >= 768` loop body)
 - `slop/hle.c` — `hle_ps2_pump_tick()` (PSF2 per-sample pump)
@@ -46,10 +46,10 @@ carrying a fractional remainder so non-integer ratios stay exact with
 no long-term drift:
 
 ```
-scaled              = 768 * tempo + g_hle.tempo_rem
+scaled              = 768 * tempo + hle->tempo_rem
 uint32 whole        = (uint32) scaled
-g_hle.tempo_rem     = scaled - whole          // carry fraction
-ioptimer_advance(RCNT(), whole)
+hle->tempo_rem      = scaled - whole          // carry fraction
+ioptimer_advance(RCNT(hle), whole)
 ```
 
 - `tempo = 2.0` → periods cross 2× as often → sequencer 2× → music at
@@ -104,23 +104,26 @@ if (is_voice_pitch_reg(a)) {
 
 ## API surface (proposed)
 
-Native (`Psf.h`):
+Native, as members of `PsfInstance` (`Psf.h`):
 
-```c
-void  set_tempo(float t);   // default 1.0; clamped
-void  set_pitch(float p);   // default 1.0; clamped
-float get_tempo(void);
-float get_pitch(void);
+```cpp
+void  setTempo(float t);   // default 1.0; clamped
+void  setPitch(float p);   // default 1.0; clamped
+float tempo() const;
+float pitch() const;
 ```
 
-- State lives in the slop core (`g_hle`), defaulted to 1.0 at
-  `loadFile`/teardown. Reported via `get_diagnostics`.
+- State belongs to one machine: `tempo`, `tempo_rem` and `pitch` are fields of
+  `HLE_STATE` (`slop/hle.c`), which each function gets from its `iop` pointer
+  with `hle_state(iop)`. Never a file-scope variable, because several machines
+  run at once. `hle_clear_state` zeroes the block, so the boot code must set
+  both knobs to 1.0. Reported via `PsfInstance::diagnostics`.
 
 Desktop (`psf-tools` renderers): `--tempo N` and `--pitch N` flags —
 useful for A/B/oracle verification.
 
-Android: two JNI entry points in `kotlin-jni.cpp` → Kotlin player API
-→ (optionally, later) UI sliders. Wiring is incremental and can land
+Android: two JNI entry points in `kotlin-jni.cpp`, taking the instance
+handle → Kotlin player API → (optionally, later) UI sliders. Wiring is incremental and can land
 after the engine + desktop layer is verified.
 
 ## Verification plan
