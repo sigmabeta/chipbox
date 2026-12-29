@@ -1,8 +1,10 @@
 package net.sigmabeta.chipbox.benchmark
 
 import android.annotation.SuppressLint
+import android.os.Build
 import android.os.SystemClock
 import androidx.benchmark.ExperimentalBenchmarkConfigApi
+import androidx.benchmark.ExperimentalConfig
 import androidx.benchmark.json.BenchmarkData
 import androidx.benchmark.macro.CompilationMode
 import androidx.benchmark.macro.ExperimentalMetricApi
@@ -11,6 +13,8 @@ import androidx.benchmark.macro.MacrobenchmarkScope
 import androidx.benchmark.macro.StartupMode
 import androidx.benchmark.macro.TraceSectionMetric
 import androidx.benchmark.macro.macrobenchmarkWithStartupMode
+import androidx.benchmark.perfetto.ExperimentalPerfettoCaptureApi
+import androidx.benchmark.perfetto.PerfettoConfig
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.By
@@ -26,8 +30,13 @@ import net.sigmabeta.sage.perfbench.UiAxis
 import net.sigmabeta.sage.perfbench.UiAxisConfig
 import net.sigmabeta.sage.perfbench.UiMeasurement
 import net.sigmabeta.sage.perfbench.UiResult
+import net.sigmabeta.sage.perfbench.device.Gestures
+import net.sigmabeta.sage.perfbench.device.ScrollerKind
+import net.sigmabeta.sage.perfbench.device.Stroke
+import net.sigmabeta.sage.perfbench.device.StrokeDirection
 import net.sigmabeta.sage.perfbench.device.keepFailureArtifacts
 import net.sigmabeta.sage.perfbench.device.lockPortrait
+import net.sigmabeta.sage.perfbench.device.uiTraceConfig
 import net.sigmabeta.sage.perfbench.uiResult
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -100,7 +109,11 @@ class UiScrollBenchmark {
 
     /** Runs one measured scroll scenario and returns its frame + trace-section result. */
     @SuppressLint("RestrictedApi")
-    @OptIn(ExperimentalMetricApi::class, ExperimentalBenchmarkConfigApi::class)
+    @OptIn(
+        ExperimentalMetricApi::class,
+        ExperimentalBenchmarkConfigApi::class,
+        ExperimentalPerfettoCaptureApi::class,
+    )
     private fun runScenario(scenario: UiScrollScenario, iterations: Int): UiResult {
         val testResult = macrobenchmarkWithStartupMode(
             uniqueName = "UiScrollBenchmark_${scenario.testName}",
@@ -111,7 +124,17 @@ class UiScrollBenchmark {
                 scenario.traceSections.map { TraceSectionMetric(it, TraceSectionMetric.Mode.Sum) },
             compilationMode = CompilationMode.DEFAULT,
             iterations = iterations,
-            experimentalConfig = null,
+            // The library's default without track_event: a frozen app that serves it otherwise holds
+            // up trace starts on an older Perfetto (see uiTraceConfig).
+            experimentalConfig = ExperimentalConfig(
+                perfettoConfig = PerfettoConfig.Text(
+                    uiTraceConfig(
+                        targetPackage = DeviceBenchmark.TARGET_PACKAGE,
+                        testPackage = InstrumentationRegistry.getInstrumentation().context.packageName,
+                        apiLevel = Build.VERSION.SDK_INT,
+                    ),
+                ),
+            ),
             startupMode = StartupMode.WARM,
             setupBlock = {
                 DeviceBenchmark.grantStorageAccess(device)
@@ -177,9 +200,6 @@ class UiScrollBenchmark {
 
         /** Stroke length, as a share of the scroller's gesture area: far enough to dispose the strip. */
         const val ARTIST_DETAIL_SCROLL_PERCENT = 1.0f
-
-        /** Stroke speed in dp/s, scaled by density so each stroke takes about as long on any phone. */
-        const val ARTIST_DETAIL_SCROLL_DP_PER_SECOND = 1_200f
 
         /** Down-and-back cycles per measured pass; more cycles mean more frames per iteration. */
         const val ARTIST_DETAIL_SCROLL_CYCLES = 6
@@ -331,27 +351,22 @@ class UiScrollBenchmark {
          * game strip stays disposed and its `CrossfadeImage` trace reads zero. A bounded cycle leaves
          * and re-enters the top region, so the strip recomposes inside the measured window.
          *
-         * Each stroke is a `UiObject2.scroll`: a constant-speed drag that holds still for 250 ms
-         * before lifting, so the release velocity is zero and the list does not fling. `device.drag`
-         * cannot do that: it moves in a few 5 ms steps and lifts at full speed, so the page flung and
-         * the next drag caught it at a random offset, and the frame count per pass varied by 7–17%.
-         * Each stroke then waits for idle, and each cycle must end back at the top.
+         * Each stroke is a no-fling drag from SAGE's [Gestures.stroke]: a constant-speed drag that
+         * holds still before lifting, so the release velocity is zero and the list does not fling.
+         * `device.drag` cannot do that: it moves in a few 5 ms steps and lifts at full speed, so the
+         * page flung and the next drag caught it at a random offset, and the frame count per pass
+         * varied by 7–17%. Each stroke then waits for the list to settle, and each cycle must end
+         * back at the top.
          */
         fun MacrobenchmarkScope.scrollDownAndBack(cycles: Int) {
-            val density = InstrumentationRegistry.getInstrumentation().context.resources.displayMetrics.density
-            val speed = (ARTIST_DETAIL_SCROLL_DP_PER_SECOND * density).toInt()
+            val gestures = Gestures(this)
             repeat(cycles) { cycle ->
-                // `scroll` names the content direction: DOWN moves toward the end, UP back to the top.
-                scrollOnce(Direction.DOWN, speed)
-                scrollOnce(Direction.UP, speed)
+                // A stroke's direction names where the content goes: DOWN moves toward the end, UP
+                // back to the top.
+                gestures.stroke(ScrollerKind.VERTICAL, Stroke(StrokeDirection.DOWN, ARTIST_DETAIL_SCROLL_PERCENT))
+                gestures.stroke(ScrollerKind.VERTICAL, Stroke(StrokeDirection.UP, ARTIST_DETAIL_SCROLL_PERCENT))
                 checkAtArtistDetailTop("after scroll cycle ${cycle + 1} of $cycles")
             }
-        }
-
-        /** One no-fling scroll stroke on a freshly resolved scroller, then waits for the list to settle. */
-        fun MacrobenchmarkScope.scrollOnce(direction: Direction, speed: Int) {
-            withVerticalScroller("Scroll $direction") { it.scroll(direction, ARTIST_DETAIL_SCROLL_PERCENT, speed) }
-            device.waitForIdle()
         }
 
         /**
@@ -557,7 +572,7 @@ class UiScrollBenchmark {
                 val tile = resultTile(device, name, searchBarBottom)
                 if (tile != null) return tile
                 if (scrolls >= SEARCH_SCROLL_ATTEMPTS) break
-                scrollSearchResults(device)
+                scrollSearchResults()
                 scrolls++
                 SystemClock.sleep(SEARCH_SETTLE_POLL_MS)
             }
@@ -594,16 +609,17 @@ class UiScrollBenchmark {
         }
 
         /**
-         * Drags the search-results grid toward its end by [SEARCH_SCROLL_FRACTION] of the screen.
-         * The grid is lazy, so an artist section below the fold is not in the accessibility tree
-         * until it composes. A `scroll` pauses 250 ms before lifting, so it carries no fling momentum
-         * and cannot jump over a single-row section.
+         * Drags the search-results grid toward its end by [SEARCH_SCROLL_FRACTION] of the screen with
+         * SAGE's no-fling [Gestures.stroke]. The grid is lazy, so an artist section below the fold is
+         * not in the accessibility tree until it composes; [StrokeDirection.DOWN] advances the list
+         * toward its end, where [StrokeDirection.UP] would only scroll back toward the top. A stroke
+         * holds still before lifting, so it carries no fling momentum and cannot jump over a
+         * single-row section.
          */
-        fun scrollSearchResults(device: UiDevice) {
+        fun scrollSearchResults() {
+            val scope = MacrobenchmarkScope(DeviceBenchmark.TARGET_PACKAGE, false)
             val _ = runCatching {
-                val grid = verticalScroller(device)
-                grid.setGestureMargin(device.displayWidth / GESTURE_MARGIN_DIVISOR)
-                grid.scroll(Direction.UP, SEARCH_SCROLL_FRACTION)
+                Gestures(scope).stroke(ScrollerKind.VERTICAL, Stroke(StrokeDirection.DOWN, SEARCH_SCROLL_FRACTION))
             }
         }
     }
