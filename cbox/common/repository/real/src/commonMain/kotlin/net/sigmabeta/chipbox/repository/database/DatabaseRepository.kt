@@ -675,11 +675,11 @@ class DatabaseRepository(
     )
 
     private suspend fun getGameById(id: Long): Game? = gameByIdCache.getOrLoadOrNull(id) {
-        gameDao.getGameSync(id)?.toGame()
+        gameDao.getGameOrNullSync(id)?.toGame()
     }
 
     private suspend fun getArtistById(id: Long): Artist? = artistByIdCache.getOrLoadOrNull(id) {
-        artistDao.getArtistByIdSync(id)?.toArtist()
+        artistDao.getArtistByIdOrNullSync(id)?.toArtist()
     }
 
     // Each of these reads only the relevant ids from the join, then resolves them through the
