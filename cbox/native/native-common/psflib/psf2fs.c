@@ -403,7 +403,8 @@ virtual_read(struct PSF2FS *fs, struct DIR_ENTRY *entry, int offset, char *buffe
     // if it's not already in the cache block, read it
     if (
             (fs->cacheblock.from_offset != block_zofs) ||
-            (fs->cacheblock.from_source != entry->source)
+            (fs->cacheblock.from_source != entry->source) ||
+            (fs->cacheblock.uncompressed_size != block_usize)
             ) {
       // invalidate cache without freeing buffer
       fs->cacheblock.from_source = NULL;
@@ -431,6 +432,8 @@ virtual_read(struct PSF2FS *fs, struct DIR_ENTRY *entry, int offset, char *buffe
 //        errormessageadd(fs, s);
         goto error;
       }
+      fs->cacheblock.from_offset = block_zofs;
+      fs->cacheblock.from_source = entry->source;
     }
 
     // at this point, we can read whatever we want out of the cacheblock

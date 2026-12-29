@@ -13,3 +13,6 @@ archive reader. `chipbox_psf_io` beside this directory is ours.
     short for its entry count is rejected before anything is allocated.
 - **`psf2fs.c`: sizes from the file.** The block count is computed without overflowing and must fit the
   archive, and a block of negative size fails its read.
+- **`psf2fs.c`: block cache.** After a block is unpacked, its offset, source and uncompressed size are
+  recorded, so the next read of that block reuses it instead of unpacking again. A read misses unless
+  all three match, since two entries can share a block offset with different sizes.
