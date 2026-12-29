@@ -27,6 +27,7 @@ Grouped by role:
   random-access reads over a complete file, no emulation), `CachingPcmSource`
   (cache **miss**: a writer coroutine races the emulator into `.pcm.tmp` while the
   reader trails on a separate handle, publishing a `watermark` and `awaitingRender`;
+  an overlapping writer of the same key gets a numbered `.N.pcm.tmp` name;
   writes what its `CommittedRender` commits under the shared silence rule — a track
   with no audible frame within 5 s fails, a 5 s silent run after audio seals the
   file, shorter gaps stay as zeros — records the loudness, atomically promotes to

@@ -1,11 +1,14 @@
 package net.sigmabeta.chipbox.js.worker
 
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
@@ -289,21 +292,22 @@ class WorkerRenderParityTest {
      * Compares both renders of [core] with a loop search on, over a track with a made-up length, and gives
      * each outcome to [check]. [saves] is how many answers are saved.
      */
-    private suspend fun assertSearchParity(
+    private suspend fun TestScope.assertSearchParity(
         saves: Int,
         core: () -> Emulator,
         chunkSizes: List<Int> = CHUNK_SIZES,
         check: (Outcome) -> Unit,
     ) {
-        val inProcess = playSearching(core(), launcher = null, saves = saves)
+        val inProcess = playSearching(core(), launcher = null, saves = saves, dispatcher = StandardTestDispatcher(testScheduler))
         check(inProcess)
         for (chunkFrames in chunkSizes) {
             val where = "chunkFrames=$chunkFrames"
-            val scope = CoroutineScope(Dispatchers.Default + SupervisorJob())
+            val dispatcher = StandardTestDispatcher(testScheduler)
+            val scope = CoroutineScope(dispatcher + SupervisorJob())
             try {
                 val emulator = core()
                 val launcher = launcherOver(InMemoryWorker(scope, emulator), chunkFrames)
-                val viaWorker = playSearching(emulator, launcher, saves)
+                val viaWorker = playSearching(emulator, launcher, saves, dispatcher)
                 check(viaWorker)
                 assertEquals(inProcess.error, viaWorker.error, "outcome, $where")
                 assertEquals(inProcess.playLengthMs, viaWorker.playLengthMs, "shown length, $where")
@@ -320,16 +324,24 @@ class WorkerRenderParityTest {
         }
     }
 
-    /** Runs [block] in real time, on the dispatcher the cache writer has on web. */
-    private fun searchTest(block: suspend () -> Unit) =
-        runTest(timeout = TEST_TIMEOUT) { withContext(Dispatchers.Default) { block() } }
+    /**
+     * Runs [block] on the test scheduler, so the search's timeouts measure virtual time and a slow
+     * machine or a busy runner cannot make a loop search time out while it is doing CPU work.
+     */
+    private fun searchTest(block: suspend TestScope.() -> Unit) =
+        runTest(timeout = TEST_TIMEOUT, testBody = block)
 
     /** This cache file, with the header's two loudness fields blanked unless [withLoudness]. */
     private fun ByteArray.comparable(withLoudness: Boolean): ByteArray =
         if (withLoudness) this else copyOf().also { it.fill(0, LOUDNESS_OFFSET, LOUDNESS_OFFSET + 2 * Double.SIZE_BYTES) }
 
     /** Plays a track that is searched for its loop, starting to read only once its cache file is written. */
-    private suspend fun playSearching(emulator: Emulator, launcher: LiveRenderLauncher?, saves: Int): Outcome {
+    private suspend fun playSearching(
+        emulator: Emulator,
+        launcher: LiveRenderLauncher?,
+        saves: Int,
+        dispatcher: CoroutineDispatcher,
+    ): Outcome {
         val saved = mutableListOf<Long?>()
         val savedTracks = mutableListOf<Track>()
         val fileSystem = MemoryFileSystem { 0L }
@@ -338,7 +350,7 @@ class WorkerRenderParityTest {
             savedTracks.add(track)
             saved.add(lengthMs)
         }
-        val source = factory(emulator, launcher, fileSystem, store).open(searchableTrack, byteArrayOf(1, 2, 3))
+        val source = factory(emulator, launcher, fileSystem, store, dispatcher).open(searchableTrack, byteArrayOf(1, 2, 3))
         withTimeout(DRAIN_TIMEOUT_MS) { while (!isWritten(fileSystem)) delay(1) }
         drain(source)
         val outcome = outcomeOf(source, fileSystem)
@@ -425,6 +437,7 @@ class WorkerRenderParityTest {
         launcher: LiveRenderLauncher?,
         fileSystem: FileSystem,
         store: LoopSearchStore?,
+        dispatcher: CoroutineDispatcher = Dispatchers.Default,
     ): RealPcmTrackSourceFactory {
         val hatchet = BasicHatchet()
         return RealPcmTrackSourceFactory(
@@ -434,9 +447,9 @@ class WorkerRenderParityTest {
             fileSystem = fileSystem,
             contentSourceRegistry = ContentSourceRegistry(emptySet()),
             hatchet = hatchet,
-            diskDispatcher = Dispatchers.Default,
-            emulatorDispatcher = Dispatchers.Default,
-            renderLauncher = launcher ?: InProcessRenderLauncher(fileSystem, hatchet, Dispatchers.Default),
+            diskDispatcher = dispatcher,
+            emulatorDispatcher = dispatcher,
+            renderLauncher = launcher ?: InProcessRenderLauncher(fileSystem, hatchet, dispatcher),
             loopSearchStore = store,
         )
     }

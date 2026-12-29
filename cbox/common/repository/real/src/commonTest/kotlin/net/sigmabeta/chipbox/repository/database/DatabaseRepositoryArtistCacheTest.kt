@@ -16,7 +16,7 @@ import kotlin.test.assertEquals
 /**
  * Locks in the artist-by-id caching contract: when hydrating many tracks that share an artist, the
  * artist row is read from storage once (and reused), not once per track. Wraps [FakeDatabase]'s
- * [ArtistDao] in a counter and asserts on `getArtistByIdSync` call counts.
+ * [ArtistDao] in a counter and asserts on `getArtistByIdOrNullSync` call counts.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class DatabaseRepositoryArtistCacheTest {
@@ -87,9 +87,9 @@ class DatabaseRepositoryArtistCacheTest {
         var byIdCalls = 0
             private set
 
-        override suspend fun getArtistByIdSync(artistId: Long): ArtistEntity {
+        override suspend fun getArtistByIdOrNullSync(artistId: Long): ArtistEntity? {
             byIdCalls++
-            return delegate.getArtistByIdSync(artistId)
+            return delegate.getArtistByIdOrNullSync(artistId)
         }
     }
 }

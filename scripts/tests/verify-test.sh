@@ -44,7 +44,7 @@ app_test_path_prepend "$cores_bin"
 # ---- --list keeps every task name, device axes included
 app_test_run -- --list
 assert_rc "--list rc" 0 "$RC"
-assert_eq "--list names" "daemon-args static-analysis js-lint docker-release download-page r8-keepnames-test desktop-resources-test permission-specs-test abrender-serial-test verify-test benchmark device-test-compile unit-test screenshot shared-build web web-image android-lint release-jvm apk device-audio device-ui device-startup" "$(echo $OUT)"
+assert_eq "--list names" "daemon-args static-analysis js-lint docker-release download-page desktop-resources-test permission-specs-test abrender-serial-test web-image-smoke-test verify-test benchmark device-test-compile unit-test screenshot shared-build web web-image android-lint release-jvm apk device-audio device-ui device-startup" "$(echo $OUT)"
 
 # ---- --help prints the header
 app_test_run -- --help
@@ -107,20 +107,29 @@ assert_contains "js-lint gradle" "$CALLS" "gradlew :apps:js:ktlintCheck :apps:js
 app_test_run -- --skip-apps unit-test apk
 assert_not_contains "skip-apps" "$CALLS" "collectReleaseApks"
 
-# ---- apk: builds the release APKs, then gates the mapping they wrote
-app_test_stub scripts/ci/check-r8-keepnames.sh STUB_R8_RC
+# ---- apk: builds the release APKs, then gates the mapping they wrote with SAGE's check
+r8_mapping="$APP/apps/android/build/outputs/release-apks/chipbox-0.0.0-dev-mapping.txt"
+mkdir -p "$(dirname "$r8_mapping")"
+cat >"$r8_mapping" <<'EOF'
+net.sigmabeta.chipbox.ok.Kept -> net.sigmabeta.chipbox.ok.Kept:
+EOF
 app_test_run -- apk
 assert_rc "apk rc" 0 "$RC"
 assert_contains "apk build" "$CALLS" \
   "gradlew :apps:android:collectReleaseApks --build-cache --configuration-cache --console=plain --max-workers=6 -Pchipbox.native.maxParallel=8"
-assert_contains "apk mapping check" "$CALLS" "check-r8-keepnames.sh"
-app_test_run STUB_R8_RC=1 -- apk
+assert_contains "apk mapping check" "$(cat "$APP/build/verification/logs/apk.log")" \
+  "check-r8-keepnames: OK — 1 first-party class(es) checked"
+cat >"$r8_mapping" <<'EOF'
+net.sigmabeta.chipbox.logging.RealLogger -> gf4:
+EOF
+app_test_run -- apk
 assert_rc "apk mapping fail rc" 1 "$RC"
 assert_contains "apk mapping fail" "$OUT" "OVERALL: FAIL"
+assert_contains "apk mapping fail names the class" "$OUT" "RealLogger -> gf4"
 # A failed build leaves no new mapping: the check must not read whatever an earlier run left behind.
 app_test_run STUB_FAIL=:apps:android:collectReleaseApks -- apk
 assert_rc "apk build fail rc" 1 "$RC"
-assert_not_contains "apk build fail: the mapping check does not run" "$CALLS" "check-r8-keepnames.sh"
+assert_not_contains "apk build fail: the mapping check does not run" "$OUT" "check-r8-keepnames"
 
 # ---- web / web-image opt-in
 app_test_run -- docker-release

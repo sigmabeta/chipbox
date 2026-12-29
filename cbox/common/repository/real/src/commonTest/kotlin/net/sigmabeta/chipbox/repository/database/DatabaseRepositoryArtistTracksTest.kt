@@ -18,7 +18,7 @@ import net.sigmabeta.sage.logging.BluntHatchet
 
 /**
  * Locks in the artist-detail hydration fix: loading an artist's tracks resolves every track's game
- * in **one** batched query, not a `getGameSync` round-trip per track (the N+1 the handoff
+ * in **one** batched query, not a `getGameOrNullSync` round-trip per track (the N+1 the handoff
  * `arch-docs/artist-detail-loading-stall.md` described).
  */
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -46,7 +46,7 @@ class DatabaseRepositoryArtistTracksTest {
         val tracks = artist.data!!.tracks.orEmpty()
         assertEquals(20, tracks.size)
         assertTrue(tracks.all { it.game != null }, "every track should carry its hydrated game")
-        // One batched query for the five distinct games; no per-row getGameSync fan-out.
+        // One batched query for the five distinct games; no per-row getGameOrNullSync fan-out.
         assertEquals(1, countingGameDao.byIdsSyncCalls)
         assertEquals(0, countingGameDao.byIdSyncCalls)
     }
@@ -68,9 +68,9 @@ class DatabaseRepositoryArtistTracksTest {
         var byIdsSyncCalls = 0
             private set
 
-        override suspend fun getGameSync(gameId: Long): GameEntity {
+        override suspend fun getGameOrNullSync(gameId: Long): GameEntity? {
             byIdSyncCalls++
-            return delegate.getGameSync(gameId)
+            return delegate.getGameOrNullSync(gameId)
         }
 
         override suspend fun getGamesByIdsSync(ids: List<Long>): List<GameEntity> {

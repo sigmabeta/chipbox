@@ -166,23 +166,32 @@ class RealPcmTrackSourceFactory(
             )
         }
         janitor.markInUse(writer.finalPath)
-        return CachingPcmSource(
-            render = render,
-            writer = writer,
-            fileSystem = fileSystem,
-            track = track,
-            key = key,
-            hatchet = hatchet,
-            dispatcher = diskDispatcher,
-            loopSearchStore = loopSearchStore.takeIf { searchForLoop },
-            onWriteComplete = {
+        return closingOnFailure(render) {
+            try {
+                CachingPcmSource(
+                    render = render,
+                    writer = writer,
+                    fileSystem = fileSystem,
+                    track = track,
+                    key = key,
+                    hatchet = hatchet,
+                    dispatcher = diskDispatcher,
+                    loopSearchStore = loopSearchStore.takeIf { searchForLoop },
+                    onWriteComplete = {
+                        janitor.markIdle(writer.finalPath)
+                        janitor.enforceCap()
+                    },
+                    onWriteAbort = {
+                        janitor.markIdle(writer.finalPath)
+                    },
+                )
+            } catch (@Suppress("TooGenericExceptionCaught") t: Throwable) {
+                // It opens the file for reading. Without a source nothing else gives up the temp file.
+                writer.abort()
                 janitor.markIdle(writer.finalPath)
-                janitor.enforceCap()
-            },
-            onWriteAbort = {
-                janitor.markIdle(writer.finalPath)
-            },
-        )
+                throw t
+            }
+        }
     }
 
     /** The entry [track] may play from, or null: any complete one unless loop searching is on. */

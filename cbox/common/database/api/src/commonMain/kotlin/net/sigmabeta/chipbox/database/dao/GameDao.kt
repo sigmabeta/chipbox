@@ -64,8 +64,10 @@ interface GameDao {
     @Query("DELETE FROM game WHERE id IN (:ids)")
     suspend fun deleteByIds(ids: List<Long>)
 
+    // Nullable because a scan's prune can delete the row between a reload's id read and this
+    // lookup; hydration leaves the vanished row out rather than failing the flow.
     @Query("SELECT * FROM game WHERE id = :gameId")
-    suspend fun getGameSync(gameId: Long): GameEntity
+    suspend fun getGameOrNullSync(gameId: Long): GameEntity?
 
     // `id` is a tiebreaker, not a display order: titles tie under COLLATE NOCASE (same title on two
     // platforms, "abc" vs "ABC"), and SQLite doesn't define an order among peers. Without it a page
@@ -98,7 +100,7 @@ interface GameDao {
     fun getGamesByIds(ids: List<Long>): Flow<List<GameEntity>>
 
     // Suspend sibling of [getGamesByIds] for hydration paths that have a whole set of games to
-    // resolve in one shot — replacing a `getGameSync` round-trip per row (the artist-detail N+1).
+    // resolve in one shot — replacing a `getGameOrNullSync` round-trip per row (the artist-detail N+1).
     @Query("SELECT * FROM game WHERE id IN (:ids)")
     suspend fun getGamesByIdsSync(ids: List<Long>): List<GameEntity>
 

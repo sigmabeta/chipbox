@@ -217,7 +217,9 @@ saved snapshot, and reloading a tab restores that snapshot.
   skip it. A terminal init failure exits the loop after
   emitting `SpeakerEvent.Error`. `teardown()` flushes the FIFO but keeps the
   node and context alive, so a play after end-of-setlist/stop is not mute; a
-  failed init is reset on stop so the next gesture can rebuild it. `pagehide` closes the
+  failed init is reset on stop so the next gesture can rebuild it. A pause abandons
+  an attempt that is still running, so it can't resume the context or report an error
+  meanwhile, and the next play starts another. `pagehide` closes the
   context; the play after the page is restored makes a new one, and abandons an attempt
   still running for the old one.
 - A worklet/node/context failure and a stalled or suspended context are visible:
@@ -232,8 +234,16 @@ saved snapshot, and reloading a tab restores that snapshot.
 - The worklet queue holds about 1 s, so at the end of the setlist the consume loop
   waits until `consumed` has caught up with what was posted (`hasAudioToPlay`)
   before it reports `Buffering`, on which the director stops the sink and flushes it.
-  If the browser suspends the context meanwhile, the loop waits up to 3 s for it to
+  If the context stops running meanwhile, the loop waits up to 3 s for it to
   resume, then plays out the rest, or reports it as blocked like anywhere else.
+- A context can also be `"interrupted"`: the system took the audio away, as a phone call
+  does in Safari. `resume()` may be rejected until that is over, and the context then goes
+  on by itself. The speaker waits for it by its `state`, up to 3 s, and reports a longer
+  one as blocked, so play goes on from what was heard. A context found closed (the page
+  was in the back/forward cache) is an error at once, and play makes a new one.
+- `suspend()` and `resume()` take effect in the order they are called, but `state` changes
+  only later. A play right after a pause still reads `"running"`, so the speaker calls
+  `resume()` whatever the state is.
 - The 3 s capacity wait (`OUTPUT_WAIT_TIMEOUT_MS`, 2 s below the director's stall
   guard, which would blame the track and skip it) stays a **terminal**
   speaker error; there is deliberately no in-place retry. By the time it fires
@@ -293,9 +303,15 @@ saved snapshot, and reloading a tab restores that snapshot.
   open the page pings a quiet worker every second and replaces one that leaves a
   ping unanswered for 4 s; a request (core load, track load) is bounded by its
   own timeout instead, which also replaces the worker.
-  `scripts/ci/web-worker-smoke.mjs` is a manual headless-Chrome check (not part
-  of CI): run it by hand against a built server distribution to play a track
-  through the app and assert the worker rendered it.
+  `scripts/ci/web-worker-smoke.mjs` is a headless-Chrome check: CI's
+  `scripts/ci/web-image-smoke.sh` full mode runs it with `--tone` against the
+  built distribution to play the track through the app and assert the worker
+  rendered it and the worklet's output carries each channel's tone, and then with
+  `--contexts` to play through an interrupted, just-suspended and closed `AudioContext`
+  (a stub over Chrome's own: headless Chrome gets into none of these by itself). CI's web job
+  passes `--require-browser`, so a missing Node 22 (global WebSocket) or Chrome
+  fails the smoke; local and release runs skip it only then, with a GitHub `::warning::` on
+  Actions. It can also be run by hand with `--file`.
 - Resampling, the speaker's sink writes and `playbackState` updates still run on
   the main thread.
 
@@ -480,8 +496,9 @@ saved snapshot, and reloading a tab restores that snapshot.
   `chipbox-worker.js` containing Skiko, keeping Compose/Skiko out of the worker bundle),
   an upload of the distribution, the Dockerfile's `smoke` target built from that
   distribution for amd64 **without pushing**, and `scripts/ci/web-image-smoke.sh`
-  (`/api/health`, `/`, `/chipbox.js`, all nine `/wasm` loader/WASM pairs, and the
-  jar contents). `static-analysis` also runs
+  (`/api/health`, `/`, `/chipbox.js`, all nine `/wasm` loader/WASM pairs, the jar
+  contents, and the headless-Chrome worker/audio smoke, which `--require-browser`
+  turns into a failure if Node 22 or Chrome is missing). `static-analysis` also runs
   `scripts/ci/verify-docker-release.sh` (platform stages, release wiring, no push,
   native-lib arch, pinned toolchain, digest-pinned base images) and
   `scripts/ci/verify-no-android-sdk.sh` (the Dockerfile's Gradle command configures
@@ -514,8 +531,11 @@ saved snapshot, and reloading a tab restores that snapshot.
   the loopback-bind predicate. Overlapping-library-root scenarios (nested,
   duplicate, disjoint, single) run end-to-end through the real okio source and a
   write-counting repository in `OverlappingRootsTest`.
-- No Playwright or other browser automation suite. UI and audio acceptance are still verified
-  manually; `scripts/benchmark/web-scroll.sh` is a headless-Chrome scroll measurement that
+- No Playwright or other browser automation suite. UI acceptance is still verified manually;
+  the headless-Chrome `web-worker-smoke.mjs` checks worker renders, the AudioWorklet's stereo
+  output and playback over a stubbed `AudioContext` that is interrupted, suspended or closed (required in CI's web job by `--require-browser`; local/release runs skip it, with a
+  warning on Actions, only when Node 22 or Chrome is missing), and `scripts/benchmark/web-scroll.sh` is a
+  headless-Chrome scroll measurement that
   compares an emulator render window against a matched playing-from-cache baseline window over
   the same rows (paused and idle windows are information only) — a measurement tool, not a gate.
 - `scripts/ci/verify.sh --web` mirrors the main-push CI web job (including
@@ -596,5 +616,5 @@ and Safari. A failure blocks "usable".
 - File watcher or periodic rescans.
 - PWA, service worker, offline playback.
 - Mobile browser gating.
-- Playwright or other browser automation for UI/audio acceptance (the headless-Chrome scroll
-  measurement script is not a gate).
+- Playwright or other browser automation for UI acceptance (the headless-Chrome smoke covers
+  worker renders and audio output; the scroll measurement script is not a gate).

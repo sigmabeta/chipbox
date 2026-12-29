@@ -2,6 +2,9 @@ package net.sigmabeta.chipbox.player.speaker
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.channels.Channel
@@ -13,7 +16,7 @@ import net.sigmabeta.chipbox.player.buffer.AudioBuffer
 import net.sigmabeta.chipbox.player.buffer.ConsumerBufferManager
 import net.sigmabeta.sage.logging.BluntHatchet
 
-/** When [BaseSpeaker] says it has crossed into a track. */
+/** When [BaseSpeaker] says it has crossed into a track, and what it plays around a seek. */
 @OptIn(ExperimentalCoroutinesApi::class)
 class BaseSpeakerTrackChangeTest {
 
@@ -125,6 +128,47 @@ class BaseSpeakerTrackChangeTest {
         speaker.release()
     }
 
+    // ---- seeks ----
+
+    @Test
+    fun `what the producer sends while it moves is played and what came before is not`() = runTest {
+        val speaker = newSpeaker()
+        val hasRoom = CompletableDeferred<Unit>()
+        speaker.hasRoom = hasRoom
+        speaker.play()
+        speaker.buffers.queue(trackId = 1L, frameIndex = 2_048L)
+        speaker.buffers.queue(trackId = 1L, frameIndex = 4_096L)
+        assertEquals(listOf(2_048L), speaker.played, "the sink is full, so the other one stays queued")
+
+        val hasMoved = speaker.seek {
+            speaker.buffers.queue(trackId = 1L, frameIndex = 40_960L)
+            speaker.buffers.queue(trackId = 1L, frameIndex = 43_008L)
+            // A consume loop that was still there would go on now.
+            hasRoom.complete(Unit)
+            assertEquals(listOf(2_048L), speaker.played, "nothing is taken meanwhile")
+            true
+        }
+
+        assertTrue(hasMoved)
+        assertEquals(listOf(2_048L, 40_960L, 43_008L), speaker.played)
+        speaker.release()
+    }
+
+    @Test
+    fun `a seek that the producer doesn't make leaves the speaker stopped until play`() = runTest {
+        val speaker = newSpeaker()
+        speaker.play()
+
+        assertFalse(speaker.seek { false })
+        speaker.buffers.queue(trackId = 1L, frameIndex = 0L)
+        assertEquals(emptyList(), speaker.played)
+        assertEquals(0, speaker.flushes)
+
+        speaker.play()
+        assertEquals(listOf(0L), speaker.played)
+        speaker.release()
+    }
+
     private fun TestScope.newSpeaker(): RecordingSpeaker {
         val dispatcher = UnconfinedTestDispatcher(testScheduler)
         val speaker = RecordingSpeaker(QueuedBuffers(), dispatcher)
@@ -142,7 +186,22 @@ class BaseSpeakerTrackChangeTest {
         val trackChanges get() = events.filterIsInstance<SpeakerEvent.TrackChange>().map { it.trackId }
         var isBroken = false
 
+        /** The first frame of each buffer that was played. */
+        val played = mutableListOf<Long>()
+        var flushes = 0
+            private set
+
+        /** The sink is full after each buffer until this is completed. */
+        var hasRoom = CompletableDeferred(Unit)
+
+        override suspend fun awaitSinkCapacity() = hasRoom.await()
+
+        override fun flushSink() {
+            flushes++
+        }
+
         override fun onAudioReceived(audio: AudioBuffer) {
+            played += audio.frameIndex
             if (isBroken) emitError("no output")
         }
 

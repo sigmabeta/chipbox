@@ -67,6 +67,17 @@ class RealScannerLengthSourceTest {
     }
 
     @Test
+    fun `a blank or zero m3u length or blank fade leaves the file's own values in place`() = runTest {
+        for (entry in listOf("a.nsfe::NSFE,1,Overlay,,,", "a.nsfe::NSFE,1,Overlay,0:00,,")) {
+            val track = scan(nsfe("a.nsfe", lengthMs = 60_000, fadeMs = 5_000), m3u(entry)).single()
+
+            assertEquals(60_000L, track.length, entry)
+            assertEquals(TrackLengthSource.FILE, track.lengthSource, entry)
+            assertEquals(5_000L, track.fadeLengthMs, entry)
+        }
+    }
+
+    @Test
     fun `the file stamp follows the track's own file and its chain and nothing else`() = runTest {
         val track = psf("a.psf", "_lib=b.psflib")
         val lib = psf("b.psflib", "_lib=c.psflib")
@@ -136,6 +147,26 @@ class RealScannerLengthSourceTest {
         bytes[5] = 1 // version
         bytes[6] = 1 // song count
         bytes[7] = 1 // first song
+        return TestFile(name, bytes)
+    }
+
+    /** A one-track NSFE carrying its own length and fade. */
+    private fun nsfe(name: String, lengthMs: Long, fadeMs: Long): TestFile {
+        fun intLe(value: Int) = byteArrayOf(
+            (value and 0xFF).toByte(),
+            ((value shr 8) and 0xFF).toByte(),
+            ((value shr 16) and 0xFF).toByte(),
+            ((value shr 24) and 0xFF).toByte(),
+        )
+        fun chunk(id: String, content: ByteArray) =
+            intLe(content.size) + id.encodeToByteArray() + content
+        val info = ByteArray(9).also { it[8] = 1 }
+        val bytes = "NSFE".encodeToByteArray() +
+            chunk("INFO", info) +
+            chunk("tlbl", "A".encodeToByteArray()) +
+            chunk("time", intLe(lengthMs.toInt())) +
+            chunk("fade", intLe(fadeMs.toInt())) +
+            chunk("NEND", ByteArray(0))
         return TestFile(name, bytes)
     }
 

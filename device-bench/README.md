@@ -412,11 +412,11 @@ distance toward the end and back — enough to dispose and recompose the game st
 return to the top and would read a zero `CrossfadeImage`.
 
 The artist-detail pass is a **fixed workload**, because its frame count is what
-the percentiles are pooled over. Each stroke is a `UiObject2.scroll` at a
-density-scaled constant speed that pauses before lifting, so the list never
-flings. Each stroke waits for idle, and each cycle must end back at the top
-(`"Play All"` visible, polled for up to 5 s rather than sampled once), which is
-also checked before every measured pass. A pass that starts anywhere else fails
+the percentiles are pooled over. Each stroke is SAGE's `Gestures.stroke`: a
+density-scaled constant-speed drag that holds still before lifting, so the list
+never flings, followed by its settle wait and `waitForIdle`. Each cycle must end
+back at the top (`"Play All"` visible, polled for up to 5 s rather than sampled
+once), which is also checked before every measured pass. A pass that starts anywhere else fails
 the run rather than measuring a different workload. The setup block runs one
 unmeasured cycle after navigating, so the first iteration sees the same warm
 image cache as the rest. Each pass runs six cycles, so the scenario pools enough
@@ -441,8 +441,9 @@ driver the scenarios use:
 - **`fling` carries momentum and can skip a target** between `findObject` checks. **So does a
   fast `device.drag`**: it moves in a handful of 5 ms steps and lifts at full speed, so the list
   flings after it. When scrolling *to* something, or when a gesture must be a repeatable workload,
-  use `UiObject2.scroll(direction, percent, speed)`: it moves at a set speed and pauses 250 ms
-  before lifting, so the release velocity is zero.
+  use SAGE's `Gestures.stroke`: it moves at a set speed and holds still before lifting, so the
+  release velocity is zero, and it does not wait for a scroll accessibility event that Compose
+  never sends.
 - A `UiObject2` found just before a recompose can go **stale** on the next call
   (`StaleObjectException`) — re-resolve the node per gesture, and tap a tile only once its
   `visibleBounds` are fully on screen (a `Lazy` container composes a little outside the viewport).
@@ -454,8 +455,9 @@ driver the scenarios use:
   teardown kills the app, so the failing screen is gone by the time the harness reports it.
 - **`UiObject2.scroll`'s return value means nothing on a Compose list.** It reports `false`
   ("can't scroll further") after every stroke, because Compose sends no scroll accessibility
-  events. To scroll until something shows, stop when a stroke leaves the visible text unchanged,
-  and cap the number of strokes.
+  events; that is also why it waits out 1 s per stroke, so the scenarios use SAGE's
+  `Gestures.stroke` instead. To scroll until something shows, stop when a stroke leaves the
+  visible text unchanged, and cap the number of strokes.
 - **Searching the accessibility tree by text finds nothing in Compose.**
   `findAccessibilityNodeInfosByText` returns nothing for Compose's virtual nodes, and a
   `UiObject2.click()` on a label can land beside the clickable row. Walk the tree from
@@ -547,7 +549,9 @@ The `benchmark` build it installs never sends Telemetry, even with the endpoint'
 [`:cbox:common:perf:api`](../cbox/common/perf/api/README.md)) around their
 composition, so `TraceSectionMetric`s can sum the labelled work next to frame
 timing. The app also links `androidx.compose.runtime:runtime-tracing`, but the
-explicit sections are what make the metric non-zero and stable.
+explicit sections are what make the metric non-zero and stable. Each UI scenario
+records with SAGE's `uiTraceConfig` (the macrobenchmark default without
+`track_event`), so a frozen app on older Perfetto cannot hold up trace starts.
 
 A UI scenario records only the sections its screen actually emits: BrowseByGame
 and Home record both `GridImage` and `CrossfadeImage`; artist detail records

@@ -13,6 +13,7 @@ import net.sigmabeta.chipbox.models.Track
 import net.sigmabeta.chipbox.player.cache.PcmCacheKey
 import net.sigmabeta.chipbox.player.emulators.Emulator
 import net.sigmabeta.sage.logging.BluntHatchet
+import okio.FileHandle
 import okio.FileMetadata
 import okio.FileSystem
 import okio.ForwardingFileSystem
@@ -164,6 +165,33 @@ internal class RealPcmTrackSourceFactoryTest {
         assertEquals(2, looks)
         assertEquals(1, emulator.loads, "the miss started a render")
         assertEquals(1, emulator.teardowns, "nothing owns the started render, so open must close it")
+    }
+
+    @Test
+    fun `a miss whose file can't be opened for reading leaves nothing behind`() = runBlocking {
+        val bytes = "main-bytes".toByteArray()
+        val track = trackOf()
+        val registry = registryOf()
+        val emulator = counting(renderVersion = RENDER_VERSION, reportedSampleRate = SAMPLE_RATE)
+        val key = PcmCacheKey(hashOf(registry, track, bytes), track.trackNumber, RENDER_VERSION)
+        val tempPath = cacheDir / key.tempFilename()
+        var failures = 0
+        val failing = object : ForwardingFileSystem(FileSystem.SYSTEM) {
+            override fun openReadOnly(file: Path): FileHandle {
+                if (file == tempPath && failures++ == 0) throw IOException("too many open files")
+                return super.openReadOnly(file)
+            }
+        }
+        val factory = factoryOf(emulator, registry, failing)
+
+        assertFailsWith<IOException> { factory.open(track, bytes) }
+
+        assertEquals(1, emulator.teardowns, "nothing owns the started render, so open must close it")
+        assertEquals(emptyList(), fileSystem.list(cacheDir), "the unfinished file must be deleted")
+
+        val source = factory.open(track, bytes)
+        assertEquals(2, failures, "the next play must get the same temp name")
+        source.close()
     }
 
     // ---- helpers ----

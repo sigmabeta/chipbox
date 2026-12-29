@@ -40,30 +40,40 @@ internal class LruCache<K, V>(
      * benign (they read the same row) and the later put simply wins.
      */
     suspend fun getOrLoad(key: K, loader: suspend () -> V): V {
-        val loadGeneration = mutex.withLock {
-            val cached = map.remove(key)
-            if (cached != null) {
-                map[key] = cached
-                hits++
-                return cached
-            }
-            generation
-        }
+        takeHit(key)?.let { return it }
+        val loadGeneration = currentGeneration()
+        return loader().also { store(key, it, loadGeneration) }
+    }
 
-        val value = loader()
+    /** Like [getOrLoad], but a null loader result is returned and not cached. */
+    suspend fun getOrLoadOrNull(key: K, loader: suspend () -> V?): V? {
+        takeHit(key)?.let { return it }
+        val loadGeneration = currentGeneration()
+        return loader()?.also { store(key, it, loadGeneration) }
+    }
 
-        mutex.withLock {
-            if (generation == loadGeneration) {
-                map.remove(key)
-                map[key] = value
-                if (map.size > maxSize) {
-                    map.remove(map.keys.iterator().next())
-                }
-            }
-            misses++
-            logMiss(key)
+    /** The cached value for [key], now the most recently used one, or null. */
+    private suspend fun takeHit(key: K): V? = mutex.withLock {
+        map.remove(key)?.also {
+            map[key] = it
+            hits++
         }
-        return value
+    }
+
+    /** To be read before a load begins. */
+    private suspend fun currentGeneration(): Int = mutex.withLock { generation }
+
+    /** Count a miss and cache what was loaded for it, unless a [clear] came after [loadGeneration] was read. */
+    private suspend fun store(key: K, value: V, loadGeneration: Int) = mutex.withLock {
+        if (generation == loadGeneration) {
+            map.remove(key)
+            map[key] = value
+            if (map.size > maxSize) {
+                map.remove(map.keys.iterator().next())
+            }
+        }
+        misses++
+        logMiss(key)
     }
 
     suspend fun clear() = mutex.withLock {

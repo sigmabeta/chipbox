@@ -53,8 +53,9 @@ interface Generator {
     suspend fun stop()
 
     /** Reposition playback within the current track to [positionMs]. Takes effect at the next
-     *  buffer boundary; the caller drains and flushes the speaker so the seek isn't preceded
-     *  by stale frames. False when it comes too late: the track had ended, which was reported
+     *  buffer boundary, and nothing rendered before is handed to the speaker any more; the caller makes this
+     *  call from [net.sigmabeta.chipbox.player.speaker.Speaker.seek], which sees to what the speaker
+     *  already has. False when it comes too late: the track had ended, which was reported
      *  ([GeneratorEvent.TrackChange]) or is about to be, and the loop produces nothing more of it. */
     suspend fun seek(positionMs: Long): Boolean
 
@@ -64,7 +65,9 @@ interface Generator {
      * beginning instead. A position at or past the end shown then is still the end, and so is one in a track that
      * has the same length but less audio. Null when the length isn't known, which never restarts;
      * [REACHED_POSITION] for a position the track has been played to, so that it must be shorter now if it is over
-     * there. Returns the position it goes on from, or null when this comes too late.
+     * there. A position before the end shown that is past the last sound only because the length includes the
+     * silence the track opens with goes on that much earlier. Returns the position it goes on from, or null when
+     * this comes too late.
      */
     suspend fun seekOrRestart(positionMs: Long, chosenLengthMs: Long?): Long? = positionMs.takeIf { seek(positionMs) }
 

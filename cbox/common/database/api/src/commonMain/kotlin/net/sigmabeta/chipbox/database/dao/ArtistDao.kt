@@ -18,9 +18,10 @@ interface ArtistDao {
 
     // Single-row by-id lookup behind the artist-by-id read cache: hydration resolves each artist
     // id (from the join queries below) through this, so a shared artist is read from storage once
-    // and reused across every track/game that references it.
+    // and reused across every track/game that references it. Nullable because a prune can delete
+    // the artist between the id read and this lookup.
     @Query("SELECT * FROM artist WHERE id = :artistId")
-    suspend fun getArtistByIdSync(artistId: Long): ArtistEntity
+    suspend fun getArtistByIdOrNullSync(artistId: Long): ArtistEntity?
 
     // `id` is a tiebreaker: names unique under BINARY still tie under COLLATE NOCASE ("abc"/"ABC"),
     // and an unstable order among peers can duplicate or skip rows across page requests.

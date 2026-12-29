@@ -33,6 +33,7 @@ import net.sigmabeta.chipbox.player.cache.real.RenderStep
 import net.sigmabeta.chipbox.player.common.LoopDetection
 import net.sigmabeta.chipbox.player.director.SessionRequest
 import net.sigmabeta.chipbox.player.emulators.Emulator
+import net.sigmabeta.chipbox.player.generator.Generator
 import net.sigmabeta.chipbox.player.generator.real.RealGenerator
 import net.sigmabeta.chipbox.player.speaker.BaseSpeaker
 import net.sigmabeta.sage.logging.BluntHatchet
@@ -52,12 +53,15 @@ internal const val LOUD: Short = 10_000
 /**
  * The director over the real generator, cache, buffers and consume loop, in virtual time. Track 1 has a
  * made-up length, so its first render is searched for a loop; tracks 2 and up have a real one of 10 s.
+ *
+ * [seekTakes] is how long the director hears nothing back from a seek in the generator, which goes on rendering.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 internal class LoopSearchRig(
     private val scope: TestScope,
     core: Emulator = SilentCore,
     launcher: LiveRenderLauncher = ScriptedLauncher(),
+    seekTakes: Duration = Duration.ZERO,
 ) {
     private val workDir = Files.createTempDirectory("live-length-").toFile()
     private val dispatcher = StandardTestDispatcher(scope.testScheduler)
@@ -107,7 +111,12 @@ internal class LoopSearchRig(
         scope,
         library = library,
         queueingDispatcher = dispatcher,
-        wrapGenerator = { generator },
+        wrapGenerator = {
+            object : Generator by generator {
+                override suspend fun seekOrRestart(positionMs: Long, chosenLengthMs: Long?): Long? =
+                    generator.seekOrRestart(positionMs, chosenLengthMs).also { delay(seekTakes) }
+            }
+        },
         wrapSpeaker = { speaker },
     )
 
@@ -215,14 +224,22 @@ private val LOUD_SECOND = ShortArray(2 * RATE) { LOUD }
 internal class ScriptedRender : CommittedRender {
     private val steps = Channel<RenderStep>(Channel.UNLIMITED)
     private var second = 0
+    private var silentFrames = 0L
     override val sampleRate = RATE
     override val totalFrames: Long? = null
+
+    /** The first [seconds] are silent. */
+    fun silentStart(seconds: Int) {
+        second = seconds
+        silentFrames = seconds.toLong() * RATE
+    }
 
     fun audio(untilSecond: Int) {
         while (second < untilSecond) {
             second++
             // Without a measured loudness the speaker leaves the level alone.
-            send(RenderStep.Chunk(0L, LOUD_SECOND, RATE, Double.NaN, Double.NEGATIVE_INFINITY))
+            send(RenderStep.Chunk(silentFrames, LOUD_SECOND, RATE, Double.NaN, Double.NEGATIVE_INFINITY))
+            silentFrames = 0L
         }
     }
 

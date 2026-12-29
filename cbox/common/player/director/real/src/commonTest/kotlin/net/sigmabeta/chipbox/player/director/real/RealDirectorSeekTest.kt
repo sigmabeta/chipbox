@@ -71,9 +71,9 @@ class RealDirectorSeekTest {
             queueingDispatcher = StandardTestDispatcher(testScheduler),
             wrapSpeaker = {
                 object : Speaker by speaker {
-                    override suspend fun seek() {
+                    override suspend fun seek(moveProducer: suspend () -> Boolean): Boolean {
                         writing.complete(Unit)
-                        speaker.seek()
+                        return speaker.seek(moveProducer)
                     }
                 }
             },
