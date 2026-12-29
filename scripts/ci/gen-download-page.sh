@@ -55,9 +55,10 @@ render_channel() {
   # button <label> <url> [extra-classes]
   button() { printf '[%s](%s){ .md-button%s }\n' "$1" "$2" "${3:-}"; }
 
-  local apk_universal apk_arm64 apk_x86 deb rpm msi dmg
+  local apk_universal apk_arm64 apk_arm32 apk_x86 per_abi deb rpm msi dmg
   apk_universal=$(pick 'universal\.apk$')
   apk_arm64=$(pick 'arm64-v8a\.apk$')
+  apk_arm32=$(pick 'armeabi-v7a\.apk$')
   apk_x86=$(pick 'x86_64\.apk$')
   deb=$(pick '\.deb$')
   rpm=$(pick '\.rpm$')
@@ -72,12 +73,13 @@ render_channel() {
   fi
   printf '[Build it yourself](build.md){ .md-button }\n'
 
-  if [ -n "$apk_arm64" ] || [ -n "$apk_x86" ]; then
-    printf '\nSmaller per-architecture builds:'
-    [ -n "$apk_arm64" ] && printf ' [arm64-v8a](%s)' "$apk_arm64"
-    [ -n "$apk_arm64" ] && [ -n "$apk_x86" ] && printf ' ·'
-    [ -n "$apk_x86" ] && printf ' [x86_64](%s)' "$apk_x86"
-    printf '.\n'
+  # A release has a build only for the ABIs it was cut with; older ones have no armeabi-v7a.
+  per_abi=""
+  [ -n "$apk_arm64" ] && per_abi+=" · [arm64-v8a]($apk_arm64)"
+  [ -n "$apk_arm32" ] && per_abi+=" · [armeabi-v7a (32-bit)]($apk_arm32)"
+  [ -n "$apk_x86" ] && per_abi+=" · [x86_64]($apk_x86)"
+  if [ -n "$per_abi" ]; then
+    printf '\nSmaller per-architecture builds: %s.\n' "${per_abi# · }"
   fi
 
   printf '\n### Desktop\n\nWindows and macOS installers bundle a Java runtime. Linux packages use Java 25 or newer from the system, which apt and dnf install automatically; a plain `dpkg -i` or `rpm -i` needs it already installed.\n'

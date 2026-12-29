@@ -12,6 +12,10 @@
       "browser_download_url": "https://github.com/owner/name/releases/download/nightly/chipbox-nightly-261210-arm64-v8a.apk"
     },
     {
+      "name": "chipbox-nightly-261210-armeabi-v7a.apk",
+      "browser_download_url": "https://github.com/owner/name/releases/download/nightly/chipbox-nightly-261210-armeabi-v7a.apk"
+    },
+    {
       "name": "chipbox-nightly-261210-x86_64.apk",
       "browser_download_url": "https://github.com/owner/name/releases/download/nightly/chipbox-nightly-261210-x86_64.apk"
     },
