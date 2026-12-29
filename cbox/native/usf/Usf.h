@@ -1,16 +1,33 @@
 #ifndef CHIPBOX_USF_H
 #define CHIPBOX_USF_H
 
-#include <stdint.h>
+#include <chipbox_emulator.h>
 
-void loadFile(const char *path);
+#include <cstdint>
+#include <string>
 
-int32_t generateBuffer(int16_t *target, int32_t frames);
+// One emulated Nintendo 64, the song it plays and its latest error.
+class CHIPBOX_HIDDEN UsfInstance final : public ChipboxEmulator {
+public:
+    ~UsfInstance() override;
 
-void teardown();
+    // Loads a file and its `_lib` chain and renders far enough to learn its sample rate. A failure is
+    // in lastError().
+    void loadFile(const char *path);
 
-const char *get_last_error();
+    int32_t generateBuffer(int16_t *target, int32_t frames) override;
+    const char *lastError() const override;
+    int32_t sampleRate() const override;
 
-int32_t get_sample_rate();
+private:
+    void unload();
+
+    // The song's rate, or the default when nothing is loaded.
+    int32_t sample_rate_ = kDefaultSampleRate;
+    void *state_ = nullptr; // Null unless the latest load succeeded.
+    std::string error_;     // Empty when there is none. The core's own text is in state_, so it is copied.
+
+    static constexpr int32_t kDefaultSampleRate = 44100;
+};
 
 #endif //CHIPBOX_USF_H

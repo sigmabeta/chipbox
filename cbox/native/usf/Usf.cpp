@@ -14,19 +14,6 @@ struct usf_loader_state {
     int enable_fifo_full;
 };
 
-void *g_state = nullptr;
-int32_t g_sample_rate = 0;
-const char *g_last_error = nullptr;
-
-void teardown_internal() {
-    if (g_state != nullptr) {
-        usf_shutdown(g_state);
-        free(g_state);
-        g_state = nullptr;
-    }
-    g_sample_rate = 0;
-}
-
 int usf_loader(void *context, const uint8_t *exe, size_t exe_size,
                const uint8_t *reserved, size_t reserved_size) {
     auto *state = static_cast<usf_loader_state *>(context);
@@ -48,65 +35,77 @@ int usf_info(void *context, const char *name, const char *value) {
 
 } // namespace
 
-void loadFile(const char *path) {
-    teardown_internal();
-    g_last_error = nullptr;
+UsfInstance::~UsfInstance() {
+    unload();
+}
 
-    g_state = malloc(usf_get_state_size());
-    if (g_state == nullptr) {
-        g_last_error = "Failed to allocate USF state.";
+void UsfInstance::unload() {
+    if (state_ != nullptr) {
+        usf_shutdown(state_);
+        free(state_);
+        state_ = nullptr;
+    }
+    sample_rate_ = kDefaultSampleRate;
+}
+
+void UsfInstance::loadFile(const char *path) {
+    ChipboxLoadLock lock(chipboxLoadMutex());
+    unload();
+    error_.clear();
+
+    state_ = malloc(usf_get_state_size());
+    if (state_ == nullptr) {
+        error_ = "Failed to allocate USF state.";
         return;
     }
-    usf_clear(g_state);
+    usf_clear(state_);
 
     // Cycle-accurate (LLE) RSP audio for best compatibility.
-    usf_set_hle_audio(g_state, 0);
+    usf_set_hle_audio(state_, 0);
 
     usf_loader_state loader{};
-    loader.emu_state = g_state;
+    loader.emu_state = state_;
 
     if (psf_load(path, &psf_file_system, 0x21,
                  usf_loader, &loader,
                  usf_info, &loader,
                  1, nullptr, nullptr) < 0) {
-        g_last_error = "Invalid USF file";
-        teardown_internal();
+        error_ = "Invalid USF file";
+        unload();
         return;
     }
 
-    usf_set_compare(g_state, loader.enable_compare);
-    usf_set_fifo_full(g_state, loader.enable_fifo_full);
+    usf_set_compare(state_, loader.enable_compare);
+    usf_set_fifo_full(state_, loader.enable_fifo_full);
 
     // Force one DMA block to determine the ROM's native sample rate.
-    const char *err = usf_render(g_state, nullptr, 0, &g_sample_rate);
+    const char *err = usf_render(state_, nullptr, 0, &sample_rate_);
     if (err != nullptr) {
-        g_last_error = err;
-        teardown_internal();
+        error_ = err;
+        unload();
     }
 }
 
-int32_t generateBuffer(int16_t *target, int32_t frames) {
-    if (g_state == nullptr) {
-        g_last_error = "Cannot generate audio: emulator not loaded.";
+int32_t UsfInstance::generateBuffer(int16_t *target, int32_t frames) {
+    if (state_ == nullptr) {
+        if (error_.empty()) {
+            error_ = "Cannot generate audio: emulator not loaded.";
+        }
         return 0;
     }
 
-    const char *err = usf_render(g_state, target, frames, &g_sample_rate);
+    const char *err = usf_render(state_, target, frames, &sample_rate_);
     if (err != nullptr) {
-        g_last_error = err;
+        error_ = err;
         return 0;
     }
     return frames;
 }
 
-void teardown() {
-    teardown_internal();
+const char *UsfInstance::lastError() const {
+    return error_.empty() ? nullptr : error_.c_str();
 }
 
-const char *get_last_error() {
-    return g_last_error;
-}
-
-int32_t get_sample_rate() {
-    return g_sample_rate;
+int32_t UsfInstance::sampleRate() const {
+    return sample_rate_;
 }

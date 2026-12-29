@@ -50,6 +50,15 @@ from upstream HEAD because of it:
   changes; upstream did not touch these in `311b9a3..f771b33`, so they were left
   exactly as the fork had them.
 
+### Local change for several instances (preserve on sync)
+
+- **`rsp_hle/hvqm.c`**: the HVQM2 decoder's arguments are a local of `hvqm2_decode`,
+  passed to `process_info`, instead of a file-level static, which songs playing at once
+  would overwrite while decoding. Pinned by `UsfInstancesTest` in `:testing:abrender`.
+
+It was the only writable static in the build surface: everything else is in the
+`usf_state_t` that each instance allocates.
+
 ### Local performance changes (preserve on sync; output-preserving)
 
 The RSP-perf work edits vendored `rsp_lle/` files to cut per-instruction overhead
@@ -132,7 +141,7 @@ pre-sync vs fully-synced:
 ## What the audible changes are (bisected & verified)
 
 **USF audio is rendered by the low-level RSP interpreter (LLE), not HLE.**
-`Usf.cpp` calls `usf_set_hle_audio(g_state, 0)`, so in `rsp_lle/rsp.c`'s
+`Usf.cpp` calls `usf_set_hle_audio(state_, 0)`, so in `rsp_lle/rsp.c`'s
 `real_run_rsp`, audio tasks (`OSTask.type == M_AUDTASK`) fall through to
 `run_task()` (the cycle-accurate-ish LLE in `rsp_lle/execute.h`). Only graphics
 DLists use the HLE engine. **Consequence:** the Cog RSP-HLE alist rewrite
