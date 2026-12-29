@@ -60,8 +60,9 @@ internal class PlaybackReducer(private val hatchet: Hatchet) {
 
     /**
      * The generator is waiting on the writer to render past the play cursor (e.g. an uncached
-     * seek). Treat an advancing watermark as liveness: re-arm the stall watchdog whenever
-     * [GeneratorEvent.Rendering.cachedMs] climbs, and leave it running (counting down) when it
+     * seek). Treat a moving watermark as liveness: re-arm the stall watchdog whenever
+     * [GeneratorEvent.Rendering.cachedMs] changes (it climbs, but for the one drop when the opening
+     * silence is left out, and goes on from there), and leave it running (counting down) when it
      * doesn't — so a wedged render trips the guard but a slow-but-progressing one never does. The
      * first one says that the track is open, which ends the longer time it had for that.
      * Also surface the growing cache to the now-playing UI.
@@ -71,7 +72,7 @@ internal class PlaybackReducer(private val hatchet: Hatchet) {
         event: GeneratorEvent.Rendering,
     ): Pair<Model, List<Effect>> {
         val withCache = m.copy(playback = m.playback.copy(cachedMs = event.cachedMs))
-        return if (event.cachedMs > m.lastRenderProgressMs) {
+        return if (event.cachedMs != m.lastRenderProgressMs) {
             withCache.copy(lastRenderProgressMs = event.cachedMs).with(Effect.ArmWatchdog)
         } else {
             withCache.with()
@@ -180,7 +181,7 @@ internal class PlaybackReducer(private val hatchet: Hatchet) {
             sourceLoaded = true,
             consecutiveFailures = 0,
             isSpeakerDry = false,
-            lastRenderProgressMs = maxOf(m.lastRenderProgressMs, event.cachedMs),
+            lastRenderProgressMs = event.cachedMs,
             playback = m.playback.copy(
                 generatorProducedMs = event.producedMs,
                 cachedMs = event.cachedMs,

@@ -128,7 +128,7 @@ Each iteration emits a `GeneratorEvent`:
 
 - `Loading(trackId)` — before render starts, once the source of the track before has closed.
 - `Emitting(producedMs, trackId, cachedMs)` — a buffer was produced;
-  `producedMs` is the generator's watermark, `cachedMs` is how much is on disk.
+  `producedMs` is the generator's watermark, `cachedMs` is how much is on disk; both count from the first sound.
 - `Rendering(cachedMs)` — reader is ahead of the cache writer; waiting.
 - `TrackChange` — current track ended (a `data object`).
 - `Error(message)` — terminal (e.g. "cache writer fell behind reader" on heavy

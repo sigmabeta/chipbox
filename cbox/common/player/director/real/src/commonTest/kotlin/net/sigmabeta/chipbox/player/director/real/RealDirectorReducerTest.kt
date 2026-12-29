@@ -245,6 +245,21 @@ class RealDirectorReducerTest {
         director.release()
     }
 
+    @Test
+    fun `render progress goes on from a watermark that dropped when the opening silence was left out`() = runTest {
+        val director = newDirector(tracks = 1)
+        val model = playingModel(setlist = listOf(1L), position = 0).copy(lastRenderProgressMs = 6_000L)
+
+        val (sought, soughtEffects) = director.reducer.reduce(model, GeneratorEvent.Rendering(cachedMs = 1_500L))
+        assertEquals(listOf(RealDirector.Effect.ArmWatchdog), soughtEffects)
+        assertEquals(1_500L, sought.lastRenderProgressMs)
+
+        val (emitted, _) = director.reducer.reduce(model, GeneratorEvent.Emitting(100L, trackId = 1L, cachedMs = 1_500L))
+        val (_, effects) = director.reducer.reduce(emitted, GeneratorEvent.Rendering(cachedMs = 1_600L))
+        assertEquals(listOf(RealDirector.Effect.ArmWatchdog), effects)
+        director.release()
+    }
+
     // ---- helpers ----
 
     private fun TestScope.newDirector(tracks: Int): RealDirector {

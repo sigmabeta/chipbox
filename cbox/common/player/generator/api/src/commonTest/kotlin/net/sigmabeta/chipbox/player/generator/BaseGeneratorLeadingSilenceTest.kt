@@ -133,6 +133,19 @@ class BaseGeneratorLeadingSilenceTest {
         rig.generator.release()
     }
 
+    @Test
+    fun `what is cached counts from the first sound too`() = runTest {
+        val rig = Rig(this)
+        rig.source.cachedFrames = 500L
+        rig.start()
+        assertEquals(500L - SILENT_MS, rig.events.filterIsInstance<GeneratorEvent.Emitting>().last().cachedMs)
+
+        rig.source.isStarved = true
+        rig.takeBuffer()
+        assertEquals(GeneratorEvent.Rendering(500L - SILENT_MS), rig.events.last())
+        rig.generator.release()
+    }
+
     /** The frame of the source that this buffer starts with. */
     private fun AudioBuffer.sourceFrame() = data[0].toLong() - AUDIBLE
 
@@ -147,12 +160,12 @@ class BaseGeneratorLeadingSilenceTest {
         val generator: Generator =
             TestGenerator(track, pool, source, hatchet, StandardTestDispatcher(scope.testScheduler))
         val sent get() = pool.sent
-        var trackChanges = 0
-            private set
+        val events = mutableListOf<GeneratorEvent>()
+        val trackChanges get() = events.count { it is GeneratorEvent.TrackChange }
 
         init {
             scope.backgroundScope.launch(UnconfinedTestDispatcher(scope.testScheduler)) {
-                generator.events().collect { if (it is GeneratorEvent.TrackChange) trackChanges++ }
+                generator.events().collect { events += it }
             }
         }
 
@@ -193,12 +206,18 @@ class BaseGeneratorLeadingSilenceTest {
         /** Runs once, before the cursor moves past what was read. */
         var duringNextRead: (suspend () -> Unit)? = null
         override var playLengthMs: Long? = null
+        override var cachedFrames = 0L
+
+        /** Its render is behind the cursor for now. */
+        var isStarved = false
+        override val awaitingRender get() = isStarved
         override val sampleRate = 1_000
         override val totalFrames: Long? = null
         private val endFrame get() = (playLengthMs ?: track.trackLengthMs) + track.fadeLengthMs
         override val isOver get() = cursor >= endFrame
 
         override suspend fun readFrames(buffer: ShortArray): Int {
+            if (isStarved) return 0
             val frames = (endFrame - cursor).coerceIn(0L, buffer.size / 2L).toInt()
             for (i in 0 until frames * 2) {
                 val frame = cursor + i / 2

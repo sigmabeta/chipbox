@@ -361,7 +361,7 @@ abstract class BaseGenerator(
                     // Snapshot the source's cache watermark each cycle so the now-playing screen
                     // can render a cached-portion overlay. Live caching sources publish how much
                     // is on disk; cached-file sources return totalFrames (already complete).
-                    cachedMs = source.cachedFrames.framesToMillis(rate),
+                    cachedMs = cachedMs(source),
                 )
                 updateDebug {
                     it.copy(
@@ -659,6 +659,10 @@ abstract class BaseGenerator(
         return result
     }
 
+    /** How much of [source] is cached, from the first sound on as positions are. Until that is found, all of it. */
+    private fun cachedMs(source: PcmTrackSource): Long =
+        (source.cachedFrames - (silentStart ?: 0L)).coerceAtLeast(0L).framesToMillis(source.sampleRate)
+
     /**
      * Read at least one frame, transparently waiting out render-ahead starvation. A render-ahead
      * caching source returns 0 with [PcmTrackSource.awaitingRender] true while its writer hasn't
@@ -678,7 +682,7 @@ abstract class BaseGenerator(
             if (frames > 0) return frames
             val isFinal = source.isOver || source.getLastError() != null
             if (isFinal || !(wasAwaiting || source.awaitingRender)) return 0
-            eventSink.emit(GeneratorEvent.Rendering(source.cachedFrames.framesToMillis(source.sampleRate)))
+            eventSink.emit(GeneratorEvent.Rendering(cachedMs(source)))
             delay(RENDER_POLL_MS)
         }
     }
