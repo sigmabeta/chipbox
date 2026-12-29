@@ -88,25 +88,20 @@ class InstanceCheckTest {
     @Test
     fun `cores that were not compared are reported, and fail only under require-all`() {
         listOf("3.xyz", "5.xyz", "7.one").forEach { corpus.newFile(it) }
-        val single = CounterEmulator(Counter(), extension = "one")
-        val factories = listOf(
-            EmulatorFactory("multi") { CounterEmulator(Counter()) },
-            EmulatorFactory("absent") { CounterEmulator(Counter(), extension = "none") },
-            EmulatorFactory("lone") { single },
-        )
+        val present = EmulatorFactory("present") { CounterEmulator(Counter()) }
+        val absent = EmulatorFactory("absent") { CounterEmulator(Counter(), extension = "none") }
+        val other = EmulatorFactory("other") { CounterEmulator(Counter(), extension = "one") }
 
         val lines = mutableListOf<String>()
-        assertTrue(runInstances(instancesArgs(requireAll = false), factories) { lines += it })
-        assertTrue("$lines", lines.any { it.startsWith("multi") && "PASS" in it })
+        assertTrue(runInstances(instancesArgs(requireAll = false), listOf(present, absent)) { lines += it })
+        assertTrue("$lines", lines.any { it.startsWith("present") && "PASS" in it })
         assertTrue("$lines", lines.any { it.startsWith("absent") && "SKIP  no songs" in it })
-        assertTrue("$lines", lines.any { it.startsWith("lone") && "SKIP  single instance" in it })
         assertTrue("$lines", lines.any { it.startsWith("all cores") && "SKIP" in it })
 
-        for (missing in listOf(factories.take(2), factories - factories[1], factories.take(1))) {
+        for (missing in listOf(listOf(present, absent), listOf(present, other, absent), listOf(present))) {
             assertFalse(runInstances(instancesArgs(requireAll = true), missing) {})
         }
-        val complete = listOf(factories[0], EmulatorFactory("other") { CounterEmulator(Counter(), extension = "one") })
-        assertTrue(runInstances(instancesArgs(requireAll = true), complete) {})
+        assertTrue(runInstances(instancesArgs(requireAll = true), listOf(present, other)) {})
     }
 
     @Test

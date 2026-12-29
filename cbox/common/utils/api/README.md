@@ -15,14 +15,14 @@ scanner, playback, and app layers reuse. It does **not** apply `sage.compose.kmp
 - `NumberFormatting.kt` — `formatDecimal(value, decimals)`, a multiplatform stand-in for `String.format("%.Nf")` (round half-up).
 
 **Emulator dispatcher** (`expect`/`actual`)
-- `EmulatorDispatcher.kt` — `expect val emulatorDispatcher`: a single dedicated thread every native-emulator call is confined to (the cores are global C state with no locking, so loads/renders/teardowns must never overlap). JVM/Android actual = one daemon thread (`src/main/java`); JS actual = `Dispatchers.Default` (single event loop already serialises).
+- `EmulatorDispatcher.kt` — `expect val emulatorDispatcher`: a single dedicated thread every native-emulator call is confined to (tracks share one emulator object per core, which has no locking, so its loads/renders/teardowns must never overlap). JVM/Android actual = one daemon thread (`src/main/java`); JS actual = `Dispatchers.Default` (single event loop already serialises).
 
 General-purpose dispatchers are not here: blocking I/O, computation and main come from SAGE's
 injected `SageDispatchers` (`disk`, `computation`, `main`), which every app graph binds. The emulator
 dispatcher stays app-local because `SageDispatchers` has no slot for it and its contract is
-different: one named OS thread that every native-core call is confined to, not a pool. The native
-cores are process-wide singletons over global C state with no locking, and some keep thread-local
-state, so `limitedParallelism(1)` over a SAGE pool would not do. Factories take it as a constructor
+different: one named OS thread that playback's native-core calls are confined to, not a pool. Tracks
+share one emulator object per core, which one thread at a time may drive, and a thread of its own keeps
+long native calls out of the SAGE pools. Factories take it as a constructor
 parameter (tests pass their own) and default to this one.
 
 **RAR / RSN archive handling** (`expect`/`actual`)

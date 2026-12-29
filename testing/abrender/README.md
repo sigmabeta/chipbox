@@ -183,17 +183,16 @@ not it could be compared:
 
 ```
 gme        PASS  5 pair(s)
-psf        SKIP  single instance
 usf        SKIP  no songs
-all cores  SKIP  needs songs for two multi-instance cores
+all cores  SKIP  needs songs for two cores
 INSTANCES: PASS
 ```
 
 It exits non-zero on a mismatch, on a song that fails to load or stays silent, and when nothing was
 compared. A core with one song is paired with itself, and its line says so. A core with no songs in the
-selection, or whose backend is still an `object` ("single instance"), is skipped, which is normal for a
-run over one core's formats. `--require-all` turns every skip into a failure, the all-cores one
-included: use it over a corpus that covers every core. The selection knobs (`--ext`, `--game`,
+selection is skipped, which is normal for a run over one core's formats. `--require-all` turns every
+skip into a failure, the all-cores one included: use it over a corpus that covers every core. The
+selection knobs (`--ext`, `--game`,
 `--every-song`, `--subsong`, `--limit`) and the device ones (`--serial`, `--skip-build`) are
 `record.sh`'s.
 
@@ -205,6 +204,8 @@ core on the built WASM modules under Node (web instances share one thread, so no
   -Dorg.gradle.isolated-projects=false -Dorg.gradle.configureondemand=false --no-parallel
 node scripts/abrender/web-instances.mjs
 ```
+
+The web suite (`scripts/ci/verify.sh --web`, and CI's `web` job) runs it on the bundle it has just built.
 
 ---
 

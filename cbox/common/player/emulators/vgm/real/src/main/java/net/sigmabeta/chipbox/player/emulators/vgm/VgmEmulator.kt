@@ -3,6 +3,13 @@ package net.sigmabeta.chipbox.player.emulators.vgm
 import net.sigmabeta.chipbox.player.emulators.NativeEmulator
 
 class VgmEmulator : NativeEmulator() {
+    /**
+     * 2: each chip has its own random numbers, so a song that uses them (NES noise, OPL drums, SCSP
+     * noise) renders the same PCM every time. Keep in step with `WasmVgmEmulator`, which runs the same
+     * `Vgm.cpp`.
+     */
+    override val renderVersion: Int = 2
+
     override fun loadNativeLib() {
         System.loadLibrary("vgm")
     }

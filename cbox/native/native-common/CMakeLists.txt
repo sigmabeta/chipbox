@@ -14,7 +14,7 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
 if (EMSCRIPTEN)
-    # WASM build — no JNI surface. The JNI bridge headers include <jni.h>, which
+    # WASM build — no JNI surface. The JNI bridge header includes <jni.h>, which
     # Emscripten's sysroot doesn't ship; the WASM entry points use plain `extern "C"` exports
     # in each emulator's `<Name>_Web.cpp` instead. `chipbox_psf_io.cpp`'s `fopen`/`fread` calls
     # resolve against Emscripten's MEMFS — the Kotlin layer writes the staged chain files into
@@ -34,10 +34,10 @@ if (EMSCRIPTEN)
     # library's compile options too (PUBLIC so consumers that include psflib.h see it as well).
     target_compile_options(chipbox_native_common PUBLIC "-sUSE_ZLIB=1")
 else ()
-    # Header-only instance contract and JNI bridges. Every emulator links this (the 5 PSF-based ones
-    # get it transitively via chipbox_native_common below).
-    add_library(chipbox_jni_bridge INTERFACE)
-    target_include_directories(chipbox_jni_bridge INTERFACE
+    # Header-only instance contract and JNI bridge, for the emulators that need no psflib (the
+    # PSF-based ones get it transitively via chipbox_native_common below).
+    add_library(chipbox_instance INTERFACE)
+    target_include_directories(chipbox_instance INTERFACE
             ${CMAKE_CURRENT_SOURCE_DIR}/include
     )
 
@@ -48,13 +48,13 @@ else ()
     )
 
     # PUBLIC so consumers can #include <psflib.h>, <psf2fs.h>, <chipbox_psf_io.h> and
-    # <chipbox_jni_bridge.h> without knowing this module's layout.
+    # <chipbox_instance_jni.h> without knowing this module's layout.
     target_include_directories(chipbox_native_common PUBLIC
             ${CMAKE_CURRENT_SOURCE_DIR}/psflib
             ${CMAKE_CURRENT_SOURCE_DIR}/include
     )
 
-    # psflib uses zlib; PUBLIC so the consuming .so links it too. The interface bridge target
-    # is propagated so PSF consumers get the bridge header as well.
-    target_link_libraries(chipbox_native_common PUBLIC z chipbox_jni_bridge)
+    # psflib uses zlib; PUBLIC so the consuming .so links it too. The interface target is
+    # propagated so PSF consumers get the instance headers as well.
+    target_link_libraries(chipbox_native_common PUBLIC z chipbox_instance)
 endif ()

@@ -11,7 +11,7 @@ from the native core packaged by the matching `:native` companion.
 
 | File | What it is |
 | --- | --- |
-| `VgmEmulator.kt` | `class VgmEmulator : NativeEmulator()`: each object is its own native instance, and any number may run at once. Loads `libvgm` via `System.loadLibrary("vgm")`; declares extensions `vgm` / `vgz`. The create/destroy/load/render/error/sample-rate functions are `external`; `NativeEmulator` owns the handle they take. |
+| `VgmEmulator.kt` | `class VgmEmulator : NativeEmulator()`: each object is its own native instance, and any number may run at once. Loads `libvgm` via `System.loadLibrary("vgm")`; declares extensions `vgm` / `vgz`. The create/destroy/load/render/error/sample-rate functions are `external`; `NativeEmulator` owns the handle they take. Sets `renderVersion = 2`: random numbers belong to the chip, so a song renders the same PCM every time; keep it in step with the JS `WasmVgmEmulator`. |
 
 ## Why depend on this module
 

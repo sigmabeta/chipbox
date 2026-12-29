@@ -22,7 +22,7 @@ Emscripten/WASM builds):
 | `kotlin-jni.cpp` | JNI bridge mapping `…vgm.VgmEmulator` natives onto a `VgmInstance` handle, through the shared `chipbox_instance_jni.h`. |
 | `emu/`, `player/`, `utils/`, `libs/`, `cmake/` | The vendored **libvgm** library (local changes: `VENDORING.md`), built core-only as static libs (`vgm-emu`, `vgm-player`, `vgm-utils`): all chip cores + zlib loaders, no audio drivers/threading/charset conversion. |
 | `cpconv_stub.c` | No-op charset-conversion stub (GD3 metadata is parsed in Kotlin, not here). |
-| `CMakeLists.txt` | Builds the `vgm` target; links the libvgm static libs, `z` (zlib) and the shared `chipbox_jni_bridge`. |
+| `CMakeLists.txt` | Builds the `vgm` target; links the libvgm static libs, `z` (zlib) and the shared header-only instance contract and JNI bridge (`chipbox_instance` target). |
 | `Vgm_Web.cpp` | Emscripten/WASM entry point (used by the JS build, not Android). |
 
 ## Why depend on this module
@@ -52,4 +52,4 @@ class VgmEmulator : NativeEmulator() {
 - **Plugin:** `chipbox.emulator.native` (applies `sage.android`, wires the NDK/CMake build of `cbox/native/vgm`)
 - **Targets:** Android only
 - **Source set:** none in this module; native sources at `cbox/native/vgm/` (libvgm, C/C++, built via CMake)
-- **SAGE/module dependencies:** none (Gradle deps); native build links the libvgm static libs, zlib, and the shared `chipbox_jni_bridge` header. Consumed by `:cbox:common:player:emulators:vgm:real`.
+- **SAGE/module dependencies:** none (Gradle deps); native build links the libvgm static libs, zlib, and the shared `chipbox_instance` headers. Consumed by `:cbox:common:player:emulators:vgm:real`.

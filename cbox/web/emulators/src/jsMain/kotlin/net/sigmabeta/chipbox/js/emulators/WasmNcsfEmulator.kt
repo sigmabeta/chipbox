@@ -29,6 +29,12 @@ class WasmNcsfEmulator(
     private var core: NcsfWasmCore? = null
     private var lastErrorMessage: String? = null
 
+    /**
+     * 2: each player has its own random numbers, so a sequence that uses them renders the same PCM
+     * every time. Keep in step with `NcsfEmulator`, which runs the same `ncsf.cpp`.
+     */
+    override val renderVersion: Int = 2
+
     override val supportedFileExtensions: List<String> = listOf(
         "ncsf", // Nitro Composer Sound Format
         "minincsf", // NCSF that depends on a `_lib.ncsf` sibling

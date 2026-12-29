@@ -95,6 +95,6 @@ else ()
             # PSFLib wants to know how to unzip stuff.
             z
             # Shared header-only instance contract and JNI bridge.
-            chipbox_jni_bridge
+            chipbox_instance
     )
 endif ()

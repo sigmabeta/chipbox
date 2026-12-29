@@ -20,7 +20,7 @@ Usage:
   --corpus <path>          corpus directory                        (required)
   --seconds <n>            seconds of audio per song               (default: 10)
   --rounds <n>             interleaved and concurrent rounds       (default: 3)
-  --require-all            fail if any core has no songs or only one instance
+  --require-all            fail if any core has no songs
   --ext <a,b>              only these extensions, e.g. spc,nsf      (default: all)
   --game <substr>          only files whose parent folder contains <substr>
   --every-song             every playable file (default: one per folder)

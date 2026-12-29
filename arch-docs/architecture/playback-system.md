@@ -157,7 +157,7 @@ it passes PCM through untouched.
 drains it exactly as the writer would, so both modes report the same errors.
 
 **Closing**: `stop` returns, and the next track loads, only once the previous source has closed,
-since the emulators are process-wide. The close is a job of its own: cancelling a wait for it
+since playback has one emulator object per core. The close is a job of its own: cancelling a wait for it
 doesn't cut it short, and whoever comes next still waits for it.
 
 ## Emulators — `cbox/common/player/emulators` + `cbox/native/*`
@@ -165,10 +165,9 @@ doesn't cut it short, and whoever comes next still waits for it.
 `Emulator` (abstract) defines `loadNativeLib`, `loadTrackInternal(path)`,
 `generateBufferInternal(buffer, frames): Int`, `teardownInternal`,
 `getSampleRateInternal`, `getLastError`, plus a `supportedFileExtensions` list.
-A backend that extends `NativeEmulator` (JVM/Android; so far every core but PSF) is a class over
-a handle to its own native instance, so any number can run at once; the browser's
-twin is `WasmInstance`. The rest are `object`s over global C state. Playback uses
-one emulator per backend, on one thread, either way.
+Each backend is a class over a handle to its own native instance, so any number can
+run at once: `NativeEmulator` owns the handle on JVM/Android, `WasmInstance` in the
+browser. Playback uses one emulator per backend, on one thread.
 The base class tracks remaining frames (track length + fade) and flips
 `trackOver`. `EmulatorProvider` holds the ordered list; `EmulatorSelector` picks
 the first backend whose extension matches. Selection probes through

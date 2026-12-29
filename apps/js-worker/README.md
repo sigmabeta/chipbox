@@ -77,9 +77,9 @@ While a render is open the page pings the worker when it has heard nothing for a
 replaces a worker that leaves a ping unanswered for 4 s. The render loop yields between chunks and
 every 4 buffers, so a busy core still answers within a few buffers' time.
 
-Each core keeps one emulator in static C state, so a per-core lock (`WorkerCores`) is held from a
-track's load to its teardown: a probe or a second render on the same core waits. `ping` is
-answered at once. The worker's coroutines run on `MessageChannelDispatcher`: kotlinx's default
+The worker has one emulator per core, which plays one track at a time, so a per-core lock
+(`WorkerCores`) is held from a track's load to its teardown: a probe or a second render on the same
+core waits. `ping` is answered at once. The worker's coroutines run on `MessageChannelDispatcher`: kotlinx's default
 dispatcher in a worker uses `setTimeout`, whose 4 ms clamping would throttle a render that yields
 after every chunk and every 4 buffers so credit and close messages get in.
 

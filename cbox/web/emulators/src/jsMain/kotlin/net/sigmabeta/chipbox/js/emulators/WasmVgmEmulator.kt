@@ -33,6 +33,13 @@ class WasmVgmEmulator(
     private var lastErrorMessage: String? = null
     private var loadedSampleRate: Int = DEFAULT_SAMPLE_RATE
 
+    /**
+     * 2: each chip has its own random numbers, so a song that uses them (NES noise, OPL drums, SCSP
+     * noise) renders the same PCM every time. Keep in step with `VgmEmulator`, which runs the same
+     * `Vgm.cpp`.
+     */
+    override val renderVersion: Int = 2
+
     override val supportedFileExtensions: List<String> = listOf(
         "vgm", // Video Game Music — uncompressed
         "vgz", // Video Game Music — gzip-wrapped (libvgm's MemoryLoader handles decompression)

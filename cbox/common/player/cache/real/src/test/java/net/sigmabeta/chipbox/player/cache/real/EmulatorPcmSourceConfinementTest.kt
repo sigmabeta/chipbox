@@ -21,8 +21,8 @@ import kotlin.test.assertTrue
 
 /**
  * Confinement guard: every native-core call an [EmulatorPcmSource] makes must run on the single
- * emulator thread, no matter which thread drives the source. The emulators are process-wide
- * singletons with no internal locking, so a generate racing a teardown/load is a use-after-free
+ * emulator thread, no matter which thread drives the source. Tracks share one emulator object per
+ * core, with no internal locking, so a generate racing a teardown/load is a use-after-free
  * that crashes the native cores (seen as SIGSEGV in the GBA/USF cores during rapid skips). The
  * factory constructs the source on the emulator dispatcher; here we replicate that and then drive
  * it from the test thread, asserting nothing reached into native off-thread.

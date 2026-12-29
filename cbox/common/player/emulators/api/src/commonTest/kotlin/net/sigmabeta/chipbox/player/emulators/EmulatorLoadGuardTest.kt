@@ -10,8 +10,8 @@ import kotlin.test.assertTrue
  * Regression guard for the native-emulator use-after-free that crashed the GBA core (SIGSEGV in
  * `GBACoreRunFrame`, NULL `m_core`) — and surfaced as a "No track loaded" error on GME.
  *
- * The emulators are process-wide singletons over global C state, so a track handoff can run
- * [Emulator.teardown] (which frees that state) on one coroutine while the outgoing track's
+ * Tracks share one emulator object per core, so a track handoff can run
+ * [Emulator.teardown] (which frees its native instance) on one coroutine while the outgoing track's
  * render-ahead writer is still calling [Emulator.generateBuffer] on another. The fix guards
  * `generateBuffer` so it never crosses into native unless a track is currently loaded, and only
  * marks a track loaded when [Emulator.loadTrackInternal] reports no error.

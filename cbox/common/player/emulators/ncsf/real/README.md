@@ -11,7 +11,7 @@ matching `:native` companion.
 
 | File | What it is |
 | --- | --- |
-| `NcsfEmulator.kt` | `class NcsfEmulator : NativeEmulator()`: each object is its own native instance, and any number may run at once. Loads `libncsf` via `System.loadLibrary("ncsf")`; declares extensions `ncsf` / `minincsf`; the create/destroy/load/render/error/sample-rate functions are `external`, and `NativeEmulator` owns the handle they take. |
+| `NcsfEmulator.kt` | `class NcsfEmulator : NativeEmulator()`: each object is its own native instance, and any number may run at once. Loads `libncsf` via `System.loadLibrary("ncsf")`; declares extensions `ncsf` / `minincsf`; the create/destroy/load/render/error/sample-rate functions are `external`, and `NativeEmulator` owns the handle they take. Sets `renderVersion = 2`: random numbers belong to the player, so a song renders the same PCM every time; keep it in step with the JS `WasmNcsfEmulator`. |
 
 ## Why depend on this module
 

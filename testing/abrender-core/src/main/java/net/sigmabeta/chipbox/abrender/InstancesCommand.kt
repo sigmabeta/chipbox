@@ -7,9 +7,8 @@ private const val ALL_CORES = "all cores"
  * `instances` — run [InstanceCheck] over a corpus: each core's songs in pairs, then one song of every
  * core at once. Writes one line for every one of [factories], plus one per problem, to [report].
  *
- * A core with no songs in the selection, or whose factory keeps returning one emulator, has nothing to
- * compare and is reported as skipped. Returns whether everything compared matched and something was
- * compared; with [Args.requireAll], a skip fails too.
+ * A core with no songs in the selection is reported as skipped. Returns whether everything compared
+ * matched and something was compared; with [Args.requireAll], a skip fails too.
  */
 fun runInstances(
     args: Args,
@@ -24,22 +23,18 @@ fun runInstances(
     val oneEach = mutableListOf<InstanceSong>()
     for (factory in factories) {
         val coreSongs = songs[factory].orEmpty()
-        when {
-            coreSongs.isEmpty() -> outcome.skip(factory.core, "no songs")
-
-            factory.create() === factory.create() -> outcome.skip(factory.core, "single instance")
-
-            else -> {
-                outcome.verdict(factory.core, checkCore(check, coreSongs), describePairs(coreSongs))
-                oneEach += coreSongs.first()
-            }
+        if (coreSongs.isEmpty()) {
+            outcome.skip(factory.core, "no songs")
+        } else {
+            outcome.verdict(factory.core, checkCore(check, coreSongs), describePairs(coreSongs))
+            oneEach += coreSongs.first()
         }
     }
 
     if (oneEach.size > 1) {
         outcome.verdict(ALL_CORES, check.checkTogether(oneEach), "${oneEach.size} cores at once")
     } else {
-        outcome.skip(ALL_CORES, "needs songs for two multi-instance cores")
+        outcome.skip(ALL_CORES, "needs songs for two cores")
     }
     return outcome.finish()
 }
