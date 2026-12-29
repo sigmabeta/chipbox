@@ -18,7 +18,6 @@ class ChipboxEmulatorNativePlugin : Plugin<Project> {
 
     private companion object {
         const val BUILD_TYPE = "RelWithDebInfo"
-        val ABIS = listOf("arm64-v8a", "x86_64")
     }
 
     override fun apply(target: Project) {
@@ -73,10 +72,10 @@ class ChipboxEmulatorNativePlugin : Plugin<Project> {
                 cacheKey.put("cmake", cmake.parentFile.parentFile.name)
                 cacheKey.put("platform", NativeEmulators.ANDROID_PLATFORM)
                 cacheKey.put("buildType", BUILD_TYPE)
-                cacheKey.put("abis", ABIS.joinToString(","))
+                cacheKey.put("abis", NativeEmulators.androidAbis.joinToString(","))
 
                 // Per-ABI configure args (absolute toolchain/ninja paths kept out of the cache key).
-                ABIS.forEach { abi ->
+                NativeEmulators.androidAbis.forEach { abi ->
                     variantConfigureArgs.put(
                         abi,
                         listOf(

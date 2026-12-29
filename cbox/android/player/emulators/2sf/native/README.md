@@ -30,7 +30,7 @@ The Android app variant depends on this module so the 2SF `.so` is packaged into
 the APK's `jniLibs`. You never call it directly: depend on
 `:cbox:common:player:emulators:2sf:real` for the `Emulator` implementation; that
 module loads the library this one produces. The convention plugin builds one
-`.so` per ABI (`arm64-v8a`, `x86_64`) via a cacheable NDK task and feeds them in
+`.so` per ABI (`arm64-v8a`, `armeabi-v7a`, `x86_64`) via a cacheable NDK task and feeds them in
 as generated `jniLibs`.
 
 ## Using it

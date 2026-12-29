@@ -17,6 +17,12 @@ object NativeEmulators {
     /** Instance contract, bridges and psflib shared by the emulators (referenced via add_subdirectory). */
     const val COMMON_SUBDIR = "native-common"
 
+    /**
+     * The Android ABIs every emulator core is built for. `apps/android/build.gradle.kts` repeats this list for
+     * its APK split (`splits.abi`), because an app build script can't see this object: change both together.
+     */
+    val androidAbis = listOf("arm64-v8a", "armeabi-v7a", "x86_64")
+
     const val NDK_VERSION = "29.0.14206865"
 
     // No pinned CMake version: the native builds use the highest CMake under $SDK/cmake (see

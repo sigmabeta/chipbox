@@ -54,14 +54,15 @@ android {
         manifestPlaceholders["appLabel"] = "@string/app_name"
     }
 
-    // Per-ABI split APKs (arm64-v8a + x86_64) plus a universal one. The release publishes all three:
+    // Per-ABI split APKs (64-bit ARM, 32-bit ARM, x86_64) plus a universal one. The release publishes them all:
     // targeted, smaller per-arch installs alongside a one-APK-fits-all. No per-ABI versionCode offset
-    // (these are direct downloads, not Play tracks where each ABI needs a distinct code).
+    // (these are direct downloads, not Play tracks where each ABI needs a distinct code). The ABIs are the ones
+    // the emulator cores are built for, `NativeEmulators.androidAbis` in build-logic: change both together.
     splits {
         abi {
             isEnable = true
             reset()
-            include("arm64-v8a", "x86_64")
+            include("arm64-v8a", "armeabi-v7a", "x86_64")
             isUniversalApk = true
         }
     }
