@@ -60,6 +60,8 @@ class WasmPsfEmulator(
     }
 
     override fun loadNativeLib() {
+        // A second core would orphan the first one's instance and staging buffer.
+        if (core != null) return
         val module = checkNotNull(loadedModule) {
             "WasmPsfEmulator.loadNativeLib() called before ensureNativeLibReady() — the " +
                 "PcmTrackSource factory should have awaited it before reaching here."
@@ -74,6 +76,7 @@ class WasmPsfEmulator(
             lastErrorMessage = "WasmPsfEmulator not initialized — loadNativeLib first."
             return
         }
+        teardownInternal()
         val mainPath = path.toPath()
         val stagingDir = mainPath.parent ?: run {
             lastErrorMessage = "Staged path has no parent dir: $path"
@@ -87,7 +90,6 @@ class WasmPsfEmulator(
         }
         try {
             core.loadTrack(path)
-            lastErrorMessage = null
         } catch (t: Throwable) {
             lastErrorMessage = t.message ?: t::class.simpleName
         }
@@ -106,6 +108,7 @@ class WasmPsfEmulator(
 
     override fun teardownInternal() {
         core?.teardown()
+        lastErrorMessage = null
     }
 
     override fun getLastError(): String? = lastErrorMessage
@@ -113,6 +116,7 @@ class WasmPsfEmulator(
     override fun getSampleRateInternal(): Int = core?.sampleRate() ?: 44100
 
     companion object {
+        // Every WasmPsfEmulator shares the one WASM module; each has its own emulator inside it.
         @Suppress("ObjectPropertyName")
         private var loadedModule: ChipboxPsfModule? = null
 

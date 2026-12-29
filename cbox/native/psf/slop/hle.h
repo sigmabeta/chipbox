@@ -35,6 +35,30 @@ extern "C" {
 #define PS2_IDLE_PC         (0x00000800u)
 
 //
+// Static init: resolves the debug switches. Call once, before any state exists.
+//
+sint32 EMU_CALL hle_init(void);
+
+sint32 EMU_CALL hle_ps2_init(void);
+
+//
+// The HLE's own state, as substates of the IOP state: the BIOS / hardware side
+// (hle.c) and the PS2 IOP kernel (hle_ps2.c). iop_clear_state clears both
+// before anything else here is called.
+//
+uint32 EMU_CALL hle_get_state_size(void);
+
+void   EMU_CALL hle_clear_state(void *state);
+
+uint32 EMU_CALL hle_ps2_get_state_size(void);
+
+void   EMU_CALL hle_ps2_clear_state(void *state);
+
+// Frees what the PS2 kernel allocated while it ran. The state is unusable until
+// it is cleared again.
+void   EMU_CALL hle_ps2_release_state(void *state);
+
+//
 // Memory-map callbacks for the 0x1FC00000 BIOS-ROM region: there is no
 // BIOS image, so reads return the sentinel (trap into hle_dispatch) and
 // stores are dropped.
@@ -84,7 +108,7 @@ void   EMU_CALL hle_ps2_runcounters(void *iop);
 // the reference psf2_gen per-sample frame model (vblank countdown + frame-boundary
 // reschedule). Call once per output sample after hle_ps2_runcounters so
 // WaitVblankStart sleeps a real video frame instead of returning instantly.
-void   EMU_CALL hle_ps2_frame_tick(void);
+void   EMU_CALL hle_ps2_frame_tick(void *iop);
 
 // One sample of counter advance for the PSF2-HLE pump. Replicates
 // hle_advance's per-768-cycle block (root counters + dma4 + runcounters)
@@ -96,23 +120,23 @@ uint32 EMU_CALL hle_ps2_check_resched(void *iop);
 
 // PS2 SPU2 DMA-channel CHCR kick (the reference ps2_dma4/ps2_dma7), called from
 // hle_dma_sw. Arms the async transfer + completion-handler delay.
-void   EMU_CALL hle_ps2_dma4(uint32 madr, uint32 bcr, uint32 chcr);
+void   EMU_CALL hle_ps2_dma4(void *iop, uint32 madr, uint32 bcr, uint32 chcr);
 
-void   EMU_CALL hle_ps2_dma7(uint32 madr, uint32 bcr, uint32 chcr);
+void   EMU_CALL hle_ps2_dma7(void *iop, uint32 madr, uint32 bcr, uint32 chcr);
 
 // 1 while an SPU2 DMA (core 0=DMA4, 1=DMA7) is still in flight, so
 // hle_dma_lw can report the CHCR busy bit truthfully for libsd's poll.
-int    EMU_CALL hle_ps2_dma_busy(int core);
+int    EMU_CALL hle_ps2_dma_busy(void *iop, int core);
 
-void   EMU_CALL hle_ps2_set_irq_mutex(int v);
+void   EMU_CALL hle_ps2_set_irq_mutex(void *iop, int v);
 
-int    EMU_CALL hle_ps2_irq_mutex(void);
+int    EMU_CALL hle_ps2_irq_mutex(void *iop);
 
-void   EMU_CALL hle_ps2_spu_irq(void);   // SPU2 IRQ -> libsd irq9 handler
-int    EMU_CALL hle_ps2_in_sync_drain(void); // 1 while a sync handler runs
-int    EMU_CALL hle_ps2_pump_active(void);
+void   EMU_CALL hle_ps2_spu_irq(void *iop);   // SPU2 IRQ -> libsd irq9 handler
+int    EMU_CALL hle_ps2_in_sync_drain(void *iop); // 1 while a sync handler runs
+int    EMU_CALL hle_ps2_pump_active(void *iop);
 
-void   EMU_CALL hle_ps2_set_pump(int v);
+void   EMU_CALL hle_ps2_set_pump(void *iop, int v);
 
 // Called from r3000.c at a safe instruction boundary (end of an execute
 // slice) so the HLE can apply a deferred PS2 cooperative reschedule.
@@ -121,7 +145,7 @@ void   EMU_CALL hle_slice_end(void *r3000, void *iop);
 // Nonzero while a softcall (queued IRQ/DMA/timer handler) is pending in
 // the FIFO. The PSF2-HLE pump uses this to detect a completion raised
 // by pump_tick this sample and drain it at-expiry (the reference timing).
-sint32 EMU_CALL hle_ps1_softcall_pending(void);
+sint32 EMU_CALL hle_ps1_softcall_pending(void *iop);
 
 //
 // Invoked from r3000.c caseMINOR(R3000_HLE_FUNCT) when the CPU executes the
@@ -139,7 +163,7 @@ void EMU_CALL hle_init_ps1(void *iop);
 void EMU_CALL hle_init_ps2(void *iop);
 
 // NTSC(60)/PAL(50) for the HLE-owned PS1 root counters (called by iop_set_refresh).
-void EMU_CALL hle_ps1_set_refresh(uint32 refresh);
+void EMU_CALL hle_ps1_set_refresh(void *iop, uint32 refresh);
 
 #ifdef __cplusplus
 }

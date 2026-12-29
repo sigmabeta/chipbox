@@ -200,11 +200,12 @@ class WasmCoreReleaseTest {
             m._chipbox_usf_last_error = { _: Int -> 0 }
             m._chipbox_usf_destroy = { _: Int -> teardownCalls += 1 }
 
-            m._chipbox_psf_load_file = { _: Int -> 0 }
-            m._chipbox_psf_play = { _: Int, frames: Int -> frames }
-            m._chipbox_psf_sample_rate = { SAMPLE_RATE }
-            m._chipbox_psf_last_error = { 0 }
-            m._chipbox_psf_teardown = { teardownCalls += 1 }
+            m._chipbox_psf_create = { 1 }
+            m._chipbox_psf_load_file = { _: Int, _: Int -> 0 }
+            m._chipbox_psf_play = { _: Int, _: Int, frames: Int -> frames }
+            m._chipbox_psf_sample_rate = { _: Int -> SAMPLE_RATE }
+            m._chipbox_psf_last_error = { _: Int -> 0 }
+            m._chipbox_psf_destroy = { _: Int -> teardownCalls += 1 }
 
             m._chipbox_ncsf_create = { 1 }
             m._chipbox_ncsf_load_file = { _: Int, _: Int -> 0 }

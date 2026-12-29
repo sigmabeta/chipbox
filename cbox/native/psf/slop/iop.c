@@ -18,18 +18,15 @@
 #include "chipbox_env.h"
 
 // Debug-log switches (SPU1LOG, SPU2LOG, ATTRLOG, ATTRDUMP, IPSLOG, HLE_IOP):
-// resolved once per process by the shared cached helper. The SPU register
-// hooks below run on every guest store/load, so the getenv scan that used to
-// gate them was on the hot path.
+// resolved once per process by iop_init, so that renders on several threads
+// only read them. The SPU register hooks below run on every guest store/load,
+// so the getenv scan that used to gate them was on the hot path.
 static int env_spu1log = CHIPBOX_ENV_UNREAD;
 static int env_spu2log = CHIPBOX_ENV_UNREAD;
 static int env_attrlog = CHIPBOX_ENV_UNREAD;
 static int env_attrdump = CHIPBOX_ENV_UNREAD;
 static int env_ipslog = CHIPBOX_ENV_UNREAD;
 static int env_hle_iop = CHIPBOX_ENV_UNREAD;
-
-// Global SPU-sample clock for the PSF2-HLE pump (diagnostics only).
-unsigned long long g_hle_pump_sample = 0;
 
 //#include <windows.h>
 
@@ -44,6 +41,12 @@ unsigned long long g_hle_pump_sample = 0;
 // Static information
 //
 sint32 EMU_CALL iop_init(void) {
+    chipbox_env_flag(&env_spu1log, "SPU1LOG");
+    chipbox_env_flag(&env_spu2log, "SPU2LOG");
+    chipbox_env_flag(&env_attrlog, "ATTRLOG");
+    chipbox_env_flag(&env_attrdump, "ATTRDUMP");
+    chipbox_env_flag(&env_ipslog, "IPSLOG");
+    chipbox_env_flag(&env_hle_iop, "HLE_IOP");
     return 0;
 }
 
@@ -117,6 +120,8 @@ struct IOP_STATE {
     uint32 offset_to_map_load;
     uint32 offset_to_map_store;
     uint32 offset_to_ioptimer;
+    uint32 offset_to_hle_ps2;
+    uint32 offset_to_hle;
     uint32 offset_to_r3000;
     uint32 offset_to_spu;
     uint32 ram[0x200000 / 4];
@@ -141,12 +146,15 @@ struct IOP_STATE {
     uint8 fatalflag;
     uint32 cycles_per_sample;
     void *psx_state; // TEMPORARY pointer. safe.
+    unsigned long long pump_sample; // SPU samples the PSF2 pump rendered (diagnostics only)
 };
 
 #define IOPSTATE      ((struct IOP_STATE*)(state))
 #define MAPLOAD       ((void*)(((char*)(state))+(IOPSTATE->offset_to_map_load)))
 #define MAPSTORE      ((void*)(((char*)(state))+(IOPSTATE->offset_to_map_store)))
 #define IOPTIMERSTATE ((void*)(((char*)(state))+(IOPSTATE->offset_to_ioptimer)))
+#define HLEPS2STATE   ((void*)(((char*)(state))+(IOPSTATE->offset_to_hle_ps2)))
+#define HLESTATE      ((void*)(((char*)(state))+(IOPSTATE->offset_to_hle)))
 #define R3000STATE    ((void*)(((char*)(state))+(IOPSTATE->offset_to_r3000)))
 #define SPUSTATE      ((void*)(((char*)(state))+(IOPSTATE->offset_to_spu)))
 
@@ -160,6 +168,8 @@ uint32 EMU_CALL iop_get_state_size(int version) {
     size += sizeof(struct R3000_MEMORY_MAP) * iop_map_load_entries;
     size += sizeof(struct R3000_MEMORY_MAP) * iop_map_store_entries;
     size += ioptimer_get_state_size();
+    size += hle_ps2_get_state_size();
+    size += hle_get_state_size();
     size += r3000_get_state_size();
     size += spu_get_state_size(version);
     return size;
@@ -187,6 +197,10 @@ void EMU_CALL iop_clear_state(void *state, int version) {
     offset += sizeof(struct R3000_MEMORY_MAP) * iop_map_store_entries;
     IOPSTATE->offset_to_ioptimer = offset;
     offset += ioptimer_get_state_size();
+    IOPSTATE->offset_to_hle_ps2 = offset;
+    offset += hle_ps2_get_state_size();
+    IOPSTATE->offset_to_hle = offset;
+    offset += hle_get_state_size();
     IOPSTATE->offset_to_r3000 = offset;
     offset += r3000_get_state_size();
     IOPSTATE->offset_to_spu = offset;
@@ -200,6 +214,8 @@ void EMU_CALL iop_clear_state(void *state, int version) {
     //
     recompute_memory_maps(IOPSTATE);
 
+    hle_ps2_clear_state(HLEPS2STATE);
+    hle_clear_state(HLESTATE);
     ioptimer_clear_state(IOPTIMERSTATE);
     // default to NTSC / 60Hz
     iop_set_refresh(IOPSTATE, 60);
@@ -231,7 +247,7 @@ void EMU_CALL iop_set_refresh(void *state, uint32 refresh) {
         );
         // The PS1 sequencer is clocked by the HLE-owned root counters, not
         // IOPTIMERSTATE -- re-rate those too, or PAL rips run 1.2x fast.
-        if (IOPSTATE->version == 1) hle_ps1_set_refresh(refresh);
+        if (IOPSTATE->version == 1) hle_ps1_set_refresh(IOPSTATE, refresh);
     }
 }
 
@@ -270,6 +286,10 @@ static EMU_INLINE void EMU_CALL location_check(struct IOP_STATE *state) {
 void *EMU_CALL iop_get_r3000_state(void *state) { return R3000STATE; }
 
 void *EMU_CALL iop_get_spu_state(void *state) { return SPUSTATE; }
+
+void *EMU_CALL iop_get_hle_state(void *state) { return HLESTATE; }
+
+void *EMU_CALL iop_get_hle_ps2_state(void *state) { return HLEPS2STATE; }
 
 //
 // Direct IOP RAM base (2 MB, host-endian). Used by the HLE engine, which
@@ -784,7 +804,7 @@ static uint32 EMU_CALL iop_spu2_lw(void *state, uint32 a, uint32 mask) {
         static int n = 0;
         if (chipbox_env_flag(&env_spu2log, "SPU2LOG") && n++ < 20000)
             fprintf(stderr, "[spu2] @%llu LD %08X = %08X (mask %08X)\n",
-                    g_hle_pump_sample ? g_hle_pump_sample
+                    IOPSTATE->pump_sample ? IOPSTATE->pump_sample
                                       : (unsigned long long) (IOPSTATE->odometer /
                                                               IOPSTATE->cycles_per_sample),
                     a, d, mask);
@@ -798,7 +818,7 @@ static void EMU_CALL iop_spu2_sw(void *state, uint32 a, uint32 d, uint32 mask) {
         static int n = 0;
         if (chipbox_env_flag(&env_spu2log, "SPU2LOG") && n++ < 20000)
             fprintf(stderr, "[spu2] @%llu sw %08X = %08X (mask %08X)\n",
-                    g_hle_pump_sample ? g_hle_pump_sample
+                    IOPSTATE->pump_sample ? IOPSTATE->pump_sample
                                       : (unsigned long long) (IOPSTATE->odometer /
                                                               IOPSTATE->cycles_per_sample),
                     a, d, mask);
@@ -810,7 +830,7 @@ static void EMU_CALL iop_spu2_sw(void *state, uint32 a, uint32 d, uint32 mask) {
         uint32 pc = r3000_getreg(r, R3000_REG_PC);
         fprintf(stderr, "[attr] core0 ATTR<=C0A0 @%llu PC=%08X ra=%08X "
                         "s0=%08X s1=%08X s2=%08X a0=%08X v0=%08X\n",
-                g_hle_pump_sample, pc, r3000_getreg(r, 31),
+                IOPSTATE->pump_sample, pc, r3000_getreg(r, 31),
                 r3000_getreg(r, 16), r3000_getreg(r, 17), r3000_getreg(r, 18),
                 r3000_getreg(r, 4), r3000_getreg(r, 2));
         if (chipbox_env_flag(&env_attrdump, "ATTRDUMP") && !dumped) {
@@ -1027,9 +1047,9 @@ static void EMU_CALL iop_advance(void *state, uint32 elapse) {
         // delivery must be edge-gated or the handler floods. Fire once per
         // arming; cycles_until_next_interrupt re-arms when the decoder is
         // no longer on IRQA.
-        if (!hle_ps2_pump_active() && !IOPSTATE->spu_irq_latched) {
+        if (!hle_ps2_pump_active(IOPSTATE) && !IOPSTATE->spu_irq_latched) {
             IOPSTATE->spu_irq_latched = 1;
-            hle_ps2_spu_irq();
+            hle_ps2_spu_irq(IOPSTATE);
         }
     }
     /*
@@ -1316,7 +1336,7 @@ sint32 EMU_CALL iop_execute(
         sint16 *bp = sound_buf;
         sint16 tmp[2];
         r = 0;
-        hle_ps2_set_pump(1);
+        hle_ps2_set_pump(IOPSTATE, 1);
         while (done < want) {
             uint64 od0 = IOPSTATE->odometer;
             if (IOPSTATE->quitflag) {
@@ -1358,11 +1378,11 @@ sint32 EMU_CALL iop_execute(
                 spu_flush_batch(SPUSTATE);            // guard tripped (or no buffer)
                 ci = spu_cycles_until_interrupt(SPUSTATE, 1);
                 spu_render(SPUSTATE, bp ? bp : tmp, 1);  // the reference spu_advance(1)
-                if (ci != 0xFFFFFFFFu && ci < 768) hle_ps2_spu_irq();
+                if (ci != 0xFFFFFFFFu && ci < 768) hle_ps2_spu_irq(IOPSTATE);
             }
             if (bp) bp += 2;
             done++;
-            g_hle_pump_sample++;                       // global SPU-sample clock (diag)
+            IOPSTATE->pump_sample++;                   // SPU-sample clock (diag)
             // the reference runs a DMA/timer completion handler (call_irq_routine)
             // SYNCHRONOUSLY the instant its delay expires inside
             // psx_hw_runcounters -- i.e. BEFORE that sample's mips_execute, so
@@ -1379,11 +1399,11 @@ sint32 EMU_CALL iop_execute(
             // slice_end cadence for already-pending / mid-instruction IRQs
             // (draining the whole FIFO every sample regressed correctness).
             {
-                int pend0 = (int) hle_ps1_softcall_pending();
+                int pend0 = (int) hle_ps1_softcall_pending(IOPSTATE);
                 hle_ps2_pump_tick(
                         IOPSTATE);            // root counters + the reference psx_hw_runcounters
-                hle_ps2_frame_tick();                   // the reference psf2_gen vblank/frame model
-                if (!pend0 && hle_ps1_softcall_pending())
+                hle_ps2_frame_tick(IOPSTATE);           // the reference psf2_gen vblank/frame model
+                if (!pend0 && hle_ps1_softcall_pending(IOPSTATE))
                     hle_slice_end(R3000STATE, IOPSTATE);  // run the at-expiry completion now
             }
             r = r3000_execute(R3000STATE, IOP_PER_SAMPLE);
@@ -1399,7 +1419,7 @@ sint32 EMU_CALL iop_execute(
             }
             else stuck = 0;
         }
-        hle_ps2_set_pump(0);
+        hle_ps2_set_pump(IOPSTATE, 0);
         // Never hand back unrendered samples: the caller (and the next
         // iop_execute) would otherwise see a chip that is a batch behind.
         spu_flush_batch(SPUSTATE);
@@ -1556,6 +1576,10 @@ void EMU_CALL iop_setword(void *state, uint32 a, uint32 d) {
 //
 uint64 EMU_CALL iop_get_odometer(void *state) {
     return IOPSTATE->odometer;
+}
+
+unsigned long long EMU_CALL iop_get_pump_sample(void *state) {
+    return IOPSTATE->pump_sample;
 }
 
 ////////////////////////////////////////////////////////////////////////////////

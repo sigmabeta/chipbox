@@ -28,7 +28,7 @@ object EmulatorModule {
             GbaEmulator(),
             GmeEmulator(),
             NcsfEmulator(),
-            PsfEmulator,
+            PsfEmulator(),
             SsfEmulator(),
             VgmEmulator(),
             UsfEmulator(),

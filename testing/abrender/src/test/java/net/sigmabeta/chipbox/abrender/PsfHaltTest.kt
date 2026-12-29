@@ -30,16 +30,17 @@ import org.junit.Test
  */
 class PsfHaltTest {
     private lateinit var workDir: File
+    private val emulator = PsfEmulator()
 
     @Before
     fun setUp() {
         workDir = Files.createTempDirectory("psf-halt-").toFile()
-        PsfEmulator.loadNativeLib()
+        emulator.loadNativeLib()
     }
 
     @After
     fun tearDown() {
-        PsfEmulator.teardownInternal()
+        emulator.teardownInternal()
         workDir.deleteRecursively()
     }
 
@@ -47,23 +48,23 @@ class PsfHaltTest {
     fun `a halted PSF1 core reports zero frames and leaves the buffer untouched`() {
         val track = File(workDir, "halt.psf").apply { writeBytes(psf1File(haltProgram())) }
 
-        PsfEmulator.loadTrackInternal(track.absolutePath)
-        assertNull("load error", PsfEmulator.getLastError())
+        emulator.loadTrackInternal(track.absolutePath)
+        assertNull("load error", emulator.getLastError())
 
         val buffer = ShortArray(FRAMES * 2) { MARKER }
-        val haltingFrames = PsfEmulator.generateBufferInternal(buffer, FRAMES)
+        val haltingFrames = emulator.generateBufferInternal(buffer, FRAMES)
         assertTrue(
             "expected the core to halt part-way through the buffer, got $haltingFrames frames",
             haltingFrames in 1 until FRAMES
         )
-        assertNull("a clean halt is not an error", PsfEmulator.getLastError())
+        assertNull("a clean halt is not an error", emulator.getLastError())
 
         repeat(2) {
             buffer.fill(MARKER)
-            val frames = PsfEmulator.generateBufferInternal(buffer, FRAMES)
+            val frames = emulator.generateBufferInternal(buffer, FRAMES)
             assertEquals("a halted core must report zero frames", 0, frames)
             assertTrue("a halted core must not touch the buffer", buffer.all { it == MARKER })
-            assertNull("a clean halt is not an error", PsfEmulator.getLastError())
+            assertNull("a clean halt is not an error", emulator.getLastError())
         }
     }
 
@@ -71,14 +72,14 @@ class PsfHaltTest {
     fun `a looping PSF1 core keeps producing full buffers`() {
         val track = File(workDir, "loop.psf").apply { writeBytes(psf1File(loopProgram())) }
 
-        PsfEmulator.loadTrackInternal(track.absolutePath)
-        assertNull("load error", PsfEmulator.getLastError())
+        emulator.loadTrackInternal(track.absolutePath)
+        assertNull("load error", emulator.getLastError())
 
         repeat(3) {
             val buffer = ShortArray(FRAMES * 2) { MARKER }
-            val frames = PsfEmulator.generateBufferInternal(buffer, FRAMES)
+            val frames = emulator.generateBufferInternal(buffer, FRAMES)
             assertEquals(FRAMES, frames)
-            assertNull("a looping core is not an error", PsfEmulator.getLastError())
+            assertNull("a looping core is not an error", emulator.getLastError())
         }
     }
 
@@ -86,21 +87,21 @@ class PsfHaltTest {
     fun `a PSF2 core that cannot boot halts cleanly`() {
         val track = File(workDir, "no-boot.psf2").apply { writeBytes(emptyPsf2File()) }
 
-        PsfEmulator.loadTrackInternal(track.absolutePath)
-        assertNull("load error", PsfEmulator.getLastError())
+        emulator.loadTrackInternal(track.absolutePath)
+        assertNull("load error", emulator.getLastError())
 
         val buffer = ShortArray(FRAMES * 2) { MARKER }
-        val bootFrames = PsfEmulator.generateBufferInternal(buffer, FRAMES)
+        val bootFrames = emulator.generateBufferInternal(buffer, FRAMES)
         assertTrue(
             "expected fewer than $FRAMES frames from a core that cannot boot, got $bootFrames",
             bootFrames in 0 until FRAMES
         )
-        assertNull("a boot failure is a clean halt, not an error", PsfEmulator.getLastError())
+        assertNull("a boot failure is a clean halt, not an error", emulator.getLastError())
 
         buffer.fill(MARKER)
-        assertEquals(0, PsfEmulator.generateBufferInternal(buffer, FRAMES))
+        assertEquals(0, emulator.generateBufferInternal(buffer, FRAMES))
         assertTrue("a halted core must not touch the buffer", buffer.all { it == MARKER })
-        assertNull("a boot failure is a clean halt, not an error", PsfEmulator.getLastError())
+        assertNull("a boot failure is a clean halt, not an error", emulator.getLastError())
     }
 
     /**

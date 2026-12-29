@@ -77,6 +77,10 @@ sint32 EMU_CALL psx_init(void) {
 
     r = iop_init();
     if (r) return r;
+    r = hle_init();
+    if (r) return r;
+    r = hle_ps2_init();
+    if (r) return r;
     r = ioptimer_init();
     if (r) return r;
     r = r3000_init();
@@ -166,6 +170,10 @@ void EMU_CALL psx_clear_state(void *state, uint8 version) {
             break;
     }
     // Done
+}
+
+void EMU_CALL psx_release_state(void *state) {
+    hle_ps2_release_state(iop_get_hle_ps2_state(IOPSTATE));
 }
 
 //

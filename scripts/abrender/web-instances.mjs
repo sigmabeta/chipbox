@@ -41,6 +41,7 @@ const CORES = {
   ssf: psfCore('ssf', { ssf: ssf(3), dsf: dsf(11) }),
   usf: psfCore('usf', { dark: usf(3), bright: usf(7) }),
   twosf: psfCore('twosf', { slow: twosf(3), fast: twosf(11) }),
+  psf: { module: 'chipbox_psf', songs: [fileSong('psf', '/song.psf', psf1()), fileSong('psf', '/song.psf2', psf2())] },
 };
 
 const options = parseOptions(process.argv.slice(2));
@@ -341,6 +342,24 @@ function crc32(bytes) {
     for (let bit = 0; bit < 8; bit++) crc = (crc >>> 1) ^ (crc & 1 ? 0xedb88320 : 0);
   }
   return ~crc >>> 0;
+}
+
+/** SyntheticPlayStationSongs.kt's psf1(TIMER, step = 0x35), which explains the program. */
+function psf1() {
+  return Buffer.from('UFNGAQAAAAA7AQAADPDQ03ic7ZCxSgNBEIb/Pc9kLgRy6RNyAQMrKEbIdgueQloRbNKKCGchQgjYHmJh4wPY2SSIYJ4hhYiPYWfv' +
+    'C5yzlz08xUK03a/Zb/9jZm724HBzFA1HQ1gSCGsC94V+ofNT+Hv2z8eTJNo9OxmfHh/9r5XD4XA4HI4/Ur2w3OZ8/9xNX1eAQG9h' +
+    'XUmgbjLB95DvgLxRoB6fj1mDtuFTL8Nevxt7Iu0E2m/JKQGeqUk7TQ2QRo3UrC1nwjhILUI5N+6zP7FDkBYeqRfjnGc7pNCSs8I9' +
+    '6whJ+YVzz4r1BvehImevlWrT9qdfWseC1IN1/g91bfzd1x6uBsAqn1M+KzzveSBQ1RHeBuY9iPffsO/RjWKYrF7KAF+rvEeg+6W3' +
+    'y2fekZLN5X4j3nXNeszzJ/ney/mmIOHQVH0AoZxMEw==', 'base64');
+}
+
+/** SyntheticPlayStationSongs.kt's psf2(delayMicros = 9000, step = 0x2B). */
+function psf2() {
+  return Buffer.from('UFNGAjQBAAAAAAAAAAAAAAEAAABwc2YyLmlyeAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA0AAAA0AEAANABAAD8AAAAeJyr' +
+    'd/VxY8ACbKC0CYqoBgMjlMWIJBoDxCWMDJiAvRwKZoIBpoIHjmCzgHpLMpISi1MZGDgYHjArMjCoNMgL2kyQFwI6gwOETVeweiwD' +
+    'szU4TFcB2Uwgtj2HKYOoxjpGIJsFqIYFyGZg5LBhZOIw5QCygbiPgZHTRsWBk/HPfwZRiJ0cNv9B+lgg5oHYTFA2gwDQDCibH2ge' +
+    'G0wcyOZAYh9AcsshKBvoBtMOJPYEKPs/P4fpDFaEXR3sCHYXlM1wgMN0FpLeBWA2i42GcovJ2X4GHpCrmRg4bQTsNU2BcdCrzcCh' +
+    'CqTXAs02ZGDhUAW5mX8CMOiAAACZwEbs', 'base64');
 }
 
 function parseOptions(args) {
