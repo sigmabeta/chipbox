@@ -217,7 +217,9 @@ saved snapshot, and reloading a tab restores that snapshot.
   skip it. A terminal init failure exits the loop after
   emitting `SpeakerEvent.Error`. `teardown()` flushes the FIFO but keeps the
   node and context alive, so a play after end-of-setlist/stop is not mute; a
-  failed init is reset on stop so the next gesture can rebuild it. `pagehide` closes the
+  failed init is reset on stop so the next gesture can rebuild it. A pause abandons
+  an attempt that is still running, so it can't resume the context or report an error
+  meanwhile, and the next play starts another. `pagehide` closes the
   context; the play after the page is restored makes a new one, and abandons an attempt
   still running for the old one.
 - A worklet/node/context failure and a stalled or suspended context are visible:

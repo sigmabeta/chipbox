@@ -304,6 +304,9 @@ class WebAudioSpeaker(
     }
 
     override fun onPaused() {
+        // An attempt to start would resume the context during the pause, or run out of time on one that can't
+        // run yet, and report that. The next play makes another.
+        abandonStart()
         // AudioContext.currentTime freezes under suspend(), so the position reference stays
         // valid across pause without any tracking on our end.
         // One that the browser suspended is told too: it may have been asked to resume, and would play on
@@ -325,8 +328,12 @@ class WebAudioSpeaker(
         currentInputRate = 0
         updateResamplerDebug(null)
 
-        // A stop while init was in flight or failed abandons that attempt; the next play gets a
-        // fresh two-attempt budget. A ready sink keeps its state so playback is instantly usable.
+        abandonStart()
+    }
+
+    /** Drop an attempt to start that is in flight or has failed; the next play gets a fresh two-attempt
+     *  budget. A ready sink keeps its state so playback is instantly usable. */
+    private fun abandonStart() {
         val current = initState.value
         if (current.phase == AudioInitPhase.PREPARING || current.phase == AudioInitPhase.FAILED) {
             initJob?.cancel()

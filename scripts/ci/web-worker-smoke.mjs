@@ -36,6 +36,7 @@
 //   interrupted   the state a phone call gives a context in Safari: a short one is waited out, and
 //                 after a long one, also in the last second of the queue, play goes on from there
 //   pause, play   suspend() still under way when play comes, with the state still reading "running"
+//   start-up      a pause while the worklet loads, with and without an interruption
 //   page restored `pagehide` closes the context: during the wait for the worklet, with a play that
 //                 replaces it, and in the last second of the queue
 //
@@ -850,6 +851,21 @@ const CONTEXT_CHECKS = [
     },
   },
   {
+    name: 'a pause during start-up keeps the context silent, and play starts it',
+    moduleDelaysMs: [3000],
+    run: (page) => pauseDuringStart(page, 5000),
+  },
+  {
+    name: 'a pause during start-up outlasts an interruption, and play starts it',
+    moduleDelaysMs: [3000],
+    run: async (page) => {
+      await page.must('the context is made', () => page.evaluate('__smokeContexts.contexts.length > 0'), 5000);
+      await page.context('interrupt()');
+      // Longer than both attempts to start take.
+      return pauseDuringStart(page, 9000);
+    },
+  },
+  {
     name: 'a play that replaces a closed context gets its own time to start',
     // The first context never starts. The second one does 6.8 s after it is made, on its second attempt,
     // which is past the 12 s the first wait began with.
@@ -880,6 +896,28 @@ const CONTEXT_CHECKS = [
     },
   },
 ];
+
+/** Pauses while the worklet is still loading, for [pauseMs], ends any interruption, then plays. */
+async function pauseDuringStart(page, pauseMs) {
+  const shown = () => page.evaluate('navigator.mediaSession.playbackState');
+  await page.must('it starts', async () => await shown() === 'playing', 5000);
+  await page.press('pause');
+  await page.must('it pauses', async () => await shown() === 'paused', 3000);
+  await sleep(pauseMs);
+  const paused = await shown();
+  const problems = page.problems();
+  await page.context('endInterruption()');
+  await sleep(500);
+  const isAudible = await page.context('isAudible');
+  await page.press('play');
+  const plays = await page.until(async () => await page.position() >= 1, 8000);
+  let wrong = false;
+  if (paused !== 'paused' || problems.length) wrong = 'the pause ended in an error';
+  else if (isAudible) wrong = 'the context ran during the pause';
+  else if (!plays) wrong = 'play did not start it';
+  const saw = `${paused}, context ${isAudible ? 'running' : 'silent'}; position ${await page.position()} s; ${problems.join('; ')}`;
+  return { saw, wrong };
+}
 
 /** Interrupts it for longer than the app waits, then plays. That must go on from [minPosition] s or later. */
 async function interruptAndPlay(page, minPosition) {
