@@ -10,8 +10,8 @@ import kotlinx.coroutines.flow.distinctUntilChangedBy
 import kotlinx.coroutines.flow.flatMapLatest
 import net.sigmabeta.chipbox.common.ui.components.api.NowPlayingHomeCardListModel
 import net.sigmabeta.chipbox.features.home.HomeAction
-import net.sigmabeta.chipbox.features.home.module.HomeModule
-import net.sigmabeta.chipbox.features.home.module.HomeModuleSection
+import net.sigmabeta.sage.home.HomeModule
+import net.sigmabeta.sage.home.HomeModuleSection
 import net.sigmabeta.chipbox.models.Track
 import net.sigmabeta.chipbox.player.director.ChipboxPlaybackState
 import net.sigmabeta.chipbox.player.director.Director
@@ -28,9 +28,8 @@ import net.sigmabeta.sage.ui.StringProvider
  * metadata to show — so the row only takes up screen space when there's a track to surface.
  * A stopped/idle track still has a title/artist, so playback state no longer gates the row.
  *
- * The section's `items` always has exactly one element, which means
- * [net.sigmabeta.chipbox.features.home.HomeState] renders it full-width (per the single-item
- * special case) rather than as a one-card horizontal scroller.
+ * The section's `items` always has exactly one element, which the shared home-module contract
+ * renders full-width (its single-item default) rather than as a one-card horizontal scroller.
  *
  * The playback state ticks once per audio buffer, about 20 times a second. Only the card's progress
  * bar needs every tick, so the module takes them only while the card is on screen, which it learns

@@ -4,7 +4,7 @@ import dev.zacsweers.metro.Binds
 import dev.zacsweers.metro.ContributesTo
 import dev.zacsweers.metro.IntoSet
 import dev.zacsweers.metro.Multibinds
-import net.sigmabeta.chipbox.features.home.module.HomeModule
+import net.sigmabeta.sage.home.HomeModule
 import net.sigmabeta.chipbox.features.home.modules.GameOfTheDayHomeModule
 import net.sigmabeta.chipbox.features.home.modules.MostPlayedArtistsHomeModule
 import net.sigmabeta.chipbox.features.home.modules.MostPlayedGamesHomeModule
