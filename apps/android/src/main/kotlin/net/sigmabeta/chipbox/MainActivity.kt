@@ -143,8 +143,17 @@ class MainActivity : ComponentActivity() {
         val token = SessionToken(this, ComponentName(this, ChipboxPlaybackService::class.java))
         val future = MediaController.Builder(this, token).buildAsync()
         controllerFuture = future
+        val hatchet = (application as ChipboxApplication).appGraph.hatchet
         future.addListener(
-            { controller = future.get() },
+            {
+                deliverController(
+                    future = future,
+                    onConnected = { controller = it },
+                    onFailure = { error ->
+                        hatchet.e("MediaController connection failed: ${error.stackTraceToString()}")
+                    },
+                )
+            },
             MoreExecutors.directExecutor(),
         )
     }
