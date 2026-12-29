@@ -342,9 +342,9 @@ static EMU_INLINE void EMU_CALL update_usage(void *state) {
 **
 ** So the environment is read once per process, by r3000_init, and the loop
 ** tests only the cached `pctrace_on` flag, calling into a cold logger: an
-** untraced run pays a predictable
-** not-taken branch (plus one flag load) per instruction instead of the operand
-** reload, range comparison and second branch it used to pay. Keeping the flag
+** untraced run pays a predictable not-taken branch (plus one flag load) per
+** instruction instead of the operand reload, range comparison and second
+** branch it used to pay. Keeping the flag
 ** in a callee-saved register was measured *slower* -- the extra live register
 ** costs more than the load it saves -- so it is read from memory.
 **

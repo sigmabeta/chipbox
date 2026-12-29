@@ -43,8 +43,9 @@ static PSX_STATE *ps2_state(void *iop) { return (PSX_STATE *) iop_get_hle_ps2_st
 
 // Debug-log switches (HLE_IOP, HLE_DMA, HLE_RPC, IOPHIST, RCLOG, CIRLOG,
 // IRQLOG): resolved once per process by hle_ps2_init, so that renders on
-// several threads only read them. Several of these gates are on the per-sample / per-register PS2 path, where an environ
-// scan per call was measurable render time.
+// several threads only read them. Several of these gates are on the
+// per-sample / per-register PS2 path, where an environ scan per call was
+// measurable render time.
 static int env_hle_iop = CHIPBOX_ENV_UNREAD;
 static int env_hle_dma = CHIPBOX_ENV_UNREAD;
 static int env_hle_rpc = CHIPBOX_ENV_UNREAD;
