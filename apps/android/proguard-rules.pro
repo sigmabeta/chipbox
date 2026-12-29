@@ -19,7 +19,7 @@
 # field of an error Event and the `tag` of a crash report's recent_errors, so a minified name like
 # `gf4` turns both into gibberish. A tag is still only as good as the stack: a method R8 inlines
 # into another class logs with that class's name. Overlaps the narrower `-keepnames` rules further
-# down; they stay for their own reasons. scripts/ci/check-r8-keepnames.sh gates the release mapping
+# down; they stay for their own reasons. SAGE's scripts/check-r8-keepnames.sh gates the release mapping
 # on this rule still holding.
 -keepnames class net.sigmabeta.**
 
