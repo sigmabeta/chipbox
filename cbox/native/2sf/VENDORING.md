@@ -40,9 +40,18 @@ arm64 wins).
   signature. The vendored `barray.c`/`barray.h` files are kept (other vendored
   cores use their own copy) but `barray.c` is **not in the 2SF build** — do not
   re-add it to `CMakeLists.txt`.
+- **One state per instance** (`vio2sf.{c,h}`): the core and the loader state live in
+  an `xsf_state` that every function takes, not in globals, so several can exist.
+- **Shared tables built once** (`SPU.cpp`, `SPU.hpp`): the ADPCM tables
+  (`precalcdifftbl`, `precalcindextbl`) and the resampler's are built by the first
+  `SPU_Init` only. Upstream rebuilds the ADPCM tables on every init, passing through
+  wrong values, and builds the resampler's at the first key-on, inside a render; either
+  would disturb another core that is playing. The window is microseconds long, so
+  `TwosfInstancesTest` in `:testing:abrender` doesn't catch a rebuild; it does catch
+  missing resampler tables, which only the PSG channels read.
 - **Per-track ownership** (`vio2sf.c`): `xsf_start` releases the previous core
-  and loader buffers at entry; `xsf_term` frees the `NDS_state` core, the
-  SAVE-section buffer (`state.state`), and the ROM exactly once; both
+  and loader buffers at entry; `xsf_destroy` frees the `NDS_state` core, the
+  SAVE-section buffer (`loader.state`), and the ROM exactly once; both
   `xsf_start` error paths release the calloc'd core; `xsf_gen` returns 0 when
   there is no core; `load_twosf_map` clears its slot before freeing on `realloc`
   failure. The SAVE buffer is freed right after `state_loadstate` restores it.
@@ -67,6 +76,12 @@ arm64 wins).
   instead of emitting interposable PLT calls at the per-sample mixing sites.
 - **clang-format** applied to the whole tree (`Core/.clang-format`). This is why
   a raw `diff` looks large; the substantive content matches upstream.
+
+### Shared data
+
+The tables above, and the CPU feature flag set with the resampler's, are the only
+writable statics that are used. The `*_ctrl_iface` globals in `state.c` exist only for
+`GDB_STUB`, which isn't defined.
 
 ### Upstream-only change we deliberately skipped
 

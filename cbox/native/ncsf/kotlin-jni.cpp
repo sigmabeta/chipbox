@@ -1,22 +1,26 @@
 #include <jni.h>
 #include "ncsf.h"
 
-// generateBufferInternal / teardownInternal / getLastError /
-// getSampleRateInternal come from the shared bridge.
+// The create, destroy, render, last-error and sample-rate entry points come from the shared bridge.
 #define CHIPBOX_JNI_CLASS Java_net_sigmabeta_chipbox_player_emulators_ncsf_NcsfEmulator_
-#include <chipbox_jni_bridge.h>
+#define CHIPBOX_INSTANCE_CLASS NcsfInstance
+#include <chipbox_instance_jni.h>
 
 extern "C" {
 
-JNIEXPORT void JNICALL
-Java_net_sigmabeta_chipbox_player_emulators_ncsf_NcsfEmulator_loadTrackInternal(
+JNIEXPORT void JNICALL CHIPBOX_JNI_FN(loadInstance)(
         JNIEnv *env,
-        jobject thiz,
+        jobject,
+        jlong handle,
         jstring java_filename
 ) {
-    const char *filename_c_str = env->GetStringUTFChars(java_filename, nullptr);
-    loadFile(filename_c_str);
-    env->ReleaseStringUTFChars(java_filename, filename_c_str);
+    const char *filename = env->GetStringUTFChars(java_filename, nullptr);
+    if (filename == nullptr) {
+        return; // The JVM has an OutOfMemoryError pending.
+    }
+    NcsfInstance *instance = chipboxInstance<NcsfInstance>(handle);
+    instance->guard([&] { instance->loadFile(filename); });
+    env->ReleaseStringUTFChars(java_filename, filename);
 }
 
 }

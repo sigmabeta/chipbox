@@ -24,14 +24,14 @@ object EmulatorModule {
     @SingleIn(AppScope::class)
     fun provideEmulatorProvider(): EmulatorProvider = EmulatorProvider(
         listOf(
-            TwosfEmulator,
+            TwosfEmulator(),
             GbaEmulator(),
             GmeEmulator(),
-            NcsfEmulator,
+            NcsfEmulator(),
             PsfEmulator,
-            SsfEmulator,
+            SsfEmulator(),
             VgmEmulator(),
-            UsfEmulator,
+            UsfEmulator(),
             // Last among real emulators: a broad catch-all, so dedicated chiptune emulators
             // win any extension they share with vgmstream.
             VgmstreamEmulator(),

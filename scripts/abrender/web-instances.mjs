@@ -18,6 +18,7 @@ import { createRequire } from 'node:module';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { deflateSync } from 'node:zlib';
+import { dsf, ncsf, ssf, twosf, usf } from './psf-songs.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const BUFFER_SIZES = [4096, 1021, 2055, 333, 3001];
@@ -36,6 +37,10 @@ const CORES = {
     module: 'chipbox_gba',
     songs: [fileSong('gba', '/slow.gsf', gsf(1)), fileSong('gba', '/fast.gsf', gsf(7))],
   },
+  ncsf: psfCore('ncsf', { sampled: ncsf(true, 6), chip: ncsf(false, 5) }),
+  ssf: psfCore('ssf', { ssf: ssf(3), dsf: dsf(11) }),
+  usf: psfCore('usf', { dark: usf(3), bright: usf(7) }),
+  twosf: psfCore('twosf', { slow: twosf(3), fast: twosf(11) }),
 };
 
 const options = parseOptions(process.argv.slice(2));
@@ -190,6 +195,14 @@ function fileSong(core, path, bytes, ...loadArgs) {
       module._free(ptr);
       return result;
     },
+  };
+}
+
+/** A core that loads PSF files by path, with its songs by name. */
+function psfCore(core, songs) {
+  return {
+    module: `chipbox_${core}`,
+    songs: Object.entries(songs).map(([name, bytes]) => fileSong(core, `/${name}.${core}`, bytes)),
   };
 }
 

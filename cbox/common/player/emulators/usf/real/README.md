@@ -3,7 +3,7 @@
 > The `Emulator` backend for USF — Nintendo 64 sound-program dumps.
 
 The `:real` module: a JNI wrapper that plays the USF family (`.usf`, `.miniusf`)
-by driving a native Nintendo 64 sound emulator. It's a thin `Emulator` subclass;
+by driving a native Nintendo 64 sound emulator. It's a thin `NativeEmulator` subclass;
 the audio comes from the native core packaged by the matching `:native`
 companion.
 
@@ -11,7 +11,7 @@ companion.
 
 | File | What it is |
 | --- | --- |
-| `UsfEmulator.kt` | `object UsfEmulator : Emulator()`. Loads `libusf` via `System.loadLibrary("usf")`; declares extensions `usf` / `miniusf`. `loadTrackInternal` logs then delegates to `external loadTrackInternalNative(path)`; generate/teardown/error/sample-rate are `external` JNI calls. |
+| `UsfEmulator.kt` | `class UsfEmulator : NativeEmulator()`: each object is its own native instance, and any number may run at once. Loads `libusf` via `System.loadLibrary("usf")`; declares extensions `usf` / `miniusf`; the create/destroy/load/render/error/sample-rate functions are `external`, and `NativeEmulator` owns the handle they take. |
 
 ## Why depend on this module
 
@@ -24,9 +24,11 @@ host-builds the same native tree. Depend on `:api` for the `Emulator` type.
 ## Using it
 
 ```kotlin
-UsfEmulator.loadNativeLib()        // System.loadLibrary("usf")
-UsfEmulator.loadTrack(track)       // track.path ends in .usf / .miniusf
-val frames = UsfEmulator.generateBuffer(buffer)
+val emulator = UsfEmulator()
+emulator.loadNativeLib()        // System.loadLibrary("usf")
+emulator.loadTrack(track)       // track.path ends in .usf / .miniusf
+val frames = emulator.generateBuffer(buffer)
+emulator.teardown()             // frees the native instance
 ```
 
 ## Module facts

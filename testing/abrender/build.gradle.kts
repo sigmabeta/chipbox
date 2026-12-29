@@ -104,7 +104,10 @@ dependencies {
     // directly (the core only exposes them at runtime).
     testImplementation(projects.cbox.common.player.emulators.gba.real)
     testImplementation(projects.cbox.common.player.emulators.gme.real)
+    testImplementation(projects.cbox.common.player.emulators.ncsf.real)
     testImplementation(projects.cbox.common.player.emulators.ssf.real)
+    testImplementation(projects.cbox.common.player.emulators.usf.real)
+    testImplementation(projects.cbox.common.player.emulators.twosf.real)
     testImplementation(projects.cbox.common.player.emulators.psf.real)
     testImplementation(projects.cbox.common.player.emulators.vgm.real)
     testImplementation(projects.cbox.common.player.emulators.vgmstream.real)

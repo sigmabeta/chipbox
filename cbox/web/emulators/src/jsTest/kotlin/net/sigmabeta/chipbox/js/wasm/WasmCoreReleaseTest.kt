@@ -186,17 +186,19 @@ class WasmCoreReleaseTest {
             m._chipbox_vgm_last_error = { _: Int -> 0 }
             m._chipbox_vgm_destroy = { _: Int -> teardownCalls += 1 }
 
-            m._chipbox_ssf_load_file = { _: Int -> 0 }
-            m._chipbox_ssf_play = { _: Int, frames: Int -> frames }
-            m._chipbox_ssf_sample_rate = { SAMPLE_RATE }
-            m._chipbox_ssf_last_error = { 0 }
-            m._chipbox_ssf_teardown = { teardownCalls += 1 }
+            m._chipbox_ssf_create = { 1 }
+            m._chipbox_ssf_load_file = { _: Int, _: Int -> 0 }
+            m._chipbox_ssf_play = { _: Int, _: Int, frames: Int -> frames }
+            m._chipbox_ssf_sample_rate = { _: Int -> SAMPLE_RATE }
+            m._chipbox_ssf_last_error = { _: Int -> 0 }
+            m._chipbox_ssf_destroy = { _: Int -> teardownCalls += 1 }
 
-            m._chipbox_usf_load_file = { _: Int -> 0 }
-            m._chipbox_usf_play = { _: Int, frames: Int -> frames }
-            m._chipbox_usf_sample_rate = { SAMPLE_RATE }
-            m._chipbox_usf_last_error = { 0 }
-            m._chipbox_usf_teardown = { teardownCalls += 1 }
+            m._chipbox_usf_create = { 1 }
+            m._chipbox_usf_load_file = { _: Int, _: Int -> 0 }
+            m._chipbox_usf_play = { _: Int, _: Int, frames: Int -> frames }
+            m._chipbox_usf_sample_rate = { _: Int -> SAMPLE_RATE }
+            m._chipbox_usf_last_error = { _: Int -> 0 }
+            m._chipbox_usf_destroy = { _: Int -> teardownCalls += 1 }
 
             m._chipbox_psf_load_file = { _: Int -> 0 }
             m._chipbox_psf_play = { _: Int, frames: Int -> frames }
@@ -204,17 +206,19 @@ class WasmCoreReleaseTest {
             m._chipbox_psf_last_error = { 0 }
             m._chipbox_psf_teardown = { teardownCalls += 1 }
 
-            m._chipbox_ncsf_load_file = { _: Int -> 0 }
-            m._chipbox_ncsf_play = { _: Int, frames: Int -> frames }
-            m._chipbox_ncsf_sample_rate = { SAMPLE_RATE }
-            m._chipbox_ncsf_last_error = { 0 }
-            m._chipbox_ncsf_teardown = { teardownCalls += 1 }
+            m._chipbox_ncsf_create = { 1 }
+            m._chipbox_ncsf_load_file = { _: Int, _: Int -> 0 }
+            m._chipbox_ncsf_play = { _: Int, _: Int, frames: Int -> frames }
+            m._chipbox_ncsf_sample_rate = { _: Int -> SAMPLE_RATE }
+            m._chipbox_ncsf_last_error = { _: Int -> 0 }
+            m._chipbox_ncsf_destroy = { _: Int -> teardownCalls += 1 }
 
-            m._chipbox_twosf_load_file = { _: Int -> 0 }
-            m._chipbox_twosf_play = { _: Int, frames: Int -> frames }
-            m._chipbox_twosf_sample_rate = { SAMPLE_RATE }
-            m._chipbox_twosf_last_error = { 0 }
-            m._chipbox_twosf_teardown = { teardownCalls += 1 }
+            m._chipbox_twosf_create = { 1 }
+            m._chipbox_twosf_load_file = { _: Int, _: Int -> 0 }
+            m._chipbox_twosf_play = { _: Int, _: Int, frames: Int -> frames }
+            m._chipbox_twosf_sample_rate = { _: Int -> SAMPLE_RATE }
+            m._chipbox_twosf_last_error = { _: Int -> 0 }
+            m._chipbox_twosf_destroy = { _: Int -> teardownCalls += 1 }
 
             m._chipbox_vgmstream_create = { 1 }
             m._chipbox_vgmstream_load_file = { _: Int, _: Int, _: Int -> 0 }

@@ -1,4 +1,4 @@
-// WASM-target wrapper for the USF (Nintendo 64) emulator. The Emscripten.Makefile in this
+// WASM-target exports for the USF (Nintendo 64) emulator. The Emscripten.Makefile in this
 // directory has long built lazyusf2 for the web (chip-player-js still uses it), and the
 // CMakeLists.txt is already configured for the same cached-interpreter source list — only the
 // JNI surface (`kotlin-jni.cpp`) is Android-specific.
@@ -9,35 +9,22 @@
 //
 // psflib's chain-file loader (the `_lib.usf` siblings) `fopen`s into Emscripten's MEMFS — the
 // Kotlin layer (`WasmUsfEmulator`) mirrors the staged track dir into MEMFS before calling
-// `chipbox_usf_load_file`.
+// `chipbox_usf_load_file`. The other exports come
+// from the shared bridge.
 
-#include <emscripten.h>
+#include <chipbox_instance_web.h>
+
 #include "Usf.h"
+
+CHIPBOX_WEB_INSTANCE(usf, UsfInstance)
 
 extern "C" {
 
+// Returns 0 on success.
 EMSCRIPTEN_KEEPALIVE
-int chipbox_usf_load_file(const char* path) {
-    loadFile(path);
-    const char* err = get_last_error();
-    return err ? 1 : 0;
+int chipbox_usf_load_file(ChipboxEmulator* instance, const char* path) {
+    instance->guard([&] { static_cast<UsfInstance*>(instance)->loadFile(path); });
+    return instance->error() ? 1 : 0;
 }
-
-EMSCRIPTEN_KEEPALIVE
-int chipbox_usf_play(int16_t* target, int frames) {
-    return generateBuffer(target, frames);
-}
-
-EMSCRIPTEN_KEEPALIVE
-int chipbox_usf_sample_rate() { return get_sample_rate(); }
-
-EMSCRIPTEN_KEEPALIVE
-const char* chipbox_usf_last_error() {
-    const char* err = get_last_error();
-    return err ? err : "";
-}
-
-EMSCRIPTEN_KEEPALIVE
-void chipbox_usf_teardown() { teardown(); }
 
 }  // extern "C"

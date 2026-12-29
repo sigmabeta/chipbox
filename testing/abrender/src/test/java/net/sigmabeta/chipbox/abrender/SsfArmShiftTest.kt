@@ -26,7 +26,7 @@ import org.junit.Test
 class SsfArmShiftTest {
     @Before
     fun setUp() {
-        SsfEmulator.loadNativeLib()
+        SsfEmulator().loadNativeLib()
     }
 
     @Test

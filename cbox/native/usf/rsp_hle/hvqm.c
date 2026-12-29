@@ -70,8 +70,6 @@ struct RGBA {
     uint8_t a;
 };
 
-static struct HVQM2Arg arg;
-
 static const int16_t constant[5][16] = {
 {0x0006,0x0008,0x0008,0x0006,0x0008,0x000A,0x000A,0x0008,0x0008,0x000A,0x000A,0x0008,0x0006,0x0008,0x0008,0x0006},
 {0x0002,0x0000,0xFFFF,0xFFFF,0x0002,0x0000,0xFFFF,0xFFFF,0x0002,0x0000,0xFFFF,0xFFFF,0x0002,0x0000,0xFFFF,0xFFFF},
@@ -80,13 +78,13 @@ static const int16_t constant[5][16] = {
 {0xFFFF,0xFFFF,0xFFFF,0xFFFF,0xFFFF,0xFFFF,0xFFFF,0xFFFF,0x0000,0x0000,0x0000,0x0000,0x0002,0x0002,0x0002,0x0002}
 };
 
-static int process_info(struct hle_t* hle, uint8_t* base, int16_t* out)
+static int process_info(struct hle_t* hle, struct HVQM2Arg* arg, uint8_t* base, int16_t* out)
 {
     struct HVQM2Block block;
     uint8_t nbase = *base;
 
-    dram_load_u8(hle, (uint8_t*)&block, arg.info, sizeof(struct HVQM2Block));
-    arg.info += 8;
+    dram_load_u8(hle, (uint8_t*)&block, arg->info, sizeof(struct HVQM2Block));
+    arg->info += 8;
 
     *base = block.nbase & 0x7;
 
@@ -112,8 +110,8 @@ static int process_info(struct hle_t* hle, uint8_t* base, int16_t* out)
         //LABEL7
         for (int i = 0; i < 16; i++)
         {
-            out[i] = *dram_u8(hle, arg.info);
-            arg.info++;
+            out[i] = *dram_u8(hle, arg->info);
+            arg->info++;
         }
     }
     else if (*base == 0)
@@ -121,8 +119,8 @@ static int process_info(struct hle_t* hle, uint8_t* base, int16_t* out)
         //LABEL6
         for (int i = 0; i < 16; i++)
         {
-            out[i] = *(int8_t*)dram_u8(hle, arg.info) + block.dc;
-            arg.info++;
+            out[i] = *(int8_t*)dram_u8(hle, arg->info) + block.dc;
+            arg->info++;
         }
     }
     else
@@ -135,19 +133,19 @@ static int process_info(struct hle_t* hle, uint8_t* base, int16_t* out)
 
         for (; *base != 0; (*base)--)
         {
-            basis.sx = *dram_u8(hle, arg.info);
-            arg.info++;
-            basis.sy = *dram_u8(hle, arg.info);
-            arg.info++;
-            basis.scale = *dram_u16(hle, arg.info);
-            arg.info += 2;
-            basis.offset = *dram_u16(hle, arg.info);
-            arg.info += 2;
-            basis.lineskip = *dram_u16(hle, arg.info);
-            arg.info += 2;
+            basis.sx = *dram_u8(hle, arg->info);
+            arg->info++;
+            basis.sy = *dram_u8(hle, arg->info);
+            arg->info++;
+            basis.scale = *dram_u16(hle, arg->info);
+            arg->info += 2;
+            basis.offset = *dram_u16(hle, arg->info);
+            arg->info += 2;
+            basis.lineskip = *dram_u16(hle, arg->info);
+            arg->info += 2;
 
             int16_t vec[16];
-            uint32_t addr = arg.nest + basis.offset;
+            uint32_t addr = arg->nest + basis.offset;
             int shift = (basis.sx != 0) ? 1 : 0;
 
             //LABEL9
@@ -235,6 +233,7 @@ static void hvqm2_decode(struct hle_t* hle, int is32)
     assert((*dmem_u32(hle, TASK_FLAGS) & 0x1) == 0);
 
     /* Fill HVQM2Arg struct */
+    struct HVQM2Arg arg;
     arg.info = *dram_u32(hle, data_ptr);
     data_ptr += 4;
     arg.buf = *dram_u32(hle, data_ptr);
@@ -293,22 +292,22 @@ static void hvqm2_decode(struct hle_t* hle, int is32)
 
             if (arg.chroma_step_v == 2)
             {
-                if (process_info(hle, &base, pY1) == 0)
+                if (process_info(hle, &arg, &base, pY1) == 0)
                     continue;
-                if (process_info(hle, &base, pY2) == 0)
+                if (process_info(hle, &arg, &base, pY2) == 0)
                     continue;
 
                 pY1 = &Y1[16];
                 pY2 = &Y2[16];
             }
 
-            if (process_info(hle, &base, pY1) == 0)
+            if (process_info(hle, &arg, &base, pY1) == 0)
                 continue;
-            if (process_info(hle, &base, pY2) == 0)
+            if (process_info(hle, &arg, &base, pY2) == 0)
                 continue;
-            if (process_info(hle, &base, Cr) == 0)
+            if (process_info(hle, &arg, &base, Cr) == 0)
                 continue;
-            if (process_info(hle, &base, Cb) == 0)
+            if (process_info(hle, &arg, &base, Cb) == 0)
                 continue;
 
             pY1 = Y1;

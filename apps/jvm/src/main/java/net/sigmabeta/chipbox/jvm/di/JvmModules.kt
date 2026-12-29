@@ -302,11 +302,11 @@ object JvmEmulatorsModule {
         listOf<Emulator>(
             GbaEmulator(),
             GmeEmulator(),
-            NcsfEmulator,
+            NcsfEmulator(),
             PsfEmulator,
-            SsfEmulator,
-            TwosfEmulator,
-            UsfEmulator,
+            SsfEmulator(),
+            TwosfEmulator(),
+            UsfEmulator(),
             VgmEmulator(),
             // Last: broad catch-all, so dedicated chiptune emulators win shared extensions.
             VgmstreamEmulator(),

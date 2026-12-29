@@ -165,7 +165,7 @@ doesn't cut it short, and whoever comes next still waits for it.
 `Emulator` (abstract) defines `loadNativeLib`, `loadTrackInternal(path)`,
 `generateBufferInternal(buffer, frames): Int`, `teardownInternal`,
 `getSampleRateInternal`, `getLastError`, plus a `supportedFileExtensions` list.
-A backend that extends `NativeEmulator` (JVM/Android; so far GME, VGM, vgmstream and GBA) is a class over
+A backend that extends `NativeEmulator` (JVM/Android; so far every core but PSF) is a class over
 a handle to its own native instance, so any number can run at once; the browser's
 twin is `WasmInstance`. The rest are `object`s over global C state. Playback uses
 one emulator per backend, on one thread, either way.

@@ -4,14 +4,14 @@
 
 The `:real` module: a JNI wrapper that plays the SSF/DSF families (`.ssf`,
 `.minissf`, `.dsf`, `.minidsf`) by driving a native Sega Saturn / Dreamcast sound
-emulator. It's a thin `Emulator` subclass; the audio comes from the native core
+emulator. It's a thin `NativeEmulator` subclass; the audio comes from the native core
 packaged by the matching `:native` companion.
 
 ## Contents
 
 | File | What it is |
 | --- | --- |
-| `SsfEmulator.kt` | `object SsfEmulator : Emulator()`. Loads `libssf` via `System.loadLibrary("ssf")`; declares extensions `ssf` / `minissf` / `dsf` / `minidsf`; the load/generate/teardown/error/sample-rate methods are `external` JNI calls. |
+| `SsfEmulator.kt` | `class SsfEmulator : NativeEmulator()`: each object is its own native instance, and any number may run at once. Loads `libssf` via `System.loadLibrary("ssf")`; declares extensions `ssf` / `minissf` / `dsf` / `minidsf`; the create/destroy/load/render/error/sample-rate functions are `external`, and `NativeEmulator` owns the handle they take. |
 
 ## Why depend on this module
 
@@ -24,9 +24,11 @@ host-builds the same native tree. Depend on `:api` for the `Emulator` type.
 ## Using it
 
 ```kotlin
-SsfEmulator.loadNativeLib()        // System.loadLibrary("ssf")
-SsfEmulator.loadTrack(track)       // track.path ends in .ssf / .minissf / .dsf / .minidsf
-val frames = SsfEmulator.generateBuffer(buffer)
+val emulator = SsfEmulator()
+emulator.loadNativeLib()        // System.loadLibrary("ssf")
+emulator.loadTrack(track)       // track.path ends in .ssf / .minissf / .dsf / .minidsf
+val frames = emulator.generateBuffer(buffer)
+emulator.teardown()             // frees the native instance
 ```
 
 ## Module facts

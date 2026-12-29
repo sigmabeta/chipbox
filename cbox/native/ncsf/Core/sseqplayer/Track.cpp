@@ -415,15 +415,8 @@ static auto varFuncShift = [](int16_t var, int16_t value) -> int16_t
 	else
 		return var << value;
 };
-static auto varFuncRand = [](int16_t, int16_t value) -> int16_t
-{
-	if (value < 0)
-		return -(std::rand() % (-value + 1));
-	else
-		return std::rand() % (value + 1);
-};
 
-static inline std::function<int16_t (int16_t, int16_t)> VarFunc(int cmd)
+static inline std::function<int16_t (int16_t, int16_t)> VarFunc(int cmd, Player &ply)
 {
 	switch (cmd)
 	{
@@ -440,7 +433,13 @@ static inline std::function<int16_t (int16_t, int16_t)> VarFunc(int cmd)
 		case SSEQ_CMD_SHIFTVAR:
 			return varFuncShift;
 		case SSEQ_CMD_RANDVAR:
-			return varFuncRand;
+			return [&ply](int16_t, int16_t value) -> int16_t
+			{
+				if (value < 0)
+					return -(ply.Random() % (-value + 1));
+				else
+					return ply.Random() % (value + 1);
+			};
 		default:
 			return nullptr;
 	}
@@ -731,7 +730,7 @@ void Track::Run()
 						this->overriding.extraValue = read8(pData);
 					int16_t minVal = read16(pData);
 					int16_t maxVal = read16(pData);
-					this->overriding.value = (std::rand() % (maxVal - minVal + 1)) + minVal;
+					this->overriding.value = (this->ply->Random() % (maxVal - minVal + 1)) + minVal;
 					break;
 				}
 
@@ -759,7 +758,7 @@ void Track::Run()
 					value = this->overriding.val(pData, read16);
 					if (cmd == SSEQ_CMD_DIVVAR && !value) // Division by 0, skip it to prevent crashing
 					break;
-					this->ply->variables[varNo] = VarFunc(cmd)(this->ply->variables[varNo], value);
+					this->ply->variables[varNo] = VarFunc(cmd, *this->ply)(this->ply->variables[varNo], value);
 					break;
 				}
 
