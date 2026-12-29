@@ -51,7 +51,11 @@
 //   CHROME_BIN=/path/to/chrome node scripts/ci/web-worker-smoke.mjs \
 //     --dist apps/server/build/install/chipbox-server (--file <track.spc|.nsf|...> | --tone | --contexts) \
 //     [--sibling <lib file>]... [--core gme] [--track 0] [--frames 88200] [--timeout-ms 90000] \
-//     [--play-timeout-ms 120000]
+//     [--play-timeout-ms 120000] [--total-timeout-ms 600000]
+//
+// A browser that hangs fails the run, with a message naming the step: every DevTools call has to be
+// answered within PAGE_ANSWER_MS (the worker probe within PROBE_ANSWER_MS), and the whole run has to end
+// within --total-timeout-ms.
 //
 // Zero npm dependencies: Node's own fetch and WebSocket drive the Chrome DevTools Protocol. The
 // server and Chrome run in their own process groups and are killed on every exit path; the
@@ -80,6 +84,7 @@ const TONE_AMPLITUDE = 8000;
 const CONTEXTS_TONE_SECONDS = 10;
 const LAST_SECOND_LEFT = 0.7;
 const PAGE_ANSWER_MS = 20000;
+const PROBE_ANSWER_MS = 200000; // Longer than all the waits in pageProbe, which say more when they run out.
 const AUDIO_MIN_FRAMES = 22050; // ~0.5 s at the AudioContext rate: enough to tell the tones apart.
 const AUDIO_CAPTURE_FRAMES = 96000; // Bounded tap (2 s at 48 kHz), from the first sound on.
 const AUDIBLE_SAMPLE = 0.005;
@@ -123,13 +128,13 @@ function usage(message) {
   if (message) console.error(`error: ${message}`);
   console.error('usage: CHROME_BIN=<chrome> web-worker-smoke.mjs --dist <server install dir> ' +
     '(--file <track> | --tone | --contexts) [--sibling <file>]... [--core <name>] [--track N] [--frames N] ' +
-    '[--timeout-ms N] [--play-timeout-ms N]');
+    '[--timeout-ms N] [--play-timeout-ms N] [--total-timeout-ms N]');
   process.exit(2);
 }
 
 function parseArgs(argv) {
-  const options = { track: 0, frames: 88200, timeoutMs: 90000, playTimeoutMs: 120000, siblings: [], tone: false,
-    contexts: false };
+  const options = { track: 0, frames: 88200, timeoutMs: 90000, playTimeoutMs: 120000, totalTimeoutMs: 600000,
+    siblings: [], tone: false, contexts: false };
   for (let i = 0; i < argv.length; i += 1) {
     const flag = argv[i];
     if (flag === '--tone') {
@@ -152,6 +157,7 @@ function parseArgs(argv) {
       case '--frames': options.frames = Number(value); break;
       case '--timeout-ms': options.timeoutMs = Number(value); break;
       case '--play-timeout-ms': options.playTimeoutMs = Number(value); break;
+      case '--total-timeout-ms': options.totalTimeoutMs = Number(value); break;
       default: usage(`unknown flag ${flag}`);
     }
   }
@@ -173,6 +179,24 @@ function parseArgs(argv) {
 }
 
 const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
+
+/** What the run is doing, for the message of a failure that ends it. */
+let step = 'starting';
+
+/** The browser did not answer: unlike an error it answers with, no reason to ask again. */
+class NoAnswer extends Error {}
+
+/** [answer], but one that doesn't come within [limitMs] is an error. */
+const inTime = (answer, what, limitMs = PAGE_ANSWER_MS) => Promise.race([
+  answer,
+  sleep(limitMs).then(() => { throw new NoAnswer(`no answer to ${what} within ${limitMs} ms`); }),
+]);
+
+/** For a poll of a page that may not be ready yet: an error it answers with is a no. */
+const noUnlessHung = (error) => {
+  if (error instanceof NoAnswer) throw error;
+  return false;
+};
 
 function freePort() {
   return new Promise((done, fail) => {
@@ -706,12 +730,8 @@ function stubAudioContexts({ stateDelayMs, moduleDelaysMs }) {
 }
 
 /** cdp.send(), but an answer that doesn't come is an error. */
-const askInTime = (cdp, method, params, sessionId) => Promise.race([
-  cdp.send(method, params, sessionId),
-  sleep(PAGE_ANSWER_MS).then(() => {
-    throw new Error(`no answer to ${method} ${(params.expression ?? '').slice(0, 120)}`);
-  }),
-]);
+const askInTime = (cdp, method, params, sessionId, limitMs) => inTime(
+  cdp.send(method, params, sessionId), `${method} ${(params.expression ?? '').slice(0, 120)}`.trim(), limitMs);
 
 /** A new page in [browserContextId] with the stub, playing the tone. Its methods are what the --contexts
  *  checks are made of. */
@@ -792,7 +812,7 @@ async function openContextPage(cdp, browserContextId, origin, timeoutMs, stub) {
 
   await send('Page.navigate', { url: `${origin}/library/tracks` });
   await must('the app mounts', () => evaluate(
-    "document.readyState === 'complete' && !document.getElementById('splash')").catch(() => false), timeoutMs);
+    "document.readyState === 'complete' && !document.getElementById('splash')").catch(noUnlessHung), timeoutMs);
   await sleep(2000);
   for (const type of ['mousePressed', 'mouseReleased']) {
     await send('Input.dispatchMouseEvent', { type, x: FIRST_ROW.x, y: FIRST_ROW.y, button: 'left', clickCount: 1 });
@@ -939,6 +959,7 @@ async function interruptAndPlay(page, minPosition) {
 async function checkContexts(cdp, origin, timeoutMs) {
   let failed = 0;
   for (const check of CONTEXT_CHECKS) {
+    step = `checking "${check.name}"`;
     let result;
     let browserContextId;
     try {
@@ -966,6 +987,11 @@ async function checkContexts(cdp, origin, timeoutMs) {
 
 async function main() {
   const options = parseArgs(process.argv.slice(2));
+  setTimeout(() => {
+    console.error(`\nFAILED while ${step}: the run did not end within ${options.totalTimeoutMs} ms`);
+    cleanup();
+    process.exit(1);
+  }, options.totalTimeoutMs);
   if (options.tone || options.contexts) {
     const toneDir = mkdtempSync(join(tmpdir(), 'chipbox-worker-smoke-tone-'));
     directories.push(toneDir);
@@ -977,14 +1003,17 @@ async function main() {
   const port = await freePort();
   const origin = `http://127.0.0.1:${port}`;
   console.log(`server: ${options.dist} on ${origin}`);
+  step = 'starting the server';
   await startServer(options, port);
 
+  step = 'starting Chrome';
   const browserUrl = await startChrome(options);
   const cdp = new Cdp(browserUrl);
-  await cdp.open();
+  await inTime(cdp.open(), 'the DevTools connection');
   if (options.contexts) return checkContexts(cdp, origin, options.timeoutMs);
-  const { targetId } = await cdp.send('Target.createTarget', { url: 'about:blank' });
-  const { sessionId } = await cdp.send('Target.attachToTarget', { targetId, flatten: true });
+  step = 'opening the page';
+  const { targetId } = await askInTime(cdp, 'Target.createTarget', { url: 'about:blank' });
+  const { sessionId } = await askInTime(cdp, 'Target.attachToTarget', { targetId, flatten: true });
 
   const pageErrors = [];
   const consoleLines = [];
@@ -1002,31 +1031,32 @@ async function main() {
       pageErrors.push(`log: ${message.params.entry.text} ${message.params.entry.url ?? ''}`.trim());
     }
   });
-  await cdp.send('Runtime.enable', {}, sessionId);
-  await cdp.send('Log.enable', {}, sessionId);
-  await cdp.send('Page.enable', {}, sessionId);
-  await cdp.send('Page.addScriptToEvaluateOnNewDocument', { source: `(${tapWorkerChunks.toString()})()` }, sessionId);
+  await askInTime(cdp, 'Runtime.enable', {}, sessionId);
+  await askInTime(cdp, 'Log.enable', {}, sessionId);
+  await askInTime(cdp, 'Page.enable', {}, sessionId);
+  await askInTime(cdp, 'Page.addScriptToEvaluateOnNewDocument', { source: `(${tapWorkerChunks.toString()})()` }, sessionId);
   if (options.tone) {
-    await cdp.send('Page.addScriptToEvaluateOnNewDocument',
+    await askInTime(cdp, 'Page.addScriptToEvaluateOnNewDocument',
       { source: `(${tapAudioOutput.toString()})(${AUDIO_CAPTURE_FRAMES}, ${AUDIBLE_SAMPLE})` }, sessionId);
   }
-  await cdp.send('Emulation.setDeviceMetricsOverride',
+  await askInTime(cdp, 'Emulation.setDeviceMetricsOverride',
     { ...VIEWPORT, deviceScaleFactor: 1, mobile: false }, sessionId);
 
-  const evaluate = async (expression, awaitPromise = false) => {
-    const { result, exceptionDetails } = await cdp.send(
-      'Runtime.evaluate', { expression, awaitPromise, returnByValue: true }, sessionId);
+  const evaluate = async (expression, awaitPromise = false, limitMs = PAGE_ANSWER_MS) => {
+    const { result, exceptionDetails } = await askInTime(
+      cdp, 'Runtime.evaluate', { expression, awaitPromise, returnByValue: true }, sessionId, limitMs);
     if (exceptionDetails) throw new Error(exceptionDetails.exception?.description ?? exceptionDetails.text);
     return result.value;
   };
 
+  step = 'loading the app';
   const navigated = performance.now();
-  await cdp.send('Page.navigate', { url: `${origin}/library/tracks` }, sessionId);
+  await askInTime(cdp, 'Page.navigate', { url: `${origin}/library/tracks` }, sessionId);
   const deadline = Date.now() + options.timeoutMs;
   let mounted = false;
   while (Date.now() < deadline) {
     mounted = await evaluate("document.readyState === 'complete' && !document.getElementById('splash')")
-      .catch(() => false);
+      .catch(noUnlessHung);
     if (mounted) break;
     await sleep(250);
   }
@@ -1038,9 +1068,10 @@ async function main() {
   // Play the track through the app: click its row, then follow the app's own log lines.
   const play = { clicked: false };
   if (mounted) {
+    step = 'playing the track';
     const playStarted = Date.now();
     for (const type of ['mousePressed', 'mouseReleased']) {
-      await cdp.send('Input.dispatchMouseEvent',
+      await askInTime(cdp, 'Input.dispatchMouseEvent',
         { type, x: FIRST_ROW.x, y: FIRST_ROW.y, button: 'left', clickCount: 1 }, sessionId);
     }
     play.clicked = true;
@@ -1063,9 +1094,10 @@ async function main() {
 
   let audio = null;
   if (options.tone) {
+    step = 'capturing the audio output';
     const audioStarted = Date.now();
     while (Date.now() - audioStarted < 15000) {
-      const ready = await evaluate(`self.__smokeAudio?.frames >= ${AUDIO_MIN_FRAMES}`).catch(() => false);
+      const ready = await evaluate(`self.__smokeAudio?.frames >= ${AUDIO_MIN_FRAMES}`).catch(noUnlessHung);
       if (ready) break;
       await sleep(100);
     }
@@ -1077,6 +1109,7 @@ async function main() {
     })})`);
   }
 
+  step = 'probing the worker';
   const report = await evaluate(`${compareAppRender.toString()}; (${pageProbe.toString()})(${JSON.stringify({
     fileBase64: readFileSync(options.file).toString('base64'),
     siblingFiles: options.siblings.map((file) => ({ name: basename(file), base64: readFileSync(file).toString('base64') })),
@@ -1084,7 +1117,7 @@ async function main() {
     extension: options.extension,
     track: options.track,
     frames: options.frames,
-  })})`, true);
+  })})`, true, PROBE_ANSWER_MS);
   cdp.close();
   if (audio) report.audio = audio;
 
@@ -1176,4 +1209,8 @@ async function main() {
 
 main()
   .then((code) => { cleanup(); process.exit(code); })
-  .catch((error) => { console.error(error.stack ?? String(error)); cleanup(); process.exit(1); });
+  .catch((error) => {
+    console.error(`\nFAILED while ${step}: ${error instanceof NoAnswer ? error.message : error.stack ?? error}`);
+    cleanup();
+    process.exit(1);
+  });
