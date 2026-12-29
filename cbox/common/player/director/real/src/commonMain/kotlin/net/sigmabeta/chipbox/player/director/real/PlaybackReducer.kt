@@ -203,8 +203,9 @@ internal class PlaybackReducer(private val hatchet: Hatchet) {
         }
 
         // The current track is producing audio — the failure streak is broken and the stall guard
-        // resets (playback progressed). Track the watermark so a later render wait is measured
-        // against the furthest point already rendered. If we were buffering, kick the speaker.
+        // resets (playback progressed). A later render wait is measured against the watermark reported
+        // here, also when it is lower than the one before: see [Model.lastRenderProgressMs]. If we were
+        // buffering, kick the speaker.
         val effects = buildList {
             if (m.playback.state == PlayerState.BUFFERING) add(Effect.SpeakerPlay)
             add(Effect.ArmWatchdog)

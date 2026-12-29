@@ -150,9 +150,12 @@ class RealDirector(
         val slotsAhead: List<Long> = emptyList(),
         /** Generator errors since the last successful audio emission; drives the give-up cutoff. */
         val consecutiveFailures: Int,
-        /** Highest render watermark (ms) seen for the current track, so a render that's still
-         *  advancing (healthy uncached seek) can be told apart from a wedged one. [NOT_OPENED] until
-         *  the generator reports anything of the track: it may still be reading its file. */
+        /** The last render watermark (ms) reported for the current track, so a render that's still
+         *  advancing (healthy uncached seek) can be told apart from a wedged one. Any change counts as
+         *  progress. Not the highest: the watermark drops once, when the silence the track opens with
+         *  has been found and is left out from then on. Held to the highest, a healthy render would look
+         *  wedged until it had made up for that silence. [NOT_OPENED] until the generator reports
+         *  anything of the track: it may still be reading its file. */
         val lastRenderProgressMs: Long,
         /** The generator was given the current track at the end of the one before, and hasn't reported it
          *  as loading: it is still closing that one's source. */
