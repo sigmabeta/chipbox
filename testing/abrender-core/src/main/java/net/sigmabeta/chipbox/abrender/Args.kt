@@ -30,4 +30,6 @@ class Args(
     val check: Boolean,
     /** `instances`: how many times each pair is rendered interleaved and concurrently. */
     val rounds: Int = DEFAULT_INSTANCE_ROUNDS,
+    /** `instances`: fail unless every core was compared, and all of them at once. */
+    val requireAll: Boolean = false,
 )

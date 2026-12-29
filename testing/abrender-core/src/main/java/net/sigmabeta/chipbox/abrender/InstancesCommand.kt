@@ -1,49 +1,81 @@
 package net.sigmabeta.chipbox.abrender
 
 private const val CORE_COLUMN_WIDTH = 10
+private const val ALL_CORES = "all cores"
 
 /**
  * `instances` — run [InstanceCheck] over a corpus: each core's songs in pairs, then one song of every
- * core at once. Writes one line per core, plus one per problem, to [report].
+ * core at once. Writes one line for every one of [factories], plus one per problem, to [report].
  *
- * A core whose factory keeps returning one emulator has nothing to compare; it is reported as "single
- * instance" and skipped. Returns whether everything compared matched and something was compared.
+ * A core with no songs in the selection, or whose factory keeps returning one emulator, has nothing to
+ * compare and is reported as skipped. Returns whether everything compared matched and something was
+ * compared; with [Args.requireAll], a skip fails too.
  */
-fun runInstances(args: Args, report: (String) -> Unit = ::println): Boolean {
-    val factories = hostEmulatorFactories()
-    val songs = songsByCore(args, factories)
+fun runInstances(
+    args: Args,
+    factories: List<EmulatorFactory> = hostEmulatorFactories(),
+    report: (String) -> Unit = ::println,
+): Boolean {
     val check = InstanceCheck(args.seconds, args.rounds)
+    val outcome = InstancesReport(args.requireAll, report)
     report("Instance check: ${args.corpusDir}  (${args.seconds}s per song, ${args.rounds} rounds)")
 
-    var passed = true
+    val songs = songsByCore(args, factories)
+    val oneEach = mutableListOf<InstanceSong>()
+    for (factory in factories) {
+        val coreSongs = songs[factory].orEmpty()
+        when {
+            coreSongs.isEmpty() -> outcome.skip(factory.core, "no songs")
+
+            factory.create() === factory.create() -> outcome.skip(factory.core, "single instance")
+
+            else -> {
+                outcome.verdict(factory.core, checkCore(check, coreSongs), describePairs(coreSongs))
+                oneEach += coreSongs.first()
+            }
+        }
+    }
+
+    if (oneEach.size > 1) {
+        outcome.verdict(ALL_CORES, check.checkTogether(oneEach), "${oneEach.size} cores at once")
+    } else {
+        outcome.skip(ALL_CORES, "needs songs for two multi-instance cores")
+    }
+    return outcome.finish()
+}
+
+private fun checkCore(check: InstanceCheck, songs: List<InstanceSong>): List<String> =
+    pairUp(songs).flatMap { (a, b) -> check.checkPair(a, b) }
+
+private fun describePairs(songs: List<InstanceSong>): String =
+    if (songs.size == 1) "only one song, paired with itself" else "${pairUp(songs).size} pair(s)"
+
+/** Writes the report's lines and keeps the overall result. */
+private class InstancesReport(private val requireAll: Boolean, private val report: (String) -> Unit) {
+    private var compared = false
+    private var passed = true
+
     fun verdict(name: String, problems: List<String>, detail: String) {
-        report("${name.padEnd(CORE_COLUMN_WIDTH)} ${if (problems.isEmpty()) "PASS" else "FAIL"}  $detail")
+        compared = true
+        line(name, if (problems.isEmpty()) "PASS" else "FAIL", detail)
         problems.forEach { report("    $it") }
         if (problems.isNotEmpty()) passed = false
     }
 
-    val multiInstance = songs.filterKeys { factory ->
-        val multi = factory.create() !== factory.create()
-        if (!multi) report("${factory.core.padEnd(CORE_COLUMN_WIDTH)} SKIP  single instance")
-        multi
-    }
-    for ((factory, coreSongs) in multiInstance) {
-        val pairs = pairUp(coreSongs)
-        val detail = if (coreSongs.size == 1) "only one song, paired with itself" else "${pairs.size} pair(s)"
-        verdict(factory.core, pairs.flatMap { (a, b) -> check.checkPair(a, b) }, detail)
+    fun skip(name: String, why: String) {
+        line(name, if (requireAll) "FAIL" else "SKIP", why)
+        if (requireAll) passed = false
     }
 
-    if (multiInstance.size > 1) {
-        val oneEach = multiInstance.values.map { it.first() }
-        verdict("all cores", check.checkTogether(oneEach), "${oneEach.size} cores at once")
-    } else {
-        report("${"all cores".padEnd(CORE_COLUMN_WIDTH)} SKIP  needs songs for two multi-instance cores")
+    fun finish(): Boolean {
+        if (!compared) report("Nothing was compared.")
+        val ok = passed && compared
+        report("INSTANCES: ${if (ok) "PASS" else "FAIL"}")
+        return ok
     }
 
-    if (multiInstance.isEmpty()) report("Nothing was compared.")
-    val ok = passed && multiInstance.isNotEmpty()
-    report("INSTANCES: ${if (ok) "PASS" else "FAIL"}")
-    return ok
+    private fun line(name: String, verdict: String, detail: String) =
+        report("${name.padEnd(CORE_COLUMN_WIDTH)} $verdict  $detail")
 }
 
 private fun songsByCore(args: Args, factories: List<EmulatorFactory>): Map<EmulatorFactory, List<InstanceSong>> {

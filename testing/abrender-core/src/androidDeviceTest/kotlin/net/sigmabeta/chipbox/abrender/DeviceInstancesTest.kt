@@ -14,7 +14,7 @@ import org.junit.runner.RunWith
  * `record.sh` does for [DeviceRenderTest]. The report goes to the instrumentation output.
  *
  * Instrumentation args mirror the desktop flags: `dir`, `ext`, `game`, `every-song`, `subsong`,
- * `limit`, `seconds`, `rounds`.
+ * `limit`, `seconds`, `rounds`, `require-all`.
  */
 @RunWith(AndroidJUnit4::class)
 class DeviceInstancesTest {
@@ -46,6 +46,7 @@ class DeviceInstancesTest {
             tolerance = null,
             check = false,
             rounds = bundle.getString("rounds")?.toIntOrNull() ?: DEFAULT_INSTANCE_ROUNDS,
+            requireAll = bundle.getString("require-all").toBoolean(),
         )
 
         val instrumentation = InstrumentationRegistry.getInstrumentation()

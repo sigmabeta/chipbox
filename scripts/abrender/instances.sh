@@ -4,7 +4,8 @@
 #
 # Runs `abrender instances` (:testing:abrender-core's InstanceCheck) over a corpus: per core, pairs of
 # songs rendered alone, then interleaved on one thread, then on two threads, must give the same PCM.
-# Exits non-zero on a mismatch, on a silent or failing song, or when nothing was compared.
+# Exits non-zero on a mismatch, on a silent or failing song, or when nothing was compared; with
+# --require-all, also when any core was skipped.
 #
 set -euo pipefail
 
@@ -19,6 +20,7 @@ Usage:
   --corpus <path>          corpus directory                        (required)
   --seconds <n>            seconds of audio per song               (default: 10)
   --rounds <n>             interleaved and concurrent rounds       (default: 3)
+  --require-all            fail if any core has no songs or only one instance
   --ext <a,b>              only these extensions, e.g. spc,nsf      (default: all)
   --game <substr>          only files whose parent folder contains <substr>
   --every-song             every playable file (default: one per folder)
@@ -60,7 +62,8 @@ while [[ $# -gt 0 ]]; do
     --lock-wait)  LOCK_WAIT="$2"; shift 2 ;;
     --seconds|--rounds|--ext|--game|--subsong|--limit)
                   HOST_ARGS+=" $1 \"$2\""; DEVICE_EXTRAS+=" -e ${1#--} $(shq "$2")"; shift 2 ;;
-    --every-song) HOST_ARGS+=" --every-song"; DEVICE_EXTRAS+=" -e every-song true"; shift ;;
+    --every-song|--require-all)
+                  HOST_ARGS+=" $1"; DEVICE_EXTRAS+=" -e ${1#--} true"; shift ;;
     -h|--help)    usage; exit 0 ;;
     *) echo "Unknown option: $1" >&2; exit 2 ;;
   esac

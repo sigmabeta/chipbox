@@ -63,6 +63,7 @@ private fun buildArgs(command: String, opts: Map<String, String>): Args {
         tolerance = opts["tolerance"],
         check = opts.containsKey("check"),
         rounds = opts["rounds"]?.toIntOrNull() ?: DEFAULT_INSTANCE_ROUNDS,
+        requireAll = opts.containsKey("require-all"),
     ).also { validate(it) }
 }
 
@@ -73,10 +74,6 @@ private fun validate(args: Args) {
         require(tolerance == null || tolerance.lowercase() in TOLERANCES) {
             "--tolerance must be one of $TOLERANCES (got '$tolerance')"
         }
-    }
-    if (args.command == "instances") {
-        require(args.seconds >= 1) { "--seconds must be >= 1" }
-        require(args.rounds >= 1) { "--rounds must be >= 1" }
     }
     if (args.command == "render" || args.command == "instances") {
         require(args.corpusDir.isDirectory) {
@@ -140,15 +137,15 @@ private fun printUsage() {
           --shard <i>          render only slice i (0-based) of --shards        (default: 0)
           --out <dir>          runs root                                       (default: ab-runs)
 
-        Parallelism: `render` is single-threaded, so run
-        n processes — one per logical core — each over a disjoint --shard of the corpus. A track that
-        wedges in an uninterruptible native call only halts its own shard; a watchdog records it as
-        WEDGED and exits so a relaunch resumes past it. record.sh --parallel does this for you.
+        Parallelism: `render` is single-threaded, so run n processes — one per logical core — each over
+        a disjoint --shard of the corpus. A track that wedges in an uninterruptible native call only halts
+        its own shard; a watchdog exits so a relaunch resumes past it. record.sh --parallel does this.
 
         instances --dir <folder> [options]
           Check that emulator instances are independent: pairs of songs per core, rendered alone, then
           interleaved on one thread, then on two threads, must match. Exits non-zero on a mismatch, a
-          silent or failing song, or when nothing was compared. A single-instance core is skipped.
+          silent or failing song, or when nothing was compared. Cores it can't compare are listed.
+          --require-all        fail on those too, and if all cores weren't rendered at once
           --dir, --ext, --game, --every-song, --subsong, --limit   as for render
           --seconds <n>        seconds of audio per song                       (default: $DEFAULT_INSTANCE_SECONDS)
           --rounds <n>         interleaved and concurrent rounds per pair       (default: $DEFAULT_INSTANCE_ROUNDS)

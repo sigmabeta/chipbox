@@ -122,11 +122,11 @@ assert_contains "skip-build: adb still targets the serial" "$ADB_LOG" \
 # ---- instances.sh passes only on the check's own verdict -------------------------------------------
 new_case instances
 echo "INSTRUMENTATION_STATUS: instances=INSTANCES: PASS" >"$STUB_DIR/instrument.out"
-run_script instances.sh --where device --corpus "$CORPUS" --serial phone-a --ext spc --no-lock
+run_script instances.sh --where device --corpus "$CORPUS" --serial phone-a --ext spc --require-all --no-lock
 assert_rc "instances: exit 0 on PASS" 0 "$RC"
 assert_contains "instances: runs only its own test" "$ADB_LOG" \
   "adb -s phone-a shell am instrument -w -r -e class net.sigmabeta.chipbox.abrender.DeviceInstancesTest"
-assert_contains "instances: forwards the knobs" "$ADB_LOG" "-e ext 'spc'"
+assert_contains "instances: forwards the knobs" "$ADB_LOG" "-e ext 'spc' -e require-all true"
 echo "INSTRUMENTATION_STATUS: instances=INSTANCES: FAIL" >"$STUB_DIR/instrument.out"
 run_script instances.sh --where device --corpus "$CORPUS" --serial phone-a --no-lock
 assert_rc "instances: exit 1 on FAIL" 1 "$RC"

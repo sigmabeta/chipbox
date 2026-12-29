@@ -1,5 +1,6 @@
 package net.sigmabeta.chipbox.abrender
 
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.CyclicBarrier
 import kotlin.concurrent.thread
 import net.sigmabeta.chipbox.player.common.SHORTS_PER_FRAME
@@ -22,9 +23,14 @@ class InstanceSong(val factory: EmulatorFactory, val path: String, val trackNumb
  * those sizes, so a song is only ever compared with itself rendered with the same sizes.
  *
  * Both functions return the problems found; none means the songs passed. A song that fails to load,
- * renders nothing or is silent is a problem too, because it proves nothing.
+ * renders nothing, is silent, or ends before the others are playing is a problem too, because it
+ * proves nothing.
  */
 class InstanceCheck(private val seconds: Int, private val rounds: Int) {
+    init {
+        require(seconds >= 1) { "seconds must be at least 1, not $seconds" }
+        require(rounds >= 1) { "rounds must be at least 1, not $rounds" }
+    }
 
     /**
      * Compares [a] and [b] rendered alone with them interleaved on one thread and then rendered on
@@ -36,11 +42,7 @@ class InstanceCheck(private val seconds: Int, private val rounds: Int) {
         val second = Player(b, slot = 1)
         val players = listOf(first, second)
         val (solo, soloProblems) = renderAlone(players)
-        val sameSong = a.path == b.path && a.trackNumber == b.trackNumber
-        val problems = soloProblems.ifEmpty {
-            listOf("${a.name} and ${b.name} render the same PCM, so a mix-up would not show")
-                .filter { !sameSong && solo[0].hash == solo[1].hash }
-        }
+        val problems = soloProblems.ifEmpty { sameAudio(a, b, solo[0]) }
         if (problems.isNotEmpty()) return problems
 
         return (1..rounds).flatMap { round ->
@@ -54,11 +56,26 @@ class InstanceCheck(private val seconds: Int, private val rounds: Int) {
 
     /** Compares each of [songs] rendered alone with all of them rendered at once, a thread each. */
     fun checkTogether(songs: List<InstanceSong>): List<String> {
+        require(songs.size > 1) { "One song can't overlap with anything" }
         val players = songs.mapIndexed { slot, song -> Player(song, slot) }
         val (solo, problems) = renderAlone(players)
         if (problems.isNotEmpty()) return problems
         return (1..rounds).flatMap { round ->
             mismatches("${songs.size} at once, round $round", players, solo, renderConcurrently(players))
+        }
+    }
+
+    /**
+     * A problem if [a], whose solo render is [soloA], and [b] are one song under two names. [b] is
+     * rendered with [a]'s buffer sizes for this, since the sizes alone can change the PCM. A song
+     * deliberately paired with itself is fine.
+     */
+    private fun sameAudio(a: InstanceSong, b: InstanceSong, soloA: Render): List<String> {
+        val itself = a.path == b.path && a.trackNumber == b.trackNumber
+        return if (!itself && Player(b, slot = 0).renderAll().hash == soloA.hash) {
+            listOf("${a.name} and ${b.name} render the same PCM, so a mix-up would not show")
+        } else {
+            emptyList()
         }
     }
 
@@ -85,27 +102,44 @@ class InstanceCheck(private val seconds: Int, private val rounds: Int) {
         val outerRun = outer.start()
         repeat(LEAD_BUFFERS) { outerRun.step() }
         val innerRun = inner.start()
+        innerRun.step()
+        outerRun.markOverlap()
+        innerRun.markOverlap()
         while (!innerRun.done) {
-            innerRun.step()
-            innerRun.step()
             outerRun.step()
+            innerRun.step()
+            innerRun.step()
         }
         val innerRender = innerRun.finish()
         while (!outerRun.done) outerRun.step()
         return listOf(outerRun.finish(), innerRender)
     }
 
+    /**
+     * Renders each player on its own thread. They load at the same time, and none goes past its first
+     * buffer until all have rendered one. A run turns every failure into an error and carries on, so
+     * each thread gets that far whatever its song does.
+     */
     private fun renderConcurrently(players: List<Player>): List<Render> {
         val results = arrayOfNulls<Render>(players.size)
         val start = CyclicBarrier(players.size)
+        val playing = CountDownLatch(players.size)
         val threads = players.mapIndexed { index, player ->
             thread(name = "instance-check-$index") {
                 start.await()
-                results[index] = player.renderAll()
+                val run = try {
+                    player.start().also { it.step() }
+                } finally {
+                    playing.countDown()
+                }
+                run.markOverlap()
+                playing.await()
+                while (!run.done) run.step()
+                results[index] = run.finish()
             }
         }
         threads.forEach { it.join() }
-        return results.map { it ?: Render(0, 0, silent = true, error = "the render thread died") }
+        return results.map { it ?: Render(0, 0, silent = true, overlapped = false, error = "the render thread died") }
     }
 
     private fun mismatches(
@@ -120,11 +154,19 @@ class InstanceCheck(private val seconds: Int, private val rounds: Int) {
             got.error != null -> "${players[i].song.name} $how: ${got.error}"
             got.frames != want.frames -> "${players[i].song.name} $how: ${got.frames} frames, not ${want.frames}"
             got.hash != want.hash -> "${players[i].song.name} $how: the PCM differs from the solo render"
+            !got.overlapped -> "${players[i].song.name} $how: ended before the others were playing, so proves nothing"
             else -> null
         }
     }
 
-    private class Render(val hash: Long, val frames: Long, val silent: Boolean, val error: String?)
+    /** [overlapped] is false if the render produced nothing after [Run.markOverlap]. */
+    private class Render(
+        val hash: Long,
+        val frames: Long,
+        val silent: Boolean,
+        val overlapped: Boolean,
+        val error: String?,
+    )
 
     /** Renders [song] the same way every time; [slot] shifts its buffer sizes from the others'. */
     private inner class Player(val song: InstanceSong, private val slot: Int) {
@@ -139,11 +181,12 @@ class InstanceCheck(private val seconds: Int, private val rounds: Int) {
 
     /** One render in progress. Exceptions become the render's error, so the other one can finish. */
     private inner class Run(song: InstanceSong, private var nextSize: Int) {
-        private val emulator: Emulator = song.factory.create()
+        private var emulator: Emulator? = null
         private val buffer = ShortArray(BUFFER_SIZES.max() * SHORTS_PER_FRAME)
         private val stats = SignalStats()
         private var targetFrames = 0L
         private var frames = 0L
+        private var framesBeforeOverlap = 0L
         private var error: String? = null
 
         var done = false
@@ -151,35 +194,47 @@ class InstanceCheck(private val seconds: Int, private val rounds: Int) {
 
         init {
             guarded {
-                emulator.loadNativeLib()
-                emulator.setTrackNumber(song.trackNumber)
-                emulator.loadTrackInternal(song.path)
-                error = emulator.getLastError()
-                targetFrames = seconds.toLong() * emulator.getSampleRateInternal()
+                val created = song.factory.create()
+                emulator = created
+                created.loadNativeLib()
+                created.setTrackNumber(song.trackNumber)
+                created.loadTrackInternal(song.path)
+                error = created.getLastError()
+                targetFrames = seconds.toLong() * created.getSampleRateInternal()
                 done = error != null || targetFrames <= 0
             }
         }
 
+        /**
+         * Call once every render has been loaded and stepped. Only audio produced after this counts as
+         * overlapping: [done] isn't enough, as it stays false until a song's end is noticed.
+         */
+        fun markOverlap() {
+            framesBeforeOverlap = frames
+        }
+
         /** Renders one buffer, or nothing when the render is over. */
         fun step() {
-            if (done) return
+            val playing = emulator
+            if (done || playing == null) return
             guarded {
                 val size = BUFFER_SIZES[nextSize++ % BUFFER_SIZES.size]
                 val wanted = minOf(size.toLong(), targetFrames - frames).toInt()
-                val produced = emulator.generateBufferInternal(buffer, wanted)
+                val produced = playing.generateBufferInternal(buffer, wanted)
                 if (produced > 0) {
                     stats.process(buffer, produced)
                     frames += produced
                 } else {
-                    error = emulator.getLastError()
+                    error = playing.getLastError()
                 }
                 done = produced <= 0 || frames >= targetFrames
             }
         }
 
         fun finish(): Render {
-            guarded { emulator.teardownInternal() }
-            return Render(stats.pcmHash(), frames, stats.peakDbfs() == Double.NEGATIVE_INFINITY, error)
+            guarded { emulator?.teardownInternal() }
+            val silent = stats.peakDbfs() == Double.NEGATIVE_INFINITY
+            return Render(stats.pcmHash(), frames, silent, overlapped = frames > framesBeforeOverlap, error)
         }
 
         @Suppress("TooGenericExceptionCaught") // Any failure is a finding about this song.

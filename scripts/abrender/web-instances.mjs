@@ -4,7 +4,8 @@
 //
 // The web counterpart of `instances.sh`: per core, two songs are rendered alone, then interleaved on
 // the module's one thread with uneven buffer sizes, and must give the same PCM. In each interleaved
-// round one song loads while the other is playing and is destroyed before it ends.
+// round one song loads while the other is playing and is destroyed before it ends; a song that ends
+// before both are playing proves nothing and fails.
 //
 // Usage (build the modules first: `./gradlew :apps:js:copyEmulatorWasm -Psage.js=true ...`):
 //   node scripts/abrender/web-instances.mjs [--wasm-dir DIR] [--core NAME]... [--seconds N] [--rounds N]
@@ -53,12 +54,17 @@ async function checkCore(name) {
     if (render.frames === 0) problems.push(`${core.songs[i].name} alone: no audio produced`);
     else if (render.peak === 0) problems.push(`${core.songs[i].name} alone: silent`);
   });
-  if (solo[0].hash === solo[1].hash) problems.push('both songs render the same PCM');
+  // Rendered with the first song's buffer sizes, since the sizes alone can change the PCM.
+  if (alone(() => startRun(module, name, core.songs[1], 0)).hash === solo[0].hash) {
+    problems.push('both songs render the same PCM');
+  }
   if (problems.length) return problems;
 
   const compare = (how, renders) => renders.forEach((render, i) => {
     if (render.frames !== solo[i].frames || render.hash !== solo[i].hash) {
       problems.push(`${core.songs[i].name} ${how}: the PCM differs from the solo render`);
+    } else if (!render.overlapped) {
+      problems.push(`${core.songs[i].name} ${how}: ended before both songs were playing, so proves nothing`);
     }
   });
   compare('alone, second time', players.map(alone));
@@ -68,10 +74,13 @@ async function checkCore(name) {
     const outerRun = players[outer]();
     for (let i = 0; i < LEAD_BUFFERS; i++) outerRun.step();
     const innerRun = players[1 - outer]();
+    innerRun.step();
+    outerRun.markOverlap();
+    innerRun.markOverlap();
     while (!innerRun.done) {
-      innerRun.step();
-      innerRun.step();
       outerRun.step();
+      innerRun.step();
+      innerRun.step();
     }
     renders[1 - outer] = innerRun.finish();
     while (!outerRun.done) outerRun.step();
@@ -90,8 +99,9 @@ function startRun(module, core, song, slot) {
   }
   const target = module._malloc(Math.max(...BUFFER_SIZES) * 4);
   const wanted = options.seconds * call('sample_rate', handle);
-  const run = { done: false, step, finish };
+  const run = { done: false, step, markOverlap, finish };
   let frames = 0;
+  let framesBeforeOverlap = 0;
   let peak = 0;
   let hash = 0x811c9dc5;
   let size = slot;
@@ -108,10 +118,15 @@ function startRun(module, core, song, slot) {
     run.done = produced <= 0 || frames >= wanted;
   }
 
+  // Only audio produced after this counts as overlapping the other song.
+  function markOverlap() {
+    framesBeforeOverlap = frames;
+  }
+
   function finish() {
     module._free(target);
     call('destroy', handle);
-    return { frames, peak, hash };
+    return { frames, peak, hash, overlapped: frames > framesBeforeOverlap };
   }
 
   return run;
@@ -176,12 +191,16 @@ function parseOptions(args) {
     if (args[i] === '--wasm-dir') parsed.wasmDir = resolve(value);
     else if (args[i] === '--core' && CORES[value]) parsed.cores.push(value);
     else if (args[i] === '--core') fail(`no check for core '${value}'; have ${Object.keys(CORES).join(', ')}`);
-    else if (args[i] === '--seconds' && Number(value) > 0) parsed.seconds = Number(value);
-    else if (args[i] === '--rounds' && Number(value) > 0) parsed.rounds = Number(value);
+    else if (args[i] === '--seconds' && isPositiveInteger(value)) parsed.seconds = Number(value);
+    else if (args[i] === '--rounds' && isPositiveInteger(value)) parsed.rounds = Number(value);
     else fail(`bad option ${args[i]} ${value}`);
   }
   if (!parsed.cores.length) parsed.cores = Object.keys(CORES);
   return parsed;
+}
+
+function isPositiveInteger(text) {
+  return /^[1-9]\d*$/.test(text);
 }
 
 function fail(message) {

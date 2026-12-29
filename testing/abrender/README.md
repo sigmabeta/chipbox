@@ -163,7 +163,7 @@ everything else is `IDENTICAL` is the ideal "surgical change" signal.
 ## 4. `instances.sh` — check that emulators are independent
 
 ```
-instances.sh --where host|device --corpus DIR [--ext a,b] [--seconds N] [--rounds N]
+instances.sh --where host|device --corpus DIR [--ext a,b] [--seconds N] [--rounds N] [--require-all]
 ```
 
 Proves that several emulators of one core can run at once without disturbing each other. It needs no
@@ -176,19 +176,24 @@ each pair
 3. on two threads at once.
 
 Steps 2 and 3 repeat `--rounds` times (default 3), `--seconds` of audio each (default 10), and every
-render must match the solo one. A last pass renders one song of every core at the same time, a thread
-each. The report has one line per core:
+render must match the solo one. Both songs must also still be playing once both have loaded and
+rendered a buffer: one that ends sooner overlapped with nothing, and is a failure. A last pass renders
+one song of every core at the same time, a thread each. The report has a line for every core, whether or
+not it could be compared:
 
 ```
 gme        PASS  5 pair(s)
 psf        SKIP  single instance
+usf        SKIP  no songs
 all cores  SKIP  needs songs for two multi-instance cores
 INSTANCES: PASS
 ```
 
 It exits non-zero on a mismatch, on a song that fails to load or stays silent, and when nothing was
-compared. A core with one song is paired with itself, and its line says so. A core whose backend is
-still an `object` is skipped as "single instance". The selection knobs (`--ext`, `--game`,
+compared. A core with one song is paired with itself, and its line says so. A core with no songs in the
+selection, or whose backend is still an `object` ("single instance"), is skipped, which is normal for a
+run over one core's formats. `--require-all` turns every skip into a failure, the all-cores one
+included: use it over a corpus that covers every core. The selection knobs (`--ext`, `--game`,
 `--every-song`, `--subsong`, `--limit`) and the device ones (`--serial`, `--skip-build`) are
 `record.sh`'s.
 
