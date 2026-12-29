@@ -138,7 +138,7 @@ jobs:
       image-dockerfile: Dockerfile
       image-dist-path: apps/server/build/install/chipbox-server
       image-name: chipbox-server:ci
-      image-smoke: scripts/ci/web-image-smoke.sh "$SAGE_WEB_IMAGE" --platform "$SAGE_WEB_PLATFORM"
+      image-smoke: scripts/ci/web-image-smoke.sh "$SAGE_WEB_IMAGE" --platform "$SAGE_WEB_PLATFORM" --require-browser
       cache-url: ${{ vars.GRADLE_CACHE_URL }}
     secrets:
       cache-user: ${{ secrets.GRADLE_CACHE_USER || 'ci' }}

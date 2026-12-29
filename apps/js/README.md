@@ -221,9 +221,12 @@ removes the `index.html` splash, and mounts `ChipboxAppUi` in a
   `productionEmulatorWorkerBundle` / `developmentEmulatorWorkerBundle`
   configurations), not by task or path, and added at the distribution `Sync`, so
   the compile and webpack tasks stay cacheable. `scripts/ci/web-worker-smoke.mjs`
-  is a manual check (not wired into CI): run by hand against a built server
-  distribution, it plays a track through the app in headless Chrome and asserts
-  the worker rendered it and the page loaded no core module.
+  runs in headless Chrome (CI's `web-image-smoke.sh` full mode calls it with
+  `--tone`, and CI's web job passes `--require-browser` so missing Node 22 or
+  Chrome fails instead of skipping; it can also be run by hand against a built
+  server distribution): it plays a track through the app and asserts the worker
+  rendered it, the page loaded no core module, and the worklet's output carries
+  each channel's tone.
 - **Resources:** `resources/index.html` (splash + mount point, `<base href="/">`
   so deep links resolve assets at the site root),
   `resources/wasm/chipbox-audio-worklet.js`; `wasm-emulators.txt` (the nine WASM

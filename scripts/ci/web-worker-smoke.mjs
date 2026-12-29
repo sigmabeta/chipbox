@@ -23,6 +23,12 @@
 // `WorkerRenderParityTest`'s job.) Pick a file whose audio starts at once: a held near-silent
 // opening is written as exact zeros, which the raw probe does not do.
 //
+// With `--tone` the library is a generated two-second GENH (PCM16LE, interleave 2) whose left channel
+// is 440 Hz and right channel is 1760 Hz. The page's AudioWorkletNode is wrapped before the app
+// loads, and the worklet's actual output (after chipbox-audio-worklet.js) is tapped through a
+// ScriptProcessorNode. The smoke asserts each side carries its expected tone: dropping the worklet
+// node's two-channel output or swapping the channels fails it.
+//
 // It also reports, without asserting, whether the GBA core loads in the worker and on the main
 // thread (its loader is a pthreads build with a shared WebAssembly.Memory), and the page's
 // cross-origin isolation. For a GBA file (`--file x.minigsf --sibling y.gsflib`) it also renders
@@ -30,7 +36,7 @@
 //
 // Usage:
 //   CHROME_BIN=/path/to/chrome node scripts/ci/web-worker-smoke.mjs \
-//     --dist apps/server/build/install/chipbox-server --file <track.spc|.nsf|...> \
+//     --dist apps/server/build/install/chipbox-server (--file <track.spc|.nsf|...> | --tone) \
 //     [--sibling <lib file>]... [--core gme] [--track 0] [--frames 88200] [--timeout-ms 90000] \
 //     [--play-timeout-ms 120000]
 //
@@ -41,15 +47,24 @@
 // Exit codes: 0 = every assertion passed, 1 = an assertion failed, 2 = bad usage or setup.
 
 import { spawn } from 'node:child_process';
-import { copyFileSync, existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { basename, extname, join, resolve } from 'node:path';
 
 const CORE_BY_EXTENSION = {
   spc: 'gme', nsf: 'gme', nsfe: 'gme', gbs: 'gme', vgm: 'vgm', vgz: 'vgm', gsf: 'gba', minigsf: 'gba',
+  genh: 'vgmstream',
 };
 const MIN_PEAK = 64; // A 16-bit render whose loudest sample is below this is treated as silence.
+// The generated --tone GENH: a different sine in each channel, through the real worklet output.
+const TONE_LEFT_HZ = 440;
+const TONE_RIGHT_HZ = 1760;
+const TONE_SAMPLE_RATE = 44100;
+const TONE_SECONDS = 2;
+const TONE_AMPLITUDE = 8000;
+const AUDIO_MIN_FRAMES = 22050; // ~0.5 s at the AudioContext rate: enough to tell the tones apart.
+const AUDIO_CAPTURE_FRAMES = 96000; // Bounded tap (2 s at 48 kHz); playback is shorter.
 // The app's track list at the fixed 1280x800 viewport: the first row's centre (see
 // scripts/benchmark/web-scroll/main.mjs for the same geometry).
 const VIEWPORT = { width: 1280, height: 800 };
@@ -58,17 +73,50 @@ const FIRST_ROW = { x: 640, y: 132 + 56 / 2 };
 const CORE_FACTORY_GLOBALS = ['chipboxGme', 'chipboxVgm', 'chipboxSsf', 'chipboxUsf', 'chipboxPsf', 'chipboxNcsf',
   'chipboxTwosf', 'chipboxVgmstream', 'chipboxGba'];
 
+/** A two-second GENH over PCM16LE, interleave 2 (one 16-bit sample per channel in turn). */
+function makeGenhTestTone() {
+  const frames = TONE_SAMPLE_RATE * TONE_SECONDS;
+  const headerSize = 0x100;
+  const dataSize = frames * 2 * 2;
+  const bytes = Buffer.alloc(headerSize + dataSize);
+  bytes.write('GENH', 0, 'ascii');
+  bytes.writeUInt32LE(2, 0x04); // channels
+  bytes.writeUInt32LE(2, 0x08); // interleave bytes (one sample per channel)
+  bytes.writeUInt32LE(TONE_SAMPLE_RATE, 0x0c);
+  bytes.writeInt32LE(-1, 0x10); // loop start: -1 means no loop
+  bytes.writeUInt32LE(0, 0x14); // loop end
+  bytes.writeUInt32LE(4, 0x18); // codec: PCM16LE
+  bytes.writeUInt32LE(headerSize, 0x1c); // start offset
+  bytes.writeUInt32LE(headerSize, 0x20); // header size (extended)
+  bytes.writeUInt32LE(frames, 0x40); // num samples
+  bytes.writeUInt32LE(dataSize, 0x50); // data size
+  let offset = headerSize;
+  for (let i = 0; i < frames; i += 1) {
+    const left = Math.round(TONE_AMPLITUDE * Math.sin(2 * Math.PI * TONE_LEFT_HZ * i / TONE_SAMPLE_RATE));
+    const right = Math.round(TONE_AMPLITUDE * Math.sin(2 * Math.PI * TONE_RIGHT_HZ * i / TONE_SAMPLE_RATE));
+    bytes.writeInt16LE(left, offset);
+    bytes.writeInt16LE(right, offset + 2);
+    offset += 4;
+  }
+  return bytes;
+}
+
 function usage(message) {
   if (message) console.error(`error: ${message}`);
-  console.error('usage: CHROME_BIN=<chrome> web-worker-smoke.mjs --dist <server install dir> --file <track> ' +
-    '[--sibling <file>]... [--core <name>] [--track N] [--frames N] [--timeout-ms N] [--play-timeout-ms N]');
+  console.error('usage: CHROME_BIN=<chrome> web-worker-smoke.mjs --dist <server install dir> ' +
+    '(--file <track> | --tone) [--sibling <file>]... [--core <name>] [--track N] [--frames N] ' +
+    '[--timeout-ms N] [--play-timeout-ms N]');
   process.exit(2);
 }
 
 function parseArgs(argv) {
-  const options = { track: 0, frames: 88200, timeoutMs: 90000, playTimeoutMs: 120000, siblings: [] };
+  const options = { track: 0, frames: 88200, timeoutMs: 90000, playTimeoutMs: 120000, siblings: [], tone: false };
   for (let i = 0; i < argv.length; i += 1) {
     const flag = argv[i];
+    if (flag === '--tone') {
+      options.tone = true;
+      continue;
+    }
     const value = argv[i + 1];
     if (value === undefined) usage(`${flag} needs a value`);
     i += 1;
@@ -85,12 +133,16 @@ function parseArgs(argv) {
     }
   }
   if (!options.dist) usage('--dist is required');
-  if (!options.file) usage('--file is required');
+  if (options.tone && options.file) usage('pass either --file or --tone, not both');
+  if (!options.file && !options.tone) usage('--file is required (or pass --tone)');
   if (!existsSync(join(options.dist, 'bin', 'chipbox-server'))) usage(`no bin/chipbox-server under ${options.dist}`);
-  for (const file of [options.file, ...options.siblings]) if (!existsSync(file)) usage(`no such file: ${file}`);
-  options.extension = extname(options.file).slice(1).toLowerCase();
-  options.core = options.core ?? CORE_BY_EXTENSION[options.extension];
-  if (!options.core) usage(`no default core for .${options.extension}; pass --core`);
+  if (options.file && !existsSync(options.file)) usage(`no such file: ${options.file}`);
+  for (const file of options.siblings) if (!existsSync(file)) usage(`no such file: ${file}`);
+  if (options.file) {
+    options.extension = extname(options.file).slice(1).toLowerCase();
+    options.core = options.core ?? CORE_BY_EXTENSION[options.extension];
+    if (!options.core) usage(`no default core for .${options.extension}; pass --core`);
+  }
   options.chrome = process.env.CHROME_BIN;
   if (!options.chrome || !existsSync(options.chrome)) usage('CHROME_BIN must name a Chrome executable');
   return options;
@@ -241,6 +293,133 @@ function tapWorkerChunks() {
         }
       });
     }
+  };
+}
+
+/**
+ * Installed before the app's scripts: wraps `AudioNode.connect` so the app's AudioWorkletNode output
+ * is also fed to a two-channel ScriptProcessorNode (muted to the destination) whose blocks are kept
+ * in `self.__smokeAudio`, capturing the worklet's rounded output rather than its input message.
+ */
+function tapAudioOutput(maxFrames) {
+  const capture = {
+    blocks: 0,
+    frames: 0,
+    sampleRate: 0,
+    inputChannels: 0,
+    inputBufferChannels: 0,
+    left: new Float32Array(maxFrames),
+    right: new Float32Array(maxFrames),
+    error: null,
+  };
+  self.__smokeAudio = capture;
+  if (typeof AudioNode === 'undefined' || typeof AudioWorkletNode === 'undefined') {
+    capture.error = 'AudioNode or AudioWorkletNode is unavailable';
+    return;
+  }
+  const originalConnect = AudioNode.prototype.connect;
+  AudioNode.prototype.connect = function (destination, ...rest) {
+    const isDestination = destination === this.context.destination ||
+      (typeof AudioDestinationNode !== 'undefined' && destination instanceof AudioDestinationNode);
+    if (this instanceof AudioWorkletNode && isDestination && !this.__smokeAudioTapped) {
+      this.__smokeAudioTapped = true;
+      try {
+        const context = this.context;
+        capture.sampleRate = context.sampleRate;
+        const tap = context.createScriptProcessor(4096, 2, 1);
+        capture.inputChannels = tap.channelCount;
+        tap.onaudioprocess = (event) => {
+          const input = event.inputBuffer;
+          capture.blocks += 1;
+          if (capture.blocks === 1) capture.inputBufferChannels = input.numberOfChannels;
+          const take = Math.min(input.length, maxFrames - capture.frames);
+          if (take <= 0) return;
+          const left = input.getChannelData(0);
+          const right = input.numberOfChannels > 1 ? input.getChannelData(1) : left;
+          capture.left.set(left.subarray(0, take), capture.frames);
+          capture.right.set(right.subarray(0, take), capture.frames);
+          capture.frames += take;
+        };
+        const mute = context.createGain();
+        mute.gain.value = 0;
+        originalConnect.call(this, tap);
+        originalConnect.call(tap, mute);
+        originalConnect.call(mute, context.destination);
+      } catch (error) {
+        capture.error = String(error && (error.message || error));
+      }
+    }
+    return originalConnect.call(this, destination, ...rest);
+  };
+}
+
+/** Runs in the page: measures which expected tone each captured worklet output channel carries. */
+function summarizeCapturedAudio(capture, expected) {
+  const frames = capture?.frames ?? 0;
+  const sampleRate = capture?.sampleRate ?? 0;
+  const left = capture?.left;
+  const right = capture?.right;
+  let leftPeak = 0;
+  let rightPeak = 0;
+  let leftSquares = 0;
+  let rightSquares = 0;
+  for (let i = 0; i < frames; i += 1) {
+    const l = left[i];
+    const r = right[i];
+    leftPeak = Math.max(leftPeak, Math.abs(l));
+    rightPeak = Math.max(rightPeak, Math.abs(r));
+    leftSquares += l * l;
+    rightSquares += r * r;
+  }
+  const power = (samples, hz) => {
+    if (!sampleRate || frames === 0) return 0;
+    const w = 2 * Math.PI * hz / sampleRate;
+    const coeff = 2 * Math.cos(w);
+    let s1 = 0;
+    let s2 = 0;
+    for (let i = 0; i < frames; i += 1) {
+      const s0 = samples[i] + coeff * s1 - s2;
+      s2 = s1;
+      s1 = s0;
+    }
+    const re = s1 - s2 * Math.cos(w);
+    const im = s2 * Math.sin(w);
+    return (re * re + im * im) / (frames * frames);
+  };
+  const leftOwn = power(left, expected.leftHz);
+  const leftOther = power(left, expected.rightHz);
+  const rightOwn = power(right, expected.rightHz);
+  const rightOther = power(right, expected.leftHz);
+  const leftMatches = leftOwn > leftOther * 4;
+  const rightMatches = rightOwn > rightOther * 4;
+  let reason = capture?.error ?? null;
+  if (!reason && frames === 0) reason = 'no audio reached the worklet output';
+  else if (!reason && frames < expected.minFrames) reason = `captured only ${frames} frames (need ${expected.minFrames})`;
+  else if (!reason && leftPeak <= 0.005) reason = 'the worklet output left channel is silent';
+  else if (!reason && rightPeak <= 0.005) reason = 'the worklet output right channel is silent';
+  else if (!reason && !leftMatches) {
+    reason = `the left output channel does not carry ${expected.leftHz} Hz (it carries ${expected.rightHz} Hz instead?)`;
+  } else if (!reason && !rightMatches) {
+    reason = `the right output channel does not carry ${expected.rightHz} Hz (it carries ${expected.leftHz} Hz instead?)`;
+  }
+  return {
+    ok: reason === null && leftMatches && rightMatches,
+    frames,
+    sampleRate,
+    blocks: capture?.blocks ?? 0,
+    inputChannels: capture?.inputChannels ?? 0,
+    inputBufferChannels: capture?.inputBufferChannels ?? 0,
+    leftPeak,
+    rightPeak,
+    leftRms: frames ? Math.sqrt(leftSquares / frames) : 0,
+    rightRms: frames ? Math.sqrt(rightSquares / frames) : 0,
+    leftOwnPower: leftOwn,
+    leftOtherPower: leftOther,
+    rightOwnPower: rightOwn,
+    rightOtherPower: rightOther,
+    leftMatches,
+    rightMatches,
+    reason,
   };
 }
 
@@ -408,6 +587,14 @@ function compareAppRender(allChunks, probePcm) {
 
 async function main() {
   const options = parseArgs(process.argv.slice(2));
+  if (options.tone) {
+    const toneDir = mkdtempSync(join(tmpdir(), 'chipbox-worker-smoke-tone-'));
+    directories.push(toneDir);
+    options.file = join(toneDir, 'tone.genh');
+    writeFileSync(options.file, makeGenhTestTone());
+    options.extension = 'genh';
+    options.core = options.core ?? CORE_BY_EXTENSION.genh;
+  }
   const port = await freePort();
   const origin = `http://127.0.0.1:${port}`;
   console.log(`server: ${options.dist} on ${origin}`);
@@ -439,6 +626,10 @@ async function main() {
   await cdp.send('Log.enable', {}, sessionId);
   await cdp.send('Page.enable', {}, sessionId);
   await cdp.send('Page.addScriptToEvaluateOnNewDocument', { source: `(${tapWorkerChunks.toString()})()` }, sessionId);
+  if (options.tone) {
+    await cdp.send('Page.addScriptToEvaluateOnNewDocument',
+      { source: `(${tapAudioOutput.toString()})(${AUDIO_CAPTURE_FRAMES})` }, sessionId);
+  }
   await cdp.send('Emulation.setDeviceMetricsOverride',
     { ...VIEWPORT, deviceScaleFactor: 1, mobile: false }, sessionId);
 
@@ -490,6 +681,28 @@ async function main() {
       `${JSON.stringify(CORE_FACTORY_GLOBALS)}.filter((name) => typeof self[name] !== 'undefined')`);
   }
 
+  let audio = null;
+  if (options.tone) {
+    const audioStarted = Date.now();
+    while (Date.now() - audioStarted < 15000) {
+      const ready = await evaluate(`(() => {
+        const c = self.__smokeAudio;
+        if (!c || c.frames < ${AUDIO_MIN_FRAMES}) return false;
+        for (let i = 0; i < c.frames; i += 1) {
+          if (Math.abs(c.left[i]) > 0.005 || Math.abs(c.right[i]) > 0.005) return true;
+        }
+        return false;
+      })()`).catch(() => false);
+      if (ready) break;
+      await sleep(100);
+    }
+    audio = await evaluate(`(${summarizeCapturedAudio.toString()})(self.__smokeAudio, ${JSON.stringify({
+      leftHz: TONE_LEFT_HZ,
+      rightHz: TONE_RIGHT_HZ,
+      minFrames: AUDIO_MIN_FRAMES,
+    })})`);
+  }
+
   const report = await evaluate(`${compareAppRender.toString()}; (${pageProbe.toString()})(${JSON.stringify({
     fileBase64: readFileSync(options.file).toString('base64'),
     siblingFiles: options.siblings.map((file) => ({ name: basename(file), base64: readFileSync(file).toString('base64') })),
@@ -499,6 +712,7 @@ async function main() {
     frames: options.frames,
   })})`, true);
   cdp.close();
+  if (audio) report.audio = audio;
 
   console.log(`page mounted: ${mounted} in ${msToMount.toFixed(0)} ms`);
   console.log(JSON.stringify(report, null, 2));
@@ -535,6 +749,9 @@ async function main() {
   if (mounted && render.type === 'rendered' && !report.appVsProbe?.ok) {
     failures.push(`the app's worker render does not match render-probe: ${JSON.stringify(report.appVsProbe)}`);
   }
+  if (options.tone && !report.audio?.ok) {
+    failures.push(`audio output: ${report.audio?.reason ?? 'the worklet output was not captured'}`);
+  }
 
   console.log('');
   console.log(`app playback: worker ${play.workerStarted ? 'started' : 'NOT started'}; ` +
@@ -552,6 +769,16 @@ async function main() {
       `frames (render ${match.render}, ${match.chunks} chunk(s), ${match.appFrames} frames appended` +
       `${match.mismatchedSamples ? `, ${match.mismatchedSamples} samples differ from frame ${match.firstMismatchFrame}` : ''}` +
       `${match.reason ? `: ${match.reason}` : ''})`);
+  }
+  if (options.tone && report.audio) {
+    const captured = report.audio;
+    console.log(`audio output: ${captured.ok ? 'ok' : 'FAILED'} — ${captured.frames} frames at ${captured.sampleRate} Hz ` +
+      `(${captured.blocks} block(s), ${captured.inputBufferChannels} input channel(s)); left peak ` +
+      `${captured.leftPeak.toFixed(3)} rms ${captured.leftRms.toFixed(3)} (${TONE_LEFT_HZ}/${TONE_RIGHT_HZ} Hz power ` +
+      `${captured.leftOwnPower.toExponential(2)}/${captured.leftOtherPower.toExponential(2)}), right peak ` +
+      `${captured.rightPeak.toFixed(3)} rms ${captured.rightRms.toFixed(3)} (${TONE_RIGHT_HZ}/${TONE_LEFT_HZ} Hz power ` +
+      `${captured.rightOwnPower.toExponential(2)}/${captured.rightOtherPower.toExponential(2)})` +
+      `${captured.reason ? `: ${captured.reason}` : ''}`);
   }
   console.log(`gba in worker: ${report.workerGba?.type === 'core-loaded' ? 'loads' : 'does not load'} ` +
     `(${JSON.stringify(report.workerGba)})`);
