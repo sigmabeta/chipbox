@@ -112,10 +112,10 @@ removes the `index.html` splash, and mounts `ChipboxAppUi` in a
   `CHIPBOX_BUILD_VERSION_CODE`, `CHIPBOX_BUILD_COMMIT`, `CHIPBOX_BUILD_BRANCH`,
   `CHIPBOX_BUILD_TIME_MS` env vars, or the `chipbox.build.*` Gradle properties)
   win when present, so CI and the Docker build — whose context excludes `.git` —
-  report the real checkout identity. Locally the version comes from SAGE: the
-  latest git tag's `<tag>.<commits>` name and standard-layout code (platform
-  digit 3), with the branch, short commit, and commit time from git. `0.0.0` /
-  `unknown` is the last resort. `WebModules` feeds it to
+  report the real checkout identity. Otherwise the version comes from SAGE: a
+  release's name is its git tag, with the standard-layout code (platform digit 3),
+  and any other build but a nightly is `0.0.0-dev` / 1. The branch, short commit,
+  and commit time come from git, `unknown` being the last resort. `WebModules` feeds it to
   `AppInfo` with `isDebug = false`; `JsMain` logs the version/commit at startup.
   The release `index.html` title/splash are used (no "Debug" title or splash).
 - **Data / platform services:** `repository/RemoteRepository.kt` (Ktor JS client

@@ -33,8 +33,8 @@ module's graph may bring Compose, Skiko, Coil, Ktor or Metro.
   starts a built server distribution, opens the app in headless Chrome and drives the worker. CI's
   `scripts/ci/web-image-smoke.sh` full mode runs it with `--tone` (a generated stereo GENH test
   tone) to check the worklet's audio output too; CI's web job passes `--require-browser` so a
-  missing Node 22 or Chrome fails the job, while local and release runs skip it with a GitHub
-  `::warning::` on Actions:
+  missing Node 22 or Chrome fails the job, while local and release runs skip it only then, with a
+  GitHub `::warning::` on Actions:
   ```sh
   CHROME_BIN=/path/to/chrome scripts/ci/web-worker-smoke.mjs \
     --dist apps/server/build/install/chipbox-server --file <track.spc|.nsf> \

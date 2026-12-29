@@ -156,9 +156,9 @@ in `web-image-smoke.sh`, which runs against both targets: CI's smoke image and t
 release job's amd64 and arm64 images. The full smoke also runs
 `web-worker-smoke.mjs --tone` and `--contexts` when Node 22 (global WebSocket) and Chrome are
 available; CI's web job passes `--require-browser` so a missing either fails the
-job, while local runs and the release amd64 smoke leave it off and skip the
-browser check with a GitHub `::warning::` on Actions (the release runner's Node
-version is not pinned).
+job, while local runs and the release amd64 smoke leave it off (the release
+runner's Node version is not pinned): they run the browser checks too, and skip
+them only where either is missing, with a GitHub `::warning::` on Actions.
 
 ### Both architectures (no registry)
 
@@ -290,11 +290,12 @@ Manual, in one commit (there is no automated digest bot):
 
 `.dockerignore` excludes `.git`, so the from-source `build` stage cannot read its
 version from git. Pass the checkout's identity as build args (the release job does
-this automatically); without them the image reports the neutral `0.0.0` dev
+this automatically); without them the image reports the neutral `0.0.0-dev`
 version. CI's `smoke` image needs none: its distribution was built on the runner,
 from the full checkout. The version name and code are SAGE's
-web version (`<tag>.<commits>` and the standard code with platform digit 3), which
-`printAppVersion` prints without configuring any Kotlin/JS:
+web version, which `printAppVersion` prints without configuring any Kotlin/JS: in a
+release (`SAGE_RELEASE=true`, on the tagged commit) the tag and the standard code with
+platform digit 3, otherwise `0.0.0-dev` and 1:
 
 ```sh
 eval "$(./gradlew -q :apps:jvm:printAppVersion --platform=web | grep -E '^(name|code)=')"

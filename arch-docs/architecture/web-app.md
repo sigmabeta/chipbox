@@ -310,7 +310,7 @@ saved snapshot, and reloading a tab restores that snapshot.
   `--contexts` to play through an interrupted, just-suspended and closed `AudioContext`
   (a stub over Chrome's own: headless Chrome gets into none of these by itself). CI's web job
   passes `--require-browser`, so a missing Node 22 (global WebSocket) or Chrome
-  fails the smoke; local and release runs skip it with a GitHub `::warning::` on
+  fails the smoke; local and release runs skip it only then, with a GitHub `::warning::` on
   Actions. It can also be run by hand with `--file`.
 - Resampling, the speaker's sink writes and `playbackState` updates still run on
   the main thread.
@@ -533,8 +533,8 @@ saved snapshot, and reloading a tab restores that snapshot.
   write-counting repository in `OverlappingRootsTest`.
 - No Playwright or other browser automation suite. UI acceptance is still verified manually;
   the headless-Chrome `web-worker-smoke.mjs` checks worker renders, the AudioWorklet's stereo
-  output and playback over a stubbed `AudioContext` that is interrupted, suspended or closed (required in CI's web job by `--require-browser`; local/release runs skip it with a
-  warning on Actions when Node 22 or Chrome is missing), and `scripts/benchmark/web-scroll.sh` is a
+  output and playback over a stubbed `AudioContext` that is interrupted, suspended or closed (required in CI's web job by `--require-browser`; local/release runs skip it, with a
+  warning on Actions, only when Node 22 or Chrome is missing), and `scripts/benchmark/web-scroll.sh` is a
   headless-Chrome scroll measurement that
   compares an emulator render window against a matched playing-from-cache baseline window over
   the same rows (paused and idle windows are information only) — a measurement tool, not a gate.

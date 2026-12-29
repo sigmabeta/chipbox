@@ -63,11 +63,11 @@ tasks.named<org.jetbrains.kotlin.gradle.targets.js.webpack.KotlinWebpack>("jsBro
 // the generated `WebBuildInfo` object (the twin of Android's BuildConfig fields). Its values aren't
 // compiled in: it reads them at runtime from `build-info.js`, which SAGE generates on every build into
 // the distribution and index.html loads before chipbox.js, so the compile and webpack stay cacheable
-// across commits. The version comes from SAGE: the latest git tag's `<tag>.<commits>` name and standard-layout
-// code (platform 3), plus branch/short commit/commit time. A checkout without `.git` (the Docker build
+// across commits. The version comes from SAGE: in a release the git tag and the standard-layout code
+// (platform 3), in a nightly its date, otherwise 0.0.0-dev / 1; plus branch/short commit/commit time. A checkout without `.git` (the Docker build
 // context, a source tarball) passes the identity in instead: CHIPBOX_BUILD_VERSION, _VERSION_CODE,
 // _BRANCH, _COMMIT, _TIME_MS, else -Pchipbox.build.version, .versionCode, .branch, .commit, .timeMs;
-// without either it falls back to SAGE's 0.0.0 / 0 and unknown / unknown.
+// without either it falls back to SAGE's 0.0.0-dev / 1 and unknown / unknown.
 sageJsApp {
     outputFileName.set("chipbox.js")
     buildInfoPackage.set("net.sigmabeta.chipbox.js")

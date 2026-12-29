@@ -17,7 +17,7 @@ produces the installable app.
 - **Build:** `./gradlew :apps:android:assembleDebug` (the debug APK; `release`
   and a profiling `benchmark` variant are also configured). Versioning comes from
   SAGE: `sage.compose.android.app` derives the release version code (SAGE's standard
-  layout) and name (`<tag>.<commits>`) from the latest git tag, but only for a
+  layout) and name (the tag itself) from the latest git tag, but only for a
   release workflow that sets `SAGE_RELEASE: 'true'` (as `release.yml` does). Every
   other build — debug, check builds, local builds — is `versionCode = 1` /
   `0.0.0-dev`, which keeps R8 and lint-vital cacheable; a release build on a tag push

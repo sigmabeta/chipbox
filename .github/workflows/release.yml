@@ -86,7 +86,7 @@ jobs:
           } >> "$GITHUB_OUTPUT"
       # `.dockerignore` excludes `.git`, so the image can't read its version from git; resolve the
       # identity here and pass it as build args (the Dockerfile's deterministic inputs). The version
-      # name and code are SAGE's web version (`<tag>.<commits>`, standard layout with platform digit 3),
+      # name and code are SAGE's web version (the tag, and the standard layout with platform digit 3),
       # printed by `printAppVersion` without configuring any Kotlin/JS. The grep keeps only its
       # `name=`/`code=` lines, so nothing else Gradle might print to stdout (a wrapper download) can
       # reach $GITHUB_OUTPUT, and fails the step if they are missing.
@@ -148,7 +148,7 @@ jobs:
             SAGE_TELEMETRY_BUILD_URL=${{ vars.TELEMETRY_URL }}
             SAGE_TELEMETRY_BUILD_TOKEN=${{ secrets.TELEMETRY_TOKEN }}
           cache-from: type=gha,scope=web-multiarch
-      - name: Smoke the amd64 image (health, SPA, nine WASM pairs)
+      - name: Smoke the amd64 image (health, SPA, nine WASM pairs, browser checks where Node 22 and Chrome are found)
         run: scripts/ci/web-image-smoke.sh chipbox-server:release-amd64 --platform linux/amd64
       - name: Load the arm64 image for a contents check
         uses: docker/build-push-action@v7

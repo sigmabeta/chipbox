@@ -194,9 +194,9 @@ done <"$MANIFEST"
 
 # ---- browser render + audio smoke -----------------------------------------
 # The runner's own Chrome drives the extracted distribution. It needs Node 22 (global WebSocket)
-# and Chrome. CI's web job runs this with --require-browser, so a missing prerequisite fails; local
-# and release runs skip it (with a GitHub ::warning:: on Actions) because their Node/Chrome are not
-# pinned.
+# and Chrome. CI's web job runs this with --require-browser, so a missing prerequisite fails. Local
+# and release runs leave the flag off, as their Node/Chrome are not pinned: they run it too, and skip it
+# (with a GitHub ::warning:: on Actions) only where either is missing.
 run_browser_smoke() {
   local node chrome candidate dist missing
   node="$(command -v node 2>/dev/null || true)"

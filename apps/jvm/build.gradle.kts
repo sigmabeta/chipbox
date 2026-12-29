@@ -1,7 +1,7 @@
 plugins {
     alias(libs.plugins.sage.jvm)
     // The desktop app's version and build identity from SAGE: generates DesktopBuildInfo (see
-    // sageDesktopApp below) and versions the jpackage tasks from the latest git tag.
+    // sageDesktopApp below) and versions the jpackage tasks (from the git tag, in a release).
     alias(libs.plugins.sage.desktop.app)
     // Host emulator native build (shared cacheable CMake task; provides `chipboxHostNativeLibs`).
     alias(chipbox.plugins.native.host)
@@ -64,10 +64,10 @@ val hostOsResourceDir: String = when {
     else -> "linux"
 }
 // SAGE generates `DesktopBuildInfo` (version name/code, commit time, branch, commit) into this module's
-// main source set; JvmAppInfoModule reads it. The version is the latest git tag's: "<tag>.<commits>" and
-// the standard code with platform digit 2. The overrides share the web app's names (CHIPBOX_BUILD_* /
-// -Pchipbox.build.*) for builds without `.git`; without either it falls back to 0.0.0 / 0 and the
-// branch "desktop", and the build logs a warning. The installers' packageVersion (the tag's numeric
+// main source set; JvmAppInfoModule reads it. In a release the version is the git tag and the
+// standard code with platform digit 2, in a nightly its date, otherwise 0.0.0-dev / 1. The overrides share the web app's names (CHIPBOX_BUILD_* /
+// -Pchipbox.build.*) for builds without `.git`; without either it falls back to 0.0.0-dev / 1
+// and the branch "desktop". The installers' packageVersion (the tag's numeric
 // MAJOR.MINOR.PATCH, as jpackage requires) is set by the plugin, lazily, so no git runs while the build
 // configures (scripts/ci/verify-no-config-git.sh).
 sageDesktopApp {
