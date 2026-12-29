@@ -14,25 +14,23 @@ import org.khronos.webgl.Uint8Array
  * (`chipboxGme()` → `Promise<ChipboxGmeModule>`). The `.wasm` is auto-located relative to the
  * loader script's URL — both files live under `/wasm/` in the served bundle.
  *
- * The C wrapper uses static globals (single emulator instance at a time); the Kotlin layer
- * mirrors that — one `ChipboxGmeModule` per page, serialize calls to it via a single coroutine.
- * Multi-track concurrency (e.g. preview + main player) is out of scope; same constraint the
- * desktop JNI build has.
+ * There is one `ChipboxGmeModule` per global scope, with any number of emulators in it: `_create`
+ * returns a handle that every other call takes. They share the module's heap and its one thread, so
+ * their calls interleave but never overlap.
  */
 external interface ChipboxGmeModule {
     fun _malloc(size: Int): Int
     fun _free(ptr: Int)
 
     // Direct exports from Gme_Web.cpp (EMSCRIPTEN_KEEPALIVE → `_<name>` symbol).
-    fun _chipbox_gme_load_data(dataPtr: Int, size: Int, track: Int): Int
-    fun _chipbox_gme_play(targetPtr: Int, frames: Int): Int
-    fun _chipbox_gme_sample_rate(): Int
-    fun _chipbox_gme_seek_ms(positionMs: Int): Int
-    fun _chipbox_gme_tell_ms(): Int
+    fun _chipbox_gme_create(): Int
+    fun _chipbox_gme_destroy(handle: Int)
+    fun _chipbox_gme_load_data(handle: Int, dataPtr: Int, size: Int, track: Int): Int
+    fun _chipbox_gme_play(handle: Int, targetPtr: Int, frames: Int): Int
+    fun _chipbox_gme_sample_rate(handle: Int): Int
 
     /** Pointer into the WASM heap (static lifetime); read via [UTF8ToString]. */
-    fun _chipbox_gme_last_error(): Int
-    fun _chipbox_gme_teardown()
+    fun _chipbox_gme_last_error(handle: Int): Int
 
     fun UTF8ToString(ptr: Int): String
 

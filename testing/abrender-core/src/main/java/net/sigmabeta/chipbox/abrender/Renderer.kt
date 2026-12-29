@@ -28,19 +28,32 @@ data class SelectedTrack(
     val title: String,
 )
 
-/**
- * Every JVM backend, in the order playback's [EmulatorSelector] tries them. One list so the A/B
- * renderer and the production-cache harness can't drift apart on which backend plays a format.
- */
-fun hostEmulators(): List<Emulator> = listOf(
-    TwosfEmulator, GbaEmulator, GmeEmulator, NcsfEmulator,
-    PsfEmulator, SsfEmulator, VgmEmulator, UsfEmulator, VgmstreamEmulator,
-)
+/** Makes [core]'s emulators. A backend that is still an `object` returns that same one every time. */
+class EmulatorFactory(val core: String, val create: () -> Emulator)
 
 /**
- * Owns the singleton emulator backends and renders one track at a time. Every backend is an `object`
- * with process-lifetime native state, so this class is single-threaded by construction: one track is
- * loaded, drained, and torn down before the next.
+ * Every JVM backend, in the order playback's [EmulatorSelector] tries them. One list so the A/B
+ * renderer and the production-cache harness can't drift apart on which backend
+ * plays a format.
+ */
+fun hostEmulatorFactories(): List<EmulatorFactory> = listOf(
+    EmulatorFactory("2sf") { TwosfEmulator },
+    EmulatorFactory("gba") { GbaEmulator },
+    EmulatorFactory("gme") { GmeEmulator() },
+    EmulatorFactory("ncsf") { NcsfEmulator },
+    EmulatorFactory("psf") { PsfEmulator },
+    EmulatorFactory("ssf") { SsfEmulator },
+    EmulatorFactory("vgm") { VgmEmulator },
+    EmulatorFactory("usf") { UsfEmulator },
+    EmulatorFactory("vgmstream") { VgmstreamEmulator },
+)
+
+/** One emulator from each of [hostEmulatorFactories], in the same order. */
+fun hostEmulators(): List<Emulator> = hostEmulatorFactories().map { it.create() }
+
+/**
+ * Owns one emulator per backend and renders one track at a time: it is single-threaded, and each
+ * track is loaded, drained, and torn down before the next.
  *
  * Rendering deliberately bypasses [Emulator.loadTrack]/[Emulator.generateBuffer] and calls the
  * `*Internal` native entry points directly. That skips the base class's declared-length frame budget

@@ -1,85 +1,105 @@
 #include "Gme.h"
+
+#include <cstring>
+
 #include "gme/Music_Emu.h"
 #include "gme/Spc_Emu.h"
 
-Music_Emu *g_emu;
+namespace {
+// Every console but the Super Nintendo renders at whatever rate it is told.
+constexpr int32_t kDefaultSampleRate = 44100;
+}
 
-const char *g_last_error;
+GmeInstance::GmeInstance() = default;
 
-void loadFile(const char *filename_c_str, int32_t track_number) {
-    if (g_emu) {
-        delete g_emu;
-        g_emu = nullptr;
-    }
+GmeInstance::~GmeInstance() = default;
 
-    // Determine file type.
-    gme_type_t file_type;
-    g_last_error = gme_identify_file(filename_c_str, &file_type);
+void GmeInstance::loadFile(const char *path, int32_t track) {
+    ChipboxLoadLock lock(chipboxLoadMutex());
+    emu_.reset();
+    finishLoad(openFile(path, track));
+}
 
-    if (g_last_error) {
-        return;
-    }
+void GmeInstance::loadData(const uint8_t *data, int32_t size, int32_t track) {
+    ChipboxLoadLock lock(chipboxLoadMutex());
+    emu_.reset();
+    finishLoad(openData(data, size, track));
+}
 
-    if (!file_type) {
-        g_last_error = "Unsupported music type";
-        return;
-    }
-
-    g_emu = file_type->new_emu();
-
-    if (!g_emu) {
-        g_last_error = "Out of memory";
-        return;
-    }
-
-    if (g_last_error) {
-        return;
-    }
-
-    // Other than SPC, these consoles all want to be told what rate to sample at.
-    if (strcmp(file_type->system, "Super Nintendo") == 0) {
-        g_last_error = g_emu->set_sample_rate(Spc_Emu::native_sample_rate);
-    } else {
-        g_last_error = g_emu->set_sample_rate(44100);
-    }
-
-    if (g_last_error) {
-        return;
-    }
-
-    g_last_error = g_emu->load_file(filename_c_str);
-
-    if (g_last_error) {
-        return;
-    }
-
-    gme_set_autoload_playback_limit(g_emu, false);
-    g_last_error = g_emu->start_track(track_number);
-
-    if (g_last_error) {
-        return;
+void GmeInstance::finishLoad(const char *error) {
+    last_error_ = error;
+    if (error) {
+        emu_.reset();
     }
 }
 
-int32_t generateBuffer(int16_t *target_array, int32_t frames_per_buffer) {
-    g_last_error = gme_play(g_emu, frames_per_buffer * 2, target_array);
-    if (g_last_error) {
+const char *GmeInstance::openFile(const char *path, int32_t track) {
+    gme_type_t file_type = nullptr;
+    if (const char *error = gme_identify_file(path, &file_type)) {
+        return error;
+    }
+    if (!file_type) {
+        return "Unsupported music type";
+    }
+
+    emu_.reset(file_type->new_emu());
+    if (!emu_) {
+        return "Out of memory";
+    }
+
+    bool is_spc = strcmp(file_type->system, "Super Nintendo") == 0;
+    if (const char *error = emu_->set_sample_rate(is_spc ? Spc_Emu::native_sample_rate : kDefaultSampleRate)) {
+        return error;
+    }
+    if (const char *error = emu_->load_file(path)) {
+        return error;
+    }
+
+    gme_set_autoload_playback_limit(emu_.get(), false);
+    return emu_->start_track(track);
+}
+
+const char *GmeInstance::openData(const uint8_t *data, int32_t size, int32_t track) {
+    Music_Emu *emu = nullptr;
+    const char *error = gme_open_data(data, size, &emu, kDefaultSampleRate);
+    emu_.reset(emu);
+    if (error) {
+        return error;
+    }
+    if (!emu_) {
+        return "gme_open_data returned null without an error";
+    }
+
+    // The type is only known once the data is open, so an SPC is opened again at its own rate. No
+    // track has started yet, so nothing is decoded twice.
+    if (emu_->type() == gme_spc_type) {
+        emu = nullptr;
+        error = gme_open_data(data, size, &emu, Spc_Emu::native_sample_rate);
+        emu_.reset(emu);
+        if (error) {
+            return error;
+        }
+    }
+
+    gme_set_autoload_playback_limit(emu_.get(), false);
+    return emu_->start_track(track);
+}
+
+int32_t GmeInstance::generateBuffer(int16_t *target, int32_t frames) {
+    if (!emu_) {
+        if (!last_error_) {
+            last_error_ = "No track loaded";
+        }
         return 0;
     }
-    return frames_per_buffer;
+    last_error_ = gme_play(emu_.get(), frames * 2, target);
+    return last_error_ ? 0 : frames;
 }
 
-void teardown() {
-    if (g_emu != nullptr) {
-        delete g_emu;
-        g_emu = nullptr;
-    }
+const char *GmeInstance::lastError() const {
+    return last_error_;
 }
 
-const char *get_last_error() {
-    return g_last_error;
-}
-
-int32_t get_sample_rate() {
-    return g_emu->sample_rate();
+int32_t GmeInstance::sampleRate() const {
+    return emu_ ? static_cast<int32_t>(emu_->sample_rate()) : kDefaultSampleRate;
 }

@@ -1,8 +1,8 @@
 package net.sigmabeta.chipbox.player.emulators.gme
 
-import net.sigmabeta.chipbox.player.emulators.Emulator
+import net.sigmabeta.chipbox.player.emulators.NativeEmulator
 
-object GmeEmulator : Emulator() {
+class GmeEmulator : NativeEmulator() {
     override fun loadNativeLib() {
         System.loadLibrary("gme")
     }
@@ -14,24 +14,32 @@ object GmeEmulator : Emulator() {
         "spc"
     )
 
+    override val defaultSampleRate = DEFAULT_SAMPLE_RATE
+
     private var trackNumber: Int = 0
 
     override fun setTrackNumber(number: Int) {
         this.trackNumber = number
     }
 
-    override fun loadTrackInternal(path: String) {
+    override fun loadInstance(instance: Long, path: String) {
         hatchet.d("Starting GME track $trackNumber from $path")
-        loadTrackInternalWithNumber(path, trackNumber)
+        loadInstanceTrack(instance, path, trackNumber)
     }
 
-    external override fun generateBufferInternal(buffer: ShortArray, framesPerBuffer: Int): Int
+    external override fun createInstance(): Long
 
-    external override fun teardownInternal()
+    external override fun destroyInstance(instance: Long)
 
-    external override fun getLastError(): String?
+    external override fun renderInstance(instance: Long, buffer: ShortArray, frames: Int): Int
 
-    external override fun getSampleRateInternal(): Int
+    external override fun instanceLastError(instance: Long): String?
 
-    private external fun loadTrackInternalWithNumber(path: String, trackNumber: Int)
+    external override fun instanceSampleRate(instance: Long): Int
+
+    private external fun loadInstanceTrack(instance: Long, path: String, trackNumber: Int)
+
+    private companion object {
+        const val DEFAULT_SAMPLE_RATE = 44_100
+    }
 }

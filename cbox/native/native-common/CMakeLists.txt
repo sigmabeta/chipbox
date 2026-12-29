@@ -1,8 +1,9 @@
 # Shared native code for all Chipbox emulators: the vendored psflib/psf2fs
 # (byte-identical across every PSF-derived emulator), the PSF file-I/O callback
-# layer, and the header-only `include/chipbox_env.h` debug-switch latch that
-# every emulator core can use. Consumed via add_subdirectory + linking
-# chipbox_native_common.
+# layer, the header-only `include/chipbox_env.h` debug-switch latch that every
+# emulator core can use, and the instance contract (`chipbox_emulator.h`) with its
+# JNI and WASM bridges (`chipbox_instance_jni.h`, `chipbox_instance_web.h`).
+# Consumed via add_subdirectory + linking chipbox_native_common.
 
 cmake_minimum_required(VERSION 3.22)
 
@@ -13,7 +14,7 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
 if (EMSCRIPTEN)
-    # WASM build — no JNI surface. The `chipbox_jni_bridge` header includes <jni.h>, which
+    # WASM build — no JNI surface. The JNI bridge headers include <jni.h>, which
     # Emscripten's sysroot doesn't ship; the WASM entry points use plain `extern "C"` exports
     # in each emulator's `<Name>_Web.cpp` instead. `chipbox_psf_io.cpp`'s `fopen`/`fread` calls
     # resolve against Emscripten's MEMFS — the Kotlin layer writes the staged chain files into
@@ -33,8 +34,8 @@ if (EMSCRIPTEN)
     # library's compile options too (PUBLIC so consumers that include psflib.h see it as well).
     target_compile_options(chipbox_native_common PUBLIC "-sUSE_ZLIB=1")
 else ()
-    # Header-only shared JNI bridge. Every emulator links this (the 5 PSF-based ones get it
-    # transitively via chipbox_native_common below).
+    # Header-only instance contract and JNI bridges. Every emulator links this (the 5 PSF-based ones
+    # get it transitively via chipbox_native_common below).
     add_library(chipbox_jni_bridge INTERFACE)
     target_include_directories(chipbox_jni_bridge INTERFACE
             ${CMAKE_CURRENT_SOURCE_DIR}/include

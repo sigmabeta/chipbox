@@ -26,7 +26,7 @@ object EmulatorModule {
         listOf(
             TwosfEmulator,
             GbaEmulator,
-            GmeEmulator,
+            GmeEmulator(),
             NcsfEmulator,
             PsfEmulator,
             SsfEmulator,

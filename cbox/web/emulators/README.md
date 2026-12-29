@@ -40,7 +40,9 @@ files here changed no import in the app.
   `vgmstream`, `gba`) to new instances, and `WasmCores.nameOf` maps an instance back to its name.
 - **Core bindings** (`wasm/`): per core, `*Wasm.kt` (the `external interface` of the module's
   exports and its `loadChipbox<Name>()`) and `*WasmCore.kt` (heap marshalling: copy the track in,
-  render PCM out). `WasmPcmOut.kt` is their shared PCM output path: every core renders into one
+  render PCM out). `WasmInstance.kt` owns a core object's handle to its own emulator inside the
+  shared module, for the cores that support several (so far `GmeWasmCore`): created by every
+  `loadTrack`, destroyed by the next one or by `teardown`. `WasmPcmOut.kt` is their shared PCM output path: every core renders into one
   reusable WASM-heap staging buffer (allocated on first play, grown on demand, and released on
   every `loadTrack` and `teardown`) and copies each produced buffer straight into the caller's
   `ShortArray` with one typed-array `set`, re-deriving the heap view after every render and
@@ -104,7 +106,8 @@ files here changed no import in the app.
   covers the liveness decision; `WasmVgmstreamEmulatorTest` covers selection through an extension
   source; `WasmPcmOutTest` covers the shared PCM staging path (buffer reuse and growth, heap-view
   refresh after growth, shared-memory heap reads, partial renders, clamping, offsets, release and
-  core-error checks); `WasmCoreReleaseTest` checks every core frees its staging buffer on
+  core-error checks); `WasmInstanceTest` covers the handle's lifetime, and that two `GmeWasmCore`s on
+  one module keep to their own handles; `WasmCoreReleaseTest` checks every core frees its staging buffer on
   `loadTrack` and `teardown` over a fake module.
   `WorkerRenderParityTest` plays scripted tracks through the production
   `RealPcmTrackSourceFactory` in process and through `WorkerRenderLauncher` over an in-memory worker
