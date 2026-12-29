@@ -26,6 +26,7 @@ const LEAD_BUFFERS = 3;
 // it into an instance and returns the load export's result code.
 const CORES = {
   gme: { module: 'chipbox_gme', songs: [gmeSong('nsf', nsf()), gmeSong('spc', spc())] },
+  psf: { module: 'chipbox_psf', songs: [psfSong('song.psf', psf1()), psfSong('song.psf2', psf2())] },
 };
 
 const options = parseOptions(process.argv.slice(2));
@@ -181,6 +182,41 @@ function spc() {
     0x6c: 0x20 };
   for (const [register, value] of Object.entries(dsp)) file[0x10100 + Number(register)] = value;
   return file;
+}
+
+/** The core opens its songs by path, so they go through the module's in-memory file system. */
+function psfSong(name, bytes) {
+  return {
+    name,
+    load(module, handle) {
+      const path = `/${name}`;
+      module.FS.writeFile(path, bytes);
+      const size = module.lengthBytesUTF8(path) + 1;
+      const ptr = module._malloc(size);
+      module.stringToUTF8(path, ptr, size);
+      const result = module._chipbox_psf_load_file(handle, ptr);
+      module._free(ptr);
+      return result;
+    },
+  };
+}
+
+/** SyntheticPsfSongs.kt's psf1(TIMER, step = 0x35), which explains the program. */
+function psf1() {
+  return Buffer.from('UFNGAQAAAAA7AQAADPDQ03ic7ZCxSgNBEIb/Pc9kLgRy6RNyAQMrKEbIdgueQloRbNKKCGchQgjYHmJh4wPY2SSIYJ4hhYiPYWfv' +
+    'C5yzlz08xUK03a/Zb/9jZm724HBzFA1HQ1gSCGsC94V+ofNT+Hv2z8eTJNo9OxmfHh/9r5XD4XA4HI4/Ur2w3OZ8/9xNX1eAQG9h' +
+    'XUmgbjLB95DvgLxRoB6fj1mDtuFTL8Nevxt7Iu0E2m/JKQGeqUk7TQ2QRo3UrC1nwjhILUI5N+6zP7FDkBYeqRfjnGc7pNCSs8I9' +
+    '6whJ+YVzz4r1BvehImevlWrT9qdfWseC1IN1/g91bfzd1x6uBsAqn1M+KzzveSBQ1RHeBuY9iPffsO/RjWKYrF7KAF+rvEeg+6W3' +
+    'y2fekZLN5X4j3nXNeszzJ/ney/mmIOHQVH0AoZxMEw==', 'base64');
+}
+
+/** SyntheticPsfSongs.kt's psf2(delayMicros = 9000, step = 0x2B). */
+function psf2() {
+  return Buffer.from('UFNGAjQBAAAAAAAAAAAAAAEAAABwc2YyLmlyeAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA0AAAA0AEAANABAAD8AAAAeJyr' +
+    'd/VxY8ACbKC0CYqoBgMjlMWIJBoDxCWMDJiAvRwKZoIBpoIHjmCzgHpLMpISi1MZGDgYHjArMjCoNMgL2kyQFwI6gwOETVeweiwD' +
+    'szU4TFcB2Uwgtj2HKYOoxjpGIJsFqIYFyGZg5LBhZOIw5QCygbiPgZHTRsWBk/HPfwZRiJ0cNv9B+lgg5oHYTFA2gwDQDCibH2ge' +
+    'G0wcyOZAYh9AcsshKBvoBtMOJPYEKPs/P4fpDFaEXR3sCHYXlM1wgMN0FpLeBWA2i42GcovJ2X4GHpCrmRg4bQTsNU2BcdCrzcCh' +
+    'CqTXAs02ZGDhUAW5mX8CMOiAAACZwEbs', 'base64');
 }
 
 function parseOptions(args) {
