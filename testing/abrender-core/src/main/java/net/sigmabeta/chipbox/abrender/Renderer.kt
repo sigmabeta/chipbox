@@ -43,7 +43,7 @@ fun hostEmulatorFactories(): List<EmulatorFactory> = listOf(
     EmulatorFactory("ncsf") { NcsfEmulator },
     EmulatorFactory("psf") { PsfEmulator },
     EmulatorFactory("ssf") { SsfEmulator },
-    EmulatorFactory("vgm") { VgmEmulator },
+    EmulatorFactory("vgm") { VgmEmulator() },
     EmulatorFactory("usf") { UsfEmulator },
     EmulatorFactory("vgmstream") { VgmstreamEmulator },
 )

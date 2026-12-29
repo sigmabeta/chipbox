@@ -30,7 +30,7 @@ object EmulatorModule {
             NcsfEmulator,
             PsfEmulator,
             SsfEmulator,
-            VgmEmulator,
+            VgmEmulator(),
             UsfEmulator,
             // Last among real emulators: a broad catch-all, so dedicated chiptune emulators
             // win any extension they share with vgmstream.

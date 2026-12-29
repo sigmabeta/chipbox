@@ -1,0 +1,32 @@
+# Vendored VGM core — libvgm
+
+`audio/`, `cmake/`, `emu/`, `libs/`, `player/`, `utils/` and the demo programs beside them are a
+vendored copy of **libvgm** (Valley Bell's VGM player and its sound-chip cores). Upstream:
+
+- https://github.com/ValleyBell/libvgm
+
+The chipbox glue (`Vgm.cpp`, `Vgm.h`, `kotlin-jni.cpp`, `Vgm_Web.cpp`, `cpconv_stub.c`) and the
+top-level `CMakeLists.txt` are ours. The upstream commit of the copy was not recorded.
+
+## Local changes (do not let an upstream sync clobber these)
+
+Several players run in one process, some rendering while another one starts its chips. A chip's
+shared tables must therefore be built once and never rewritten, and everything a render writes must
+belong to the chip.
+
+- **`emu/ChipRand.h`** (new): random numbers from a state the chip owns, instead of libc's `rand()`,
+  which is one sequence for the whole process. Used by:
+  - `emu/cores/np_nes_dmc.c` — the noise and triangle start phases (`OPT_RANDOMIZE_NOISE`, `_TRI`);
+  - `emu/cores/adlibemu_opl_inc.{c,h}` — the percussion noise bit (YM3812 and YMF262);
+  - `emu/cores/scsp.c`, `scsplfo.c` — the noise source and the shared LFO noise table.
+
+  A song renders the same PCM every time it is played, whatever played before it.
+- **`emu/cores/adlibemu_opl_inc.c`**: the vibrato scratch buffers `vibval_var1`/`vibval_var2` are
+  locals of `getsample`, not statics.
+- **`emu/cores/scsp.c`**: `BypassDSP` is a field of the chip, not a static.
+- **Tables built once**: `emu/cores/nes_apu.c` (`tablesInit` was set to 0, so it never took effect),
+  `emu/cores/fmopn.c` (`jediTableInit`, the ADPCM-A table) and `emu/cores/ym2612.c` (`tablesInit`,
+  the Gens core's tables).
+
+Every other table in `emu/cores/` is already built once, by the first chip of its kind. Chips start
+only in `PlayerA::Start`, which `VgmInstance` calls under the library's load mutex.
