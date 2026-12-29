@@ -43,8 +43,7 @@ add_subdirectory(
 )
 
 if (EMSCRIPTEN)
-    # WASM build — `Ssf.cpp` keeps its existing `loadFile(const char*)` C API; psflib's
-    # internal `fopen` calls resolve against Emscripten's MEMFS. zlib comes from `-sUSE_ZLIB=1`
+    # WASM build — psflib's internal `fopen` calls resolve against Emscripten's MEMFS. zlib comes from `-sUSE_ZLIB=1`
     # at link time. The thin `Ssf_Web.cpp` shim provides `EMSCRIPTEN_KEEPALIVE` exports.
     #
     # Optimization is throughput-oriented and uniform across the target: the core renders 44.1 kHz

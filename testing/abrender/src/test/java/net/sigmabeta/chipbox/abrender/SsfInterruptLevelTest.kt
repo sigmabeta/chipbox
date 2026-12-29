@@ -30,16 +30,17 @@ import org.junit.Test
  */
 class SsfInterruptLevelTest {
     private lateinit var workDir: File
+    private val emulator = SsfEmulator()
 
     @Before
     fun setUp() {
         workDir = Files.createTempDirectory("ssf-irq-level-").toFile()
-        SsfEmulator.loadNativeLib()
+        emulator.loadNativeLib()
     }
 
     @After
     fun tearDown() {
-        SsfEmulator.teardownInternal()
+        emulator.teardownInternal()
         workDir.deleteRecursively()
     }
 
@@ -47,11 +48,11 @@ class SsfInterruptLevelTest {
     fun `a lower-level interrupt pending behind a higher one is still serviced`() {
         val track = File(workDir, "irq-level-drop.ssf").apply { writeBytes(ssfFile(program())) }
 
-        SsfEmulator.loadTrackInternal(track.absolutePath)
-        assertNull("load error", SsfEmulator.getLastError())
+        emulator.loadTrackInternal(track.absolutePath)
+        assertNull("load error", emulator.getLastError())
 
         val buffer = ShortArray(FRAMES * 2)
-        val frames = SsfEmulator.generateBufferInternal(buffer, FRAMES)
+        val frames = emulator.generateBufferInternal(buffer, FRAMES)
         val peak = buffer.take(frames * 2).maxOf { kotlin.math.abs(it.toInt()) }
 
         assertTrue("expected the level-2 handler to key on a note, but the render was silent", peak > 0)

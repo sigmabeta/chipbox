@@ -304,7 +304,7 @@ object JvmEmulatorsModule {
             GmeEmulator(),
             NcsfEmulator(),
             PsfEmulator,
-            SsfEmulator,
+            SsfEmulator(),
             TwosfEmulator,
             UsfEmulator,
             VgmEmulator,

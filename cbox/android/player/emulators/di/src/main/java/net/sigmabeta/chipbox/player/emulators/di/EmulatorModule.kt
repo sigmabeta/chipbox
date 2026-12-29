@@ -29,7 +29,7 @@ object EmulatorModule {
             GmeEmulator(),
             NcsfEmulator(),
             PsfEmulator,
-            SsfEmulator,
+            SsfEmulator(),
             VgmEmulator,
             UsfEmulator,
             // Last among real emulators: a broad catch-all, so dedicated chiptune emulators
