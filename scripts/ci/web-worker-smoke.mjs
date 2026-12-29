@@ -29,6 +29,18 @@
 // ScriptProcessorNode. The smoke asserts each side carries its expected tone: dropping the worklet
 // node's two-channel output or swapping the channels fails it.
 //
+// With `--contexts` it checks something else instead: that playback survives what a browser does to an
+// AudioContext. It plays a ten-second tone, each time in a new page whose `AudioContext` is a STUB over
+// Chrome's own (stubAudioContexts), because headless Chrome does none of this by itself:
+//
+//   interrupted   the state a phone call gives a context in Safari: a short one is waited out, and
+//                 after a long one, also in the last second of the queue, play goes on from there
+//   pause, play   suspend() still under way when play comes, with the state still reading "running"
+//   page restored `pagehide` closes the context: during the wait for the worklet, with a play that
+//                 replaces it, and in the last second of the queue
+//
+// It shows what the app does in those states, not that a given browser gets into them.
+//
 // It also reports, without asserting, whether the GBA core loads in the worker and on the main
 // thread (its loader is a pthreads build with a shared WebAssembly.Memory), and the page's
 // cross-origin isolation. For a GBA file (`--file x.minigsf --sibling y.gsflib`) it also renders
@@ -36,7 +48,7 @@
 //
 // Usage:
 //   CHROME_BIN=/path/to/chrome node scripts/ci/web-worker-smoke.mjs \
-//     --dist apps/server/build/install/chipbox-server (--file <track.spc|.nsf|...> | --tone) \
+//     --dist apps/server/build/install/chipbox-server (--file <track.spc|.nsf|...> | --tone | --contexts) \
 //     [--sibling <lib file>]... [--core gme] [--track 0] [--frames 88200] [--timeout-ms 90000] \
 //     [--play-timeout-ms 120000]
 //
@@ -63,6 +75,9 @@ const TONE_RIGHT_HZ = 1760;
 const TONE_SAMPLE_RATE = 44100;
 const TONE_SECONDS = 2;
 const TONE_AMPLITUDE = 8000;
+// --contexts: long enough to be interrupted partway through, and again in the last second.
+const CONTEXTS_TONE_SECONDS = 10;
+const PAGE_ANSWER_MS = 20000;
 const AUDIO_MIN_FRAMES = 22050; // ~0.5 s at the AudioContext rate: enough to tell the tones apart.
 const AUDIO_CAPTURE_FRAMES = 96000; // Bounded tap (2 s at 48 kHz); playback is shorter.
 // The app's track list at the fixed 1280x800 viewport: the first row's centre (see
@@ -73,9 +88,9 @@ const FIRST_ROW = { x: 640, y: 132 + 56 / 2 };
 const CORE_FACTORY_GLOBALS = ['chipboxGme', 'chipboxVgm', 'chipboxSsf', 'chipboxUsf', 'chipboxPsf', 'chipboxNcsf',
   'chipboxTwosf', 'chipboxVgmstream', 'chipboxGba'];
 
-/** A two-second GENH over PCM16LE, interleave 2 (one 16-bit sample per channel in turn). */
-function makeGenhTestTone() {
-  const frames = TONE_SAMPLE_RATE * TONE_SECONDS;
+/** A GENH of [seconds] over PCM16LE, interleave 2 (one 16-bit sample per channel in turn). */
+function makeGenhTestTone(seconds) {
+  const frames = TONE_SAMPLE_RATE * seconds;
   const headerSize = 0x100;
   const dataSize = frames * 2 * 2;
   const bytes = Buffer.alloc(headerSize + dataSize);
@@ -104,17 +119,22 @@ function makeGenhTestTone() {
 function usage(message) {
   if (message) console.error(`error: ${message}`);
   console.error('usage: CHROME_BIN=<chrome> web-worker-smoke.mjs --dist <server install dir> ' +
-    '(--file <track> | --tone) [--sibling <file>]... [--core <name>] [--track N] [--frames N] ' +
+    '(--file <track> | --tone | --contexts) [--sibling <file>]... [--core <name>] [--track N] [--frames N] ' +
     '[--timeout-ms N] [--play-timeout-ms N]');
   process.exit(2);
 }
 
 function parseArgs(argv) {
-  const options = { track: 0, frames: 88200, timeoutMs: 90000, playTimeoutMs: 120000, siblings: [], tone: false };
+  const options = { track: 0, frames: 88200, timeoutMs: 90000, playTimeoutMs: 120000, siblings: [], tone: false,
+    contexts: false };
   for (let i = 0; i < argv.length; i += 1) {
     const flag = argv[i];
     if (flag === '--tone') {
       options.tone = true;
+      continue;
+    }
+    if (flag === '--contexts') {
+      options.contexts = true;
       continue;
     }
     const value = argv[i + 1];
@@ -133,8 +153,9 @@ function parseArgs(argv) {
     }
   }
   if (!options.dist) usage('--dist is required');
-  if (options.tone && options.file) usage('pass either --file or --tone, not both');
-  if (!options.file && !options.tone) usage('--file is required (or pass --tone)');
+  if ([options.file, options.tone, options.contexts].filter(Boolean).length !== 1) {
+    usage('pass one of --file, --tone and --contexts');
+  }
   if (!existsSync(join(options.dist, 'bin', 'chipbox-server'))) usage(`no bin/chipbox-server under ${options.dist}`);
   if (options.file && !existsSync(options.file)) usage(`no such file: ${options.file}`);
   for (const file of options.siblings) if (!existsSync(file)) usage(`no such file: ${file}`);
@@ -585,13 +606,316 @@ function compareAppRender(allChunks, probePcm) {
   };
 }
 
+/**
+ * Installed before the app's scripts, for --contexts. Replaces `AudioContext` with a stub over the real
+ * one, and collects the app's media session handlers, which drive it like the lock screen's buttons do.
+ * `self.__smokeContexts` controls the stub:
+ *
+ * - suspend() and resume() take effect in turn, [stateDelayMs] later, and `state` reads as before until
+ *   then. The spec and Safari change it asynchronously.
+ * - interrupt() stops the audio and makes `state` "interrupted". resume() is rejected until
+ *   endInterruption(), which starts the audio again unless the app has suspended it meanwhile.
+ * - [moduleDelaysMs] holds back the worklet of the first, second, ... context; null does so for good.
+ */
+function stubAudioContexts({ stateDelayMs, moduleDelaysMs }) {
+  const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
+  const control = { contexts: [], suspends: 0, handlers: {}, position: 0 };
+  self.__smokeContexts = control;
+
+  self.AudioContext = class extends self.AudioContext {
+    #operations = Promise.resolve();
+    #pending = 0;
+    #shownState = null;
+    #isInterrupted = false;
+    #isWanted = true;
+
+    constructor(...args) {
+      super(...args);
+      const delayMs = moduleDelaysMs[control.contexts.length];
+      if (delayMs !== undefined) {
+        const worklet = this.audioWorklet;
+        const addModule = worklet.addModule.bind(worklet);
+        const held = delayMs === null ? new Promise(() => {}) : sleep(delayMs);
+        worklet.addModule = (url) => held.then(() => addModule(url));
+      }
+      control.contexts.push(this);
+    }
+
+    get state() {
+      if (super.state === 'closed') return 'closed';
+      if (this.#isInterrupted) return 'interrupted';
+      return this.#pending > 0 ? this.#shownState : super.state;
+    }
+
+    /** Whether it plays, whatever `state` says. */
+    get isAudible() { return super.state === 'running'; }
+
+    #inTurn(operation) {
+      if (this.#pending === 0) this.#shownState = super.state;
+      this.#pending += 1;
+      const result = this.#operations.then(() => sleep(stateDelayMs)).then(operation);
+      this.#operations = result.catch(() => {}).then(() => {
+        this.#shownState = super.state;
+        this.#pending -= 1;
+      });
+      return result;
+    }
+
+    suspend() {
+      control.suspends += 1;
+      this.#isWanted = false;
+      return this.#inTurn(() => super.suspend());
+    }
+
+    resume() {
+      this.#isWanted = true;
+      if (this.#isInterrupted) {
+        return Promise.reject(new DOMException('Cannot resume an interrupted AudioContext.', 'InvalidStateError'));
+      }
+      return this.#inTurn(() => super.resume());
+    }
+
+    interrupt() {
+      this.#isInterrupted = true;
+      void super.suspend();
+    }
+
+    endInterruption() {
+      this.#isInterrupted = false;
+      if (this.#isWanted) void super.resume();
+    }
+  };
+
+  const session = navigator.mediaSession;
+  const setActionHandler = session.setActionHandler.bind(session);
+  session.setActionHandler = (action, handler) => {
+    control.handlers[action] = handler;
+    setActionHandler(action, handler);
+  };
+  const setPositionState = session.setPositionState.bind(session);
+  session.setPositionState = (state) => {
+    control.position = state.position;
+    setPositionState(state);
+  };
+}
+
+/** A new page with the stub, playing the tone. Its methods are what the --contexts checks are made of. */
+async function openContextPage(cdp, origin, timeoutMs, stub) {
+  const answer = (method, params, sessionId) => Promise.race([
+    cdp.send(method, params, sessionId),
+    sleep(PAGE_ANSWER_MS).then(() => {
+      throw new Error(`no answer to ${method} ${(params.expression ?? '').slice(0, 120)}`);
+    }),
+  ]);
+  // Its own storage: the app would bring back the session of the check before.
+  const { browserContextId } = await answer('Target.createBrowserContext', {});
+  const { targetId } = await answer('Target.createTarget', { url: 'about:blank', browserContextId });
+  const { sessionId } = await answer('Target.attachToTarget', { targetId, flatten: true });
+  const send = (method, params = {}) => answer(method, params, sessionId);
+  const lines = [];
+  cdp.on((message) => {
+    if (message.sessionId !== sessionId) return;
+    if (message.method === 'Runtime.consoleAPICalled') {
+      lines.push(message.params.args.map((arg) => arg.value ?? arg.description).join(' '));
+    } else if (message.method === 'Runtime.exceptionThrown') {
+      const { exceptionDetails } = message.params;
+      lines.push(`exception: ${exceptionDetails.exception?.description ?? exceptionDetails.text}`);
+    }
+  });
+  await send('Runtime.enable');
+  await send('Page.enable');
+  await send('Page.addScriptToEvaluateOnNewDocument',
+    { source: `(${stubAudioContexts.toString()})(${JSON.stringify(stub)})` });
+  await send('Emulation.setDeviceMetricsOverride', { ...VIEWPORT, deviceScaleFactor: 1, mobile: false });
+
+  const evaluate = async (expression) => {
+    const { result, exceptionDetails } = await send(
+      'Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true });
+    if (exceptionDetails) throw new Error(exceptionDetails.exception?.description ?? exceptionDetails.text);
+    return result.value;
+  };
+  /** Polls [condition] and says whether it came true in time. */
+  const until = async (condition, limitMs) => {
+    const deadline = Date.now() + limitMs;
+    while (Date.now() < deadline) {
+      if (await condition()) return true;
+      await sleep(50);
+    }
+    return false;
+  };
+  const must = async (what, condition, limitMs) => {
+    if (!await until(condition, limitMs)) throw new Error(`${what}: not within ${limitMs} ms`);
+  };
+  const page = {
+    evaluate,
+    until,
+    must,
+    /** The director's steps since line [from] that changed the player's state, as "ENDING -> STOPPED". */
+    steps: (from = 0) => lines.slice(from).flatMap((line) => {
+      const step = line.match(/reduce\(.*\): (\w+) -> (\w+); effects=/);
+      return step && step[1] !== step[2] ? [`${step[1]} -> ${step[2]}`] : [];
+    }),
+    /** What went wrong since line [from], in the app's words. */
+    problems: (from = 0) => lines.slice(from).flatMap((line) => {
+      const problem = line.match(/exception: .*|reduce\(Error\((message=.*)\)\): /);
+      return problem ? [problem[1] ?? problem[0]] : [];
+    }),
+    mark: () => lines.length,
+    position: () => evaluate('__smokeContexts.position'),
+    press: (action) => evaluate(`void __smokeContexts.handlers.${action}({ action: '${action}' })`),
+    /** The newest context's [expression]. */
+    context: (expression) => evaluate(`__smokeContexts.contexts.at(-1).${expression}`),
+    /** What a page going into the back/forward cache is told. The app closes its context on it. */
+    hide: async () => {
+      await evaluate("void window.dispatchEvent(new PageTransitionEvent('pagehide', { persisted: true }))");
+      await must('the context closes', async () => await page.context('state') === 'closed', 2000);
+    },
+    /** Until there is less than a second left, all of it in the worklet's queue. The app says the position
+     *  once a second, and nothing more once the queue has the last of it, so the rest goes by the clock. */
+    lastSecond: async () => {
+      await must('the last two seconds', async () => await page.position() >= CONTEXTS_TONE_SECONDS - 2, 20000);
+      const clock = await page.context('currentTime');
+      await must('the last second', async () => await page.context('currentTime') >= clock + 1.3, 5000);
+    },
+    close: () => answer('Target.disposeBrowserContext', { browserContextId }),
+  };
+
+  await send('Page.navigate', { url: `${origin}/library/tracks` });
+  await must('the app mounts', () => evaluate(
+    "document.readyState === 'complete' && !document.getElementById('splash')").catch(() => false), timeoutMs);
+  await sleep(2000);
+  for (const type of ['mousePressed', 'mouseReleased']) {
+    await send('Input.dispatchMouseEvent', { type, x: FIRST_ROW.x, y: FIRST_ROW.y, button: 'left', clickCount: 1 });
+  }
+  return page;
+}
+
+/** --contexts: each check returns what it saw, and why that is wrong, if it is. */
+const CONTEXT_CHECKS = [
+  {
+    name: 'a short interruption is waited out',
+    run: async (page) => {
+      await page.must('it plays', async () => await page.position() >= 2, 15000);
+      await page.context('interrupt()');
+      await sleep(1200);
+      await page.context('endInterruption()');
+      const goesOn = await page.until(async () => await page.position() >= 4, 6000);
+      return { saw: `position ${await page.position()} s`, wrong: !goesOn && 'it did not play on' };
+    },
+  },
+  {
+    name: 'after a long interruption, play goes on from there',
+    run: async (page) => {
+      await page.must('it plays', async () => await page.position() >= 4, 15000);
+      return interruptAndPlay(page, 3);
+    },
+  },
+  {
+    name: 'after an interruption in the last second, play goes on from there',
+    run: async (page) => {
+      await page.lastSecond();
+      return interruptAndPlay(page, CONTEXTS_TONE_SECONDS - 2);
+    },
+  },
+  {
+    name: 'play right after pause is heard at once',
+    run: async (page) => {
+      await page.must('it plays', async () => await page.position() >= 2, 15000);
+      const silentMs = await page.evaluate(`(async () => {
+        const control = __smokeContexts;
+        const tick = () => new Promise((done) => setTimeout(done, 10));
+        const suspends = control.suspends;
+        control.handlers.pause({ action: 'pause' });
+        while (control.suspends === suspends) await tick();
+        const pressed = performance.now();
+        control.handlers.play({ action: 'play' });
+        let silentUntil = pressed;
+        while (performance.now() - pressed < 4000) {
+          await tick();
+          if (!control.contexts.at(-1).isAudible) silentUntil = performance.now();
+        }
+        return silentUntil - pressed;
+      })()`);
+      // The stub takes 200 ms for each of the two changes of state.
+      return { saw: `silent until ${silentMs.toFixed(0)} ms after play`, wrong: silentMs > 1000 && 'too long' };
+    },
+  },
+  {
+    name: 'a play that replaces a closed context gets its own time to start',
+    // The first context never starts. The second one does 6.8 s after it is made, on its second attempt,
+    // which is past the 12 s the first wait began with.
+    moduleDelaysMs: [null, 6800],
+    run: async (page) => {
+      await sleep(6000);
+      await page.hide();
+      const from = page.mark();
+      await page.press('play');
+      await page.until(async () => page.problems(from).length > 0 || await page.position() >= 1, 15000);
+      const position = await page.position();
+      return { saw: `position ${position} s; ${page.problems(from).join('; ')}`, wrong: position < 1 && 'it did not play' };
+    },
+  },
+  {
+    name: 'a context closed in the last second is reported, and play starts again',
+    run: async (page) => {
+      await page.lastSecond();
+      const from = page.mark();
+      await page.hide();
+      await page.until(async () => page.steps(from).some((step) => /-> (STOPPED|ERROR)/.test(step)), 8000);
+      const steps = page.steps(from);
+      if (!steps.some((step) => step.endsWith('-> ERROR'))) return { saw: steps.join(', '), wrong: 'no error' };
+      const again = page.mark();
+      await page.press('play');
+      const plays = await page.until(async () => page.steps(again).some((step) => step.endsWith('-> PLAYING')), 8000);
+      return { saw: [...steps, ...page.steps(again)].join(', '), wrong: !plays && 'play did not start it again' };
+    },
+  },
+];
+
+/** Interrupts it for longer than the app waits, then plays. That must go on from [minPosition] s or later. */
+async function interruptAndPlay(page, minPosition) {
+  const from = page.mark();
+  await page.context('interrupt()');
+  await page.until(async () => page.steps(from).some((step) => /-> (STOPPED|ERROR)/.test(step)), 8000);
+  const steps = page.steps(from);
+  await page.context('endInterruption()');
+  const again = page.mark();
+  await page.press('play');
+  const plays = await page.until(async () => page.steps(again).some((step) => step.endsWith('-> PLAYING')), 8000);
+  const position = await page.position();
+  let wrong = false;
+  if (!plays) wrong = 'play did not go on';
+  else if (position < minPosition) wrong = `expected ${minPosition} s or later`;
+  return { saw: `${[...steps, ...page.steps(again)].join(', ')}; position ${position} s; ${page.problems(from).join('; ')}`, wrong };
+}
+
+async function checkContexts(cdp, origin, timeoutMs) {
+  let failed = 0;
+  for (const check of CONTEXT_CHECKS) {
+    let result;
+    try {
+      const stub = { stateDelayMs: 200, moduleDelaysMs: check.moduleDelaysMs ?? [] };
+      const page = await openContextPage(cdp, origin, timeoutMs, stub);
+      result = await check.run(page);
+      await page.close();
+    } catch (error) {
+      result = { saw: error.message, wrong: 'the check could not finish' };
+    }
+    if (result.wrong) failed += 1;
+    console.log(`${result.wrong ? `FAILED (${result.wrong})` : 'ok'}: ${check.name}\n    ${result.saw}`);
+  }
+  cdp.close();
+  console.log(`\nAudioContext checks (stubbed context): ${CONTEXT_CHECKS.length - failed} of ${CONTEXT_CHECKS.length} passed`);
+  return failed ? 1 : 0;
+}
+
 async function main() {
   const options = parseArgs(process.argv.slice(2));
-  if (options.tone) {
+  if (options.tone || options.contexts) {
     const toneDir = mkdtempSync(join(tmpdir(), 'chipbox-worker-smoke-tone-'));
     directories.push(toneDir);
     options.file = join(toneDir, 'tone.genh');
-    writeFileSync(options.file, makeGenhTestTone());
+    writeFileSync(options.file, makeGenhTestTone(options.contexts ? CONTEXTS_TONE_SECONDS : TONE_SECONDS));
     options.extension = 'genh';
     options.core = options.core ?? CORE_BY_EXTENSION.genh;
   }
@@ -603,6 +927,7 @@ async function main() {
   const browserUrl = await startChrome(options);
   const cdp = new Cdp(browserUrl);
   await cdp.open();
+  if (options.contexts) return checkContexts(cdp, origin, options.timeoutMs);
   const { targetId } = await cdp.send('Target.createTarget', { url: 'about:blank' });
   const { sessionId } = await cdp.send('Target.attachToTarget', { targetId, flatten: true });
 

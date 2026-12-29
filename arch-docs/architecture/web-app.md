@@ -232,8 +232,16 @@ saved snapshot, and reloading a tab restores that snapshot.
 - The worklet queue holds about 1 s, so at the end of the setlist the consume loop
   waits until `consumed` has caught up with what was posted (`hasAudioToPlay`)
   before it reports `Buffering`, on which the director stops the sink and flushes it.
-  If the browser suspends the context meanwhile, the loop waits up to 3 s for it to
+  If the context stops running meanwhile, the loop waits up to 3 s for it to
   resume, then plays out the rest, or reports it as blocked like anywhere else.
+- A context can also be `"interrupted"`: the system took the audio away, as a phone call
+  does in Safari. `resume()` may be rejected until that is over, and the context then goes
+  on by itself. The speaker waits for it by its `state`, up to 3 s, and reports a longer
+  one as blocked, so play goes on from what was heard. A context found closed (the page
+  was in the back/forward cache) is an error at once, and play makes a new one.
+- `suspend()` and `resume()` take effect in the order they are called, but `state` changes
+  only later. A play right after a pause still reads `"running"`, so the speaker calls
+  `resume()` whatever the state is.
 - The 3 s capacity wait (`OUTPUT_WAIT_TIMEOUT_MS`, 2 s below the director's stall
   guard, which would blame the track and skip it) stays a **terminal**
   speaker error; there is deliberately no in-place retry. By the time it fires
@@ -296,7 +304,9 @@ saved snapshot, and reloading a tab restores that snapshot.
   `scripts/ci/web-worker-smoke.mjs` is a headless-Chrome check: CI's
   `scripts/ci/web-image-smoke.sh` full mode runs it with `--tone` against the
   built distribution to play the track through the app and assert the worker
-  rendered it and the worklet's output carries each channel's tone. CI's web job
+  rendered it and the worklet's output carries each channel's tone, and then with
+  `--contexts` to play through an interrupted, just-suspended and closed `AudioContext`
+  (a stub over Chrome's own: headless Chrome gets into none of these by itself). CI's web job
   passes `--require-browser`, so a missing Node 22 (global WebSocket) or Chrome
   fails the smoke; local and release runs skip it with a GitHub `::warning::` on
   Actions. It can also be run by hand with `--file`.
@@ -520,8 +530,8 @@ saved snapshot, and reloading a tab restores that snapshot.
   duplicate, disjoint, single) run end-to-end through the real okio source and a
   write-counting repository in `OverlappingRootsTest`.
 - No Playwright or other browser automation suite. UI acceptance is still verified manually;
-  the headless-Chrome `web-worker-smoke.mjs` checks worker renders and the AudioWorklet's stereo
-  output (required in CI's web job by `--require-browser`; local/release runs skip it with a
+  the headless-Chrome `web-worker-smoke.mjs` checks worker renders, the AudioWorklet's stereo
+  output and playback over a stubbed `AudioContext` that is interrupted, suspended or closed (required in CI's web job by `--require-browser`; local/release runs skip it with a
   warning on Actions when Node 22 or Chrome is missing), and `scripts/benchmark/web-scroll.sh` is a
   headless-Chrome scroll measurement that
   compares an emulator render window against a matched playing-from-cache baseline window over

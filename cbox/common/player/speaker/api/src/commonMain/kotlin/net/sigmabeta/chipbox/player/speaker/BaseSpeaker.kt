@@ -286,7 +286,8 @@ abstract class BaseSpeaker(
      * [isSinkReady] is false, before a buffer is dequeued, so a sink that is still initializing (the browser's
      * `AudioWorklet`) neither drops the first real music frames nor drains the whole track at CPU
      * speed. Return `false` when the sink can never become ready (terminal initialization failure);
-     * the loop then exits and the director handles the error event the sink already emitted.
+     * the loop then exits and the director handles the error event the sink already emitted. After `true` the
+     * loop asks [isSinkReady] again, so a sink that started over meanwhile is waited for anew.
      */
     protected open suspend fun awaitSinkReady(): Boolean = true
 
@@ -510,9 +511,12 @@ abstract class BaseSpeaker(
             // Wait for an asynchronously-initialized sink before dequeuing anything: the
             // producer's backpressure then holds the opening frames instead of dropping them,
             // and a failed sink stops the loop rather than racing through the track.
-            if (!isSinkReady() && !awaitSinkStart()) break
-            buffer = takeHeldBuffer() ?: bufferManager.checkForNextAudioBuffer() ?: nextBufferBeforeDry()
-            if (buffer == null && (isSinkReady() || !hasAudioToPlay())) buffer = awaitBufferDry()
+            if (isSinkReady()) {
+                buffer = takeHeldBuffer() ?: bufferManager.checkForNextAudioBuffer() ?: nextBufferBeforeDry()
+                if (buffer == null && (isSinkReady() || !hasAudioToPlay())) buffer = awaitBufferDry()
+            } else if (!awaitSinkStart()) {
+                break
+            }
         }
         return buffer
     }

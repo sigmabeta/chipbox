@@ -226,7 +226,8 @@ removes the `index.html` splash, and mounts `ChipboxAppUi` in a
   Chrome fails instead of skipping; it can also be run by hand against a built
   server distribution): it plays a track through the app and asserts the worker
   rendered it, the page loaded no core module, and the worklet's output carries
-  each channel's tone.
+  each channel's tone. `--contexts`, which CI runs too, checks playback over a stubbed
+  `AudioContext` that is interrupted, suspended or closed.
 - **Resources:** `resources/index.html` (splash + mount point, `<base href="/">`
   so deep links resolve assets at the site root),
   `resources/wasm/chipbox-audio-worklet.js`; `wasm-emulators.txt` (the nine WASM

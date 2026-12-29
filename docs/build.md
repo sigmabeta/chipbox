@@ -154,7 +154,7 @@ scripts/ci/web-image-smoke.sh chipbox-server:ci --platform linux/amd64
 The check that the server jar carries `index.html` and all nine WASM pairs lives
 in `web-image-smoke.sh`, which runs against both targets: CI's smoke image and the
 release job's amd64 and arm64 images. The full smoke also runs
-`web-worker-smoke.mjs --tone` when Node 22 (global WebSocket) and Chrome are
+`web-worker-smoke.mjs --tone` and `--contexts` when Node 22 (global WebSocket) and Chrome are
 available; CI's web job passes `--require-browser` so a missing either fails the
 job, while local runs and the release amd64 smoke leave it off and skip the
 browser check with a GitHub `::warning::` on Actions (the release runner's Node

@@ -6,7 +6,8 @@
 #   full      start the container, wait for /api/health, fetch the SPA, the emulator worker bundle
 #             and every WASM loader/WASM pair, inspect the server jar, and run web-worker-smoke.mjs
 #             --tone against the distribution to check the emulator worker render and the stereo
-#             AudioWorklet output. That browser smoke needs Node 22 (global WebSocket) and Chrome;
+#             AudioWorklet output, then --contexts to check that playback survives an interrupted,
+#             suspended or closed AudioContext. That browser smoke needs Node 22 (global WebSocket) and Chrome;
 #             --require-browser makes either missing a failure, while without it the smoke is
 #             skipped (with a GitHub ::warning:: when GITHUB_ACTIONS is true).
 #   contents  do not run the container (no QEMU needed): `docker create` + `docker cp` the server
@@ -236,6 +237,9 @@ run_browser_smoke() {
   echo "Browser smoke: emulator worker render + stereo audio output ($chrome)"
   CHROME_BIN="$chrome" "$node" "$ROOT/scripts/ci/web-worker-smoke.mjs" --dist "$dist" --tone \
     || fail "browser smoke failed (emulator worker render or audio output)"
+  echo "Browser smoke: interrupted, suspended and closed audio contexts ($chrome)"
+  CHROME_BIN="$chrome" "$node" "$ROOT/scripts/ci/web-worker-smoke.mjs" --dist "$dist" --contexts \
+    || fail "browser smoke failed (audio contexts)"
 }
 run_browser_smoke
 

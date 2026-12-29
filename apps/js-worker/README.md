@@ -40,7 +40,7 @@ module's graph may bring Compose, Skiko, Coil, Ktor or Metro.
     --dist apps/server/build/install/chipbox-server --file <track.spc|.nsf> \
     [--sibling <.gsflib or _lib>]...
   CHROME_BIN=/path/to/chrome scripts/ci/web-worker-smoke.mjs \
-    --dist apps/server/build/install/chipbox-server --tone
+    --dist apps/server/build/install/chipbox-server --tone   # or --contexts, for the AudioContext checks
   ```
 
 ## Entry point and protocol
