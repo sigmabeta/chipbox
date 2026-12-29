@@ -40,62 +40,40 @@ internal class LruCache<K, V>(
      * benign (they read the same row) and the later put simply wins.
      */
     suspend fun getOrLoad(key: K, loader: suspend () -> V): V {
-        val loadGeneration = mutex.withLock {
-            val cached = map.remove(key)
-            if (cached != null) {
-                map[key] = cached
-                hits++
-                return cached
-            }
-            generation
-        }
-
-        val value = loader()
-
-        mutex.withLock {
-            if (generation == loadGeneration) {
-                map.remove(key)
-                map[key] = value
-                if (map.size > maxSize) {
-                    map.remove(map.keys.iterator().next())
-                }
-            }
-            misses++
-            logMiss(key)
-        }
-        return value
+        takeHit(key)?.let { return it }
+        val loadGeneration = currentGeneration()
+        return loader().also { store(key, it, loadGeneration) }
     }
 
     /** Like [getOrLoad], but a null loader result is returned and not cached. */
     suspend fun getOrLoadOrNull(key: K, loader: suspend () -> V?): V? {
-        var loadGeneration = 0
-        val cached: V? = mutex.withLock {
-            val hit = map.remove(key)
-            if (hit != null) {
-                map[key] = hit
-                hits++
-            } else {
-                loadGeneration = generation
-            }
-            hit
-        }
-        if (cached != null) return cached
+        takeHit(key)?.let { return it }
+        val loadGeneration = currentGeneration()
+        return loader()?.also { store(key, it, loadGeneration) }
+    }
 
-        val loaded = loader()
-        if (loaded != null) {
-            mutex.withLock {
-                if (generation == loadGeneration) {
-                    map.remove(key)
-                    map[key] = loaded
-                    if (map.size > maxSize) {
-                        map.remove(map.keys.iterator().next())
-                    }
-                }
-                misses++
-                logMiss(key)
+    /** The cached value for [key], now the most recently used one, or null. */
+    private suspend fun takeHit(key: K): V? = mutex.withLock {
+        map.remove(key)?.also {
+            map[key] = it
+            hits++
+        }
+    }
+
+    /** To be read before a load begins. */
+    private suspend fun currentGeneration(): Int = mutex.withLock { generation }
+
+    /** Count a miss and cache what was loaded for it, unless a [clear] came after [loadGeneration] was read. */
+    private suspend fun store(key: K, value: V, loadGeneration: Int) = mutex.withLock {
+        if (generation == loadGeneration) {
+            map.remove(key)
+            map[key] = value
+            if (map.size > maxSize) {
+                map.remove(map.keys.iterator().next())
             }
         }
-        return loaded
+        misses++
+        logMiss(key)
     }
 
     suspend fun clear() = mutex.withLock {
