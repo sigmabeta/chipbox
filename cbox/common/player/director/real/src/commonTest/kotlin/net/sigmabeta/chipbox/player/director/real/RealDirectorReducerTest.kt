@@ -254,7 +254,8 @@ class RealDirectorReducerTest {
         assertEquals(listOf(RealDirector.Effect.ArmWatchdog), soughtEffects)
         assertEquals(1_500L, sought.lastRenderProgressMs)
 
-        val (emitted, _) = director.reducer.reduce(model, GeneratorEvent.Emitting(100L, trackId = 1L, cachedMs = 1_500L))
+        val emitting = GeneratorEvent.Emitting(100L, trackId = 1L, cachedMs = 1_500L)
+        val (emitted, _) = director.reducer.reduce(model, emitting)
         val (_, effects) = director.reducer.reduce(emitted, GeneratorEvent.Rendering(cachedMs = 1_600L))
         assertEquals(listOf(RealDirector.Effect.ArmWatchdog), effects)
         director.release()
