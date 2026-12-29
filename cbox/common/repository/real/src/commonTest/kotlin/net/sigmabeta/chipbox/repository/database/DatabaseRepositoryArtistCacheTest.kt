@@ -87,7 +87,7 @@ class DatabaseRepositoryArtistCacheTest {
         var byIdCalls = 0
             private set
 
-        override suspend fun getArtistByIdSync(artistId: Long): ArtistEntity {
+        override suspend fun getArtistByIdSync(artistId: Long): ArtistEntity? {
             byIdCalls++
             return delegate.getArtistByIdSync(artistId)
         }

@@ -66,7 +66,7 @@ class FakeDatabase(private val random: Random = Random(0)) {
         override fun getArtist(artistId: Long): Flow<ArtistEntity?> = observe { artists[artistId] }
         override suspend fun getArtistByNameSync(name: String): ArtistEntity? =
             artists.values.firstOrNull { it.name == name }
-        override suspend fun getArtistByIdSync(artistId: Long): ArtistEntity = artists.getValue(artistId)
+        override suspend fun getArtistByIdSync(artistId: Long): ArtistEntity? = artists[artistId]
         override suspend fun getRandom(): ArtistEntity? = artists.values.randomOrNull(random)
         override fun getArtistsByIds(ids: List<Long>): Flow<List<ArtistEntity>> = observe {
             ids.mapNotNull { artists[it] }
@@ -159,7 +159,7 @@ class FakeDatabase(private val random: Random = Random(0)) {
             ids.forEach { games.remove(it) }
             bump()
         }
-        override suspend fun getGameSync(gameId: Long): GameEntity = games.getValue(gameId)
+        override suspend fun getGameSync(gameId: Long): GameEntity? = games[gameId]
         override fun getAll(): Flow<List<GameEntity>> = observe {
             games.values.sortedWith(compareBy({ it.title.lowercase() }, { it.id }))
         }

@@ -674,27 +674,28 @@ class DatabaseRepository(
         dateLastUpdated = now,
     )
 
-    private suspend fun getGameById(id: Long): Game = gameByIdCache.getOrLoad(id) {
-        gameDao.getGameSync(id).toGame()
+    private suspend fun getGameById(id: Long): Game? = gameByIdCache.getOrLoadOrNull(id) {
+        gameDao.getGameSync(id)?.toGame()
     }
 
-    private suspend fun getArtistById(id: Long): Artist = artistByIdCache.getOrLoad(id) {
-        artistDao.getArtistByIdSync(id).toArtist()
+    private suspend fun getArtistById(id: Long): Artist? = artistByIdCache.getOrLoadOrNull(id) {
+        artistDao.getArtistByIdSync(id)?.toArtist()
     }
 
     // Each of these reads only the relevant ids from the join, then resolves them through the
     // by-id caches — so a shared artist/game is fetched from storage once per cache lifetime.
+    // A row a concurrent prune deleted between the id read and this lookup is left out.
     private suspend fun getGamesForArtist(id: Long): List<Game> = gameArtistDao
         .getGameIdsForArtist(id)
-        .suspendMap { getGameById(it) }
+        .suspendMapNotNull { getGameById(it) }
 
     private suspend fun getArtistsForTrack(id: Long): List<Artist> = trackArtistDao
         .getArtistIdsForTrack(id)
-        .suspendMap { getArtistById(it) }
+        .suspendMapNotNull { getArtistById(it) }
 
     private suspend fun getArtistsForGame(id: Long): List<Artist> = gameArtistDao
         .getArtistIdsForGame(id)
-        .suspendMap { getArtistById(it) }
+        .suspendMapNotNull { getArtistById(it) }
 
     private suspend fun getTracksForGame(id: Long): List<Track> = tracksForGameCache.getOrLoad(id) {
         trackDao.getTracksForGameSync(id).suspendMap { it.toTrack(withArtists = true) }
@@ -849,6 +850,13 @@ class DatabaseRepository(
 private suspend fun <T, R> Iterable<T>.suspendMap(transform: suspend (T) -> R): List<R> {
     val out = mutableListOf<R>()
     for (e in this) out += transform(e)
+    return out
+}
+
+/** [suspendMap] for a transform that returns null for a row that vanished mid-hydration. */
+private suspend fun <T, R : Any> Iterable<T>.suspendMapNotNull(transform: suspend (T) -> R?): List<R> {
+    val out = mutableListOf<R>()
+    for (e in this) transform(e)?.let { out += it }
     return out
 }
 

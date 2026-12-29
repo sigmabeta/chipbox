@@ -68,7 +68,7 @@ class DatabaseRepositoryArtistTracksTest {
         var byIdsSyncCalls = 0
             private set
 
-        override suspend fun getGameSync(gameId: Long): GameEntity {
+        override suspend fun getGameSync(gameId: Long): GameEntity? {
             byIdSyncCalls++
             return delegate.getGameSync(gameId)
         }

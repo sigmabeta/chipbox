@@ -45,7 +45,7 @@ class ChipboxMigrationTest {
 
         val database = openWithMigrations()
         try {
-            assertEquals("Composer", database.artistDao().getArtistByIdSync(ids.artistId).name)
+            assertEquals("Composer", database.artistDao().getArtistByIdSync(ids.artistId)?.name)
             assertEquals(listOf(ids.gameId), database.gameArtistDao().getGameIdsForArtist(ids.artistId))
             assertEquals(listOf(ids.artistId), database.gameArtistDao().getArtistIdsForGame(ids.gameId))
             assertEquals(listOf(seededTrack(ids)), database.trackDao().getTracksForGameSync(ids.gameId))
