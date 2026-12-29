@@ -1,15 +1,9 @@
 package net.sigmabeta.chipbox.abrender
 
-import java.io.File
-import java.nio.file.Files
 import kotlin.concurrent.thread
 import net.sigmabeta.chipbox.player.emulators.Emulator
-import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNotNull
-import org.junit.Assert.assertNull
-import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 
@@ -20,25 +14,17 @@ import org.junit.Test
  */
 abstract class PsfFamilyInstancesTest(
     private val songs: Map<String, ByteArray>,
-    private val songRate: Int = DEFAULT_RATE,
+    songRate: Int = DEFAULT_RATE,
     private val check: InstanceCheck = InstanceCheck(seconds = 2, rounds = 4),
-    private val create: () -> Emulator,
+    create: () -> Emulator,
+) : EmulatorInstancesTest(
+    ended = songs.entries.first().let { (name, bytes) -> SyntheticSong(name, songRate, bytes) },
+    playing = songs.entries.last().let { (name, bytes) -> SyntheticSong(name, songRate, bytes) },
+    garbageName = "garbage",
+    create = create,
 ) {
-    private lateinit var workDir: File
-    private val factory = EmulatorFactory("core", create)
-
-    private val first get() = file(songs.keys.first())
-
     @Before
-    fun setUp() {
-        workDir = Files.createTempDirectory("psf-instances-").toFile()
-        songs.forEach { (name, bytes) -> file(name).writeBytes(bytes) }
-    }
-
-    @After
-    fun tearDown() {
-        workDir.deleteRecursively()
-    }
+    fun writeSongs() = songs.forEach { (name, bytes) -> file(name).writeBytes(bytes) }
 
     @Test
     fun `every two songs are independent`() {
@@ -67,51 +53,6 @@ abstract class PsfFamilyInstancesTest(
         }
     }
 
-    @Test
-    fun `an emulator without a track answers safely`() {
-        val emulator = newEmulator()
-
-        assertEquals(DEFAULT_RATE, emulator.getSampleRateInternal())
-        assertNull(emulator.getLastError())
-        assertEquals(0, emulator.generateBufferInternal(ShortArray(FRAMES * 2), FRAMES))
-        emulator.teardownInternal()
-    }
-
-    @Test
-    fun `a rejected file keeps its error and the default rate, and the emulator loads again`() {
-        val garbage = file("garbage").apply { writeBytes(ByteArray(1024) { it.toByte() }) }
-        val emulator = newEmulator()
-
-        emulator.loadTrackInternal(garbage.path)
-        val error = emulator.getLastError()
-        assertNotNull("a load error", error)
-        assertEquals(DEFAULT_RATE, emulator.getSampleRateInternal())
-        assertEquals(0, emulator.generateBufferInternal(ShortArray(FRAMES * 2), FRAMES))
-        assertEquals("rendering must not hide the load error", error, emulator.getLastError())
-
-        emulator.loadTrackInternal(first.path)
-        assertNull(emulator.getLastError())
-        assertEquals(songRate, emulator.getSampleRateInternal())
-        assertPlays(emulator)
-        emulator.teardownInternal()
-    }
-
-    @Test
-    fun `tearing one emulator down leaves the other playing`() {
-        val ended = loaded(songs.keys.first())
-        val playing = loaded(songs.keys.last())
-        assertPlays(ended)
-        assertPlays(playing)
-
-        ended.teardownInternal()
-
-        assertEquals(0, ended.generateBufferInternal(ShortArray(FRAMES * 2), FRAMES))
-        assertEquals(DEFAULT_RATE, ended.getSampleRateInternal())
-        assertEquals(songRate, playing.getSampleRateInternal())
-        assertPlays(playing)
-        playing.teardownInternal()
-    }
-
     /** [name]'s PCM played on another thread, while this one loads and unloads [other] over and over. */
     private fun playWhileLoading(name: String, other: String): ShortArray {
         val playing = loaded(name)
@@ -128,9 +69,6 @@ abstract class PsfFamilyInstancesTest(
         return pcm
     }
 
-    private fun assertPlays(emulator: Emulator) =
-        assertTrue("expected audio", emulator.play(FRAMES).any { it != 0.toShort() })
-
     /** The next [frames] frames, which must all be there. */
     protected fun Emulator.play(frames: Int): ShortArray {
         val pcm = ShortArray(frames * 2)
@@ -145,16 +83,10 @@ abstract class PsfFamilyInstancesTest(
     /** A new emulator that has loaded the song [name]. */
     protected fun loaded(name: String) = newEmulator().apply { loadTrackInternal(file(name).path) }
 
-    private fun newEmulator() = create().apply { loadNativeLib() }
+    protected fun song(name: String) = song(name, songs.getValue(name))
 
-    protected fun song(name: String) = InstanceSong(factory, file(name).path, trackNumber = 0, name = name)
-
-    protected fun file(name: String) = File(workDir, name)
-
-    protected companion object {
-        const val DEFAULT_RATE = 44_100
-        const val FRAMES = 4096
-        private const val LONG_FRAMES = FRAMES * 100
-        private const val FOUR = 4
+    private companion object {
+        const val LONG_FRAMES = FRAMES * 100
+        const val FOUR = 4
     }
 }

@@ -1,35 +1,27 @@
 package net.sigmabeta.chipbox.abrender
 
-import java.io.File
-import java.nio.file.Files
 import net.sigmabeta.chipbox.abrender.SyntheticPlayStationSongs.Tick
 import net.sigmabeta.chipbox.player.emulators.Emulator
 import net.sigmabeta.chipbox.player.emulators.psf.PsfEmulator
-import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
-import org.junit.Assert.assertTrue
-import org.junit.Before
 import org.junit.Test
 
 /** Several PSF emulators at once, through the real host core. */
-class PsfInstancesTest {
-    private lateinit var workDir: File
-    private val factory = EmulatorFactory("psf") { PsfEmulator() }
+class PsfInstancesTest :
+    EmulatorInstancesTest(
+        ended = SyntheticSong("ended.psf", rate = 44_100, SyntheticPlayStationSongs.psf1(Tick.TIMER, step = 0x35)),
+        playing = SyntheticSong(
+            "playing.psf2",
+            rate = 48_000,
+            SyntheticPlayStationSongs.psf2(delayMicros = 9000, step = 0x2B),
+        ),
+        garbageName = "garbage.psf2",
+        create = { PsfEmulator() },
+    ) {
     private val check = InstanceCheck(seconds = 2, rounds = 4)
-
-    @Before
-    fun setUp() {
-        workDir = Files.createTempDirectory("psf-instances-").toFile()
-    }
-
-    @After
-    fun tearDown() {
-        workDir.deleteRecursively()
-    }
 
     @Test
     fun `two PSF1s are independent`() {
@@ -59,56 +51,10 @@ class PsfInstancesTest {
     }
 
     @Test
-    fun `an emulator without a track answers safely`() {
-        val emulator = newEmulator()
-
-        assertEquals(PSF1_RATE, emulator.getSampleRateInternal())
-        assertNull(emulator.getLastError())
-        assertNull(emulator.getDiagnostics())
-        assertEquals(0, emulator.generateBufferInternal(ShortArray(FRAMES * 2), FRAMES))
-        emulator.teardownInternal()
-    }
-
-    @Test
-    fun `a rejected file keeps its error and the default rate, and the emulator loads again`() {
-        val garbage = file("garbage.psf2", ByteArray(1024) { it.toByte() })
-        val emulator = newEmulator()
-
-        emulator.loadTrackInternal(garbage.path)
-        val error = emulator.getLastError()
-        assertNotNull("a load error", error)
-        assertEquals(PSF1_RATE, emulator.getSampleRateInternal())
-        assertEquals(0, emulator.generateBufferInternal(ShortArray(FRAMES * 2), FRAMES))
-        assertEquals("rendering must not hide the load error", error, emulator.getLastError())
-
-        emulator.loadTrackInternal(slowPsf2().path)
-        assertNull(emulator.getLastError())
-        assertEquals(PSF2_RATE, emulator.getSampleRateInternal())
-        assertPlays(emulator)
-        emulator.teardownInternal()
-    }
-
-    @Test
-    fun `tearing one emulator down leaves the other playing`() {
-        val first = newEmulator().apply { loadTrackInternal(timerPsf1().path) }
-        val second = newEmulator().apply { loadTrackInternal(slowPsf2().path) }
-        assertPlays(first)
-        assertPlays(second)
-
-        first.teardownInternal()
-
-        assertEquals(0, first.generateBufferInternal(ShortArray(FRAMES * 2), FRAMES))
-        assertEquals(PSF1_RATE, first.getSampleRateInternal())
-        assertEquals(PSF2_RATE, second.getSampleRateInternal())
-        assertPlays(second)
-        second.teardownInternal()
-    }
-
-    @Test
     fun `a PSF2 whose own archive is broken fails beside a playing one and can load again`() {
         val library = slowPsf2()
         val broken = listOf(ByteArray(0), SyntheticPlayStationSongs.corruptArchive()).mapIndexed { i, archive ->
-            file("broken$i.minipsf2", SyntheticPlayStationSongs.miniPsf2(File(library.path).name, archive))
+            song("broken$i.minipsf2", SyntheticPlayStationSongs.miniPsf2(library.name, archive))
         }
         val attempts = List(LOAD_ATTEMPTS) { broken[it % broken.size].path }
         val expected = newEmulator().run {
@@ -121,7 +67,7 @@ class PsfInstancesTest {
         attempts.forEachIndexed { i, path ->
             failing.loadTrackInternal(path)
             assertEquals("Invalid PSF2 file", failing.getLastError())
-            assertEquals(0, failing.generateBufferInternal(ShortArray(FRAMES * 2), FRAMES))
+            assertRendersNothing(failing)
             assertArrayEquals("the playing song after failure $i", expected[i], playing.render())
         }
 
@@ -155,7 +101,7 @@ class PsfInstancesTest {
     }
 
     private fun renderPsf1(bytes: ByteArray): ShortArray = newEmulator().run {
-        loadTrackInternal(file("random.psf", bytes).path)
+        loadTrackInternal(song("random.psf", bytes).path)
         assertNull(getLastError())
         render(2 * PSF1_RATE).also { teardownInternal() }
     }
@@ -165,12 +111,6 @@ class PsfInstancesTest {
         assertEquals(frames, generateBufferInternal(buffer, frames))
         return buffer
     }
-
-    private fun assertPlays(emulator: Emulator) {
-        assertTrue("expected audio", emulator.render().any { it != 0.toShort() })
-    }
-
-    private fun newEmulator() = PsfEmulator().apply { loadNativeLib() }
 
     private fun timerPsf1() = song("timer.psf", SyntheticPlayStationSongs.psf1(Tick.TIMER, step = 0x35))
 
@@ -186,15 +126,8 @@ class PsfInstancesTest {
     private fun fastTimerPsf2() =
         song("fast-timer.psf2", SyntheticPlayStationSongs.psf2Timer(timerCycles = 150_000, step = 0x67))
 
-    private fun song(name: String, bytes: ByteArray) =
-        InstanceSong(factory, file(name, bytes).path, trackNumber = 0, name = name)
-
-    private fun file(name: String, bytes: ByteArray) = File(workDir, name).apply { writeBytes(bytes) }
-
     private companion object {
-        const val FRAMES = 4096
         const val LOAD_ATTEMPTS = 20
         const val PSF1_RATE = 44_100
-        const val PSF2_RATE = 48_000
     }
 }

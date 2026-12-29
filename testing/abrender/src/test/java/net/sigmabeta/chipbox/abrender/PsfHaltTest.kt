@@ -1,12 +1,9 @@
 package net.sigmabeta.chipbox.abrender
 
-import java.io.ByteArrayOutputStream
 import java.io.File
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.nio.file.Files
-import java.util.zip.CRC32
-import java.util.zip.DeflaterOutputStream
 import net.sigmabeta.chipbox.player.emulators.psf.PsfEmulator
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -144,30 +141,11 @@ class PsfHaltTest {
         "North America".toByteArray(Charsets.US_ASCII).copyInto(exe.array(), 0x71)
         code.copyInto(exe.array(), EXE_HEADER_SIZE)
 
-        val compressed = ByteArrayOutputStream().also { out ->
-            DeflaterOutputStream(out).use { it.write(exe.array()) }
-        }.toByteArray()
-        val crc = CRC32().apply { update(compressed) }.value.toInt()
-        return ByteBuffer.allocate(16 + compressed.size).order(ByteOrder.LITTLE_ENDIAN)
-            .put(byteArrayOf('P'.code.toByte(), 'S'.code.toByte(), 'F'.code.toByte(), 1))
-            .putInt(0)
-            .putInt(compressed.size)
-            .putInt(crc)
-            .put(compressed)
-            .array()
+        return psfFile(version = 1, program = exe.array())
     }
 
     /** A version-2 PSF whose filesystem archive has no entries, so `psf2.irx` cannot be loaded. */
-    private fun emptyPsf2File(): ByteArray {
-        val reserved = ByteBuffer.allocate(4).order(ByteOrder.LITTLE_ENDIAN).putInt(0).array()
-        return ByteBuffer.allocate(16 + reserved.size).order(ByteOrder.LITTLE_ENDIAN)
-            .put(byteArrayOf('P'.code.toByte(), 'S'.code.toByte(), 'F'.code.toByte(), 2))
-            .putInt(reserved.size)
-            .putInt(0)
-            .putInt(0)
-            .put(reserved)
-            .array()
-    }
+    private fun emptyPsf2File(): ByteArray = psfFile(version = 2, reserved = ByteArray(4))
 
     private companion object {
         const val FRAMES = 1024
