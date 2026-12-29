@@ -117,7 +117,7 @@ float pitch() const;
   `HLE_STATE` (`slop/hle.c`), which each function gets from its `iop` pointer
   with `hle_state(iop)`. Never a file-scope variable, because several machines
   run at once. `hle_clear_state` zeroes the block, so the boot code must set
-  both knobs to 1.0. Reported via `PsfInstance::diagnostics`.
+  both knobs to 1.0.
 
 Desktop (`psf-tools` renderers): `--tempo N` and `--pitch N` flags —
 useful for A/B/oracle verification.

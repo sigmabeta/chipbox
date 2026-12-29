@@ -52,7 +52,8 @@ class PsfWasmCore(private val module: ChipboxPsfModule) {
     private fun lastError(): String =
         instance.use("") { module.UTF8ToString(module._chipbox_psf_last_error(it)) }
 
-    private companion object {
+    internal companion object {
+        /** [sampleRate] when nothing is loaded. */
         const val DEFAULT_SAMPLE_RATE = 44_100
     }
 }

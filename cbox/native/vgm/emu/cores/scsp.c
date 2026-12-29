@@ -1315,7 +1315,7 @@ static void scsp_set_mute_mask(void* info, UINT32 MuteMask)
 static void scsp_set_options(void* info, UINT32 Flags)
 {
 	scsp_state *scsp = (scsp_state *)info;
-	
+
 	scsp->BypassDSP = (Flags & 0x01) >> 0;
 	
 	return;
