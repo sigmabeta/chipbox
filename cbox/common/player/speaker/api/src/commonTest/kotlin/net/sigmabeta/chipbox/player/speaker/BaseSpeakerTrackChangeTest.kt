@@ -4,6 +4,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.channels.Channel
@@ -132,17 +133,24 @@ class BaseSpeakerTrackChangeTest {
     @Test
     fun `what the producer sends while it moves is played and what came before is not`() = runTest {
         val speaker = newSpeaker()
+        val hasRoom = CompletableDeferred<Unit>()
+        speaker.hasRoom = hasRoom
+        speaker.play()
         speaker.buffers.queue(trackId = 1L, frameIndex = 2_048L)
+        speaker.buffers.queue(trackId = 1L, frameIndex = 4_096L)
+        assertEquals(listOf(2_048L), speaker.played, "the sink is full, so the other one stays queued")
 
         val hasMoved = speaker.seek {
             speaker.buffers.queue(trackId = 1L, frameIndex = 40_960L)
             speaker.buffers.queue(trackId = 1L, frameIndex = 43_008L)
-            assertEquals(emptyList(), speaker.played, "nothing is taken meanwhile")
+            // A consume loop that was still there would go on now.
+            hasRoom.complete(Unit)
+            assertEquals(listOf(2_048L), speaker.played, "nothing is taken meanwhile")
             true
         }
 
         assertTrue(hasMoved)
-        assertEquals(listOf(40_960L, 43_008L), speaker.played)
+        assertEquals(listOf(2_048L, 40_960L, 43_008L), speaker.played)
         speaker.release()
     }
 
@@ -182,6 +190,11 @@ class BaseSpeakerTrackChangeTest {
         val played = mutableListOf<Long>()
         var flushes = 0
             private set
+
+        /** The sink is full after each buffer until this is completed. */
+        var hasRoom = CompletableDeferred(Unit)
+
+        override suspend fun awaitSinkCapacity() = hasRoom.await()
 
         override fun flushSink() {
             flushes++

@@ -21,7 +21,7 @@ lives in `:cbox:common:player:generator:real`; in-memory doubles in
 | `BaseGeneratorSeekTest.kt` | `commonTest` guard: `seek` returns false once the track was found to be over, so the director loads it again instead of taking the end for the new position's; a buffer that a seek landed in is read again from the target, and one that was rendered before it is told apart. |
 | `BaseGeneratorRenderRaceTest.kt` | `commonTest` guard: audio the cache writer adds right after a read that found none is waited for, not taken as the end or filled with silence. |
 | `BaseGeneratorPlayLengthTest.kt` | `commonTest` guard: buffers fade at the source's `playLengthMs` once it has one, and `seekOrRestart` starts a track over only if it is over at the offset because it got shorter. |
-| `BaseGeneratorLeadingSilenceTest.kt` | `commonTest` guard: in a track that opens with silence a position is the same place after a start, a restart and a seek, and the audio ends with the fade. |
+| `BaseGeneratorLeadingSilenceTest.kt` | `commonTest` guard: in a track that opens with silence a position is the same place after a start, a restart and a seek, the audio ends with the fade, and a seek to just before the shown end is still heard. |
 | `BaseGeneratorSilenceRuleTest.kt` | `commonTest` guard on a one-buffer pool: 5 s of leading silence aborts with the shared message, and a shorter mid-track gap is emitted intact. |
 
 ## Why depend on this module

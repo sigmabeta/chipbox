@@ -92,12 +92,34 @@ class BaseGeneratorLeadingSilenceTest {
     }
 
     @Test
-    fun `the end of a track isn't taken for a shorter track because of its silence`() = runTest {
+    fun `a place before the shown end that is past the last sound plays what is shown to be left`() = runTest {
         val rig = Rig(this, TRACK.copy(fadeLengthMs = 0L))
         rig.start()
 
+        // The last sound is at 989 ms, and the length on screen is 1,000 ms.
         val shownMs = TRACK.trackLengthMs
-        assertEquals(shownMs - 1L, rig.generator.seekOrRestart(shownMs - 1L, chosenLengthMs = shownMs))
+        assertEquals(985L, rig.generator.seekOrRestart(995L, chosenLengthMs = shownMs))
+        rig.takeBuffer()
+        assertEquals(985L to 995L, rig.sent.last().let { it.frameIndex to it.sourceFrame() })
+
+        assertEquals(989L, rig.generator.seekOrRestart(989L, chosenLengthMs = shownMs), "there is a sound there")
+        assertEquals(shownMs, rig.generator.seekOrRestart(shownMs, chosenLengthMs = shownMs), "the end")
+        rig.takeBuffer()
+        assertEquals(1, rig.trackChanges)
+        rig.generator.release()
+    }
+
+    @Test
+    fun `a track that gets shorter before its first sound is found still starts over`() = runTest {
+        val rig = Rig(this)
+        rig.source.duringNextRead = {
+            assertEquals(950L, rig.generator.seekOrRestart(950L, chosenLengthMs = TRACK.trackLengthMs))
+            rig.source.playLengthMs = 700L
+        }
+        rig.start()
+
+        assertEquals(listOf(0L to 10L), rig.sent.map { it.frameIndex to it.sourceFrame() })
+        assertEquals(0, rig.trackChanges)
         rig.generator.release()
     }
 

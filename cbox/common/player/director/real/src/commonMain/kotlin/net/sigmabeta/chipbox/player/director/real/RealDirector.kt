@@ -996,16 +996,16 @@ class RealDirector(
         }
     }
 
-    /** Seek to [offsetMs], or to the start of the track if that has become too short for it since the offset
-     *  was chosen ([Model.offsetLengthMs]). False when the track was already found to be over; the speaker has
-     *  stopped then, and what was queued for it is gone. */
+    /** Seek to [offsetMs], or to where the generator goes on from instead when the track is over there
+     *  ([Generator.seekOrRestart], [Model.offsetLengthMs]). False when the track was already found to be over;
+     *  the speaker has stopped then, and what was queued for it is gone. */
     private suspend fun seekToOffset(offsetMs: Long): Boolean = seekSpeaker { seekGenerator(offsetMs) }
 
     /** The generator's part of [seekToOffset]. */
     private suspend fun seekGenerator(offsetMs: Long): Boolean {
         val startMs = generator.seekOrRestart(offsetMs, model.offsetLengthMs) ?: return false
         if (startMs != offsetMs) {
-            hatchet.i("The track is over before ${offsetMs}ms by now; starting it from its beginning.")
+            hatchet.i("The track is over before ${offsetMs}ms; going on from ${startMs}ms.")
             commit(model.copy(unheardFromMs = startMs))
         }
         return true

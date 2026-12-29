@@ -121,6 +121,9 @@ abstract class BaseGenerator(
      *  Until then the source is read from its beginning, also after a seek. */
     private var silentStart: Long? = null
 
+    /** A seek made before [silentStart] was known, to be made again once it is. */
+    private var seekToRepeat: SeekTarget? = null
+
     /** The shared silence rule over the current track's leading silence, created on its first
      *  buffer. Measures that silence, and drives the "no audio within the first N seconds" abort. */
     private var leadingSilence: SilenceTracker? = null
@@ -211,27 +214,42 @@ abstract class BaseGenerator(
         bufferManager.discardBefore(++seeks)
         val source = currentSource ?: return positionMs
         val rate = sampleRate ?: return positionMs
-        val targetFrame = (positionMs * rate / MILLIS_PER_SECOND).coerceAtLeast(0L)
-        val firstSound = silentStart
-        source.seek((firstSound ?: 0L) + targetFrame)
-        // Asked only now: with its cursor there, the source can't become shorter than that any more.
-        val isRestart = !hasEnded && source.isOver && source.isShorterThan(chosenLengthMs, positionMs)
-        if (isRestart || firstSound == null) source.seek(firstSound ?: 0L)
-        if (firstSound == null) leadingSilence = null
-        framesPlayed = if (isRestart) 0 else targetFrame.toInt()
-        hatchet.d("Seek to ${positionMs}ms (frame $targetFrame, ended=$hasEnded, restart=$isRestart).")
-        return when {
-            hasEnded -> null
-            isRestart -> 0L
-            else -> positionMs
+        val startMs = moveTo(source, rate, positionMs, chosenLengthMs)
+        if (silentStart == null) {
+            // Where the target is can't be told yet: look for the first sound, and make the seek then.
+            seekToRepeat = SeekTarget(startMs, chosenLengthMs)
+            leadingSilence = null
+            source.seek(0L)
         }
+        hatchet.d("Seek to ${positionMs}ms (from ${startMs}ms, ended=$hasEnded).")
+        return startMs.takeUnless { hasEnded }
     }
 
-    /** Whether [positionMs] was before the end when it was chosen, in a track of [chosenLengthMs], and this
-     *  source plays less than that. */
-    private fun PcmTrackSource.isShorterThan(chosenLengthMs: Long?, positionMs: Long): Boolean {
-        val lengthMs = playLengthMs ?: currentTrack?.trackLengthMs
-        return chosenLengthMs != null && lengthMs != null && positionMs < chosenLengthMs && lengthMs < chosenLengthMs
+    /**
+     * Move the cursor of [source] to [positionMs], and return the position that playback goes on from. That is
+     * another one when the source is over there, though the place was before the end when it was chosen, in a
+     * track of [chosenLengthMs]:
+     * - 0 when the source plays less than that by now.
+     * - Earlier by the silence at the start when only that puts it past the end. The length on screen includes
+     *   the silence, so there is a stretch before its end with no sound left. What is played instead is as
+     *   long as what the screen shows to be left.
+     */
+    private suspend fun moveTo(source: PcmTrackSource, rate: Int, positionMs: Long, chosenLengthMs: Long?): Long {
+        val silent = silentStart ?: 0L
+        val target = (positionMs * rate / MILLIS_PER_SECOND).coerceAtLeast(0L)
+        source.seek(silent + target)
+        // Asked only now: with its cursor there, the source can't become shorter than that any more.
+        val lengthMs = (source.playLengthMs ?: currentTrack?.trackLengthMs)
+            .takeIf { source.isOver && !hasEnded }
+        val start = when {
+            lengthMs == null -> target
+            chosenLengthMs != null && positionMs < chosenLengthMs && lengthMs < chosenLengthMs -> 0L
+            positionMs < lengthMs -> (target - silent).coerceAtLeast(0L)
+            else -> target
+        }
+        if (start != target) source.seek(silent + start)
+        framesPlayed = start.toInt()
+        return if (start == target) positionMs else start.framesToMillis(rate)
     }
 
     /** Whether the current track is over. Once it is, no [seek] can bring it back. */
@@ -392,7 +410,7 @@ abstract class BaseGenerator(
             val read = readBuffer(source, buffer, rate)
             seekLock.withLock {
                 if (seeks == seeksBefore) {
-                    takeNote(source, read)?.let { return it }
+                    takeNote(source, read, rate)?.let { return it }
                 } else {
                     source.seek(silentStart?.plus(framesPlayed) ?: 0L)
                     leadingSilence = null
@@ -405,14 +423,16 @@ abstract class BaseGenerator(
 
     /** Count what was [read] as played, unless that is a failure. Null when it isn't what is to be played: it
      *  only told where the first sound is, and the source's cursor is now where a seek before that wanted it. */
-    private suspend fun takeNote(source: PcmTrackSource, read: ReadResult): RenderResult? {
+    private suspend fun takeNote(source: PcmTrackSource, read: ReadResult, rate: Int): RenderResult? {
         if (read is ReadResult.Frames && read.silentStart != null) {
             silentStart = read.silentStart
             if (read.silentStart > 0) {
                 hatchet.i("Track ${currentTrack?.title}: trimmed ${read.silentStart} frame(s) of leading silence.")
             }
-            if (framesPlayed > 0) {
-                source.seek(read.silentStart + framesPlayed)
+            seekToRepeat?.let {
+                seekToRepeat = null
+                // With the checks again: the track can have got shorter since.
+                val _ = moveTo(source, rate, it.positionMs, it.chosenLengthMs)
                 return null
             }
         }
@@ -469,6 +489,7 @@ abstract class BaseGenerator(
         currentTrack = newTrack
         hasEnded = false
         silentStart = null
+        seekToRepeat = null
         leadingSilence = null
         val pcmSource = pcmSourceFactory.open(newTrack, bytes)
         currentSource = pcmSource
@@ -506,6 +527,7 @@ abstract class BaseGenerator(
         lastSilenceState = null
         lastSilenceTrackId = null
         silentStart = null
+        seekToRepeat = null
         leadingSilence = null
         updateDebug {
             GeneratorDebugInfo(
@@ -556,6 +578,9 @@ abstract class BaseGenerator(
         lastSilenceState = silent
         lastSilenceTrackId = track.id
     }
+
+    /** A position to seek to, and the length its track was shown with; see [seekOrRestart]. */
+    private data class SeekTarget(val positionMs: Long, val chosenLengthMs: Long?)
 
     /** Outcome of [renderBuffer]. */
     private sealed interface RenderResult {

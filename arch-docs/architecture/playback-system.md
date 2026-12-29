@@ -161,7 +161,10 @@ does a length that a loop search finds. So the fade starts that much earlier in 
 (`AudioBuffer.fadeStartMs`), and the audio ends when it does. `AudioBuffer.trackLengthMs` stays the whole length,
 which is what is shown. Sessions saved before a seek counted this way can hold a position that was off by the
 silence after a seek: they resume that much later in the music (always less than 5 s), or from the
-beginning if the track is over there.
+beginning if the track is over there. Because the length shown includes the silence, a track without a fade, or
+with one shorter than the silence, has no sound left in the last stretch before the shown end. A seek to there goes on
+earlier by the silence (`BaseGenerator.moveTo`), so that it plays for as long as the screen shows to be left; a seek to the shown
+end itself still goes on in the next track.
 
 `UncachedPcmTrackSourceFactory` is host-bench-only; `host-bench cache --uncached`
 drains it exactly as the writer would, so both modes report the same errors.
