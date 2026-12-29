@@ -9,7 +9,7 @@ something, or regressed it. It has two roles over the same engine:
 - a **regression gate** — record a reference once, then fail unless a fresh render still matches it.
 
 The engine lives in `:testing:abrender-core` and runs on **both the host JVM (x86_64) and a real
-Android device (arm64)**. It walks a **directory of audio files** you point it at — no database,
+Android device (arm64, or armeabi-v7a on a 32-bit-only phone)**. It walks a **directory of audio files** you point it at — no database,
 scanner, or library to set up: drop a corpus folder on the machine, point it there, and go.
 
 Rendering is driven by **two scripts**, `record.sh` and `verify.sh`, each of which takes where to
@@ -54,7 +54,7 @@ record.sh --where host|device --corpus DIR [options]
 
 | option | meaning | default |
 |---|---|---|
-| `--where host\|device` | where to render (x86_64 JVM, or arm64 on a device) | `host` |
+| `--where host\|device` | where to render (x86_64 JVM, or the cores for a device's ABI) | `host` |
 | `--corpus <dir>` | corpus root to walk for audio files | **required** |
 | `--label <name>` | run name; output goes to `<out>/<name>/` | `reference` |
 | `--out <dir>` | runs root | `<repo>/ab-runs` |
@@ -78,7 +78,7 @@ directly under `--corpus`) needs `--every-song`.
 **Host vs device.** `--where host` runs the desktop CLI; `--parallel n` fans out n JVMs over disjoint
 shards (`render` is single-threaded) and merges them, which
 is how a 400-game sweep finishes in minutes. `--where device` installs the self-contained device-test
-APK, pushes the corpus, renders on arm64, and pulls the run back under `--out`.
+APK, pushes the corpus, renders there, and pulls the run back under `--out`.
 
 ---
 
@@ -255,7 +255,7 @@ PCM (the bit-identity check), `error` is empty on success.
 
 ## 8. Cross-ISA: why `--tolerance` exists
 
-PCM should be the same on x86_64 and arm64, but a core that resamples through a `double` stage cannot
+PCM should be the same on x86_64, arm64 and armeabi-v7a, but a core that resamples through a `double` stage cannot
 promise it: mGBA's GBA sinc resampler computes its kernel with `sin`/`cos`, and those are not
 bit-identical between glibc (host) and Bionic (device), so a few samples land **one LSB** apart.
 
@@ -272,7 +272,7 @@ same-machine before/after A/B stays strict, so it still catches sub-LSB (roundin
 - **Rebuild the native lib between passes.** For the host, `record.sh`/`verify.sh` depend on
   `:apps:jvm:chipboxHostNativeLibs` (input-tracked), so editing `cbox/native/<emu>/` rebuilds only the
   changed lib on the next render — no separate step. For `--where device`, `record.sh` reinstalls the
-  test APK (unless `--skip-build`) so the arm64 cores are rebuilt too.
+  test APK (unless `--skip-build`) so the device cores are rebuilt too.
 - **Chain/library files must be present as siblings.** `mini*` formats and PSF chains load a shared
   `*.usflib` / `*.psflib` / `*_lib.*` from the same directory as the track. If the corpus is missing
   them, those tracks fail with a load error.
@@ -289,9 +289,9 @@ same-machine before/after A/B stays strict, so it still catches sub-LSB (roundin
 
 ## 10. On a device (`--where device`)
 
-`record.sh --where device` builds + installs the self-contained device-test APK (all nine arm64 cores),
+`record.sh --where device` builds + installs the self-contained device-test APK (all nine cores for every ABI),
 grants it All Files Access (`adb shell appops set … MANAGE_EXTERNAL_STORAGE allow`), stages the corpus
-in **shared storage** (`/sdcard/Music/chipbox-test/abrender/in`), renders on arm64, and pulls the run
+in **shared storage** (`/sdcard/Music/chipbox-test/abrender/in`), renders there, and pulls the run
 (`…/abrender/out/<label>`) into `--out`. Shared storage, not the app's `Android/data`: on Android 11+
 the adb shell cannot create the corpus tree under another app's data dir, and the app cannot read a
 shell-created tree there. `verify.sh --where device` does the same for its candidate and then diffs

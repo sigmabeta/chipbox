@@ -7,7 +7,7 @@
 # record.sh. Divergence beyond the tolerance exits non-zero, so it works as a `if`/CI step:
 #
 #   record.sh --corpus C                                  # golden/baseline reference on the host
-#   verify.sh --where device --corpus C                   # arm64 must match the x86_64 reference
+#   verify.sh --where device --corpus C                   # the phone must match the host reference
 #
 #   record.sh --corpus C --label baseline                 # before a native change …
 #   verify.sh --corpus C --against baseline               # … after it, on the same machine (strict)
@@ -35,7 +35,7 @@ Reference:
                              auto       cross-isa if the reference and this render
                                         differ in place, strict otherwise
                              strict     bit-identical (same-machine before/after)
-                             cross-isa  allow ±1 LSB (arm64 vs x86_64)
+                             cross-isa  allow ±1 LSB (e.g. arm64 vs x86_64)
 
 Run store:
   --out <dir>              runs root                               (default: <repo>/ab-runs)

@@ -151,7 +151,7 @@ matters here:
 For a release tag `X` the GitHub release carries (raw files, no zip wrapper):
 
 - `chipbox-X-amd64.deb`, `chipbox-X-x86_64.rpm`, `chipbox-X-x64.msi`, `chipbox-X-arm64.dmg`
-- `chipbox-X.<commits>-universal.apk`, `-arm64-v8a.apk`, `-x86_64.apk`
+- `chipbox-X.<commits>-universal.apk`, `-arm64-v8a.apk`, `-armeabi-v7a.apk`, `-x86_64.apk`
 - `chipbox-X.<commits>-mapping.txt.gz` — the R8 mapping for that build. It is not a download for
   users (the download page ignores it); keep it to de-obfuscate crash reports with `retrace` (see
   `apps/android/README.md`).

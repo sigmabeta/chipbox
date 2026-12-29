@@ -1,13 +1,14 @@
-# abrender-core — shared A/B render engine (+ on-device arm64 harness)
+# abrender-core — shared A/B render engine (+ on-device harness)
 
 The render engine behind `:testing:abrender`, factored into a KMP module so the **same code renders on
 both the host JVM and a real Android device**. The desktop CLI proves the x86_64 emulator cores; the
-instrumented test here proves the **arm64** ones. Output is byte-for-byte the same shape, so a device
+instrumented test here proves the phone's: **arm64**, or **armeabi-v7a** on a phone
+whose system is 32-bit only. Output is byte-for-byte the same shape, so a device
 run and a host run are compared by the same code — the comparison always runs host-side.
 
 It is also the raw-core render engine the perfbench **device audio axis** times (see
 [`:device-bench`](../../device-bench/README.md)): that module depends on this one as a KMP consumer, so the
-same arm64 `:native` cores land in its test APK and its RTF results are the phone's ground truth.
+same `:native` cores land in its test APK and its RTF results are the phone's ground truth.
 
 ## Layout
 
@@ -44,9 +45,9 @@ same arm64 `:native` cores land in its test APK and its RTF results are the phon
 ## Why KMP (not a plain JVM module)
 
 Only a KMP consumer resolves the **android** variant of each emulator `:real`, whose `androidMain`
-carries `runtimeOnly(:native)` — that's what packages the arm64 `.so` into the self-instrumenting
+carries `runtimeOnly(:native)` — that's what packages the `.so`s for each ABI into the self-instrumenting
 device-test APK. A plain `sage.jvm` module would pull the JVM variants and ship no `.so`. The
-device-test APK is self-contained (all nine arm64 cores), so there's no app under test to install.
+device-test APK is self-contained (all nine cores for arm64-v8a, armeabi-v7a and x86_64), so there's no app under test to install.
 
 ## Run it
 

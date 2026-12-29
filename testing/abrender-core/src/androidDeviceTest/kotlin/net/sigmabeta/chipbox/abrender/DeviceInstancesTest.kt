@@ -10,7 +10,7 @@ import org.junit.runner.RunWith
 
 /**
  * On-device counterpart to the desktop `abrender instances` command: the same [runInstances] over the
- * arm64 cores. Driven by `scripts/abrender/instances.sh --where device`, which stages the corpus as
+ * cores for the phone's ABI. Driven by `scripts/abrender/instances.sh --where device`, which stages the corpus as
  * `record.sh` does for [DeviceRenderTest]. The report goes to the instrumentation output.
  *
  * Instrumentation args mirror the desktop flags: `dir`, `ext`, `game`, `every-song`, `subsong`,
