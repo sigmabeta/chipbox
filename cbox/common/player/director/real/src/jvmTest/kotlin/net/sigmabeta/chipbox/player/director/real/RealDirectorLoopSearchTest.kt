@@ -5,6 +5,7 @@ import kotlin.math.abs
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
+import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -150,6 +151,23 @@ class RealDirectorLoopSearchTest {
     }
 
     // ---- seeks ----
+
+    @Test
+    fun `a seek plays its target from the first buffer on however fast that is rendered`() = runTest {
+        for (target in listOf(20.s, 0.s)) {
+            val rig = ScriptedRig(seekTakes = 1.s)
+            rig.playWithAudio(untilSecond = 60)
+            rig.run(5.s)
+            rig.speaker.played.clear()
+
+            rig.seek(target)
+            rig.run(4.s)
+
+            val expected = List(16) { target.inWholeMilliseconds + it * BUFFER_MS }
+            assertEquals(expected, rig.speaker.played.map { it.startMs }.take(16))
+            rig.release()
+        }
+    }
 
     @Test
     fun `a seek to just before the new end leaves room for the answer`() = runTest {
@@ -426,8 +444,8 @@ class RealDirectorLoopSearchTest {
     // ---- helpers ----
 
     /** A [LoopSearchRig] whose render the test scripts. */
-    private class ScriptedRig(scope: TestScope, private val launcher: ScriptedLauncher) {
-        val rig = LoopSearchRig(scope, launcher = launcher)
+    private class ScriptedRig(scope: TestScope, private val launcher: ScriptedLauncher, seekTakes: Duration) {
+        val rig = LoopSearchRig(scope, launcher = launcher, seekTakes = seekTakes)
         val shown get() = rig.shown
         val saves get() = rig.saves
         val speaker get() = rig.speaker
@@ -453,8 +471,8 @@ class RealDirectorLoopSearchTest {
             launcher.first.audio(untilSecond)
         }
 
-        suspend fun run(time: kotlin.time.Duration) = rig.run(time)
-        suspend fun seek(to: kotlin.time.Duration) = rig.seek(to)
+        suspend fun run(time: Duration) = rig.run(time)
+        suspend fun seek(to: Duration) = rig.seek(to)
         fun request(request: SessionRequest) = rig.request(request)
         fun libraryLength(lengthMs: Long) = rig.libraryLength(lengthMs)
         fun release() = rig.release()
@@ -485,8 +503,8 @@ class RealDirectorLoopSearchTest {
         }
     }
 
-    private fun TestScope.ScriptedRig(silentSeconds: Int = 0) =
-        ScriptedRig(this, ScriptedLauncher(silentSeconds = silentSeconds))
+    private fun TestScope.ScriptedRig(silentSeconds: Int = 0, seekTakes: Duration = Duration.ZERO) =
+        ScriptedRig(this, ScriptedLauncher(silentSeconds = silentSeconds), seekTakes)
 
     private suspend fun DirectorHarness.assertPlays(trackId: Long) {
         assertEquals(PlayerState.PLAYING, state())

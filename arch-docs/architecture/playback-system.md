@@ -238,7 +238,8 @@ borrows arrays), which belongs to a `Pool` for one sample rate, and `full:
 Channel<AudioBuffer>` (consumer receives envelopes), one queue for every rate.
 `setSampleRate` replaces the pool (sized to ~500 ms of audio) and leaves the queue
 alone, so the end of the track before is still played; `drain` and `reset` discard
-the whole queue. Backpressure is natural: the producer blocks on `getNextEmptyBuffer`
+the whole queue. `discardBefore(seek)` makes everything rendered before a seek stale (`AudioBuffer.seek`), also a
+buffer that is sent only afterwards: the consumer never gets it. Backpressure is natural: the producer blocks on `getNextEmptyBuffer`
 while every array is in use, the consumer blocks on `waitForNextAudioBuffer` when
 empty. `AudioBuffer` carries `trackId`, `sampleRate`, `frameIndex`, the
 interleaved L/R `ShortArray`, fade params, the track's length, and loudness/peak.
@@ -266,6 +267,12 @@ fails reports its `Error` first, so a restored session keeps its offset.
 calls it from `request` for play-starting requests before launching coroutine
 work; browser sinks create/resume their `AudioContext` there, device sinks
 no-op.
+
+**A seek** plays its target from the first buffer on, and nothing from before it, however fast the generator is.
+The generator may queue audio of the target at once, so `Speaker.seek` stops the consume loop and drains the
+queue first, and only then has the generator make the seek (`moveProducer`); then it flushes the sink and starts
+the loop. What the generator had rendered but not sent when the seek came is stale (`discardBefore`, above). When
+the generator found the track over already, the loop stays stopped and the director loads the track again.
 
 The fade + gain stage is `VolumeProcessor`, which applies its smoothed gain
 through SAGE's `:common:audio:gain` `GainProcessor` (see `sage-integration.md`).

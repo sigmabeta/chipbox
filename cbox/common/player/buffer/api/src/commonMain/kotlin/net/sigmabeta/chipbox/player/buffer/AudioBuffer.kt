@@ -26,6 +26,8 @@ package net.sigmabeta.chipbox.player.buffer
  *           compute the speaker's loudness-normalization gain.
  * @property trackLengthMs The length this play of the track has, without the fade, as the library
  *           counts it: with the silence at the start.
+ * @property seek The number of the last seek before this was rendered. A later one makes it stale; see
+ *           [ProducerBufferManager.discardBefore].
  */
 data class AudioBuffer(
     val trackId: Long,
@@ -37,4 +39,5 @@ data class AudioBuffer(
     val loudnessLufs: Double = Double.NaN,
     val truePeakDbtp: Double = Double.NEGATIVE_INFINITY,
     val trackLengthMs: Long = fadeStartMs,
+    val seek: Int = 0,
 )

@@ -100,7 +100,8 @@ abstract class BaseGenerator(
      *  either before that, which it then undoes, or after it. Never held while rendering or waiting. */
     private val seekLock = Mutex()
 
-    /** Counts the seeks, so that the loop can tell whether one landed while it was reading. */
+    /** Counts the seeks, so that the loop can tell whether one landed while it was reading, and the buffers
+     *  whether one came after them ([AudioBuffer.seek]). */
     private var seeks = 0
 
     /** The current track was found to be over, and the loop waits for the next one. */
@@ -198,14 +199,16 @@ abstract class BaseGenerator(
 
     /**
      * Reposition playback within the current track. Effective at the next buffer boundary.
-     * The audio currently queued in the buffer manager is not flushed by this call — the
+     * What was rendered before is not played any more, also when it is only sent after this call; the
      * caller (typically [net.sigmabeta.chipbox.player.director.Director]) is responsible for
-     * draining the queue and flushing the speaker so the seek isn't preceded by stale frames.
+     * keeping the speaker from playing meanwhile, and for flushing what it already took.
      * False when the track was already found to be over ([findEnd]).
      */
     override suspend fun seek(positionMs: Long): Boolean = seekOrRestart(positionMs, chosenLengthMs = null) != null
 
     override suspend fun seekOrRestart(positionMs: Long, chosenLengthMs: Long?): Long? = seekLock.withLock {
+        // First: no buffer can be rendered at the target before this is done.
+        bufferManager.discardBefore(++seeks)
         val source = currentSource ?: return positionMs
         val rate = sampleRate ?: return positionMs
         val targetFrame = (positionMs * rate / MILLIS_PER_SECOND).coerceAtLeast(0L)
@@ -216,7 +219,6 @@ abstract class BaseGenerator(
         if (isRestart || firstSound == null) source.seek(firstSound ?: 0L)
         if (firstSound == null) leadingSilence = null
         framesPlayed = if (isRestart) 0 else targetFrame.toInt()
-        seeks++
         hatchet.d("Seek to ${positionMs}ms (frame $targetFrame, ended=$hasEnded, restart=$isRestart).")
         return when {
             hasEnded -> null
@@ -282,7 +284,7 @@ abstract class BaseGenerator(
                     error = rendered.error
                     break
                 }
-                val (bufferStartFrame, framesGenerated) = rendered as RenderResult.Frames
+                val (bufferStartFrame, framesGenerated, seek) = rendered as RenderResult.Frames
 
                 source.getDiagnostics()?.let {
                     hatchet.w("Source diagnostics: $it")
@@ -321,6 +323,8 @@ abstract class BaseGenerator(
                         fadeStartMs = lengthMs - (silentStart ?: 0L).framesToMillis(rate),
                         fadeLengthMs = track.fadeLengthMs,
                         trackLengthMs = lengthMs,
+                        // A seek that landed since this was rendered makes it stale.
+                        seek = seek,
                         // Live, not snapshotted: a render-ahead source's writer races well past
                         // the play head, so the BS.1770 figures are at/near final within the
                         // first 400 ms. The speaker re-derives gain whenever they change.
@@ -416,7 +420,7 @@ abstract class BaseGenerator(
             read is ReadResult.Aborted -> RenderResult.Failed(read.error)
 
             read is ReadResult.Frames && (read.count > 0 || source.isOver) ->
-                RenderResult.Frames(framesPlayed, read.count).also { framesPlayed += read.count }
+                RenderResult.Frames(framesPlayed, read.count, seeks).also { framesPlayed += read.count }
 
             else -> RenderResult.Failed(source.getLastError() ?: "Source returned 0 frames.")
         }
@@ -555,8 +559,9 @@ abstract class BaseGenerator(
 
     /** Outcome of [renderBuffer]. */
     private sealed interface RenderResult {
-        /** [count] frames, the first of which is frame [start] of the track. None at its end. */
-        data class Frames(val start: Int, val count: Int) : RenderResult
+        /** [count] frames, the first of which is frame [start] of the track. None at its end. [seek] is the
+         *  number of the last seek before them. */
+        data class Frames(val start: Int, val count: Int, val seek: Int) : RenderResult
 
         data class Failed(val error: String) : RenderResult
     }

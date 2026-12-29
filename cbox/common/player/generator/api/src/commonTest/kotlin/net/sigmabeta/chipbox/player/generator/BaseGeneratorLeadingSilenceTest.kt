@@ -212,6 +212,8 @@ class BaseGeneratorLeadingSilenceTest {
             sent += audioBuffer
         }
 
+        override fun discardBefore(seek: Int) = Unit
+
         override suspend fun reset() = Unit
     }
 

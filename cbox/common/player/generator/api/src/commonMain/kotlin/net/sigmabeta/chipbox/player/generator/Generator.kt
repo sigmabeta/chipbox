@@ -53,8 +53,9 @@ interface Generator {
     suspend fun stop()
 
     /** Reposition playback within the current track to [positionMs]. Takes effect at the next
-     *  buffer boundary; the caller drains and flushes the speaker so the seek isn't preceded
-     *  by stale frames. False when it comes too late: the track had ended, which was reported
+     *  buffer boundary, and nothing rendered before is handed to the speaker any more; the caller makes this
+     *  call from [net.sigmabeta.chipbox.player.speaker.Speaker.seek], which sees to what the speaker
+     *  already has. False when it comes too late: the track had ended, which was reported
      *  ([GeneratorEvent.TrackChange]) or is about to be, and the loop produces nothing more of it. */
     suspend fun seek(positionMs: Long): Boolean
 

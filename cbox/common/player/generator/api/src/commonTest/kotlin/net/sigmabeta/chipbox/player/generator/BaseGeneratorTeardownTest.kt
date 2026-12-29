@@ -267,6 +267,8 @@ class BaseGeneratorTeardownTest {
         override suspend fun setSampleRate(sampleRate: Int) = Unit
         override suspend fun getNextEmptyBuffer(): ShortArray = ShortArray(BUFFER_SHORTS)
         override suspend fun sendAudioBuffer(audioBuffer: AudioBuffer) = Unit
+        override fun discardBefore(seek: Int) = Unit
+
         override suspend fun reset() = Unit
     }
 
@@ -278,6 +280,8 @@ class BaseGeneratorTeardownTest {
         override suspend fun setSampleRate(sampleRate: Int) = Unit
         override suspend fun getNextEmptyBuffer(): ShortArray = ShortArray(BUFFER_SHORTS)
         override suspend fun sendAudioBuffer(audioBuffer: AudioBuffer) = Unit
+        override fun discardBefore(seek: Int) = Unit
+
         override suspend fun reset() {
             resetCount++
         }

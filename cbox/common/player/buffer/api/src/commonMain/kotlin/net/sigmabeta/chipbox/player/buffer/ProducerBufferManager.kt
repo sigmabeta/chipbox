@@ -19,6 +19,11 @@ interface ProducerBufferManager {
      *  pipeline's flow-control mechanism. */
     suspend fun sendAudioBuffer(audioBuffer: AudioBuffer)
 
+    /** From now on, the consumer gets no buffer whose [AudioBuffer.seek] is lower than [seek]: neither one
+     *  that is queued, nor one that was rendered before that seek and is still to be sent. Holds until a
+     *  higher one or a [reset]. */
+    fun discardBefore(seek: Int)
+
     /** Discard the current pool and every queued buffer, and forget the current rate, so the next
      *  [setSampleRate] always rebuilds a full empty pool — even for the same rate. The manager is a
      *  process singleton, so when the app is killed but the process survives, its pool can be left drained at the last

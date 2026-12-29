@@ -18,7 +18,7 @@ lives in `:cbox:common:player:generator:real`; in-memory doubles in
 | `GeneratorEvent.kt` | Sealed event type the loop emits: `Loading`, `Emitting(producedMs, trackId, cachedMs)`, `Rendering(cachedMs)`, `TrackChange` (a `data object`), `Error(message, reason)` (diagnostic text plus the user-facing `PlaybackErrorReason`: `NO_AUDIO` for the silence rule, otherwise `TRACK_FAILED`). |
 | `GeneratorDebugInfo.kt` | Observational snapshot (current track, sample rate, `producedMs`, `looping`, last event/error, source diagnostics) for the debug PlaybackStatus screen. |
 | `BaseGeneratorTeardownTest.kt` | `commonTest` regression guard: `stop()` must await the source close (so the next track's load can't race the singleton emulator's teardown) and a cold start resets the buffer pool. |
-| `BaseGeneratorSeekTest.kt` | `commonTest` guard: `seek` returns false once the track was found to be over, so the director loads it again instead of taking the end for the new position's; a buffer that a seek landed in is read again from the target. |
+| `BaseGeneratorSeekTest.kt` | `commonTest` guard: `seek` returns false once the track was found to be over, so the director loads it again instead of taking the end for the new position's; a buffer that a seek landed in is read again from the target, and one that was rendered before it is told apart. |
 | `BaseGeneratorRenderRaceTest.kt` | `commonTest` guard: audio the cache writer adds right after a read that found none is waited for, not taken as the end or filled with silence. |
 | `BaseGeneratorPlayLengthTest.kt` | `commonTest` guard: buffers fade at the source's `playLengthMs` once it has one, and `seekOrRestart` starts a track over only if it is over at the offset because it got shorter. |
 | `BaseGeneratorLeadingSilenceTest.kt` | `commonTest` guard: in a track that opens with silence a position is the same place after a start, a restart and a seek, and the audio ends with the fade. |
@@ -52,7 +52,7 @@ generator.events()
     .launchIn(scope)
 
 generator.startTrack(trackId)   // queue + start the loop
-generator.seek(positionMs)      // reposition; the director then drains/flushes the speaker. False: the track had ended
+generator.seek(positionMs)      // reposition, called from Speaker.seek. False: the track had ended
 generator.seekOrRestart(positionMs, chosenLengthMs) // the same, but starts the track over if it got too short since
 generator.stop()                // tears down current track (awaits source close)
 

@@ -12,9 +12,9 @@ on it to produce or consume audio; the production implementation lives in
 
 | File | What it is |
 | --- | --- |
-| `AudioBuffer.kt` | One chunk of interleaved stereo 16-bit PCM (`data: ShortArray`) plus its `trackId`, `sampleRate`, `frameIndex`, fade params (`fadeStartMs`/`fadeLengthMs`), the length of this play (`trackLengthMs`) and loudness (`loudnessLufs`/`truePeakDbtp`). The array is pool-owned and recycled. |
-| `ProducerBufferManager.kt` | Generator-facing interface: `setSampleRate`, `getNextEmptyBuffer`, `sendAudioBuffer`, `reset`. Borrow an empty array, fill it, send it; suspends as flow control when the queue is full. |
-| `ConsumerBufferManager.kt` | Speaker-facing interface: `checkForNextAudioBuffer` (non-blocking poll), `waitForNextAudioBuffer`, `recycleShortArray`, `drain` (flush on seek). |
+| `AudioBuffer.kt` | One chunk of interleaved stereo 16-bit PCM (`data: ShortArray`) plus its `trackId`, `sampleRate`, `frameIndex`, fade params (`fadeStartMs`/`fadeLengthMs`), the length of this play (`trackLengthMs`), the seek it came after (`seek`) and loudness (`loudnessLufs`/`truePeakDbtp`). The array is pool-owned and recycled. |
+| `ProducerBufferManager.kt` | Generator-facing interface: `setSampleRate`, `getNextEmptyBuffer`, `sendAudioBuffer`, `discardBefore` (a seek makes what was rendered before it stale), `reset`. Borrow an empty array, fill it, send it; suspends as flow control when the queue is full. |
+| `ConsumerBufferManager.kt` | Speaker-facing interface: `checkForNextAudioBuffer` (non-blocking poll), `waitForNextAudioBuffer`, `recycleShortArray`, `drain` (before a seek or a track change). |
 | `BufferDebugInfo.kt` | Observational snapshot of pool health (capacity, queued/empty counts, drain count). |
 | `BufferDebugSource.kt` | `debugInfo(): StateFlow<BufferDebugInfo>` — read-only diagnostic view, kept separate from the two pipeline interfaces. |
 

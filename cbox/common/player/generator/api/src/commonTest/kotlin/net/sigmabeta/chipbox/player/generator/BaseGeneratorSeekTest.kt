@@ -122,6 +122,21 @@ class BaseGeneratorSeekTest {
         rig.generator.release()
     }
 
+    @Test
+    fun `a buffer rendered before a seek is told apart from one of the target`() = runTest {
+        val rig = Rig(this)
+        rig.start(1L)
+
+        // The first is rendered, but still on its way to the queue, when the seek comes.
+        rig.beforeNextSend = { rig.generator.seek(500L) }
+        rig.takeBuffer()
+        rig.takeBuffer()
+
+        assertEquals(listOf(0L, 4L, 22_050L), rig.sent.map { it.first })
+        assertEquals(listOf(true, true, false), rig.isStale)
+        rig.generator.release()
+    }
+
     /** A generator with a buffer pool of one, so that it goes on only when that is taken. */
     private class Rig(private val scope: TestScope) {
         private val pool = OneBufferPool()
@@ -134,6 +149,11 @@ class BaseGeneratorSeekTest {
 
         /** The frame each buffer was sent as, and the one its audio is from. */
         val sent get() = pool.sent.map { it.frameIndex to it.data[0].toLong() - AUDIBLE }
+
+        /** Whether each buffer sent is one that the consumer doesn't get any more. */
+        val isStale get() = pool.sent.map { it.seek < pool.oldestSeek }
+
+        var beforeNextSend by pool::beforeNextSend
 
         init {
             scope.backgroundScope.launch(UnconfinedTestDispatcher(scope.testScheduler)) {
@@ -207,6 +227,12 @@ class BaseGeneratorSeekTest {
         private val empty = Channel<ShortArray>(Channel.UNLIMITED)
         val sent = mutableListOf<AudioBuffer>()
 
+        var oldestSeek = 0
+            private set
+
+        /** Runs once, with a buffer that isn't in the queue yet. */
+        var beforeNextSend: (suspend () -> Unit)? = null
+
         fun giveBack() = empty.trySend(ShortArray(8))
 
         // Each track gets one buffer.
@@ -217,7 +243,12 @@ class BaseGeneratorSeekTest {
         override suspend fun getNextEmptyBuffer(): ShortArray = empty.receive()
 
         override suspend fun sendAudioBuffer(audioBuffer: AudioBuffer) {
+            beforeNextSend?.also { beforeNextSend = null }?.invoke()
             sent += audioBuffer
+        }
+
+        override fun discardBefore(seek: Int) {
+            oldestSeek = seek
         }
 
         override suspend fun reset() = Unit
