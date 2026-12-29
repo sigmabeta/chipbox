@@ -256,8 +256,9 @@ jobs:
         run: ./gradlew :apps:jvm:createReleaseDistributable --build-cache --no-daemon --max-workers=4
       - name: Check that the image holds the native cores and the splash
         run: scripts/ci/check-desktop-resources.sh
-      # The SSF interrupt-level regression test loads the host SSF core from the host natives the
-      # image just built (the test task's java.library.path is wired to the same libs).
+      # Every test that drives the real host cores: each core's instance tests, and the PSF halt and
+      # SSF regression tests. They load the host natives the image just built (the test task's
+      # java.library.path is wired to the same libs).
       - name: Run host-native tests (abrender)
         run: ./gradlew :testing:abrender:test --build-cache --no-daemon --max-workers=4
 

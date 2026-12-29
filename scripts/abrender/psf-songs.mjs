@@ -131,7 +131,8 @@ export function usf(step) {
   ));
 }
 
-function psf(version, exe, reserved = new Uint8Array(0)) {
+/** A PSF container, whose version says which console it is for, around an uncompressed program. */
+export function psf(version, exe, reserved = new Uint8Array(0)) {
   const compressed = exe.length ? deflateSync(exe) : exe;
   const header = memory(16);
   header.text(0, 'PSF');

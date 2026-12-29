@@ -3,6 +3,12 @@ package net.sigmabeta.chipbox.player.emulators.usf
 import net.sigmabeta.chipbox.player.emulators.NativeEmulator
 
 class UsfEmulator : NativeEmulator() {
+    /**
+     * 2: every song starts with the FPU rounding to nearest, not in the mode the song before it left.
+     * Keep in step with `WasmUsfEmulator`, which runs the same `Usf.cpp`.
+     */
+    override val renderVersion: Int = 2
+
     override fun loadNativeLib() {
         System.loadLibrary("usf")
     }

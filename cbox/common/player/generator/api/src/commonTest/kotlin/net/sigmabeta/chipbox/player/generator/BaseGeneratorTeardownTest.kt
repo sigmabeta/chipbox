@@ -66,7 +66,7 @@ class BaseGeneratorTeardownTest {
         assertTrue(source.closeStarted, "stop() must close the current source")
         assertTrue(
             source.closeCompleted,
-            "stop() must await close() (and thus the singleton emulator's teardown) before " +
+            "stop() must await close() (and thus the shared emulator's teardown) before " +
                 "returning; a fire-and-forget close lets the next track's load race the teardown",
         )
         generator.release()

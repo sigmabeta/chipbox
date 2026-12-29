@@ -11,7 +11,7 @@ companion.
 
 | File | What it is |
 | --- | --- |
-| `UsfEmulator.kt` | `class UsfEmulator : NativeEmulator()`: each object is its own native instance, and any number may run at once. Loads `libusf` via `System.loadLibrary("usf")`; declares extensions `usf` / `miniusf`; the create/destroy/load/render/error/sample-rate functions are `external`, and `NativeEmulator` owns the handle they take. |
+| `UsfEmulator.kt` | `class UsfEmulator : NativeEmulator()`: each object is its own native instance, and any number may run at once. Loads `libusf` via `System.loadLibrary("usf")`; declares extensions `usf` / `miniusf`; the create/destroy/load/render/error/sample-rate functions are `external`, and `NativeEmulator` owns the handle they take. Sets `renderVersion = 2`: every song starts with the FPU rounding to nearest; keep it in step with the JS `WasmUsfEmulator`. |
 
 ## Why depend on this module
 

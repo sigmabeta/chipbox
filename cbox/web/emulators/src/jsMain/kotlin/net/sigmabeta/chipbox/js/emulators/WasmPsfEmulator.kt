@@ -114,7 +114,8 @@ class WasmPsfEmulator(
 
     override fun getLastError(): String? = lastErrorMessage
 
-    override fun getSampleRateInternal(): Int = core?.sampleRate() ?: 44100
+    override fun getSampleRateInternal(): Int =
+        core?.sampleRate() ?: PsfWasmCore.DEFAULT_SAMPLE_RATE
 
     companion object {
         private const val RENDER_VERSION = 3

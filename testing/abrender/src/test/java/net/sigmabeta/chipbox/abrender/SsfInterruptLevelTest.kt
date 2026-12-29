@@ -1,12 +1,9 @@
 package net.sigmabeta.chipbox.abrender
 
-import java.io.ByteArrayOutputStream
 import java.io.File
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.nio.file.Files
-import java.util.zip.CRC32
-import java.util.zip.DeflaterOutputStream
 import net.sigmabeta.chipbox.player.emulators.ssf.SsfEmulator
 import org.junit.After
 import org.junit.Assert.assertNull
@@ -114,18 +111,8 @@ class SsfInterruptLevelTest {
         words.forEachIndexed { i, word -> putShort(address + i * 2, word.toShort()) }
     }
 
-    /** A version-0x11 (SSF) PSF: no reserved section, exe = little-endian load address + image. */
-    private fun ssfFile(image: ByteArray): ByteArray {
-        val exe = ByteBuffer.allocate(4 + image.size).order(ByteOrder.LITTLE_ENDIAN)
-            .putInt(0).put(image).array()
-        val compressed = ByteArrayOutputStream().also { out ->
-            DeflaterOutputStream(out).use { it.write(exe) }
-        }.toByteArray()
-        val crc = CRC32().apply { update(compressed) }.value.toInt()
-        return ByteBuffer.allocate(16 + compressed.size).order(ByteOrder.LITTLE_ENDIAN)
-            .put(byteArrayOf('P'.code.toByte(), 'S'.code.toByte(), 'F'.code.toByte(), 0x11))
-            .putInt(0).putInt(compressed.size).putInt(crc).put(compressed).array()
-    }
+    /** An SSF: its program is a load address, 0, and then the [image]. */
+    private fun ssfFile(image: ByteArray): ByteArray = psfFile(version = 0x11, program = ByteArray(4) + image)
 
     private companion object {
         const val FRAMES = 4410

@@ -53,9 +53,6 @@ public:
     // The output rate in Hz. Must be safe, and a plausible rate, after a failed load too.
     virtual int32_t sampleRate() const = 0;
 
-    // Non-fatal notes from the latest generateBuffer call, or null.
-    virtual const char *diagnostics() { return nullptr; }
-
     // Runs a load or a render. If it throws, error() says so from then on and later calls do nothing:
     // a load gets a new instance, and this one may be half-changed.
     template <class Call>
