@@ -18,8 +18,8 @@ JVM-host, and Emscripten/WASM builds):
 
 | File / dir | What it is |
 | --- | --- |
-| `chipbox_vgmstream.cpp` / `chipbox_vgmstream.h` | Chipbox load/generate/teardown wrapper over `libvgmstream.h`. |
-| `kotlin-jni.cpp` | JNI bridge mapping `…vgmstream.VgmstreamEmulator` natives onto the wrapper. |
+| `chipbox_vgmstream.cpp` / `chipbox_vgmstream.h` | `VgmstreamInstance`, one open vgmstream stream, behind the shared `ChipboxEmulator` contract (`cbox/native/native-common/include/chipbox_emulator.h`); any number may exist at once. |
+| `kotlin-jni.cpp` | JNI bridge mapping `…vgmstream.VgmstreamEmulator` natives onto a `VgmstreamInstance` handle, through the shared `chipbox_instance_jni.h`. |
 | `Core/vgmstream/` | The vendored **vgmstream** tree, built core-only (no `VGM_USE_*` defines, so codecs needing external libs like FFmpeg/Vorbis #ifdef out). Built-in codecs still cover hundreds of formats (PCM, ADX, HCA, NGC_DSP/BRSTM, the IMA/MSADPCM/PSX/XA families, STRM, FSB, …). |
 | `CMakeLists.txt` | Builds the `vgmcore` static lib then the `vgmstream` shared target; links `vgmcore` + `m`. |
 | `Vgmstream_Web.cpp` | Emscripten/WASM entry point (used by the JS build, not Android). |
@@ -39,11 +39,9 @@ There is no Kotlin call surface here. The consumer side looks like:
 
 ```kotlin
 // in :cbox:common:player:emulators:vgmstream:real
-class VgmstreamEmulator : Emulator {
-    companion object {
-        init { System.loadLibrary("vgmstream") } // ← libvgmstream.so from this module
-    }
-    external fun loadTrackInternal(filename: String)
+class VgmstreamEmulator : NativeEmulator() {
+    override fun loadNativeLib() = System.loadLibrary("vgmstream") // ← libvgmstream.so from this module
+    external override fun createInstance(): Long
     // …
 }
 ```

@@ -22,11 +22,12 @@ external interface ChipboxVgmstreamModule {
     fun stringToUTF8(str: String, ptr: Int, maxBytes: Int)
     fun lengthBytesUTF8(str: String): Int
 
-    fun _chipbox_vgmstream_load_file(pathPtr: Int, subsong: Int): Int
-    fun _chipbox_vgmstream_play(targetPtr: Int, frames: Int): Int
-    fun _chipbox_vgmstream_sample_rate(): Int
-    fun _chipbox_vgmstream_last_error(): Int
-    fun _chipbox_vgmstream_teardown()
+    fun _chipbox_vgmstream_create(): Int
+    fun _chipbox_vgmstream_destroy(handle: Int)
+    fun _chipbox_vgmstream_load_file(handle: Int, pathPtr: Int, subsong: Int): Int
+    fun _chipbox_vgmstream_play(handle: Int, targetPtr: Int, frames: Int): Int
+    fun _chipbox_vgmstream_sample_rate(handle: Int): Int
+    fun _chipbox_vgmstream_last_error(handle: Int): Int
     fun _chipbox_vgmstream_supported_extensions(): Int
 
     fun UTF8ToString(ptr: Int): String

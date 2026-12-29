@@ -45,7 +45,7 @@ fun hostEmulatorFactories(): List<EmulatorFactory> = listOf(
     EmulatorFactory("ssf") { SsfEmulator },
     EmulatorFactory("vgm") { VgmEmulator() },
     EmulatorFactory("usf") { UsfEmulator },
-    EmulatorFactory("vgmstream") { VgmstreamEmulator },
+    EmulatorFactory("vgmstream") { VgmstreamEmulator() },
 )
 
 /** One emulator from each of [hostEmulatorFactories], in the same order. */

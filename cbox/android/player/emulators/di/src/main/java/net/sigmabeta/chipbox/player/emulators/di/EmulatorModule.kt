@@ -34,7 +34,7 @@ object EmulatorModule {
             UsfEmulator,
             // Last among real emulators: a broad catch-all, so dedicated chiptune emulators
             // win any extension they share with vgmstream.
-            VgmstreamEmulator,
+            VgmstreamEmulator(),
             FakeEmulator
         )
     )

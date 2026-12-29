@@ -309,7 +309,7 @@ object JvmEmulatorsModule {
             UsfEmulator,
             VgmEmulator(),
             // Last: broad catch-all, so dedicated chiptune emulators win shared extensions.
-            VgmstreamEmulator,
+            VgmstreamEmulator(),
         ),
     )
 }
