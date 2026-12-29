@@ -198,8 +198,8 @@ one-file-per-game mapping, only that all of it is `421f00b`'s restored interrupt
 handling acting on the re-rips' accuracy flags.
 
 **Per-architecture note:** the vendored NEON vector path
-(`ARCH_MIN_ARM_NEON` in `rsp_lle/vu/*.h`) is compiled for **arm64** targets —
-Android `arm64-v8a` and native `aarch64`/`arm64` hosts, selected by arch in
+(`ARCH_MIN_ARM_NEON` in `rsp_lle/vu/*.h`) is compiled for **ARM** targets —
+Android `arm64-v8a` and `armeabi-v7a`, and native `aarch64`/`arm64` hosts, selected by arch in
 `CMakeLists.txt`. x86_64 (the JVM host and the `x86_64` Android ABI) still
 compiles the scalar fallbacks; `ARCH_MIN_SSE2` stays deliberately unset. The
 corpus numbers above are from a scalar (x86-64) render, which is what arm64
@@ -211,6 +211,11 @@ arm64: an on-device `abrender` render over the 10-track USF corpus (Pixel 6a,
 render, the x86-64 host render is unchanged (10/10), and the perfbench audio
 axis (same corpus) records a **1.15x** geometric mean over the pre-change scalar
 build. This is the base the ticket-02 cuts build on.
+
+**Verified on armeabi-v7a (device).** On a Galaxy A13 with a 32-bit system, 20 seconds
+of each of 10 songs render bit-identically with NEON and with the scalar code, and match an arm64
+render. NEON plays them at 4.1x real time overall (slowest song 2.2x), the scalar code at
+3.7x (2.0x).
 
 `ac47dbe`'s VNE fix in `rsp_lle/vu/vne.h` lives inside `#ifdef ARCH_MIN_ARM_NEON`,
 so it was **inert** while the NEON path was never compiled (every target used the
