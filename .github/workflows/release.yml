@@ -73,7 +73,7 @@ jobs:
       - uses: docker/setup-qemu-action@v3
         with:
           platforms: arm64
-      - uses: docker/setup-buildx-action@v3
+      - uses: docker/setup-buildx-action@v4
       - name: Read the pinned toolchain (single source - docker/*-version)
         id: pins
         run: |
