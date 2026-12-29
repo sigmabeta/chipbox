@@ -14,6 +14,26 @@ struct usf_loader_state {
     int enable_fifo_full;
 };
 
+// The song's FPU instructions set the thread's own rounding mode. This lends the thread to the song for
+// a render: the song finds the mode it left, because the core's other arithmetic runs under it too, and
+// the thread's next user finds the mode it had.
+class SongRounding {
+public:
+    explicit SongRounding(int &mode) : mode_(mode), thread_mode_(fegetround()) { fesetround(mode_); }
+
+    ~SongRounding() {
+        mode_ = fegetround();
+        fesetround(thread_mode_);
+    }
+
+    SongRounding(const SongRounding &) = delete;
+    SongRounding &operator=(const SongRounding &) = delete;
+
+private:
+    int &mode_;
+    const int thread_mode_;
+};
+
 int usf_loader(void *context, const uint8_t *exe, size_t exe_size,
                const uint8_t *reserved, size_t reserved_size) {
     auto *state = static_cast<usf_loader_state *>(context);
@@ -46,6 +66,12 @@ void UsfInstance::unload() {
         state_ = nullptr;
     }
     sample_rate_ = kDefaultSampleRate;
+    rounding_ = FE_TONEAREST;
+}
+
+const char *UsfInstance::render(int16_t *target, int32_t frames) {
+    SongRounding rounding(rounding_);
+    return usf_render(state_, target, frames, &sample_rate_);
 }
 
 void UsfInstance::loadFile(const char *path) {
@@ -79,7 +105,7 @@ void UsfInstance::loadFile(const char *path) {
     usf_set_fifo_full(state_, loader.enable_fifo_full);
 
     // Force one DMA block to determine the ROM's native sample rate.
-    const char *err = usf_render(state_, nullptr, 0, &sample_rate_);
+    const char *err = render(nullptr, 0);
     if (err != nullptr) {
         error_ = err;
         unload();
@@ -94,7 +120,7 @@ int32_t UsfInstance::generateBuffer(int16_t *target, int32_t frames) {
         return 0;
     }
 
-    const char *err = usf_render(state_, target, frames, &sample_rate_);
+    const char *err = render(target, frames);
     if (err != nullptr) {
         error_ = err;
         return 0;

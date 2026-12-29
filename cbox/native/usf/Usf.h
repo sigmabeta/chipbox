@@ -3,6 +3,7 @@
 
 #include <chipbox_emulator.h>
 
+#include <cfenv>
 #include <cstdint>
 #include <string>
 
@@ -22,9 +23,13 @@ public:
 private:
     void unload();
 
+    // The only way into the emulated CPU. Returns the core's error, or null.
+    const char *render(int16_t *target, int32_t frames);
+
     // The song's rate, or the default when nothing is loaded.
     int32_t sample_rate_ = kDefaultSampleRate;
     void *state_ = nullptr; // Null unless the latest load succeeded.
+    int rounding_ = FE_TONEAREST; // The thread's rounding mode as the song left it, while it isn't rendering.
     std::string error_;     // Empty when there is none. The core's own text is in state_, so it is copied.
 
     static constexpr int32_t kDefaultSampleRate = 44100;

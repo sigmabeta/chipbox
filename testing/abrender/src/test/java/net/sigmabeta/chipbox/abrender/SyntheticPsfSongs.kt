@@ -129,8 +129,12 @@ internal object SyntheticPsfSongs {
         return psf(0x12, exe = littleEndian(4).array() + memory.array())
     }
 
-    /** A 2SF: a cartridge whose ARM7 loops an ADPCM sample and keeps raising its pitch by [step]. */
-    fun twosf(step: Int): ByteArray {
+    /**
+     * A 2SF: a cartridge whose ARM7 loops an ADPCM sample, unless [sampled] is false, and the sound chip's
+     * own square wave, and keeps raising their pitch by [step]. Only the square wave uses the resampler's
+     * tables.
+     */
+    fun twosf(step: Int, sampled: Boolean = true): ByteArray {
         val rom = littleEndian(TWOSF_ROM_SIZE)
         // Where each CPU's program is in the cartridge, its start address, its load address and size.
         rom.putInts(0x20, 0x200, 0x02000000, 0x02000000, 0x10)
@@ -140,23 +144,27 @@ internal object SyntheticPsfSongs {
             0x240,
             0xE3A00301, // mov r0,#0x04000000
             0xE2800B01, // add r0,r0,#0x400: sound channel 0
-            0xE28F1038, // add r1,pc,#0x38: the table below
-            0xE891007C, // ldmia r1,{r2-r6}
+            0xE28F1040, // add r1,pc,#0x40: the table below
+            0xE891017C, // ldmia r1,{r2-r6,r8}
             0xE5802100, // str r2,[r0,#0x100]: sound on, full volume
             0xE5803004, // str r3,[r0,#4]: sample address
             0xE580500C, // str r5,[r0,#0xc]: length
             0xE5804008, // str r4,[r0,#8]: timer and loop start
             0xE5806000, // str r6,[r0]: key on
+            0xE5804088, // str r4,[r0,#0x88]: channel 8, timer
+            0xE5808080, // str r8,[r0,#0x80]: channel 8, key on
             0xE2844000 or step.toLong(), // loop: add r4,r4,#step
             0xE3844A0F, // orr r4,r4,#0xf000
             0xE3C44B02, // bic r4,r4,#0x800
             0xE1C040B8, // strh r4,[r0,#8]: timer
+            0xE1C048B8, // strh r4,[r0,#0x88]: channel 8, timer
             0xE3A07A01, // mov r7,#0x1000
             0xE2577001, // wait: subs r7,r7,#1
             0x1AFFFFFD, // bne wait
-            0xEAFFFFF7, // b loop
+            0xEAFFFFF6, // b loop
         )
-        rom.putInts(0x240 + 0x48, 0x807F, TWOSF_ARM7 + 0x80, 0x0001F000, 15, 0xC840007F)
+        val adpcm = if (sampled) 0xC840007F else 0
+        rom.putInts(0x240 + 0x50, 0x807F, TWOSF_ARM7 + 0x80, 0x0001F000, 15, adpcm, 0xE3400040)
         rom.putInts(0x240 + 0x80, 40 shl 16) // ADPCM: start at 0 with step index 40
         repeat(60) { i -> rom.put(0x240 + 0x84 + i, (if (i % 8 < 4) 0x35 else 0xBD).toByte()) }
         return psf(0x24, exe = littleEndian(8).putInt(0).putInt(TWOSF_ROM_SIZE).array() + rom.array())
@@ -165,7 +173,8 @@ internal object SyntheticPsfSongs {
     /**
      * A USF whose sound is a video frame. The CPU has the RSP decode an HVQM2 frame, plays the 16 KB of
      * pixels as samples, and starts again. HVQM2 is the only decoder in the core that had shared state,
-     * and nearly all of this song's time goes to it. [step] sets how brightness runs over the frame.
+     * and nearly all of this song's time goes to it. [step] sets how brightness runs over the frame. The
+     * CPU also converts a number with its FPU rounding up, which sets the thread's rounding mode.
      */
     fun usf(step: Int): ByteArray {
         val registers = littleEndian(USF_MEMORY)
@@ -186,10 +195,13 @@ internal object SyntheticPsfSongs {
             0x240B0005, // addiu t3,zero,5
             0x3C0C0000 or (USF_FRAME shr 16), // lui t4,frame
             0x340D4000, // ori t5,zero,0x4000
+            0x240F0002, // addiu t7,zero,2
+            0x44CFF800, // ctc1 t7,$31: round up
             0xAD0B0010, // loop: sw t3,0x10(t0): run the task
+            0x46800020, // cvt.s.w $f0,$f0
             0xAD2C0000, // sw t4,0(t1): sample address
             0xAD2D0004, // sw t5,4(t1): length, which starts playing them
-            0x1000FFFC, // b loop
+            0x1000FFFB, // b loop
             0x00000000, // nop
         )
         // The core knows a decoder by the sum of its first 1488 bytes, so these stand in for it.

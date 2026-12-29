@@ -59,6 +59,11 @@ from upstream HEAD because of it:
 It was the only writable static in the build surface: everything else is in the
 `usf_state_t` that each instance allocates.
 
+The interpreter also changes state outside it: `set_rounding` in `r4300/fpu.h` sets the
+host thread's rounding mode. `Usf.cpp` puts the thread's mode back after every render and
+gives the song its own again before the next, so call the core only through
+`UsfInstance::render`.
+
 ### Local performance changes (preserve on sync; output-preserving)
 
 The RSP-perf work edits vendored `rsp_lle/` files to cut per-instruction overhead

@@ -47,7 +47,8 @@ arm64 wins).
   `SPU_Init` only. Upstream rebuilds the ADPCM tables on every init, passing through
   wrong values, and builds the resampler's at the first key-on, inside a render; either
   would disturb another core that is playing. The window is microseconds long, so
-  `TwosfInstancesTest` in `:testing:abrender` doesn't catch a regression.
+  `TwosfInstancesTest` in `:testing:abrender` doesn't catch a rebuild; it does catch
+  missing resampler tables, which only the PSG channels read.
 - **Per-track ownership** (`vio2sf.c`): `xsf_start` releases the previous core
   and loader buffers at entry; `xsf_destroy` frees the `NDS_state` core, the
   SAVE-section buffer (`loader.state`), and the ROM exactly once; both

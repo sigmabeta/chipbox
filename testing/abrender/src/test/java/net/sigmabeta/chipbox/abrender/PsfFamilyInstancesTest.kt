@@ -28,7 +28,6 @@ abstract class PsfFamilyInstancesTest(
     private val factory = EmulatorFactory("core", create)
 
     private val first get() = file(songs.keys.first())
-    private val second get() = file(songs.keys.last())
 
     @Before
     fun setUp() {
@@ -59,24 +58,13 @@ abstract class PsfFamilyInstancesTest(
     }
 
     @Test
-    fun `loading other songs while one plays changes nothing`() {
-        val solo = newEmulator().apply { loadTrackInternal(first.path) }
-        val alone = solo.play(LONG_FRAMES)
-        solo.teardownInternal()
-
-        val playing = newEmulator().apply { loadTrackInternal(first.path) }
-        val other = newEmulator()
-        var together = ShortArray(0)
-        val player = thread { together = playing.play(LONG_FRAMES) }
-        do {
-            other.loadTrackInternal(second.path)
-            other.play(FRAMES)
-            other.teardownInternal()
-        } while (player.isAlive)
-        player.join()
-        playing.teardownInternal()
-
-        assertArrayEquals(alone, together)
+    fun `loading any other song while one plays changes nothing`() {
+        for (name in songs.keys) {
+            val alone = loaded(name).run { play(LONG_FRAMES).also { teardownInternal() } }
+            for (other in songs.keys - name) {
+                assertArrayEquals("$name while $other loads", alone, playWhileLoading(name, other))
+            }
+        }
     }
 
     @Test
@@ -110,8 +98,8 @@ abstract class PsfFamilyInstancesTest(
 
     @Test
     fun `tearing one emulator down leaves the other playing`() {
-        val ended = newEmulator().apply { loadTrackInternal(first.path) }
-        val playing = newEmulator().apply { loadTrackInternal(second.path) }
+        val ended = loaded(songs.keys.first())
+        val playing = loaded(songs.keys.last())
         assertPlays(ended)
         assertPlays(playing)
 
@@ -124,11 +112,27 @@ abstract class PsfFamilyInstancesTest(
         playing.teardownInternal()
     }
 
+    /** [name]'s PCM played on another thread, while this one loads and unloads [other] over and over. */
+    private fun playWhileLoading(name: String, other: String): ShortArray {
+        val playing = loaded(name)
+        val loading = newEmulator()
+        var pcm = ShortArray(0)
+        val player = thread { pcm = playing.play(LONG_FRAMES) }
+        do {
+            loading.loadTrackInternal(file(other).path)
+            loading.play(FRAMES)
+            loading.teardownInternal()
+        } while (player.isAlive)
+        player.join()
+        playing.teardownInternal()
+        return pcm
+    }
+
     private fun assertPlays(emulator: Emulator) =
         assertTrue("expected audio", emulator.play(FRAMES).any { it != 0.toShort() })
 
     /** The next [frames] frames, which must all be there. */
-    private fun Emulator.play(frames: Int): ShortArray {
+    protected fun Emulator.play(frames: Int): ShortArray {
         val pcm = ShortArray(frames * 2)
         val buffer = ShortArray(FRAMES * 2)
         for (start in 0 until frames step FRAMES) {
@@ -138,15 +142,18 @@ abstract class PsfFamilyInstancesTest(
         return pcm
     }
 
+    /** A new emulator that has loaded the song [name]. */
+    protected fun loaded(name: String) = newEmulator().apply { loadTrackInternal(file(name).path) }
+
     private fun newEmulator() = create().apply { loadNativeLib() }
 
-    private fun song(name: String) = InstanceSong(factory, file(name).path, trackNumber = 0, name = name)
+    protected fun song(name: String) = InstanceSong(factory, file(name).path, trackNumber = 0, name = name)
 
-    private fun file(name: String) = File(workDir, name)
+    protected fun file(name: String) = File(workDir, name)
 
     protected companion object {
         const val DEFAULT_RATE = 44_100
-        private const val FRAMES = 4096
+        const val FRAMES = 4096
         private const val LONG_FRAMES = FRAMES * 100
         private const val FOUR = 4
     }
