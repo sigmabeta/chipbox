@@ -77,6 +77,7 @@ const TONE_SECONDS = 2;
 const TONE_AMPLITUDE = 8000;
 // --contexts: long enough to be interrupted partway through, and again in the last second.
 const CONTEXTS_TONE_SECONDS = 10;
+const LAST_SECOND_LEFT = 0.7;
 const PAGE_ANSWER_MS = 20000;
 const AUDIO_MIN_FRAMES = 22050; // ~0.5 s at the AudioContext rate: enough to tell the tones apart.
 const AUDIO_CAPTURE_FRAMES = 96000; // Bounded tap (2 s at 48 kHz), from the first sound on.
@@ -777,9 +778,13 @@ async function openContextPage(cdp, origin, timeoutMs, stub) {
     /** Until there is less than a second left, all of it in the worklet's queue. The app says the position
      *  once a second, and nothing more once the queue has the last of it, so the rest goes by the clock. */
     lastSecond: async () => {
-      await must('the last two seconds', async () => await page.position() >= CONTEXTS_TONE_SECONDS - 2, 20000);
-      const clock = await page.context('currentTime');
-      await must('the last second', async () => await page.context('currentTime') >= clock + 1.3, 5000);
+      let seen;
+      await must('the last two seconds', async () => {
+        seen = await evaluate('({ position: __smokeContexts.position, clock: __smokeContexts.contexts.at(-1)?.currentTime })');
+        return seen.position >= CONTEXTS_TONE_SECONDS - 2;
+      }, 20000);
+      const until = seen.clock + CONTEXTS_TONE_SECONDS - LAST_SECOND_LEFT - seen.position;
+      await must('the last second', async () => await page.context('currentTime') >= until, 5000);
     },
     close: () => answer('Target.disposeBrowserContext', { browserContextId }),
   };
