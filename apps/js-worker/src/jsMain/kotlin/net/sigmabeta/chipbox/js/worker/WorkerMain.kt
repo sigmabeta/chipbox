@@ -13,9 +13,9 @@ import org.w3c.dom.MessageEvent
  *
  * The worker has one emulator per core, which plays one track at a time, so requests that touch a
  * core hold its lock ([WorkerCores]): a probe or core load for its run, a worker render
- * ([WorkerRenders]) from before its load until after its teardown. `ping`, `render-ack` and `close-render` are handled at
- * once, even while a render runs: renders yield between chunks, and every coroutine here runs on a
- * [MessageChannelDispatcher], so each resumption is a task of its own.
+ * ([WorkerRenders]) from before its load until after its teardown. `ping`, `render-ack` and
+ * `close-render` are handled at once, even while a render runs: renders yield between chunks, and
+ * every coroutine here runs on a [MessageChannelDispatcher], so each resumption is a task of its own.
  */
 fun main() {
     val scope = js("self").unsafeCast<DedicatedWorkerGlobalScope>()

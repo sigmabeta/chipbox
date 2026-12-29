@@ -6,12 +6,12 @@
 # webpack bundle and the server distribution and runs the shared JS-side tests (jsNodeTest); then
 # the bundle assertion and the emulator instance check on the bundle's modules. Pull-request CI runs
 # the same job with jsNodeTest only for the modules with JS-only tests (listed in
-# .github/workflows/ci.yml) — every other module's jsNodeTest only re-runs commonTest, which the unit-test job's jvmTest already covers, and linking
-# the JS test executables dominates a cold web build — so running it here (and on pushes to main)
-# keeps the Kotlin/JS-platform coverage. The server tests are plain JVM and run in the unit-test job
-# and verify.sh's default unit-test task. In `image` mode it also builds the Dockerfile's `smoke`
-# target from that distribution (build once: no Gradle inside Docker; amd64, or the host arch when
-# buildx is unavailable) and smokes the container.
+# .github/workflows/ci.yml) — every other module's jsNodeTest only re-runs commonTest, which the
+# unit-test job's jvmTest already covers, and linking the JS test executables dominates a cold
+# web build — so running it here (and on pushes to main) keeps the Kotlin/JS-platform coverage. The
+# server tests are plain JVM and run in the unit-test job and verify.sh's default unit-test task.
+# In `image` mode it also builds the Dockerfile's `smoke` target from that distribution (build once:
+# no Gradle inside Docker; amd64, or the host arch when buildx is unavailable) and smokes the container.
 #
 # Invoked by scripts/ci/verify.sh (opt-in: `--web`, or `--web-image`), or directly:
 #   scripts/ci/web.sh          # bundle + installDist + jsNodeTest + bundle assertion + instances
