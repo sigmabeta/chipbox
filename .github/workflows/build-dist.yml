@@ -173,7 +173,7 @@ jobs:
       # JNI is compiled against a *Windows* JDK's headers (include/win32/jni_md.h); only headers are read.
       - name: Cache Windows JDK (win32 JNI headers)
         id: winjdk
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ~/win-jdk
           key: win-jdk-temurin-25-v1
