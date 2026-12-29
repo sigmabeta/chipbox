@@ -78,17 +78,16 @@ Linux media controls. `./gradlew :apps:jvm:runRelease` runs the shrunk app witho
 ## Version
 
 Versioning comes from SAGE: the module applies `sage.desktop.app` (the `sageDesktopApp { }`
-block in `build.gradle.kts`), which reads the latest git tag (`git describe --tags --long`).
+block in `build.gradle.kts`), which reads the git tag in a release build only.
 
-- The installers' `packageVersion` is the tag's numeric `MAJOR.MINOR.PATCH` (jpackage rejects
-  a pre-release label). The plugin sets it on the jpackage tasks; the build script doesn't.
+- The installers' `packageVersion` is the tag, a strict `MAJOR.MINOR.PATCH` (`1.0.0` in a dev build). The plugin sets it on the jpackage tasks; the build script doesn't.
 - `generateDesktopBuildInfo` generates `net.sigmabeta.chipbox.jvm.DesktopBuildInfo`:
-  `VERSION_NAME` (`<tag>.<commits>`), `VERSION_CODE` (platform digit 2), `BUILD_TIME_MS` (the
+  `VERSION_NAME` (the tag; `0.0.0-dev` in a dev build), `VERSION_CODE` (platform digit 2; 1 in a dev build), `BUILD_TIME_MS` (the
   commit's time), `BUILD_BRANCH` and `BUILD_COMMIT`. `JvmAppInfoModule` builds `AppInfo` (shown
   in Settings) from it.
 - Builds without `.git` can pass the values as `CHIPBOX_BUILD_VERSION`, `_VERSION_CODE`,
   `_BRANCH`, `_COMMIT`, `_TIME_MS` (or `-Pchipbox.build.*`). Without either the version is
-  `0.0.0` / `0` (package `1.0.0`), the branch `desktop`, and the build logs a warning.
+  `0.0.0-dev` / `1` (package `1.0.0`) and the branch `desktop`.
 
 ## Telemetry
 

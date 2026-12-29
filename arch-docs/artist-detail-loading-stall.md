@@ -51,7 +51,7 @@ Artist **"Nobuo Uematsu" (id 433) = 721 tracks across 16 games**.
   was **not** IO-bound.
 - `Choreographer#doFrame` → `Recomposer:recompose` opened and sat for **~2.5 s**
   before the next frame marker — one giant recomposition.
-- The N+1 the original handoff targeted (per-track `getGameSync`) is real but
+- The N+1 the original handoff targeted (per-track `getGameOrNullSync`) is real but
   minor here: Uematsu spans only 16 distinct games, so the 128-entry
   `gameByIdCache` absorbs it. It would only bite composers spanning >128 games.
 
@@ -78,7 +78,7 @@ aggregate main-thread on-CPU from `sched_switch` and frame-work spans from the
    - `GameDao.getGamesByIdsSync(ids): List<GameEntity>` (new suspend sibling of
      `getGamesByIds`), mirrored in `FakeDatabase`.
    - `DatabaseRepository.cachedTracksForArtist` now resolves every track's game
-     in **one** query instead of a `getGameSync` round-trip per row, guarded by a
+     in **one** query instead of a `getGameOrNullSync` round-trip per row, guarded by a
      `traceAsync("Repository:cachedTracksForArtist")` span. Order is preserved
      from the DAO's `ORDER BY`.
 
@@ -92,7 +92,7 @@ aggregate main-thread on-CPU from `sched_switch` and frame-work spans from the
 - Unit tests: `ArtistDetailViewModelTest` (incl. a new `ViewAllSongsClicked`
   navigation test), `TracksForArtistViewModelTest`, and
   `DatabaseRepositoryArtistTracksTest` (asserts one batched game query, zero
-  per-row `getGameSync`). `ktlint` + `detekt` clean.
+  per-row `getGameOrNullSync`). `ktlint` + `detekt` clean.
 - Screenshots: 24 new goldens for `:features:tracks-for-artist:screenshot`;
   artist-detail goldens unchanged (its preview has <50 tracks, so no CTA).
 

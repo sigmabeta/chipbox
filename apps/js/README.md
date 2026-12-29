@@ -112,10 +112,10 @@ removes the `index.html` splash, and mounts `ChipboxAppUi` in a
   `CHIPBOX_BUILD_VERSION_CODE`, `CHIPBOX_BUILD_COMMIT`, `CHIPBOX_BUILD_BRANCH`,
   `CHIPBOX_BUILD_TIME_MS` env vars, or the `chipbox.build.*` Gradle properties)
   win when present, so CI and the Docker build — whose context excludes `.git` —
-  report the real checkout identity. Locally the version comes from SAGE: the
-  latest git tag's `<tag>.<commits>` name and standard-layout code (platform
-  digit 3), with the branch, short commit, and commit time from git. `0.0.0` /
-  `unknown` is the last resort. `WebModules` feeds it to
+  report the real checkout identity. Otherwise the version comes from SAGE: a
+  release's name is its git tag, with the standard-layout code (platform digit 3),
+  and any other build but a nightly is `0.0.0-dev` / 1. The branch, short commit,
+  and commit time come from git, `unknown` being the last resort. `WebModules` feeds it to
   `AppInfo` with `isDebug = false`; `JsMain` logs the version/commit at startup.
   The release `index.html` title/splash are used (no "Debug" title or splash).
 - **Data / platform services:** `repository/RemoteRepository.kt` (Ktor JS client
@@ -221,9 +221,13 @@ removes the `index.html` splash, and mounts `ChipboxAppUi` in a
   `productionEmulatorWorkerBundle` / `developmentEmulatorWorkerBundle`
   configurations), not by task or path, and added at the distribution `Sync`, so
   the compile and webpack tasks stay cacheable. `scripts/ci/web-worker-smoke.mjs`
-  is a manual check (not wired into CI): run by hand against a built server
-  distribution, it plays a track through the app in headless Chrome and asserts
-  the worker rendered it and the page loaded no core module.
+  runs in headless Chrome (CI's `web-image-smoke.sh` full mode calls it with
+  `--tone`, and CI's web job passes `--require-browser` so missing Node 22 or
+  Chrome fails instead of skipping; it can also be run by hand against a built
+  server distribution): it plays a track through the app and asserts the worker
+  rendered it, the page loaded no core module, and the worklet's output carries
+  each channel's tone. `--contexts`, which CI runs too, checks playback over a stubbed
+  `AudioContext` that is interrupted, suspended or closed.
 - **Resources:** `resources/index.html` (splash + mount point, `<base href="/">`
   so deep links resolve assets at the site root),
   `resources/wasm/chipbox-audio-worklet.js`; `wasm-emulators.txt` (the nine WASM

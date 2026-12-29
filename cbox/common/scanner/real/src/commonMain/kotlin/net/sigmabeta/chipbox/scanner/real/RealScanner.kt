@@ -83,6 +83,9 @@ class RealScanner(
      *
      * Version 3: every track records where its length came from ([RawTrack.lengthSource]) and a stamp
      * of its own files ([RawTrack.fileStamp]). The re-read fills both in for existing libraries.
+     *
+     * Version 4: a blank or zero m3u length and a blank m3u fade no longer overwrite the length or
+     * fade the file itself supplied; the re-read restores those tracks.
      */
     override val version: Int = SCANNER_VERSION
 
@@ -440,7 +443,11 @@ class RealScanner(
                     artist = entry.artist ?: siblings[index].artist,
                     game = entry.game ?: siblings[index].game,
                     length = if (entry.lengthMs != LENGTH_UNKNOWN_MS) entry.lengthMs else siblings[index].length,
-                    fadeLengthMs = entry.fadeLengthMs,
+                    fadeLengthMs = if (entry.fadeLengthMs != LENGTH_UNKNOWN_MS) {
+                        entry.fadeLengthMs
+                    } else {
+                        siblings[index].fadeLengthMs
+                    },
                     copyright = entry.copyright ?: siblings[index].copyright,
                 )
             }
@@ -777,7 +784,7 @@ class RealScanner(
         val EXTENSIONS_IMAGES = setOf("jpg", "png")
 
         // What each version changed is on [version].
-        private const val SCANNER_VERSION = 3
+        private const val SCANNER_VERSION = 4
         private const val TAG_UNKNOWN = "Unknown"
 
         // The refusal has to survive into the public /api/health body, which exposes the failed

@@ -64,6 +64,7 @@ val harnessDependencies: KotlinDependencyHandler.() -> Unit = {
     implementation(projects.cbox.common.models.api)
     implementation(projects.cbox.common.ui.list.api)
     implementation(projects.cbox.common.ui.components.api)
+    implementation(projects.cbox.common.ui.freeform.api)
     implementation(projects.cbox.common.ui.chrome.api)
     implementation(projects.cbox.common.ui.theme.api)
     implementation(projects.cbox.common.appcomm.api)

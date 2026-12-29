@@ -12,6 +12,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -74,8 +75,14 @@ import org.w3c.dom.events.Event
  * The worklet posts `{type: "consumed", frames}` back after each FIFO head shift (in output frames);
  * [awaitSinkCapacity] uses those to throttle the consume loop to actual playback rate, so
  * `SpeakerEvent.TrackChange` (and now-playing metadata) stays aligned with audible output.
- * [hasAudioToPlay] uses them to let the worklet play its queue out at the end. A context the browser
- * suspends meanwhile is waited for like before a buffer ([awaitSinkReady]).
+ * [hasAudioToPlay] uses them to let the worklet play its queue out at the end. A context that stops
+ * running meanwhile is waited for like before a buffer ([awaitSinkReady]).
+ *
+ * ### Context states
+ * Besides "suspended", a context can be "interrupted": the system took the audio away, as a phone call
+ * does on an iPhone. It goes on by itself afterwards, and may reject `resume()` until then. `state` is
+ * also behind: it reads "running" for a while after `suspend()`. So the wait for a context goes by its
+ * state and not by what `resume()` returns, and a play resumes it whatever the state reads.
  */
 class WebAudioSpeaker(
     bufferManager: ConsumerBufferManager,
@@ -129,7 +136,7 @@ class WebAudioSpeaker(
         beginInit(ctx)
     }
 
-    override fun isSinkReady(): Boolean = initState.value.isReady && audioContext?.state != "suspended"
+    override fun isSinkReady(): Boolean = initState.value.isReady && audioContext?.state == "running"
 
     override suspend fun awaitSinkReady(): Boolean {
         val current = initState.value
@@ -142,6 +149,7 @@ class WebAudioSpeaker(
             if (ctx != null) beginInit(ctx)
         }
 
+        val awaited = audioContext
         val settled = when {
             initState.value.isReady -> initState.value
 
@@ -152,6 +160,8 @@ class WebAudioSpeaker(
             }
         }
 
+        // The time was up for a context that a play has since replaced. The new one gets its own.
+        if (settled == null && audioContext !== awaited) return true
         if (settled == null) {
             failTerminal("the AudioWorklet didn't become ready in time")
             return false
@@ -159,24 +169,16 @@ class WebAudioSpeaker(
         return settled.isReady
     }
 
-    /** A context that is suspended takes buffers without playing them, which would be reported as playing.
-     *  Wait for the browser to resume it. */
+    /** A context that isn't running takes buffers without playing them, which would be reported as playing.
+     *  Wait for the browser to let it run. */
     private suspend fun awaitContextRunning(): Boolean {
-        val ctx = audioContext
-        if (ctx == null || ctx.state != "suspended") return true
-        val resumed = try {
-            withTimeoutOrNull(OUTPUT_WAIT_TIMEOUT_MS) {
-                ctx.resume().await("AudioContext.resume")
-                true
-            }
-        } catch (t: CancellationException) {
-            throw t
-        } catch (t: Throwable) {
-            hatchet.w("WebAudioSpeaker: ${t.message}")
-            null
-        }
-        if (resumed == null) emitSuspended()
-        return resumed != null
+        val ctx = audioContext ?: return true
+        resumeContext(ctx)
+        val _ = withTimeoutOrNull(OUTPUT_WAIT_TIMEOUT_MS) { ctx.awaitRunningOrClosed() }
+        // A play has replaced it meanwhile: the consume loop asks again, about the new one.
+        if (audioContext !== ctx || ctx.state == "running") return true
+        emitNotRunning(ctx)
+        return false
     }
 
     override fun onAudioReceived(audio: AudioBuffer) {
@@ -251,10 +253,11 @@ class WebAudioSpeaker(
         // again with a fresh budget and a real gesture behind it: from what was heard of it when the
         // browser blocked audio, else from the top (see RealDirector.restartCurrentTrack).
         if (!hasCapacity) {
-            when (audioContext?.state) {
-                "suspended" -> emitSuspended()
-                "closed" -> emitError("Audio output stalled: the AudioContext was closed.")
-                else -> emitError("Audio output stalled: the audio worklet stopped reporting progress.")
+            val ctx = audioContext
+            if (ctx == null || ctx.state == "running") {
+                emitError("Audio output stalled: the audio worklet stopped reporting progress.")
+            } else {
+                emitNotRunning(ctx)
             }
             // The director responds to SpeakerEvent.Error with StopSpeaker, which cancels this
             // loop; waiting for that cancellation cannot spin or drain the buffer manager.
@@ -262,15 +265,20 @@ class WebAudioSpeaker(
         }
     }
 
-    /** The browser keeps the context suspended until the user presses play again, which goes on from here. */
-    private fun emitSuspended() = emitBlocked(
-        "Audio output stalled: the AudioContext is suspended (the browser blocked playback; press play again).",
-    )
+    /** A closed context is gone, and the next play makes another. Any other that doesn't run is kept from it by
+     *  the browser until the user presses play again, which goes on from here. */
+    private fun emitNotRunning(ctx: AudioContext) = when (ctx.state) {
+        "closed" -> emitError("Audio output stalled: the AudioContext was closed.")
+
+        else -> emitBlocked(
+            "Audio output stalled: the AudioContext is ${ctx.state} (the browser blocked playback; press play again).",
+        )
+    }
 
     private suspend fun hasCapacityWithin(timeoutMs: Long): Boolean {
-        // A pause cancels this wait before it suspends the context, so a suspended context here means
+        // A pause cancels this wait before it suspends the context, so one that isn't running here means
         // the browser blocked audio: no `consumed` message comes unless it can be resumed.
-        audioContext?.let(::resumeContext)
+        audioContext?.takeIf { it.state != "running" }?.let(::resumeContext)
         return withTimeoutOrNull(timeoutMs) {
             consumedOutputFrames.first { consumed -> postedOutputFrames - consumed <= MAX_QUEUE_DEPTH_FRAMES }
         } != null
@@ -296,6 +304,9 @@ class WebAudioSpeaker(
     }
 
     override fun onPaused() {
+        // An attempt to start would resume the context during the pause, or run out of time on one that can't
+        // run yet, and report that. The next play makes another.
+        abandonStart()
         // AudioContext.currentTime freezes under suspend(), so the position reference stays
         // valid across pause without any tracking on our end.
         // One that the browser suspended is told too: it may have been asked to resume, and would play on
@@ -317,8 +328,12 @@ class WebAudioSpeaker(
         currentInputRate = 0
         updateResamplerDebug(null)
 
-        // A stop while init was in flight or failed abandons that attempt; the next play gets a
-        // fresh two-attempt budget. A ready sink keeps its state so playback is instantly usable.
+        abandonStart()
+    }
+
+    /** Drop an attempt to start that is in flight or has failed; the next play gets a fresh two-attempt
+     *  budget. A ready sink keeps its state so playback is instantly usable. */
+    private fun abandonStart() {
         val current = initState.value
         if (current.phase == AudioInitPhase.PREPARING || current.phase == AudioInitPhase.FAILED) {
             initJob?.cancel()
@@ -375,8 +390,9 @@ class WebAudioSpeaker(
                         workletPort = node.port
                     }
                     // Modern browsers start the context suspended until a user gesture has run.
-                    if (ctx.state == "suspended") ctx.resume().await("AudioContext.resume")
-                    Unit
+                    if (ctx.state != "running") resumeContext(ctx)
+                    ctx.awaitRunningOrClosed()
+                    check(ctx.state != "closed") { "the AudioContext was closed" }
                 }
             } catch (t: CancellationException) {
                 throw t
@@ -409,8 +425,8 @@ class WebAudioSpeaker(
         } else if (next.isTerminalFailure) {
             hatchet.e("WebAudioSpeaker: init failed permanently: $message")
             // With the worklet loaded, all that was left to wait for is the browser resuming the context.
-            val isBlocked = workletPort != null && ctx.state == "suspended"
-            if (isBlocked) emitSuspended() else emitError("Audio output couldn't start: $message.")
+            val isBlocked = workletPort != null && ctx.state != "running" && ctx.state != "closed"
+            if (isBlocked) emitNotRunning(ctx) else emitError("Audio output couldn't start: $message.")
         }
     }
 
@@ -512,8 +528,10 @@ class WebAudioSpeaker(
         hatchet.d("WebAudioSpeaker: AudioContext prewarmed (rate=${ctx.sampleRate}).")
     }
 
+    /** Also when it reads "running": it does so too while a `suspend()` is under way, which this undoes. On one
+     *  that does run it has no effect. */
     private fun resumeContext(ctx: AudioContext) {
-        if (ctx.state == "suspended") ctx.resume().ignoreFailure("resume", hatchet)
+        if (ctx.state != "closed") ctx.resume().ignoreFailure("resume", hatchet)
     }
 
     private fun installPageHide(ctx: AudioContext) {
@@ -544,8 +562,8 @@ class WebAudioSpeaker(
          *  fit in [OUTPUT_START_TIMEOUT_MS], the limit on the consume loop's wait. */
         const val INIT_TIMEOUT_MS = 4_000L
 
-        /** How long a suspended context may take to resume, and a full worklet queue may stay full, before
-         *  the sink is considered stalled. A full queue must be given up on well below the director's stall
+        /** How long a context may take to run again, and a full worklet queue may stay full, before the
+         *  sink is considered stalled. A full queue must be given up on well below the director's stall
          *  guard, which would blame the track and skip it: the generator falls silent as soon as the
          *  speaker stops taking buffers, and only a wait for the context is reported to the director. */
         const val OUTPUT_WAIT_TIMEOUT_MS = STALL_TIMEOUT_MS - 2_000L
@@ -559,11 +577,21 @@ class WebAudioSpeaker(
     }
 }
 
+/** Wait until it runs, or never will. Polls: a promise from `resume()` can be rejected although the context
+ *  goes on running later, after an interruption. */
+private suspend fun AudioContext.awaitRunningOrClosed() {
+    while (state != "running" && state != "closed") delay(CONTEXT_POLL_MS)
+}
+
+private const val CONTEXT_POLL_MS = 20L
+
 // Web Audio API — minimum surface. Kotlin/JS stdlib's bindings don't cover audioWorklet/suspend.
 
 private external class AudioContext {
     val destination: AudioDestinationNode
     val audioWorklet: AudioWorklet
+
+    /** "suspended", "running", "interrupted" or "closed". */
     val state: String
     val currentTime: Double
     val sampleRate: Double

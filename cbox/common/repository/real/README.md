@@ -15,7 +15,8 @@ the `@Dao` interfaces directly (not the Room `@Database`), so it builds for the
   implementation. Reads return `Flow<Data<...>>` built by `setupFlow`
   (`Loading` → `Succeeded`/`Empty`, `Failed` on error, on the injected disk dispatcher, `SageDispatchers.disk`).
   Hydration (`withTracks`/`withGames`/`withArtists`) fans out per-row DAO calls
-  via a `suspendMap` helper. The scan write path — `upsertGame` (insert-new vs
+  via a `suspendMap` helper; a row a concurrent prune deleted between the id read
+  and its lookup is left out rather than failing the open flow. The scan write path — `upsertGame` (insert-new vs
   update-existing, reconciling tracks by `(path, trackNumber)`, adopting a
   content-addressed row that outlived its game when a folder was renamed so its
   id survives, persisting each track's scanner/reader version, keeping a loop

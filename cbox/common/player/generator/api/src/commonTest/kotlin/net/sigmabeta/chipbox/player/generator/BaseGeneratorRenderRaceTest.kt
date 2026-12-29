@@ -107,6 +107,8 @@ class BaseGeneratorRenderRaceTest {
             override suspend fun sendAudioBuffer(audioBuffer: AudioBuffer) {
                 sent += audioBuffer.data.toList()
             }
+            override fun discardBefore(seek: Int) = Unit
+
             override suspend fun reset() = Unit
         },
         BluntHatchet(),

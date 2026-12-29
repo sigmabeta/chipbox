@@ -17,7 +17,7 @@ produces the installable app.
 - **Build:** `./gradlew :apps:android:assembleDebug` (the debug APK; `release`
   and a profiling `benchmark` variant are also configured). Versioning comes from
   SAGE: `sage.compose.android.app` derives the release version code (SAGE's standard
-  layout) and name (`<tag>.<commits>`) from the latest git tag, but only for a
+  layout) and name (the tag itself) from the latest git tag, but only for a
   release workflow that sets `SAGE_RELEASE: 'true'` (as `release.yml` does). Every
   other build — debug, check builds, local builds — is `versionCode = 1` /
   `0.0.0-dev`, which keeps R8 and lint-vital cacheable; a release build on a tag push
@@ -68,7 +68,8 @@ produces the installable app.
   edge-to-edge (`ThemedSystemBars`, whose icon colours follow the app's own
   theme setting via `ChipboxAppUiViewModel.themeMode`), provides `LocalMetroViewModelFactory` / `LocalLogger`, installs the string
   and renderer locals via `ProvideChipboxText`, mounts `ChipboxAppUi`, binds the `MediaController` to
-  `ChipboxPlaybackService` in `onStart`, and routes hardware back keys
+  `ChipboxPlaybackService` in `onStart` (ignoring a future cancelled by `onStop` before it connects
+  and logging a real connection failure), and routes hardware back keys
   (Escape/Backspace) into the shell. It decodes native `chipbox://` launch links
   (scheme-only `VIEW`/`DEFAULT`/`BROWSABLE` intent filter, `launchMode="singleTop"`;
   a fresh `onCreate` with no saved state and no `FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY`

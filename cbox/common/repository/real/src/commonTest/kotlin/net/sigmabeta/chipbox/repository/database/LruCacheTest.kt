@@ -125,6 +125,26 @@ class LruCacheTest {
     }
 
     @Test
+    fun `getOrLoadOrNull does not cache a null result`() = runTest {
+        val cache = cache(maxSize = 2)
+        var loads = 0
+
+        val missing = cache.getOrLoadOrNull(1L) {
+            loads++
+            null
+        }
+        val present = cache.getOrLoadOrNull(1L) {
+            loads++
+            "one"
+        }
+
+        assertEquals(null, missing)
+        assertEquals("one", present)
+        assertEquals(2, loads)
+        assertEquals("one", cache.getOrLoadOrNull(1L) { error("should be cached") })
+    }
+
+    @Test
     fun `only misses log, carrying the running hit-rate`() = runTest {
         val logger = RecordingHatchet()
         val cache = cache(maxSize = 2, hatchet = logger)

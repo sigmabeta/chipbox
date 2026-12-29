@@ -34,6 +34,8 @@ class FakeSpeaker : Speaker {
     var prepareCalls: Int = 0
     var pauseCalls: Int = 0
     var stopCalls: Int = 0
+
+    /** Seeks that the producer made. */
     var seekCalls: Int = 0
     val switchToCalls = mutableListOf<Long>()
     val playOutTrackCalls = mutableListOf<Long>()
@@ -65,9 +67,8 @@ class FakeSpeaker : Speaker {
     override suspend fun stop() {
         stopCalls++
     }
-    override suspend fun seek() {
-        seekCalls++
-    }
+    override suspend fun seek(moveProducer: suspend () -> Boolean): Boolean =
+        moveProducer().also { if (it) seekCalls++ }
     override suspend fun switchTo(trackId: Long) {
         switchToCalls += trackId
     }

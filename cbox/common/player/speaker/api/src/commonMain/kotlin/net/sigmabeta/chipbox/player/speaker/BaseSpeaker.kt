@@ -286,7 +286,8 @@ abstract class BaseSpeaker(
      * [isSinkReady] is false, before a buffer is dequeued, so a sink that is still initializing (the browser's
      * `AudioWorklet`) neither drops the first real music frames nor drains the whole track at CPU
      * speed. Return `false` when the sink can never become ready (terminal initialization failure);
-     * the loop then exits and the director handles the error event the sink already emitted.
+     * the loop then exits and the director handles the error event the sink already emitted. After `true` the
+     * loop asks [isSinkReady] again, so a sink that started over meanwhile is waited for anew.
      */
     protected open suspend fun awaitSinkReady(): Boolean = true
 
@@ -296,12 +297,14 @@ abstract class BaseSpeaker(
     open fun flushSink() = Unit
 
     /**
-     * Cancel the consume loop, drain queued buffers, flush the sink, and restart consumption.
-     * Used by the director during an in-track seek so the next buffer the consumer sees is from
-     * the post-seek position. Pre-seek audio that was already in flight is discarded. No
-     * buffer is filtered out: the generator is past the outgoing track of any [switchTo] by now.
+     * Cancel the consume loop, drain queued buffers, let [moveProducer] make the seek, flush the sink, and
+     * restart consumption. The queue has to be drained before the move: the producer may have queued audio from
+     * the target by the time that returns. What it still sends from before the move, the buffer manager
+     * discards ([net.sigmabeta.chipbox.player.buffer.ProducerBufferManager.discardBefore]). No
+     * buffer is filtered out here: the generator is past the outgoing track of any [switchTo] by now.
      */
-    override suspend fun seek() = drainAndRestart(targetTrackId = null, label = "seek")
+    override suspend fun seek(moveProducer: suspend () -> Boolean): Boolean =
+        drainAndRestart(targetTrackId = null, label = "seek", moveProducer)
 
     /**
      * Like [seek], but for a forced *track* change (skip, error-skip, resumed session jumping
@@ -310,8 +313,9 @@ abstract class BaseSpeaker(
      * without racing the generator's track load / sample-rate swap — a straggler buffer from the
      * outgoing track is dropped rather than written to a sink that's about to change rate.
      */
-    override suspend fun switchTo(trackId: Long) =
-        drainAndRestart(targetTrackId = trackId, label = "switchTo($trackId)")
+    override suspend fun switchTo(trackId: Long) {
+        val _ = drainAndRestart(targetTrackId = trackId, label = "switchTo($trackId)")
+    }
 
     override fun playOutTrack(trackId: Long) {
         hatchet.i("playOutTrack($trackId): discarding what comes after it.")
@@ -340,7 +344,12 @@ abstract class BaseSpeaker(
         return isPlayedOut
     }
 
-    private suspend fun drainAndRestart(targetTrackId: Long?, label: String) {
+    /** False, with the consume loop stopped, when [moveProducer] is. */
+    private suspend fun drainAndRestart(
+        targetTrackId: Long?,
+        label: String,
+        moveProducer: suspend () -> Boolean = { true },
+    ): Boolean {
         hatchet.i("$label: cancelling consume loop.")
         ongoingPlaybackJob?.cancelAndJoin()
         ongoingPlaybackJob = null
@@ -350,6 +359,10 @@ abstract class BaseSpeaker(
         hatchet.i("$label: consume loop cancelled, draining buffers.")
         discardHeldBuffer()
         bufferManager.drain()
+        if (!moveProducer()) {
+            hatchet.i("$label: the producer didn't move; leaving the consume loop stopped.")
+            return false
+        }
         hatchet.i("$label: drained, flushing sink.")
         flushSink()
         // A switch announces its own track; a seek leaves what a switch before it didn't get to.
@@ -361,6 +374,7 @@ abstract class BaseSpeaker(
         hatchet.i("$label: sink flushed, restarting consume loop (playingTrackId=$playingTrackId).")
         startPlayback()
         hatchet.i("$label: startPlayback returned.")
+        return true
     }
 
     protected fun emitError(error: String) = emitError(error, SpeakerErrorCause.Failed)
@@ -439,7 +453,7 @@ abstract class BaseSpeaker(
                 val playingEvent = SpeakerEvent.Playing(
                     positionMs = refreshPositionMs(),
                     trackId = audioBuffer.trackId,
-                    trackLengthMs = audioBuffer.fadeStartMs,
+                    trackLengthMs = audioBuffer.trackLengthMs,
                 )
                 updateDebug {
                     it.copy(lastEvent = playingEvent, positionMs = playingEvent.positionMs)
@@ -497,9 +511,12 @@ abstract class BaseSpeaker(
             // Wait for an asynchronously-initialized sink before dequeuing anything: the
             // producer's backpressure then holds the opening frames instead of dropping them,
             // and a failed sink stops the loop rather than racing through the track.
-            if (!isSinkReady() && !awaitSinkStart()) break
-            buffer = takeHeldBuffer() ?: bufferManager.checkForNextAudioBuffer() ?: nextBufferBeforeDry()
-            if (buffer == null && (isSinkReady() || !hasAudioToPlay())) buffer = awaitBufferDry()
+            if (isSinkReady()) {
+                buffer = takeHeldBuffer() ?: bufferManager.checkForNextAudioBuffer() ?: nextBufferBeforeDry()
+                if (buffer == null && (isSinkReady() || !hasAudioToPlay())) buffer = awaitBufferDry()
+            } else if (!awaitSinkStart()) {
+                break
+            }
         }
         return buffer
     }

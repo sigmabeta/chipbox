@@ -11,7 +11,9 @@ data class M3uEntry(
     val title: String,
     val artist: String?, // non-null only in GBS-style compound tags ("Title - Artist - Game")
     val game: String?, // non-null only in GBS-style compound tags
+    /** File length in milliseconds, or [LENGTH_UNKNOWN_MS] when absent, blank, zero or unparseable. */
     val lengthMs: Long,
+    /** Fade length in milliseconds, or [LENGTH_UNKNOWN_MS] when the field is absent or blank. */
     val fadeLengthMs: Long,
     val copyright: String? = null, // non-null only in Zophar "Title - Artist - Game - Copyright" tags
 )
@@ -65,8 +67,17 @@ private fun String.toM3uEntry(): M3uEntry? {
         game = null
     }
 
-    val lengthMs = tags.getOrNull(TAG_INDEX_LENGTH)?.toLengthMillis() ?: LENGTH_UNKNOWN_MS
-    val fadeLengthMs = (tags.getOrNull(TAG_INDEX_FADE)?.toLengthMillis() ?: 0L).coerceAtLeast(0L)
+    // A blank or zero length contributes nothing; leaving it unknown keeps the file's own length
+    // (e.g. an NSFE time chunk) instead of replacing it with zero and triggering the default.
+    val parsedLengthMs = tags.getOrNull(TAG_INDEX_LENGTH)?.toLengthMillis() ?: LENGTH_UNKNOWN_MS
+    val lengthMs = if (parsedLengthMs > 0L) parsedLengthMs else LENGTH_UNKNOWN_MS
+    // A blank fade is also absent: it must not replace a fade the file supplied with zero.
+    val fadeTag = tags.getOrNull(TAG_INDEX_FADE)
+    val fadeLengthMs = if (fadeTag.isNullOrBlank()) {
+        LENGTH_UNKNOWN_MS
+    } else {
+        fadeTag.toLengthMillis().coerceAtLeast(0L)
+    }
 
     return M3uEntry(filename, trackNumber, title, artist, game, lengthMs, fadeLengthMs, copyright)
 }

@@ -237,6 +237,49 @@ class RealBufferManagerTest {
         assertEquals(manager.debugInfo().value.capacity, manager.borrowAll())
     }
 
+    @Test
+    fun discardBefore_dropsWhatIsQueuedAndWhatIsStillSentFromBeforeTheSeek() = runTest {
+        val manager = manager()
+        manager.setSampleRate(SAMPLE_RATE)
+        suspend fun send(trackId: Long, seek: Int) = manager.sendAudioBuffer(
+            audioBuffer(trackId, SAMPLE_RATE).copy(data = manager.getNextEmptyBuffer(), seek = seek),
+        )
+        send(trackId = 1L, seek = 0)
+        manager.discardBefore(1)
+        send(trackId = 2L, seek = 0)
+        send(trackId = 3L, seek = 1)
+
+        val taken = manager.checkForNextAudioBuffer()
+        assertEquals(3L, taken?.trackId)
+        assertNull(manager.checkForNextAudioBuffer())
+        manager.recycleShortArray(taken!!.data)
+        assertEquals(0, manager.debugInfo().value.fullBuffersQueued)
+
+        // The same for a consumer that is waiting already.
+        val awaited = async { manager.waitForNextAudioBuffer() }
+        testScheduler.runCurrent()
+        send(trackId = 4L, seek = 0)
+        testScheduler.runCurrent()
+        send(trackId = 5L, seek = 1)
+        val last = awaited.await()
+        assertEquals(5L, last.trackId)
+        manager.recycleShortArray(last.data)
+        assertEquals(manager.debugInfo().value.capacity, manager.borrowAll())
+    }
+
+    @Test
+    fun reset_letsAnotherProducerCountItsSeeksAfresh() = runTest {
+        val manager = manager()
+        manager.setSampleRate(SAMPLE_RATE)
+        manager.discardBefore(3)
+
+        manager.reset()
+        manager.setSampleRate(SAMPLE_RATE)
+        manager.sendAudioBuffer(audioBuffer(trackId = 1L, sampleRate = SAMPLE_RATE))
+
+        assertEquals(1L, manager.checkForNextAudioBuffer()?.trackId)
+    }
+
     /** The director drains for a skip while the generator changes the rate for the next track. */
     @Test
     fun drain_racingARateChange_leavesNothingQueuedAndAWholePool() = runTest {

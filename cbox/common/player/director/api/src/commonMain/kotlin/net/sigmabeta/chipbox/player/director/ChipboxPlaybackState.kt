@@ -12,9 +12,9 @@ import net.sigmabeta.chipbox.player.common.PlaybackError
  *           [generatorProducedMs] − [position] is how much PCM has been produced but not yet
  *           played — the visible play-out buffer.
  * @property cachedMs How much of the active track is already rendered to local cache and
- *           instantly readable, in ms. Reflects
+ *           instantly readable, in ms from its first sound, as [position] is. Reflects
  *           [net.sigmabeta.chipbox.player.cache.PcmTrackSource.cachedFrames]: cached-file sources
- *           report the whole track length; render-ahead sources report the writer's watermark;
+ *           report the whole track; render-ahead sources report the writer's watermark;
  *           uncached emulator sources stay at 0. Drives the now-playing screen's cached-portion
  *           overlay on the seek bar.
  * @property playbackSpeed Multiplier applied to generation rate; 1.0 is normal speed.

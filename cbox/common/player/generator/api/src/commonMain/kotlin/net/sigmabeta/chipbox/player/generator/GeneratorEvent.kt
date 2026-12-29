@@ -27,8 +27,9 @@ sealed class GeneratorEvent {
      *  is the generator's high-water mark within the current track — the time-offset of the
      *  last frame just handed to the buffer manager. [trackId] identifies which track those
      *  frames belong to, so the director can ignore stragglers from a track it has skipped past.
-     *  [cachedMs] mirrors [net.sigmabeta.chipbox.player.cache.PcmTrackSource.cachedFrames] in ms
-     *  so the now-playing UI can show how much of the active track sits in the cache. */
+     *  [cachedMs] is [net.sigmabeta.chipbox.player.cache.PcmTrackSource.cachedFrames] in ms, without the
+     *  silence the track opens with, as positions are, so the now-playing UI can show how much of the
+     *  active track sits in the cache. */
     data class Emitting(
         val producedMs: Long,
         val trackId: Long,
@@ -39,8 +40,9 @@ sealed class GeneratorEvent {
      *  render-ahead writer that hasn't caught up yet, typically a seek into an un-rendered
      *  region. No new audio was produced this cycle; [cachedMs] is how far the writer has
      *  rendered so far (mirrors [Emitting.cachedMs]). The director treats this as a liveness
-     *  signal: while [cachedMs] keeps advancing the wait is healthy, but if it stops advancing
-     *  the director's stall guard fires. Kept distinct from [Emitting] precisely so a render
+     *  signal: while [cachedMs] keeps changing the wait is healthy (it drops once, when the opening
+     *  silence has been found and is left out from then on), but if it stops the director's stall
+     *  guard fires. Kept distinct from [Emitting] precisely so a render
      *  wait doesn't read as playback progress. */
     data class Rendering(
         val cachedMs: Long,

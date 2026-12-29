@@ -169,6 +169,8 @@ class BaseGeneratorSilenceRuleTest {
             pool.send(audioBuffer.data)
         }
 
+        override fun discardBefore(seek: Int) = Unit
+
         override suspend fun reset() = Unit
     }
 

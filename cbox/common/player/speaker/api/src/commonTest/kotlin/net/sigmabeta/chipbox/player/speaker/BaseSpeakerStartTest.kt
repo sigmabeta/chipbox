@@ -60,6 +60,21 @@ class BaseSpeakerStartTest {
         speaker.release()
     }
 
+    @Test
+    fun `a sink that started over during the wait is waited for anew`() = runTest {
+        val speaker = newSpeaker(isReady = false)
+        speaker.startsOver = true
+        speaker.play()
+        assertEquals(listOf<SpeakerEvent>(SpeakerEvent.Starting, SpeakerEvent.Starting), speaker.events)
+
+        speaker.isReady.value = true
+        assertEquals(
+            listOf(SpeakerEvent.Starting, SpeakerEvent.Starting, SpeakerEvent.Buffering(0L)),
+            speaker.events,
+        )
+        speaker.release()
+    }
+
     private fun TestScope.newSpeaker(isReady: Boolean): StartingSpeaker {
         val speaker = StartingSpeaker(MutableStateFlow(isReady), this)
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
@@ -84,7 +99,14 @@ class BaseSpeakerStartTest {
         var positionMs = 0L
         var isBlocked = false
 
+        /** The first wait ends without the sink being ready, as when a play replaces what was waited for. */
+        var startsOver = false
+
         override suspend fun awaitSinkReady(): Boolean {
+            if (startsOver) {
+                startsOver = false
+                return true
+            }
             if (isBlocked) emitBlocked("blocked")
             return !isBlocked && isReady.first { it }
         }

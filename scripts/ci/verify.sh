@@ -15,8 +15,8 @@
 # workers and the desktop native compile are capped (see VERIFY_GRADLE_FLAGS) because one worker
 # runs a test JVM each and the natives otherwise compile with one job per core, which pushes a full
 # run's memory use past what a 32 GB machine comfortably has. The script tests (download-page,
-# r8-keepnames-test, desktop-resources-test, permission-specs-test, abrender-serial-test and verify-test)
-# have no CI job and are local-only.
+# desktop-resources-test, permission-specs-test, abrender-serial-test, web-image-smoke-test and
+# verify-test) have no CI job and are local-only.
 #
 # The `device-*` tasks are the ones CI does NOT mirror: each runs ONE on-device benchmark axis
 # (scripts/benchmark/device-<axis>.sh) and measures it. They are opt-in, each takes the host corpus to push
@@ -104,8 +104,8 @@ VERIFY_GRADLE_FLAGS=(--build-cache --configuration-cache --console=plain "--max-
 # The apk/release-jvm tasks build native on purpose. apk runs SAGE's collectReleaseApks (which
 # assembles the RELEASE variant and names the APKs and R8 mapping by version and ABI under
 # build/outputs/release-apks), as CI's apk job and release.yml do, so release-only config (R8,
-# resource shrinking, the collect task itself) is exercised. It then runs
-# scripts/ci/check-r8-keepnames.sh over the mapping it wrote (see verify_apk): one row, because the
+# resource shrinking, the collect task itself) is exercised. It then runs SAGE's
+# scripts/check-r8-keepnames.sh over the mapping it wrote (see verify_apk): one row, because the
 # check has nothing to read when the build failed, so its status is the build's. Without SAGE_RELEASE
 # the version is the synthetic 0.0.0-dev, as in every check build; only release.yml sets SAGE_RELEASE,
 # which is what swaps in the git-tag versionCode and name. Without the CHIPBOX_KEY_* signing env it
@@ -133,14 +133,14 @@ VERIFY_TASKS=(
   "docker-release|shell|scripts/ci/verify-docker-release.sh"
   # The download page generator against stub `gh` fixtures: no network, no build, no token.
   "download-page|shell|scripts/tests/gen-download-page-test.sh"
-  # The R8 keepnames gate against small mapping fixtures: no build, no APK.
-  "r8-keepnames-test|shell|scripts/tests/check-r8-keepnames-test.sh"
   # The desktop image's resources check against a made-up build folder: no build.
   "desktop-resources-test|shell|scripts/tests/check-desktop-resources-test.sh"
   # The device permission-spec runner against stub adb + gradlew: no phone, no build.
   "permission-specs-test|shell|scripts/tests/uitest-permission-specs-test.sh"
   # abrender's device renderer against stub adb + gradlew: --serial reaches Gradle, no phone, no build.
   "abrender-serial-test|shell|scripts/tests/abrender-serial-test.sh"
+  # The image smoke's browser requirement against stub docker/unzip/curl/node: no Docker, no Chrome.
+  "web-image-smoke-test|shell|scripts/tests/web-image-smoke-test.sh"
   # verify.sh's own contract against SAGE's stub harness: no build, no device, no network.
   "verify-test|shell|scripts/tests/verify-test.sh"
   "benchmark|gradle|:device-bench:compileBenchmarkKotlin -Pchipbox.skipNative"
@@ -234,10 +234,11 @@ verify_device() {
 # error tags), so a mapping that renamed one is a silent telemetry regression the build would not
 # otherwise catch. A failed build returns at once: there is no new mapping to check, and a stale one
 # from an earlier run would report on the wrong build. A mapping that is missing after a successful
-# build is exit 3 from the check, which this task — not opt-in — reports as FAIL, as it should.
+# build fails SAGE's check with exit 2, so a broken build cannot pass silently.
 verify_apk() {
   "$VERIFY_GRADLE" :apps:android:collectReleaseApks "${VERIFY_GRADLE_FLAGS[@]}" || return
-  scripts/ci/check-r8-keepnames.sh
+  sage/scripts/check-r8-keepnames.sh --package net.sigmabeta. \
+    apps/android/build/outputs/release-apks/chipbox-*-mapping.txt*
 }
 
 # CI's static-analysis job runs extra script checks around Gradle lint; run all of them under the
