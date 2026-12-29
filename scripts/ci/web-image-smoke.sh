@@ -4,7 +4,9 @@
 #
 # Two modes:
 #   full      start the container, wait for /api/health, fetch the SPA, the emulator worker bundle
-#             and every WASM loader/WASM pair, and inspect the server jar.
+#             and every WASM loader/WASM pair, inspect the server jar, and (when Node 22 and Chrome
+#             are available on the runner) run web-worker-smoke.mjs --tone against the distribution
+#             to check the emulator worker render and the stereo AudioWorklet output.
 #   contents  do not run the container (no QEMU needed): `docker create` + `docker cp` the server
 #             distribution out of the image and check that the server jar carries the worker bundle
 #             and all nine emulator pairs. This is how the release job proves the arm64 image's contents on an amd64 runner.
@@ -17,6 +19,7 @@
 #
 # Environment:
 #   CHIPBOX_WEB_PORT   host port for the full-mode smoke (default 18080)
+#   CHROME_BIN         Chrome for the full-mode browser smoke (else found on PATH)
 #
 # Exit codes: 0 = pass, 1 = failure, 2 = usage.
 
@@ -180,6 +183,39 @@ while IFS='|' read -r dir output display; do
   curl -fsS -o /dev/null "http://127.0.0.1:$PORT/wasm/$output.wasm" \
     || fail "/wasm/$output.wasm missing"
 done <"$MANIFEST"
+
+# ---- browser render + audio smoke -----------------------------------------
+# The runner's own Chrome drives the extracted distribution: without Node 22 (global WebSocket) or
+# Chrome this is skipped (a local dev box), while CI's web job has both.
+run_browser_smoke() {
+  local node chrome candidate dist
+  node="$(command -v node 2>/dev/null || true)"
+  chrome="${CHROME_BIN:-}"
+  if [ -z "$chrome" ] || [ ! -x "$chrome" ]; then
+    chrome=""
+    for candidate in google-chrome google-chrome-stable chromium chromium-browser; do
+      candidate="$(command -v "$candidate" 2>/dev/null || true)"
+      if [ -n "$candidate" ] && [ -x "$candidate" ]; then
+        chrome="$candidate"
+        break
+      fi
+    done
+  fi
+  if [ -z "$node" ] || ! "$node" -e 'process.exit(typeof WebSocket === "function" ? 0 : 1)' 2>/dev/null; then
+    echo "Browser smoke skipped: node with WebSocket not found" >&2
+    return 0
+  fi
+  if [ -z "$chrome" ] || [ ! -x "$chrome" ]; then
+    echo "Browser smoke skipped: Chrome not found (set CHROME_BIN)" >&2
+    return 0
+  fi
+  dist="$TMP/chipbox"
+  [ -x "$dist/bin/chipbox-server" ] || fail "extracted distribution has no bin/chipbox-server"
+  echo "Browser smoke: emulator worker render + stereo audio output ($chrome)"
+  CHROME_BIN="$chrome" "$node" "$ROOT/scripts/ci/web-worker-smoke.mjs" --dist "$dist" --tone \
+    || fail "browser smoke failed (emulator worker render or audio output)"
+}
+run_browser_smoke
 
 echo "Web image smoke passed: $IMAGE ($image_arch, port $PORT)"
 SMOKE_OK=1

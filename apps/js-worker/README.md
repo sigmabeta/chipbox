@@ -29,13 +29,16 @@ module's graph may bring Compose, Skiko, Coil, Ktor or Metro.
   ```
   `:apps:js:jsBrowserDistribution` and `:apps:server:installDist` build it on their own.
 - **Lint:** `./gradlew :apps:js-worker:ktlintCheck :apps:js-worker:detekt` with the flags above.
-- **Runtime proof (manual check, not wired into CI):** `scripts/ci/web-worker-smoke.mjs` (no npm
-  packages; Chrome from `CHROME_BIN`) starts a built server distribution, opens the app in
-  headless Chrome and drives the worker:
+- **Runtime proof:** `scripts/ci/web-worker-smoke.mjs` (no npm packages; Chrome from `CHROME_BIN`)
+  starts a built server distribution, opens the app in headless Chrome and drives the worker. CI's
+  `scripts/ci/web-image-smoke.sh` full mode runs it with `--tone` (a generated stereo GENH test
+  tone) to check the worklet's audio output too:
   ```sh
   CHROME_BIN=/path/to/chrome scripts/ci/web-worker-smoke.mjs \
     --dist apps/server/build/install/chipbox-server --file <track.spc|.nsf> \
     [--sibling <.gsflib or _lib>]...
+  CHROME_BIN=/path/to/chrome scripts/ci/web-worker-smoke.mjs \
+    --dist apps/server/build/install/chipbox-server --tone
   ```
 
 ## Entry point and protocol
