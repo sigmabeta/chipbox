@@ -29,3 +29,7 @@ port single fixes by hand. What a port must not undo:
   rendering only reads what it wrote. A new debug switch must be resolved in its file's `_init`
   function. The counters behind the switches are shared and unsynchronised: with a switch on, run one
   machine at a time.
+- **Every substate starts on an 8-byte boundary.** Each `_get_state_size` and each offset is rounded
+  by `EMU_STATE_SIZE` (`emuconfig.h`), and `HLE_STATE.root_cnts` is an array of `uint64`. The timers
+  hold 64-bit counters, and an ARMv7 compiler may use an instruction that faults when they are
+  misaligned. Round the size of any substate you add.

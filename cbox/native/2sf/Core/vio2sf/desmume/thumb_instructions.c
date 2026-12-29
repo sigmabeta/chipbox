@@ -603,7 +603,7 @@ static u32 FASTCALL OP_LDR_REG_OFF(armcpu_t *cpu)
 	 u32 tempValue = READ32(cpu->mem_if->data, adr&0xFFFFFFFC);
 
 	 adr = (adr&3)*8;
-	 tempValue = (tempValue>>adr) | (tempValue<<(32-adr));
+	 tempValue = (tempValue>>adr) | (tempValue<<((32-adr)&31));
 	 cpu->R[REG_NUM(i, 0)] = tempValue;
                
      return 3 + cpu->state->MMU->MMU_WAIT32[cpu->proc_ID][(adr>>24)&0xF];
@@ -651,7 +651,7 @@ static u32 FASTCALL OP_LDR_IMM_OFF(armcpu_t *cpu)
      u32 adr = cpu->R[REG_NUM(i, 3)] + ((i>>4)&0x7C);
      u32 tempValue = READ32(cpu->mem_if->data, adr&0xFFFFFFFC);
 	 adr = (adr&3)*8;
-	 tempValue = (tempValue>>adr) | (tempValue<<(32-adr));
+	 tempValue = (tempValue>>adr) | (tempValue<<((32-adr)&31));
 	 cpu->R[REG_NUM(i, 0)] = tempValue;
                
      return 3 + cpu->state->MMU->MMU_WAIT32[cpu->proc_ID][(adr>>24)&0xF];

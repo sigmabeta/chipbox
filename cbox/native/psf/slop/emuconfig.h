@@ -93,6 +93,12 @@
 #define EMU_ENDIAN_XOR_B2H(x) (x)
 #endif
 
+/*
+** The size a substate takes in the block that holds the whole machine. Every substate
+** starts on an 8-byte boundary, which its 64-bit counters and pointers need.
+*/
+#define EMU_STATE_SIZE(size) (((uint32) (size) + 7u) & ~7u)
+
 // deprecated
 #define EMU_ENDIAN_XOR(x) EMU_ENDIAN_XOR_L2H(x)
 

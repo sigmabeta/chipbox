@@ -481,7 +481,7 @@ struct SPUCORE_IRQ_STATE {
 };
 
 uint32 EMU_CALL spucore_get_state_size(void) {
-    return (sizeof(struct SPUCORE_STATE));
+    return EMU_STATE_SIZE(sizeof(struct SPUCORE_STATE));
 }
 
 /*

@@ -163,7 +163,8 @@ typedef struct {
     // + irq_data/irq_mask separate from the CPU; we do the same so the
     // sound driver sees the RootCounter semantics it expects. HE still owns
     // the SPU core, cycle pacing and the spu_dma copy itself.
-    uint8 root_cnts[512]; // >= sizeof(struct IOPTIMER_STATE); checked at init
+    // >= sizeof(struct IOPTIMER_STATE), checked at init; uint64 for its alignment
+    uint64 root_cnts[64];
     uint32 irq_data, irq_mask;
     int irq_masked, intr_susp;
     uint32 dma4_madr, dma4_bcr, dma4_chcr, dma_pcr, dma_icr;
@@ -194,7 +195,7 @@ typedef struct {
     uint32 ps2_sc_regs[37];// interrupted-thread snapshot for the above
 } HLE_STATE;
 
-uint32 EMU_CALL hle_get_state_size(void) { return sizeof(HLE_STATE); }
+uint32 EMU_CALL hle_get_state_size(void) { return EMU_STATE_SIZE(sizeof(HLE_STATE)); }
 
 void EMU_CALL hle_clear_state(void *state) { memset(state, 0, sizeof(HLE_STATE)); }
 

@@ -77,6 +77,15 @@ arm64 wins).
 - **clang-format** applied to the whole tree (`Core/.clang-format`). This is why
   a raw `diff` looks large; the substantive content matches upstream.
 
+### Undefined behaviour that 32-bit ARM exposes
+
+- **`desmume/armcpu.h`** (`ROR`) and **`thumb_instructions.c`** (the two `LDR` rotates): the left
+  shift's count is masked, because rotating by 0 shifted by 32.
+- **`desmume/mem.h`**: words go through 1-byte-aligned types. A song's ROM image can start at any
+  byte of its file, and an ARMv7 compiler may use an instruction that faults on such an address.
+
+Neither changes the output on any CPU.
+
 ### Shared data
 
 The tables above, and the CPU feature flag set with the resampler's, are the only

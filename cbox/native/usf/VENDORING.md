@@ -103,6 +103,13 @@ is **1.152x**, only ~+0.6% over ticket-01's 1.145x. The per-cut differences are
 near the edge of what five device runs resolve (per-run spread ≈0.1–0.3%), so
 treat cuts 2–4 as small, not zero.
 
+### Undefined behaviour that 32-bit ARM exposes (preserve on sync)
+
+- **`rsp_lle/su.h`**: `MASK_SA` always masks the shift count. It used to do so only on Android and
+  leave the rest to the CPU, but 32-bit ARM shifts by the low 8 bits, not the low 5.
+- **`rsp_lle/su.h`**: halfwords in `DMEM` and in the vector registers go through `unaligned_short`,
+  as a microcode can address them at odd bytes.
+
 ### Local additions to the build
 
 - **`rsp_hle/hvqm.c` + `rsp_hle/re2.c`** were vendored and added to `usf_SRCS`

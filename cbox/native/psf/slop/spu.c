@@ -74,7 +74,7 @@ struct SPU_STATE {
 uint32 EMU_CALL spu_get_state_size(uint8 version) {
     uint32 size = 0;
     if (version != 2) { version = 1; }
-    size += sizeof(struct SPU_STATE);
+    size += EMU_STATE_SIZE(sizeof(struct SPU_STATE));
     switch (version) {
         case 1:
             size += spucore_get_state_size();
@@ -108,7 +108,7 @@ void EMU_CALL spu_clear_state(void *state, uint8 version) {
     /*
     ** Set offsets
     */
-    offset = sizeof(struct SPU_STATE);
+    offset = EMU_STATE_SIZE(sizeof(struct SPU_STATE));
     switch (version) {
         case 1:
             /* Both cores point to the same place (safety) */
