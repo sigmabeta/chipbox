@@ -57,7 +57,7 @@ ARG EMSDK_VERSION=4.0.7
 
 # Build identity for Settings > About. `.dockerignore` excludes `.git`, so the Gradle task can't
 # `git describe` inside the image: CI passes the checkout's identity as build args (empty locally,
-# where the task falls back to a neutral `0.0.0-web`).
+# where the task falls back to a neutral `0.0.0-dev`).
 ARG CHIPBOX_BUILD_VERSION=""
 ARG CHIPBOX_BUILD_VERSION_CODE=""
 ARG CHIPBOX_BUILD_COMMIT=""
