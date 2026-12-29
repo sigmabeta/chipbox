@@ -14,9 +14,11 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 set(library_name gme)
 
 # libgme itself — vendored sources used by both the JNI/host build (apps/jvm, Android) and the
-# Emscripten/WASM build (apps/js). The platform-specific wrappers (kotlin-jni.cpp + Gme.cpp for
-# JNI; Gme_Web.cpp for WASM) are conditional below.
+# Emscripten/WASM build (apps/js), plus the wrapper both use (Gme.cpp). The platform's own entry
+# points (kotlin-jni.cpp for JNI; Gme_Web.cpp for WASM) are conditional below.
 set(libgme_SRCS
+        Gme.cpp
+
         gme/Blip_Buffer.cpp
         gme/Classic_Emu.cpp
         gme/Data_Reader.cpp
@@ -57,11 +59,12 @@ set(libgme_SRCS
 add_definitions(-DEMU_COMPILE -DEMU_LITTLE_ENDIAN)
 
 if (EMSCRIPTEN)
-    # WASM build: the browser has no JNI and no filesystem, so we use the byte-buffer wrapper
-    # (Gme_Web.cpp → gme_open_data) instead of the JNI shim (kotlin-jni.cpp + Gme.cpp →
-    # gme_load_file). No PSF/zlib glue — gme isn't a PSF format. Emit a single self-contained
+    # WASM build: the browser has no JNI and no filesystem, so Gme_Web.cpp loads from a byte buffer
+    # instead of a path. No PSF/zlib glue — gme isn't a PSF format. Emit a single self-contained
     # `.js`+`.wasm` pair the Kotlin/JS bindings can `require()`.
     add_executable(${library_name} ${libgme_SRCS} Gme_Web.cpp)
+    # Only the shared instance headers: native-common's library is the psflib glue.
+    target_include_directories(${library_name} PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../native-common/include)
     set_target_properties(${library_name} PROPERTIES
             OUTPUT_NAME chipbox_gme
             SUFFIX ".js")
@@ -78,9 +81,9 @@ if (EMSCRIPTEN)
     target_compile_options(${library_name} PRIVATE "-Oz")
 else ()
     # JNI / host shared library — the existing Android NDK + apps/jvm host-CMake build path.
-    list(APPEND libgme_SRCS kotlin-jni.cpp Gme.cpp)
+    list(APPEND libgme_SRCS kotlin-jni.cpp)
 
-    # Shared header-only JNI bridge (no psflib: gme is not a PSF format).
+    # Shared header-only instance contract and JNI bridge (no psflib: gme is not a PSF format).
     add_subdirectory(
             ${CMAKE_CURRENT_SOURCE_DIR}/../native-common
             ${CMAKE_BINARY_DIR}/native-common
@@ -91,7 +94,7 @@ else ()
     target_link_libraries(${library_name}
             # PSFLib wants to know how to unzip stuff.
             z
-            # Shared header-only JNI bridge.
-            chipbox_jni_bridge
+            # Shared header-only instance contract and JNI bridge.
+            chipbox_instance
     )
 endif ()

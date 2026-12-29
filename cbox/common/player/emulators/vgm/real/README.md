@@ -4,14 +4,14 @@
 
 The `:real` module: a JNI wrapper that plays the VGM family (`.vgm`, `.vgz`) by
 driving a native VGM player, which re-emulates the many sound chips a VGM log can
-target (YM2612, SN76489, etc.). It's a thin `Emulator` subclass; the audio comes
+target (YM2612, SN76489, etc.). It's a thin `NativeEmulator` subclass; the audio comes
 from the native core packaged by the matching `:native` companion.
 
 ## Contents
 
 | File | What it is |
 | --- | --- |
-| `VgmEmulator.kt` | `object VgmEmulator : Emulator()`. Loads `libvgm` via `System.loadLibrary("vgm")`; declares extensions `vgm` / `vgz`. `loadTrackInternal` logs then delegates to `external loadTrackInternalNative(path)`; generate/teardown/error/sample-rate are `external` JNI calls. |
+| `VgmEmulator.kt` | `class VgmEmulator : NativeEmulator()`: each object is its own native instance, and any number may run at once. Loads `libvgm` via `System.loadLibrary("vgm")`; declares extensions `vgm` / `vgz`. The create/destroy/load/render/error/sample-rate functions are `external`; `NativeEmulator` owns the handle they take. Sets `renderVersion = 2`: random numbers belong to the chip, so a song renders the same PCM every time; keep it in step with the JS `WasmVgmEmulator`. |
 
 ## Why depend on this module
 
@@ -24,9 +24,11 @@ host-builds the same native tree. Depend on `:api` for the `Emulator` type.
 ## Using it
 
 ```kotlin
-VgmEmulator.loadNativeLib()        // System.loadLibrary("vgm")
-VgmEmulator.loadTrack(track)       // track.path ends in .vgm / .vgz
-val frames = VgmEmulator.generateBuffer(buffer)
+val emulator = VgmEmulator()
+emulator.loadNativeLib()        // System.loadLibrary("vgm")
+emulator.loadTrack(track)       // track.path ends in .vgm / .vgz
+val frames = emulator.generateBuffer(buffer)
+emulator.teardown()             // frees the native instance
 ```
 
 ## Module facts

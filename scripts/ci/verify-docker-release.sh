@@ -339,6 +339,8 @@ check((web['permissions'] || {})['contents'] == 'read',
 w = web['with'] || {}
 check(w['verify-bundle'].to_s.include?('scripts/ci/verify-web-bundle.sh'),
       'CI web job must still assert the bundle')
+check(w['verify-bundle'].to_s.include?('scripts/abrender/web-instances.mjs'),
+      'CI web job must still check the emulator instances in the bundle')
 expr = w['gradle-tasks'].to_s.strip
 m = expr.match(/\A\$\{\{\s*github\.event_name == 'pull_request'\s*&&\s*'([^']*)'\s*\|\|\s*'([^']*)'\s*\}\}\z/)
 check(!m.nil?, "CI web job's gradle-tasks must be the expression " \

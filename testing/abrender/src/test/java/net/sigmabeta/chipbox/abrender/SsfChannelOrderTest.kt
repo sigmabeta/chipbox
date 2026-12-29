@@ -20,7 +20,7 @@ import org.junit.Test
 class SsfChannelOrderTest {
     @Before
     fun setUp() {
-        SsfEmulator.loadNativeLib()
+        SsfEmulator().loadNativeLib()
     }
 
     @Test

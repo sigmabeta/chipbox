@@ -22,7 +22,10 @@ same arm64 `:native` cores land in its test APK and its RTF results are the phon
   factory unit test all wrap their backend in, plus `productionTrack` (the production `Track` +
   `_lib` chain resolution both harnesses build). `hostEmulators()` (in `Renderer.kt`) is the one
   list of JVM backends, in playback's selection order, that `EmulatorBank` and `host-bench cache`
-  both use.
+  both use; `hostEmulatorFactories()` makes them, by core name. `InstanceCheck` renders songs alone,
+  interleaved and concurrently, a new emulator each time, and returns what differs: call it from a test
+  with synthetic songs (the `*InstancesTest` classes in `:testing:abrender`), or over a corpus through
+  `runInstances` (`InstancesCommand.kt`), which lists every core and can require them all.
 - `src/androidDeviceTest/kotlin/` — `DeviceRenderTest`, an `androidx.test` instrumentation that runs
   `runRender` on-device against a corpus staged in **shared storage**
   (`/sdcard/Music/chipbox-test/abrender/{in,out}`, with `MANAGE_EXTERNAL_STORAGE` granted by the
@@ -31,8 +34,11 @@ same arm64 `:native` cores land in its test APK and its RTF results are the phon
   and the app cannot read a shell-created tree there — `record.sh` stages under
   `Music/chipbox-test` for the same reason `:device-bench` does. There is no on-device comparison
   test: the host diffs the pulled run.
+  `DeviceInstancesTest` runs `runInstances` over the same staged corpus and reports through the
+  instrumentation output, one `INSTRUMENTATION_STATUS: instances=` line each.
 - Harness scripts live in **`scripts/abrender/`**: `record.sh` (render a corpus on host or device) and
-  `verify.sh` (render again + `diff --check` against a recorded run). See
+  `verify.sh` (render again + `diff --check` against a recorded run), plus `instances.sh` (the instance
+  check, on the host or a device). See
   [`testing/abrender/README.md`](../abrender/README.md).
 
 ## Why KMP (not a plain JVM module)

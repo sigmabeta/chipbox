@@ -18,8 +18,8 @@ Emscripten/WASM builds):
 
 | File / dir | What it is |
 | --- | --- |
-| `Usf.cpp` / `Usf.h` | Chipbox load/generate/teardown wrapper over the core. |
-| `kotlin-jni.cpp` | JNI bridge mapping `…usf.UsfEmulator` natives onto the wrapper. |
+| `Usf.cpp` / `Usf.h` | `UsfInstance`, one emulator behind the shared `ChipboxEmulator` contract (`cbox/native/native-common/include/chipbox_emulator.h`); any number may exist at once. |
+| `kotlin-jni.cpp` | JNI bridge mapping `…usf.UsfEmulator` natives onto a `UsfInstance` handle, through the shared `chipbox_instance_jni.h`. |
 | `r4300/`, `rsp*/`, `rdp/`, `ri/`, `si/`, `vi/`, `ai/`, `pi/`, `memory/`, `main/`, `usf/` | The vendored **lazyusf / Mupen64Plus-derived** N64 core. ARM Android builds the cached-interpreter configuration (`r4300/empty_dynarec.c`, no x86 recompilers). |
 | `CMakeLists.txt` | Builds the `usf` target; links the shared `native-common` (psflib, PSF file I/O and the shared `chipbox_env.h` debug-switch header, transitively zlib). |
 | `Usf_Web.cpp` | Emscripten/WASM entry point (used by the JS build, not Android). |
@@ -39,11 +39,9 @@ There is no Kotlin call surface here. The consumer side looks like:
 
 ```kotlin
 // in :cbox:common:player:emulators:usf:real
-class UsfEmulator : Emulator {
-    companion object {
-        init { System.loadLibrary("usf") } // ← libusf.so from this module
-    }
-    external fun loadTrackInternal(filename: String)
+class UsfEmulator : NativeEmulator() {
+    override fun loadNativeLib() = System.loadLibrary("usf") // ← libusf.so from this module
+    external override fun createInstance(): Long
     // …
 }
 ```

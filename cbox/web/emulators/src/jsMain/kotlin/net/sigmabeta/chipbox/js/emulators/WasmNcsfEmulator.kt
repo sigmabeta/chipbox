@@ -29,6 +29,12 @@ class WasmNcsfEmulator(
     private var core: NcsfWasmCore? = null
     private var lastErrorMessage: String? = null
 
+    /**
+     * 2: each player has its own random numbers, so a sequence that uses them renders the same PCM
+     * every time. Keep in step with `NcsfEmulator`, which runs the same `ncsf.cpp`.
+     */
+    override val renderVersion: Int = 2
+
     override val supportedFileExtensions: List<String> = listOf(
         "ncsf", // Nitro Composer Sound Format
         "minincsf", // NCSF that depends on a `_lib.ncsf` sibling
@@ -48,6 +54,8 @@ class WasmNcsfEmulator(
     }
 
     override fun loadNativeLib() {
+        // A second core would orphan the first one's instance and staging buffer.
+        if (core != null) return
         val module = checkNotNull(loadedModule) {
             "WasmNcsfEmulator.loadNativeLib() called before ensureNativeLibReady() — the " +
                 "PcmTrackSource factory should have awaited it before reaching here."
@@ -62,6 +70,7 @@ class WasmNcsfEmulator(
             lastErrorMessage = "WasmNcsfEmulator not initialized — loadNativeLib first."
             return
         }
+        teardownInternal()
         val mainPath = path.toPath()
         val stagingDir = mainPath.parent ?: run {
             lastErrorMessage = "Staged path has no parent dir: $path"
@@ -75,7 +84,6 @@ class WasmNcsfEmulator(
         }
         try {
             core.loadTrack(path)
-            lastErrorMessage = null
         } catch (t: Throwable) {
             lastErrorMessage = t.message ?: t::class.simpleName
         }
@@ -94,11 +102,13 @@ class WasmNcsfEmulator(
 
     override fun teardownInternal() {
         core?.teardown()
+        lastErrorMessage = null
     }
 
     override fun getLastError(): String? = lastErrorMessage
 
-    override fun getSampleRateInternal(): Int = core?.sampleRate() ?: 44100
+    override fun getSampleRateInternal(): Int =
+        core?.sampleRate() ?: NcsfWasmCore.DEFAULT_SAMPLE_RATE
 
     companion object {
         @Suppress("ObjectPropertyName")

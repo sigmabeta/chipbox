@@ -19,11 +19,13 @@ external interface ChipboxUsfModule {
     fun stringToUTF8(str: String, ptr: Int, maxBytes: Int)
     fun lengthBytesUTF8(str: String): Int
 
-    fun _chipbox_usf_load_file(pathPtr: Int): Int
-    fun _chipbox_usf_play(targetPtr: Int, frames: Int): Int
-    fun _chipbox_usf_sample_rate(): Int
-    fun _chipbox_usf_last_error(): Int
-    fun _chipbox_usf_teardown()
+    // Each emulator in the module is a handle that `_create` returns and every other call takes.
+    fun _chipbox_usf_create(): Int
+    fun _chipbox_usf_destroy(handle: Int)
+    fun _chipbox_usf_load_file(handle: Int, pathPtr: Int): Int
+    fun _chipbox_usf_play(handle: Int, targetPtr: Int, frames: Int): Int
+    fun _chipbox_usf_sample_rate(handle: Int): Int
+    fun _chipbox_usf_last_error(handle: Int): Int
 
     fun UTF8ToString(ptr: Int): String
 

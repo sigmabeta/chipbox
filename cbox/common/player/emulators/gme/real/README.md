@@ -4,14 +4,14 @@
 
 The `:real` module: a JNI wrapper around the Game Music Emu (GME) library, which
 emulates several sound chips. Here it handles `gbs` (Game Boy), `nsf`/`nsfe`
-(NES), and `spc` (SNES). It's a thin `Emulator` subclass; the audio comes from
+(NES), and `spc` (SNES). It's a thin `NativeEmulator` subclass; the audio comes from
 the native core packaged by the matching `:native` companion.
 
 ## Contents
 
 | File | What it is |
 | --- | --- |
-| `GmeEmulator.kt` | `object GmeEmulator : Emulator()`. Loads `libgme` via `System.loadLibrary("gme")`; declares extensions `gbs` / `nsf` / `nsfe` / `spc`. These are multi-track formats, so it overrides `setTrackNumber` and passes the sub-track index into `loadTrackInternalWithNumber(path, trackNumber)`; generate/teardown/error/sample-rate are `external` JNI calls. |
+| `GmeEmulator.kt` | `class GmeEmulator : NativeEmulator()`: each object is its own native instance, and any number may run at once. Loads `libgme` via `System.loadLibrary("gme")`; declares extensions `gbs` / `nsf` / `nsfe` / `spc`. These are multi-track formats, so it overrides `setTrackNumber` and passes the sub-track index into the `external` load. The create/destroy/render/error/sample-rate functions are `external` too; `NativeEmulator` owns the handle they take. |
 
 ## Why depend on this module
 
@@ -24,9 +24,11 @@ host-builds the same native tree. Depend on `:api` for the `Emulator` type.
 ## Using it
 
 ```kotlin
-GmeEmulator.loadNativeLib()        // System.loadLibrary("gme")
-GmeEmulator.loadTrack(track)       // setTrackNumber(track.trackNumber) selects the sub-song
-val frames = GmeEmulator.generateBuffer(buffer)
+val emulator = GmeEmulator()
+emulator.loadNativeLib()        // System.loadLibrary("gme")
+emulator.loadTrack(track)       // setTrackNumber(track.trackNumber) selects the sub-song
+val frames = emulator.generateBuffer(buffer)
+emulator.teardown()             // frees the native instance
 ```
 
 ## Module facts

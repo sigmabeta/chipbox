@@ -38,20 +38,20 @@ class NativeLibraryPathArgument(
     override fun asArguments() = listOf("-Djava.library.path=${nativeDir.singleFile.absolutePath}")
 }
 
-// The CLI (`render`/`diff`) is developer tooling, not a shipped app — an explicit JavaExec rather
-// than the `application` plugin (no distribution, no start scripts). It drives the same engine the
+// The CLI (`render`/`instances`/`diff`) is developer tooling, not a shipped app — an explicit JavaExec
+// rather than the `application` plugin (no distribution, no start scripts). It drives the same engine the
 // record.sh/verify.sh scripts do, and needs the host emulator `.so`s on java.library.path.
 tasks.register<JavaExec>("run") {
     group = "application"
-    description = "Run the abrender CLI (render/diff over a corpus)."
+    description = "Run the abrender CLI (render/instances over a corpus, diff)."
     mainClass.set("net.sigmabeta.chipbox.abrender.MainKt")
     classpath = sourceSets["main"].runtimeClasspath
     standardInput = System.`in`
     jvmArgumentProviders.add(NativeLibraryPathArgument(jvmNativeLibs))
 }
 
-// SsfInterruptLevelTest renders a synthetic program through the real host SSF core, so the tests
-// need the host emulator libs on java.library.path too.
+// The tests of single cores render synthetic songs through the real host cores, so they need the host
+// emulator libs on java.library.path too.
 tasks.named<Test>("test") {
     jvmArgumentProviders.add(NativeLibraryPathArgument(jvmNativeLibs))
 }
@@ -92,7 +92,7 @@ configurations.runtimeClasspath {
 
 dependencies {
     // Render loop, metrics, WAV writer, and corpus walker — plus, transitively, every emulator JNI
-    // wrapper (object XxxEmulator → System.loadLibrary) and EbuR128. This module keeps only the CLI
+    // wrapper (XxxEmulator → System.loadLibrary) and EbuR128. This module keeps only the CLI
     // shell (Main, DiffCommand); the engine it drives lives in :testing:abrender-core so the same code
     // also renders on-device. The JVM variant of the core pulls the JVM JNI wrappers; the .so files
     // come from :apps:jvm's host build via java.library.path (configured above).
@@ -100,8 +100,15 @@ dependencies {
 
     // GoldenReportToleranceTest — the diff --check tolerance semantics (GoldenCheck.kt in the core).
     testImplementation(libs.junit4)
-    // SsfInterruptLevelTest / PsfHaltTest — drive the SSF and PSF JNI wrappers directly (the core
-    // only exposes them at runtime).
+    // The *InstancesTest classes, SsfInterruptLevelTest, PsfHaltTest — drive these cores' JNI wrappers
+    // directly (the core only exposes them at runtime).
+    testImplementation(projects.cbox.common.player.emulators.gba.real)
+    testImplementation(projects.cbox.common.player.emulators.gme.real)
+    testImplementation(projects.cbox.common.player.emulators.ncsf.real)
     testImplementation(projects.cbox.common.player.emulators.ssf.real)
+    testImplementation(projects.cbox.common.player.emulators.usf.real)
+    testImplementation(projects.cbox.common.player.emulators.twosf.real)
     testImplementation(projects.cbox.common.player.emulators.psf.real)
+    testImplementation(projects.cbox.common.player.emulators.vgm.real)
+    testImplementation(projects.cbox.common.player.emulators.vgmstream.real)
 }

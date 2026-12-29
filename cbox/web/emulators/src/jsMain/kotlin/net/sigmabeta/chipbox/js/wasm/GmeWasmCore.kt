@@ -9,17 +9,21 @@ import org.khronos.webgl.Uint8Array
  * delegates to this. Splitting the WASM marshalling from the chipbox Emulator contract keeps
  * each file focused: this one knows about Emscripten heaps, the other knows about Track paths.
  *
- * The underlying C wrapper holds a single libgme instance in a static global. Two
- * `GmeWasmCore` instances would step on each other — the audio chain uses one at a time anyway
- * (one Emulator per active track), so this matches the chip-player-js / desktop pattern.
+ * Each `GmeWasmCore` owns one libgme emulator in the module ([WasmInstance]) and its own PCM staging
+ * buffer, so several can take turns on one module.
  */
 class GmeWasmCore(private val module: ChipboxGmeModule) {
+
+    private val instance = WasmInstance(
+        create = { module._chipbox_gme_create() },
+        destroy = { module._chipbox_gme_destroy(it) },
+    )
 
     private val pcm = WasmPcmOut(
         malloc = { module._malloc(it) },
         free = { module._free(it) },
         heap16 = { module.HEAP16 },
-        render = { target, frames -> module._chipbox_gme_play(target, frames) },
+        render = { target, frames -> instance.use(0) { module._chipbox_gme_play(it, target, frames) } },
         failIfError = ::failIfCoreReportedError,
     )
 
@@ -30,6 +34,7 @@ class GmeWasmCore(private val module: ChipboxGmeModule) {
      */
     fun loadTrack(bytes: ByteArray, track: Int = 0): Int {
         pcm.release()
+        val handle = instance.renew()
         val size = bytes.size
         val ptr = module._malloc(size)
         if (ptr == 0) error("WASM heap exhausted: failed to allocate $size bytes for track data")
@@ -41,12 +46,12 @@ class GmeWasmCore(private val module: ChipboxGmeModule) {
             // bulk copy — values 128-255 round-trip correctly since we're just moving bytes.
             view.set(Uint8Array(bytes.unsafeCast<Int8Array>().buffer, 0, size))
 
-            val rc = module._chipbox_gme_load_data(ptr, size, track)
+            val rc = module._chipbox_gme_load_data(handle, ptr, size, track)
             if (rc != 0) error("libgme: ${lastError()}")
         } finally {
             module._free(ptr)
         }
-        return module._chipbox_gme_sample_rate()
+        return module._chipbox_gme_sample_rate(handle)
     }
 
     /**
@@ -55,18 +60,9 @@ class GmeWasmCore(private val module: ChipboxGmeModule) {
      */
     fun play(frames: Int, out: ShortArray, outOffset: Int = 0): Int = pcm.play(frames, out, outOffset)
 
-    fun seekMs(positionMs: Int): Boolean {
-        val rc = module._chipbox_gme_seek_ms(positionMs)
-        return rc == 0
-    }
-
-    fun tellMs(): Int = module._chipbox_gme_tell_ms()
-
-    fun sampleRate(): Int = module._chipbox_gme_sample_rate()
-
     fun teardown() {
         pcm.release()
-        module._chipbox_gme_teardown()
+        instance.release()
     }
 
     private fun failIfCoreReportedError() {
@@ -74,7 +70,8 @@ class GmeWasmCore(private val module: ChipboxGmeModule) {
         if (err.isNotBlank()) error("libgme: $err")
     }
 
-    private fun lastError(): String = module.UTF8ToString(module._chipbox_gme_last_error())
+    private fun lastError(): String =
+        instance.use("") { module.UTF8ToString(module._chipbox_gme_last_error(it)) }
 }
 
 // Kotlin/JS doesn't surface Int8Array under that name in commonMain; declare the bare external

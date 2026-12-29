@@ -86,8 +86,6 @@ typedef struct NDS_state NDS_state;
 extern SoundInterface_struct SNDDummy;
 extern SoundInterface_struct SNDFile;
 
-static bool resampler_initialized = false;
-
 SoundInterface_struct *SPU_SoundCore(NDS_state *);
 
 void SPU_Pause(NDS_state *, int pause);

@@ -1,41 +1,33 @@
 #include "2sf.h"
 
-const char *last_error;
+void TwosfInstance::loadFile(const char *path) {
+    ChipboxLoadLock lock(chipboxLoadMutex());
+    last_error_ = nullptr;
 
-void loadFile(const char *filename_c_str) {
-
-    char * not_const_filename = const_cast<char *>(filename_c_str);
-    int result = xsf_start(not_const_filename);
-
-    if (result == -1) {
-        last_error = "Not a valid 2SF file.";
-    } else if (result == -2) {
-        last_error = "Out of memory?!";
-    } else {
-        last_error = nullptr;
+    xsf_.reset(xsf_create());
+    const int result = xsf_ ? xsf_start(xsf_.get(), path) : -2;
+    if (result == 0) {
+        return;
     }
+    last_error_ = result == -1 ? "Not a valid 2SF file." : "Out of memory?!";
+    xsf_.reset();
 }
 
-int32_t generateBuffer(int16_t *target_array, int32_t output_size_frames) {
-    int frames_generated = xsf_gen(target_array, output_size_frames);
-
-    if (frames_generated <= 0) {
-        last_error = "Failed to generate any audio.";
-        return 0;
+int32_t TwosfInstance::generateBuffer(int16_t *target, int32_t frames) {
+    const int generated = xsf_ ? xsf_gen(xsf_.get(), target, frames) : 0;
+    if (generated > 0) {
+        return generated;
     }
-
-    return frames_generated;
+    if (last_error_ == nullptr) {
+        last_error_ = "Failed to generate any audio.";
+    }
+    return 0;
 }
 
-void teardown() {
-    xsf_term();
+const char *TwosfInstance::lastError() const {
+    return last_error_;
 }
 
-const char *get_last_error() {
-    return last_error;
-}
-
-int32_t get_sample_rate() {
+int32_t TwosfInstance::sampleRate() const {
     return 44100;
 }
-

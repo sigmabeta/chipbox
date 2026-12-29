@@ -1,32 +1,32 @@
 #ifndef CHIPBOX_SSF_H
 #define CHIPBOX_SSF_H
 
-#include <array>
-#include <stdio.h>
-#include <string.h>
+#include <chipbox_emulator.h>
 
-#include <chipbox_psf_io.h>
+#include <cstdint>
+#include <cstdlib>
+#include <memory>
 
-#include "Core/sega.h"
-#include "Core/dcsound.h"
-#include "Core/satsound.h"
-#include "Core/yam.h"
+// One emulated Saturn (SSF) or Dreamcast (DSF) sound system, the song it plays and its latest error.
+class CHIPBOX_HIDDEN SsfInstance final : public ChipboxEmulator {
+public:
+    // Loads a file and its `_lib` chain. A failure is in lastError().
+    void loadFile(const char *path);
 
-void loadFile(const char *);
+    int32_t generateBuffer(int16_t *target, int32_t frames) override;
+    const char *lastError() const override;
+    int32_t sampleRate() const override;
 
-int32_t generateBuffer(int16_t *, int32_t);
+private:
+    struct Free {
+        void operator()(void *memory) const { free(memory); }
+    };
 
-void teardown();
+    // The new error, or null.
+    const char *open(const char *path);
 
-const char *get_last_error();
-
-int32_t get_sample_rate();
-
-struct sdsf_loader_state
-{
-    void *emu;
-    size_t version;
-    uint8_t * data;
-    size_t data_size;
+    std::unique_ptr<void, Free> state_; // Null unless the latest load succeeded.
+    const char *last_error_ = nullptr;
 };
+
 #endif //CHIPBOX_SSF_H

@@ -97,6 +97,10 @@ class WasmCoreReleaseTest {
             val core = build(module)
             val out = ShortArray(4)
 
+            // A core with an instance per object plays nothing before its first load.
+            core.loadTrack()
+            module.forgetCalls()
+
             assertEquals(2, core.play(2, out), "$name: first play")
             val firstPcmPtr = module.allocated.single()
             assertEquals(0, module.teardownCalls, "$name: play does not tear down")
@@ -119,6 +123,7 @@ class WasmCoreReleaseTest {
             assertNotEquals(loadPtr, secondPcmPtr, "$name: staging pointer differs from load pointer")
             assertEquals(listOf(firstPcmPtr, loadPtr), module.freed, "$name: second play frees nothing")
 
+            module.teardownCalls = 0
             core.teardown()
             assertEquals(1, module.teardownCalls, "$name: teardown reaches the core")
             assertEquals(
@@ -145,6 +150,12 @@ class WasmCoreReleaseTest {
 
         val module: dynamic = js("({})")
 
+        fun forgetCalls() {
+            allocated.clear()
+            freed.clear()
+            teardownCalls = 0
+        }
+
         init {
             val m = module
             m._malloc = { _: Int ->
@@ -161,62 +172,69 @@ class WasmCoreReleaseTest {
             m.HEAP16 = heap
             m.FS = js("({})")
 
-            m._chipbox_gme_load_data = { _: Int, _: Int, _: Int -> 0 }
-            m._chipbox_gme_play = { _: Int, frames: Int -> frames }
-            m._chipbox_gme_sample_rate = { SAMPLE_RATE }
-            m._chipbox_gme_seek_ms = { _: Int -> 0 }
-            m._chipbox_gme_tell_ms = { 0 }
-            m._chipbox_gme_last_error = { 0 }
-            m._chipbox_gme_teardown = { teardownCalls += 1 }
+            m._chipbox_gme_create = { 1 }
+            m._chipbox_gme_load_data = { _: Int, _: Int, _: Int, _: Int -> 0 }
+            m._chipbox_gme_play = { _: Int, _: Int, frames: Int -> frames }
+            m._chipbox_gme_sample_rate = { _: Int -> SAMPLE_RATE }
+            m._chipbox_gme_last_error = { _: Int -> 0 }
+            m._chipbox_gme_destroy = { _: Int -> teardownCalls += 1 }
 
-            m._chipbox_vgm_load_data = { _: Int, _: Int -> 0 }
-            m._chipbox_vgm_play = { _: Int, frames: Int -> frames }
-            m._chipbox_vgm_sample_rate = { SAMPLE_RATE }
-            m._chipbox_vgm_last_error = { 0 }
-            m._chipbox_vgm_teardown = { teardownCalls += 1 }
+            m._chipbox_vgm_create = { 1 }
+            m._chipbox_vgm_load_data = { _: Int, _: Int, _: Int -> 0 }
+            m._chipbox_vgm_play = { _: Int, _: Int, frames: Int -> frames }
+            m._chipbox_vgm_sample_rate = { _: Int -> SAMPLE_RATE }
+            m._chipbox_vgm_last_error = { _: Int -> 0 }
+            m._chipbox_vgm_destroy = { _: Int -> teardownCalls += 1 }
 
-            m._chipbox_ssf_load_file = { _: Int -> 0 }
-            m._chipbox_ssf_play = { _: Int, frames: Int -> frames }
-            m._chipbox_ssf_sample_rate = { SAMPLE_RATE }
-            m._chipbox_ssf_last_error = { 0 }
-            m._chipbox_ssf_teardown = { teardownCalls += 1 }
+            m._chipbox_ssf_create = { 1 }
+            m._chipbox_ssf_load_file = { _: Int, _: Int -> 0 }
+            m._chipbox_ssf_play = { _: Int, _: Int, frames: Int -> frames }
+            m._chipbox_ssf_sample_rate = { _: Int -> SAMPLE_RATE }
+            m._chipbox_ssf_last_error = { _: Int -> 0 }
+            m._chipbox_ssf_destroy = { _: Int -> teardownCalls += 1 }
 
-            m._chipbox_usf_load_file = { _: Int -> 0 }
-            m._chipbox_usf_play = { _: Int, frames: Int -> frames }
-            m._chipbox_usf_sample_rate = { SAMPLE_RATE }
-            m._chipbox_usf_last_error = { 0 }
-            m._chipbox_usf_teardown = { teardownCalls += 1 }
+            m._chipbox_usf_create = { 1 }
+            m._chipbox_usf_load_file = { _: Int, _: Int -> 0 }
+            m._chipbox_usf_play = { _: Int, _: Int, frames: Int -> frames }
+            m._chipbox_usf_sample_rate = { _: Int -> SAMPLE_RATE }
+            m._chipbox_usf_last_error = { _: Int -> 0 }
+            m._chipbox_usf_destroy = { _: Int -> teardownCalls += 1 }
 
-            m._chipbox_psf_load_file = { _: Int -> 0 }
-            m._chipbox_psf_play = { _: Int, frames: Int -> frames }
-            m._chipbox_psf_sample_rate = { SAMPLE_RATE }
-            m._chipbox_psf_last_error = { 0 }
-            m._chipbox_psf_teardown = { teardownCalls += 1 }
+            m._chipbox_psf_create = { 1 }
+            m._chipbox_psf_load_file = { _: Int, _: Int -> 0 }
+            m._chipbox_psf_play = { _: Int, _: Int, frames: Int -> frames }
+            m._chipbox_psf_sample_rate = { _: Int -> SAMPLE_RATE }
+            m._chipbox_psf_last_error = { _: Int -> 0 }
+            m._chipbox_psf_destroy = { _: Int -> teardownCalls += 1 }
 
-            m._chipbox_ncsf_load_file = { _: Int -> 0 }
-            m._chipbox_ncsf_play = { _: Int, frames: Int -> frames }
-            m._chipbox_ncsf_sample_rate = { SAMPLE_RATE }
-            m._chipbox_ncsf_last_error = { 0 }
-            m._chipbox_ncsf_teardown = { teardownCalls += 1 }
+            m._chipbox_ncsf_create = { 1 }
+            m._chipbox_ncsf_load_file = { _: Int, _: Int -> 0 }
+            m._chipbox_ncsf_play = { _: Int, _: Int, frames: Int -> frames }
+            m._chipbox_ncsf_sample_rate = { _: Int -> SAMPLE_RATE }
+            m._chipbox_ncsf_last_error = { _: Int -> 0 }
+            m._chipbox_ncsf_destroy = { _: Int -> teardownCalls += 1 }
 
-            m._chipbox_twosf_load_file = { _: Int -> 0 }
-            m._chipbox_twosf_play = { _: Int, frames: Int -> frames }
-            m._chipbox_twosf_sample_rate = { SAMPLE_RATE }
-            m._chipbox_twosf_last_error = { 0 }
-            m._chipbox_twosf_teardown = { teardownCalls += 1 }
+            m._chipbox_twosf_create = { 1 }
+            m._chipbox_twosf_load_file = { _: Int, _: Int -> 0 }
+            m._chipbox_twosf_play = { _: Int, _: Int, frames: Int -> frames }
+            m._chipbox_twosf_sample_rate = { _: Int -> SAMPLE_RATE }
+            m._chipbox_twosf_last_error = { _: Int -> 0 }
+            m._chipbox_twosf_destroy = { _: Int -> teardownCalls += 1 }
 
-            m._chipbox_vgmstream_load_file = { _: Int, _: Int -> 0 }
-            m._chipbox_vgmstream_play = { _: Int, frames: Int -> frames }
-            m._chipbox_vgmstream_sample_rate = { SAMPLE_RATE }
-            m._chipbox_vgmstream_last_error = { 0 }
-            m._chipbox_vgmstream_teardown = { teardownCalls += 1 }
+            m._chipbox_vgmstream_create = { 1 }
+            m._chipbox_vgmstream_load_file = { _: Int, _: Int, _: Int -> 0 }
+            m._chipbox_vgmstream_play = { _: Int, _: Int, frames: Int -> frames }
+            m._chipbox_vgmstream_sample_rate = { _: Int -> SAMPLE_RATE }
+            m._chipbox_vgmstream_last_error = { _: Int -> 0 }
+            m._chipbox_vgmstream_destroy = { _: Int -> teardownCalls += 1 }
             m._chipbox_vgmstream_supported_extensions = { 0 }
 
-            m._chipbox_gba_load_file = { _: Int -> 0 }
-            m._chipbox_gba_play = { _: Int, frames: Int -> frames }
-            m._chipbox_gba_sample_rate = { SAMPLE_RATE }
-            m._chipbox_gba_last_error = { 0 }
-            m._chipbox_gba_teardown = { teardownCalls += 1 }
+            m._chipbox_gba_create = { 1 }
+            m._chipbox_gba_load_file = { _: Int, _: Int -> 0 }
+            m._chipbox_gba_play = { _: Int, _: Int, frames: Int -> frames }
+            m._chipbox_gba_sample_rate = { _: Int -> SAMPLE_RATE }
+            m._chipbox_gba_last_error = { _: Int -> 0 }
+            m._chipbox_gba_destroy = { _: Int -> teardownCalls += 1 }
         }
     }
 

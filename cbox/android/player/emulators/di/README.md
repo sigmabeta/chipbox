@@ -4,7 +4,7 @@
 
 DI module (`:di`): a Metro `@BindingContainer` that builds the `EmulatorProvider` — the ordered
 list of all sound-chip emulators the player can dispatch a file to. Holds no impl of its own; it
-references each emulator's `:real` (and the `:fake`) module and orders them so dedicated chiptune
+references each emulator's `:real` (and the `:fake`) module, holds one instance of each, and orders them so dedicated chiptune
 emulators win shared extensions over the broad `vgmstream` catch-all.
 
 ## Contents

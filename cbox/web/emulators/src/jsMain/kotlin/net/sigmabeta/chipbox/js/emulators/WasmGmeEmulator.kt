@@ -47,7 +47,7 @@ class WasmGmeEmulator(
 
     private var trackNumber: Int = 0
     private var lastErrorMessage: String? = null
-    private var loadedSampleRate: Int = 44100
+    private var loadedSampleRate: Int = DEFAULT_SAMPLE_RATE
 
     override val supportedFileExtensions: List<String> = listOf(
         "gbs", // Game Boy Sound System
@@ -70,6 +70,8 @@ class WasmGmeEmulator(
     }
 
     override fun loadNativeLib() {
+        // A second core would orphan the first one's instance and staging buffer.
+        if (core != null) return
         val module = checkNotNull(loadedModule) {
             "WasmGmeEmulator.loadNativeLib() called before ensureNativeLibReady() — the " +
                 "PcmTrackSource factory should have awaited it before reaching here."
@@ -83,6 +85,7 @@ class WasmGmeEmulator(
 
     override fun loadTrackInternal(path: String) {
         val core = checkNotNull(core) { "WasmGmeEmulator not initialized — loadNativeLib first." }
+        teardownInternal()
         val bytes = try {
             fileSystem.read(path.toPath()) { readByteArray() }
         } catch (t: Throwable) {
@@ -91,7 +94,6 @@ class WasmGmeEmulator(
         }
         try {
             loadedSampleRate = core.loadTrack(bytes, trackNumber)
-            lastErrorMessage = null
         } catch (t: Throwable) {
             lastErrorMessage = t.message ?: t::class.simpleName
         }
@@ -110,6 +112,8 @@ class WasmGmeEmulator(
 
     override fun teardownInternal() {
         core?.teardown()
+        lastErrorMessage = null
+        loadedSampleRate = DEFAULT_SAMPLE_RATE
     }
 
     override fun getLastError(): String? = lastErrorMessage
@@ -117,9 +121,11 @@ class WasmGmeEmulator(
     override fun getSampleRateInternal(): Int = loadedSampleRate
 
     companion object {
+        private const val DEFAULT_SAMPLE_RATE = 44_100
+
         // Cached module reference, populated by the first successful `loadChipboxGme()`. Held
-        // statically so every WasmGmeEmulator instance shares the same WASM module — libgme is
-        // one library; multiple Kotlin objects, one C-side singleton.
+        // statically so every WasmGmeEmulator shares the one WASM module; each has its own emulator
+        // inside it.
         @Suppress("ObjectPropertyName")
         private var loadedModule: ChipboxGmeModule? = null
 

@@ -46,11 +46,17 @@ static int PSCALES[8][256];
 static int ASCALES[8][256];
 static UINT8 IsInit;
 
-static void LFO_Init(void)
+// The shared noise tables come from the first 256 numbers of the chip's sequence, which is the same
+// for every chip, and the chip goes on from there.
+static void LFO_Init(UINT32* randState)
 {
 	int i,s;
 	if (IsInit)
+	{
+		for(i=0;i<256;++i)
+			ChipRand(randState);
 		return;
+	}
 	for(i=0;i<256;++i)
 	{
 		int a,p;
@@ -96,7 +102,7 @@ static void LFO_Init(void)
 
 		//noise
 		//a=lfo_noise[i];
-		a=rand()&0xff;
+		a=ChipRand(randState)&0xff;
 		p=128-a;
 		ALFO_NOI[i]=a;
 		PLFO_NOI[i]=p;

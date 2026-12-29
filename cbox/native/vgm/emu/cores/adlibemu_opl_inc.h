@@ -31,6 +31,7 @@
 	define Bits, Bitu, Bit32s, Bit32u, Bit16s, Bit16u, Bit8s, Bit8u here
 */
 #include "../../common_def.h"
+#include "../ChipRand.h"
 typedef UINT32		Bitu;
 typedef INT32		Bits;
 typedef UINT32		Bit32u;
@@ -184,6 +185,7 @@ typedef struct opl_chip
 	Bit32u tremtab_add;
 	
 	Bit32u generator_add;	// should be a chip parameter
+	Bit32u rand_state;		// for the percussion noise
 	
 	fltype recipsamp;	// inverse of sampling rate
 	fltype frqmul[16];

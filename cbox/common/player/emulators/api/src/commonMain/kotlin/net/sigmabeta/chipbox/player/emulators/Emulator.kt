@@ -21,14 +21,14 @@ import net.sigmabeta.sage.logging.Hatchet
  * track's declared length to a frame budget ([remainingFramesTotal]) and short-circuits
  * [generateBuffer] once the budget is exhausted, which is what causes [trackOver] to flip.
  *
- * ### Threading
- * All methods run on the [Generator]'s loop coroutine. Subclasses can assume single-threaded
- * access; nothing else in the player touches an emulator instance.
+ * ### Instances and threading
+ * One instance is driven by one thread at a time, so subclasses can assume single-threaded access.
+ * Several instances of one backend may run at once, on one thread or on several. Playback uses one
+ * per backend: each app graph holds one, and every call to it runs on the emulator thread.
  *
  * ### Native library loading
- * [nativeLibLoaded] is the lazy-init flag the generator checks before calling [loadNativeLib];
- * subclasses don't manage it themselves. Once loaded, the library stays loaded for the
- * process lifetime.
+ * [nativeLibLoaded] is the lazy-init flag callers check before calling [loadNativeLib]; subclasses
+ * don't manage it themselves. Once loaded, the library stays loaded for the process lifetime.
  */
 abstract class Emulator {
     /** Set true by [generateBuffer] when the per-track frame budget is exhausted. The
@@ -42,7 +42,7 @@ abstract class Emulator {
      *  context. Defaults to a no-op so unit tests don't need to wire one up. */
     var hatchet: Hatchet = BluntHatchet()
 
-    /** Load the JNI library backing this emulator. Called at most once per process. */
+    /** Load the native library backing this emulator. Called once per instance, so it is idempotent. */
     abstract fun loadNativeLib()
 
     /**
@@ -95,7 +95,7 @@ abstract class Emulator {
 
     /** True only between a successful [loadTrack] and the next [teardown]. Guards
      *  [generateBuffer] from crossing into native on an unloaded/torn-down core (see there).
-     *  `@Volatile` because the emulators are process-wide singletons: a track handoff tears the
+     *  `@Volatile` because an app graph shares one instance per backend: a track handoff tears the
      *  core down on one coroutine while the outgoing track's render-ahead writer may still be
      *  calling [generateBuffer] on another. Subclasses that override [loadTrack] (e.g. the fake
      *  synth) must set this true once their load succeeds. */
@@ -159,8 +159,8 @@ abstract class Emulator {
         buffer: ShortArray
     ): Int {
         if (!hasLoadedTrack) {
-            // No track is loaded: the load failed, or — because emulators are process-wide
-            // singletons — a track handoff tore the core down on another coroutine while this
+            // No track is loaded: the load failed, or — because an app graph shares one instance
+            // per backend — a track handoff tore the core down on another coroutine while this
             // render-ahead writer was still running. Running the native core now dereferences
             // freed/uninitialised state; GBA's generateBuffer faults on a NULL m_core (SIGSEGV in
             // GBACoreRunFrame). Bail before the JNI call. Returns 0 frames (not -1) so the caller

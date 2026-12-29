@@ -4,14 +4,14 @@
 
 The `:real` module: a JNI wrapper that plays the NCSF family (`.ncsf`,
 `.minincsf`) by driving a native Nintendo DS SDAT sound emulator. It's a thin
-`Emulator` subclass; the audio comes from the native core packaged by the
+`NativeEmulator` subclass; the audio comes from the native core packaged by the
 matching `:native` companion.
 
 ## Contents
 
 | File | What it is |
 | --- | --- |
-| `NcsfEmulator.kt` | `object NcsfEmulator : Emulator()`. Loads `libncsf` via `System.loadLibrary("ncsf")`; declares extensions `ncsf` / `minincsf`; the load/generate/teardown/error/sample-rate methods are `external` JNI calls. |
+| `NcsfEmulator.kt` | `class NcsfEmulator : NativeEmulator()`: each object is its own native instance, and any number may run at once. Loads `libncsf` via `System.loadLibrary("ncsf")`; declares extensions `ncsf` / `minincsf`; the create/destroy/load/render/error/sample-rate functions are `external`, and `NativeEmulator` owns the handle they take. Sets `renderVersion = 2`: random numbers belong to the player, so a song renders the same PCM every time; keep it in step with the JS `WasmNcsfEmulator`. |
 
 ## Why depend on this module
 
@@ -24,9 +24,11 @@ host-builds the same native tree. Depend on `:api` for the `Emulator` type.
 ## Using it
 
 ```kotlin
-NcsfEmulator.loadNativeLib()       // System.loadLibrary("ncsf")
-NcsfEmulator.loadTrack(track)      // track.path ends in .ncsf / .minincsf
-val frames = NcsfEmulator.generateBuffer(buffer)
+val emulator = NcsfEmulator()
+emulator.loadNativeLib()       // System.loadLibrary("ncsf")
+emulator.loadTrack(track)      // track.path ends in .ncsf / .minincsf
+val frames = emulator.generateBuffer(buffer)
+emulator.teardown()             // frees the native instance
 ```
 
 ## Module facts

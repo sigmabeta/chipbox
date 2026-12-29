@@ -14,19 +14,20 @@ import org.khronos.webgl.Uint8Array
  * `MemoryLoader_Init` uses for VGZ decompression comes in via `-sUSE_ZLIB=1` (Emscripten
  * port; pre-built with `embuilder build zlib` by scripts/ci/install-emsdk.sh and the Dockerfile).
  *
- * Like the GME side, libvgm's `PlayerA` is single-track-at-a-time; the Kotlin layer mirrors that.
+ * As with [ChipboxGmeModule], one module holds any number of players, each behind a handle.
  */
 external interface ChipboxVgmModule {
     fun _malloc(size: Int): Int
     fun _free(ptr: Int)
 
-    fun _chipbox_vgm_load_data(dataPtr: Int, size: Int): Int
-    fun _chipbox_vgm_play(targetPtr: Int, frames: Int): Int
-    fun _chipbox_vgm_sample_rate(): Int
+    fun _chipbox_vgm_create(): Int
+    fun _chipbox_vgm_destroy(handle: Int)
+    fun _chipbox_vgm_load_data(handle: Int, dataPtr: Int, size: Int): Int
+    fun _chipbox_vgm_play(handle: Int, targetPtr: Int, frames: Int): Int
+    fun _chipbox_vgm_sample_rate(handle: Int): Int
 
     /** Pointer into the WASM heap (static lifetime); read via [UTF8ToString]. */
-    fun _chipbox_vgm_last_error(): Int
-    fun _chipbox_vgm_teardown()
+    fun _chipbox_vgm_last_error(handle: Int): Int
 
     fun UTF8ToString(ptr: Int): String
 

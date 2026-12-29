@@ -14,8 +14,8 @@
 
 #include "chipbox_env.h"
 
-// VFSLOG: read once per process by the shared cached helper (the read path it
-// gates runs on every guest file read).
+// VFSLOG: read once per process by vfs_init (the read path it gates runs on
+// every guest file read).
 static int env_vfslog = CHIPBOX_ENV_UNREAD;
 
 /////////////////////////////////////////////////////////////////////////////
@@ -23,7 +23,10 @@ static int env_vfslog = CHIPBOX_ENV_UNREAD;
 // Static information
 //
 
-sint32 EMU_CALL vfs_init(void) { return 0; }
+sint32 EMU_CALL vfs_init(void) {
+    chipbox_env_flag(&env_vfslog, "VFSLOG");
+    return 0;
+}
 
 /////////////////////////////////////////////////////////////////////////////
 //

@@ -18,8 +18,8 @@ Emscripten/WASM builds):
 
 | File / dir | What it is |
 | --- | --- |
-| `ncsf.cpp` / `ncsf.h` | Chipbox load/generate/teardown wrapper plus the PSF→SDAT glue. |
-| `kotlin-jni.cpp` | JNI bridge mapping `…ncsf.NcsfEmulator` natives onto the wrapper. |
+| `ncsf.cpp` / `ncsf.h` | `NcsfInstance`, one emulator behind the shared `ChipboxEmulator` contract (`cbox/native/native-common/include/chipbox_emulator.h`), plus the PSF→SDAT glue; any number may exist at once. |
+| `kotlin-jni.cpp` | JNI bridge mapping `…ncsf.NcsfEmulator` natives onto a `NcsfInstance` handle, through the shared `chipbox_instance_jni.h`. |
 | `Core/sseqplayer/…` | The vendored **SSEQ Player** (a software Nitro Composer SDAT synthesizer, by Naram Qashat / CyberBotX). |
 | `CMakeLists.txt` | Builds the `ncsf` target; links the shared `native-common` (psflib, PSF file I/O and the shared `chipbox_env.h` debug-switch header, transitively zlib). |
 | `Ncsf_Web.cpp` | Emscripten/WASM entry point (used by the JS build, not Android). |
@@ -39,11 +39,9 @@ There is no Kotlin call surface here. The consumer side looks like:
 
 ```kotlin
 // in :cbox:common:player:emulators:ncsf:real
-class NcsfEmulator : Emulator {
-    companion object {
-        init { System.loadLibrary("ncsf") } // ← libncsf.so from this module
-    }
-    external fun loadTrackInternal(filename: String)
+class NcsfEmulator : NativeEmulator() {
+    override fun loadNativeLib() = System.loadLibrary("ncsf") // ← libncsf.so from this module
+    external override fun createInstance(): Long
     // …
 }
 ```

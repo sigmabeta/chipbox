@@ -9,6 +9,13 @@ sound emulator (`Core/sega.c`, `satsound.c`, `dcsound.c`, `yam.c`, `arm.c`, the
 The chipbox JNI glue around it (`Ssf.cpp`, `Ssf.h`, `kotlin-jni.cpp`,
 `Ssf_Web.cpp`, `CMakeLists.txt`) is ours and has no upstream counterpart.
 
+## Shared data
+
+Several instances run at once, so nothing may write shared data after the first load.
+The core's writable statics are tables that `sega_init`, `arm_init` and `m68k_init`
+fill once, during the first load that needs them, behind a built-already check:
+`condtable`, `m68ki_instruction_jump_table` and `m68ki_cycles`. Keep those checks.
+
 ## Sync status — checked 2026-06-01 against upstream `2ddfa0e` (2025-10-10)
 
 **We intentionally do not track upstream HEAD.** The vendored copy was taken

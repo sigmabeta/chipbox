@@ -294,22 +294,22 @@ object JvmBufferModule {
 @BindingContainer
 @ContributesTo(AppScope::class)
 object JvmEmulatorsModule {
-    // Build the EmulatorProvider from direct singleton refs — matches the Android-side
+    // The graph's one instance of each backend — matches the Android-side
     // EmulatorModule.kt in :cbox:android:player:emulators:di. No per-emulator @Provides
     // needed since nothing else in the graph injects an individual `*Emulator` type.
     @Provides @SingleIn(AppScope::class)
     fun provideEmulatorProvider(): EmulatorProvider = EmulatorProvider(
         listOf<Emulator>(
-            GbaEmulator,
-            GmeEmulator,
-            NcsfEmulator,
-            PsfEmulator,
-            SsfEmulator,
-            TwosfEmulator,
-            UsfEmulator,
-            VgmEmulator,
+            GbaEmulator(),
+            GmeEmulator(),
+            NcsfEmulator(),
+            PsfEmulator(),
+            SsfEmulator(),
+            TwosfEmulator(),
+            UsfEmulator(),
+            VgmEmulator(),
             // Last: broad catch-all, so dedicated chiptune emulators win shared extensions.
-            VgmstreamEmulator,
+            VgmstreamEmulator(),
         ),
     )
 }

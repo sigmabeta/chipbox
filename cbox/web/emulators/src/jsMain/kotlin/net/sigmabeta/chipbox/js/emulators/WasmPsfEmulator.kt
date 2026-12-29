@@ -34,10 +34,11 @@ class WasmPsfEmulator(
     private var lastErrorMessage: String? = null
 
     /**
-     * 2: a halted core reports zero frames on every later read instead of claiming a full buffer
-     * of its stale contents. Keep in step with `PsfEmulator`, which runs the same `Psf.cpp`.
+     * 3: the emulated BIOS has its own random numbers, so a song that uses them renders the same PCM
+     * every time. 2: a halted core reports zero frames on every later read instead of claiming a full
+     * buffer of its stale contents. Keep in step with `PsfEmulator`, which runs the same `Psf.cpp`.
      */
-    override val renderVersion: Int = 2
+    override val renderVersion: Int = RENDER_VERSION
 
     override val supportedFileExtensions: List<String> = listOf(
         "psf", // PlayStation Sound Format (PSX)
@@ -60,6 +61,8 @@ class WasmPsfEmulator(
     }
 
     override fun loadNativeLib() {
+        // A second core would orphan the first one's instance and staging buffer.
+        if (core != null) return
         val module = checkNotNull(loadedModule) {
             "WasmPsfEmulator.loadNativeLib() called before ensureNativeLibReady() — the " +
                 "PcmTrackSource factory should have awaited it before reaching here."
@@ -74,6 +77,7 @@ class WasmPsfEmulator(
             lastErrorMessage = "WasmPsfEmulator not initialized — loadNativeLib first."
             return
         }
+        teardownInternal()
         val mainPath = path.toPath()
         val stagingDir = mainPath.parent ?: run {
             lastErrorMessage = "Staged path has no parent dir: $path"
@@ -87,7 +91,6 @@ class WasmPsfEmulator(
         }
         try {
             core.loadTrack(path)
-            lastErrorMessage = null
         } catch (t: Throwable) {
             lastErrorMessage = t.message ?: t::class.simpleName
         }
@@ -106,13 +109,18 @@ class WasmPsfEmulator(
 
     override fun teardownInternal() {
         core?.teardown()
+        lastErrorMessage = null
     }
 
     override fun getLastError(): String? = lastErrorMessage
 
-    override fun getSampleRateInternal(): Int = core?.sampleRate() ?: 44100
+    override fun getSampleRateInternal(): Int =
+        core?.sampleRate() ?: PsfWasmCore.DEFAULT_SAMPLE_RATE
 
     companion object {
+        private const val RENDER_VERSION = 3
+
+        // Every WasmPsfEmulator shares the one WASM module; each has its own emulator inside it.
         @Suppress("ObjectPropertyName")
         private var loadedModule: ChipboxPsfModule? = null
 

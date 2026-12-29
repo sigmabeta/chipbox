@@ -3,8 +3,8 @@ package net.sigmabeta.chipbox.abrender
 import java.io.File
 
 /**
- * Parsed invocation. One [Args] drives either `render` (most fields) or `diff` ([runA]/[runB],
- * with the optional gate [check]/[tolerance]).
+ * Parsed invocation. One [Args] drives `render` (most fields), `instances` (the corpus selection,
+ * [seconds] and [rounds]) or `diff` ([runA]/[runB], with the optional gate [check]/[tolerance]).
  */
 class Args(
     val command: String,
@@ -28,4 +28,8 @@ class Args(
     val tolerance: String?,
     /** `diff --check`: exit non-zero if any track fails [tolerance] (the verify gate). */
     val check: Boolean,
+    /** `instances`: how many times each pair is rendered interleaved and concurrently. */
+    val rounds: Int = DEFAULT_INSTANCE_ROUNDS,
+    /** `instances`: fail unless every core was compared, and all of them at once. */
+    val requireAll: Boolean = false,
 )

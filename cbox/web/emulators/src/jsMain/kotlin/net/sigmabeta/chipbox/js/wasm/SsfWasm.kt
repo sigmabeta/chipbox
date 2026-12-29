@@ -13,7 +13,7 @@ import org.khronos.webgl.Uint8Array
  * `EXPORT_NAME=chipboxSsf` + `FORCE_FILESYSTEM=1` so the runtime `FS` helper is available —
  * psflib's chain-file loader hits Emscripten's MEMFS via the existing `chipbox_psf_io.cpp`
  * `fopen` callbacks, so `WasmSsfEmulator` mirrors the staged track dir into MEMFS before
- * calling `_chipbox_ssf_load_file(path)`.
+ * calling `_chipbox_ssf_load_file(handle, path)`.
  */
 external interface ChipboxSsfModule {
     fun _malloc(size: Int): Int
@@ -23,11 +23,13 @@ external interface ChipboxSsfModule {
     fun stringToUTF8(str: String, ptr: Int, maxBytes: Int)
     fun lengthBytesUTF8(str: String): Int
 
-    fun _chipbox_ssf_load_file(pathPtr: Int): Int
-    fun _chipbox_ssf_play(targetPtr: Int, frames: Int): Int
-    fun _chipbox_ssf_sample_rate(): Int
-    fun _chipbox_ssf_last_error(): Int
-    fun _chipbox_ssf_teardown()
+    // Each emulator in the module is a handle that `_create` returns and every other call takes.
+    fun _chipbox_ssf_create(): Int
+    fun _chipbox_ssf_destroy(handle: Int)
+    fun _chipbox_ssf_load_file(handle: Int, pathPtr: Int): Int
+    fun _chipbox_ssf_play(handle: Int, targetPtr: Int, frames: Int): Int
+    fun _chipbox_ssf_sample_rate(handle: Int): Int
+    fun _chipbox_ssf_last_error(handle: Int): Int
 
     fun UTF8ToString(ptr: Int): String
 

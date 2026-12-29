@@ -1,8 +1,14 @@
 package net.sigmabeta.chipbox.player.emulators.usf
 
-import net.sigmabeta.chipbox.player.emulators.Emulator
+import net.sigmabeta.chipbox.player.emulators.NativeEmulator
 
-object UsfEmulator : Emulator() {
+class UsfEmulator : NativeEmulator() {
+    /**
+     * 2: every song starts with the FPU rounding to nearest, not in the mode the song before it left.
+     * Keep in step with `WasmUsfEmulator`, which runs the same `Usf.cpp`.
+     */
+    override val renderVersion: Int = 2
+
     override fun loadNativeLib() {
         System.loadLibrary("usf")
     }
@@ -12,18 +18,21 @@ object UsfEmulator : Emulator() {
         "miniusf"
     )
 
-    override fun loadTrackInternal(path: String) {
-        hatchet.d("Starting USF track from $path")
-        loadTrackInternalNative(path)
+    override val defaultSampleRate = DEFAULT_SAMPLE_RATE
+
+    external override fun createInstance(): Long
+
+    external override fun destroyInstance(instance: Long)
+
+    external override fun loadInstance(instance: Long, path: String)
+
+    external override fun renderInstance(instance: Long, buffer: ShortArray, frames: Int): Int
+
+    external override fun instanceLastError(instance: Long): String?
+
+    external override fun instanceSampleRate(instance: Long): Int
+
+    private companion object {
+        const val DEFAULT_SAMPLE_RATE = 44_100
     }
-
-    external override fun generateBufferInternal(buffer: ShortArray, framesPerBuffer: Int): Int
-
-    external override fun teardownInternal()
-
-    external override fun getLastError(): String?
-
-    external override fun getSampleRateInternal(): Int
-
-    private external fun loadTrackInternalNative(path: String)
 }

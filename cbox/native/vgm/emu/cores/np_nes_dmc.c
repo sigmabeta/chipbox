@@ -3,7 +3,6 @@
 // Updated to NSFPlay 2.3 on 26 September 2013
 // (Note: Encoding is UTF-8)
 
-#include <stdlib.h>	// for rand
 #include <stdlib.h>
 #include <stddef.h>	// for NULL
 
@@ -11,6 +10,7 @@
 #include "../../stdbool.h"
 #include "../snddef.h"
 #include "../RatioCntr.h"
+#include "../ChipRand.h"
 #include "np_nes_apu.h"	// for NES_APU_np_FrameSequence
 #include "np_nes_dmc.h"
 
@@ -49,6 +49,7 @@ struct _NES_DMC
 	//static const UINT32 wavlen_table[2][16];
 	UINT32 tnd_table[2][16][16][128];
 
+	UINT32 rand_state;	// for the OPT_RANDOMIZE options
 	int option[OPT_END];
 	int mask;
 	INT32 sm[2][3];
@@ -162,6 +163,7 @@ void* NES_DMC_np_Create(UINT32 clock, UINT32 rate)
 	if (dmc == NULL)
 		return NULL;
 
+	dmc->rand_state = CHIPRAND_SEED;
 	NES_DMC_np_SetClock(dmc, clock);
 	NES_DMC_np_SetRate(dmc, rate);
 	dmc->option[OPT_ENABLE_4011] = 1;
@@ -692,13 +694,13 @@ void NES_DMC_np_Reset(void* chip)
 
 	if (dmc->option[OPT_RANDOMIZE_NOISE])
 	{
-		dmc->noise |= rand();
-		dmc->counter[1] = -(rand() & 511);
+		dmc->noise |= ChipRand(&dmc->rand_state);
+		dmc->counter[1] = -(INT32)(ChipRand(&dmc->rand_state) & 511);
 	}
 	if (dmc->option[OPT_RANDOMIZE_TRI])
 	{
-		dmc->tphase = rand() & 31;
-		dmc->counter[0] = -(rand() & 2047);
+		dmc->tphase = ChipRand(&dmc->rand_state) & 31;
+		dmc->counter[0] = -(INT32)(ChipRand(&dmc->rand_state) & 2047);
 	}
 
 	NES_DMC_np_SetRate(dmc, dmc->rate);

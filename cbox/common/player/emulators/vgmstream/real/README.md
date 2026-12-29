@@ -15,7 +15,7 @@ code comes from the core packaged by the matching `:native` companion.
 
 | File | What it is |
 | --- | --- |
-| `VgmstreamEmulator.kt` | `object VgmstreamEmulator : Emulator()`. Loads `libvgmstream` via `System.loadLibrary("vgmstream")`. `supportedFileExtensions` is lazily queried from the native library (`getSupportedExtensionsInternal`, the single source of truth, minus generic wav/ogg/mp3). Many formats pack multiple subsongs, so it overrides `setTrackNumber` and passes the index into `loadTrackInternalWithNumber(path, trackNumber)`; generate/teardown/error/sample-rate are `external` JNI calls. |
+| `VgmstreamEmulator.kt` | `class VgmstreamEmulator : NativeEmulator()`: each object is its own native instance, and any number may run at once. Loads `libvgmstream` via `System.loadLibrary("vgmstream")`. `supportedFileExtensions` is lazily queried from the native library (`getSupportedExtensionsInternal`, the single source of truth, minus generic wav/ogg/mp3). Many formats pack multiple subsongs, so it overrides `setTrackNumber` and passes the index into the `external` load. The create/destroy/render/error/sample-rate functions are `external` too; `NativeEmulator` owns the handle they take. |
 
 ## Why depend on this module
 
@@ -30,9 +30,11 @@ type.
 
 ```kotlin
 // Playback (subsong rides in as the track number):
-VgmstreamEmulator.loadNativeLib()  // System.loadLibrary("vgmstream")
-VgmstreamEmulator.loadTrack(track)
-val frames = VgmstreamEmulator.generateBuffer(buffer)
+val emulator = VgmstreamEmulator()
+emulator.loadNativeLib()        // System.loadLibrary("vgmstream")
+emulator.loadTrack(track)
+val frames = emulator.generateBuffer(buffer)
+emulator.teardown()             // frees the native instance
 ```
 
 ## Module facts

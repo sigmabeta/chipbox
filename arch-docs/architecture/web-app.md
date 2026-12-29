@@ -494,6 +494,8 @@ saved snapshot, and reloading a tab restores that snapshot.
   per-executable caches). Locally `gradle.properties` stays at 4 GB with
   incremental linking on. Then `scripts/ci/verify-web-bundle.sh` (which also rejects a
   `chipbox-worker.js` containing Skiko, keeping Compose/Skiko out of the worker bundle),
+  `scripts/abrender/web-instances.mjs` (two emulators of each core in one WASM module must not disturb
+  each other, checked on the bundle's modules under Node),
   an upload of the distribution, the Dockerfile's `smoke` target built from that
   distribution for amd64 **without pushing**, and `scripts/ci/web-image-smoke.sh`
   (`/api/health`, `/`, `/chipbox.js`, all nine `/wasm` loader/WASM pairs, the jar
@@ -539,7 +541,7 @@ saved snapshot, and reloading a tab restores that snapshot.
   compares an emulator render window against a matched playing-from-cache baseline window over
   the same rows (paused and idle windows are information only) — a measurement tool, not a gate.
 - `scripts/ci/verify.sh --web` mirrors the main-push CI web job (including
-  `jsNodeTest`) and SKIPs cleanly when emsdk/node/yarn are unavailable; it is
+  `jsNodeTest` and the emulator instance check) and SKIPs cleanly when emsdk/node/yarn are unavailable; it is
   opt-in because the Kotlin/JS test compile is slow and only reliable in CI.
   `--web-image` adds the `smoke`-target image build from that distribution + the
   smoke. A default `scripts/ci/verify.sh` run does neither — CI's `web` job is

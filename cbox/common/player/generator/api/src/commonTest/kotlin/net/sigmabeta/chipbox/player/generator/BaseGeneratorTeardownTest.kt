@@ -28,8 +28,8 @@ import kotlin.test.assertTrue
  * Regression guard for the native-emulator teardown race that crashed slopsf (SIGSEGV in
  * `r3000_setreg`) on a track skip.
  *
- * Native emulators are process-wide singletons over global C state, so the outgoing track's
- * teardown (which frees that state) must complete before the next track loads it. The director
+ * Tracks share one emulator object per core, so the outgoing track's teardown (which frees its
+ * native instance) must complete before the next track loads it. The director
  * sequences a skip as `generator.stop()` then `generator.startTrack(next)`, so [BaseGenerator.stop]
  * must not return until the current source — and therefore the emulator — is fully torn down. The
  * regression made teardown fire-and-forget (`generatorScope.launch { source.close() }`), letting
@@ -66,7 +66,7 @@ class BaseGeneratorTeardownTest {
         assertTrue(source.closeStarted, "stop() must close the current source")
         assertTrue(
             source.closeCompleted,
-            "stop() must await close() (and thus the singleton emulator's teardown) before " +
+            "stop() must await close() (and thus the shared emulator's teardown) before " +
                 "returning; a fire-and-forget close lets the next track's load race the teardown",
         )
         generator.release()

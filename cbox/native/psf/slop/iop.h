@@ -52,6 +52,10 @@ void *EMU_CALL iop_get_r3000_state(void *state);
 
 void *EMU_CALL iop_get_spu_state(void *state);
 
+void *EMU_CALL iop_get_hle_state(void *state);
+
+void *EMU_CALL iop_get_hle_ps2_state(void *state);
+
 /*
 ** Direct IOP RAM base (2 MB). For the HLE engine.
 */
@@ -84,6 +88,11 @@ void   EMU_CALL iop_upload_to_ram(void *state, uint32 address, const void *src, 
 ** IOP timing may be nonuniform
 */
 uint64 EMU_CALL iop_get_odometer(void *state);
+
+/*
+** SPU samples the PSF2 pump has rendered (diagnostics only)
+*/
+unsigned long long EMU_CALL iop_get_pump_sample(void *state);
 
 /*
 ** Event handling

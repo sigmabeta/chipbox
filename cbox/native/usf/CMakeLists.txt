@@ -95,8 +95,7 @@ add_subdirectory(
 if (EMSCRIPTEN)
     # WASM build — drop `kotlin-jni.cpp` (JNI surface, not used by the browser), keep every
     # other source so the cached-interpreter still has its full set. Add `Usf_Web.cpp` for the
-    # `EMSCRIPTEN_KEEPALIVE` exports. `Usf.cpp`'s existing `loadFile(const char*)` is unchanged;
-    # psflib's `fopen` calls go to Emscripten MEMFS (Kotlin pre-populates it per track).
+    # `EMSCRIPTEN_KEEPALIVE` exports. psflib's `fopen` calls go to Emscripten MEMFS (Kotlin pre-populates it per track).
     list(REMOVE_ITEM usf_SRCS kotlin-jni.cpp)
     add_executable(${library_name} ${usf_SRCS} Usf_Web.cpp)
     set_target_properties(${library_name} PROPERTIES

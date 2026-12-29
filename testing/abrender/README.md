@@ -12,7 +12,7 @@ The engine lives in `:testing:abrender-core` and runs on **both the host JVM (x8
 Android device (arm64)**. It walks a **directory of audio files** you point it at — no database,
 scanner, or library to set up: drop a corpus folder on the machine, point it there, and go.
 
-Everything is driven by **two scripts**, `record.sh` and `verify.sh`, each of which takes where to
+Rendering is driven by **two scripts**, `record.sh` and `verify.sh`, each of which takes where to
 render (`--where host|device`) and the corpus (`--corpus`):
 
 ```sh
@@ -26,7 +26,8 @@ scripts/abrender/record.sh --corpus /path/to/corpus --label baseline
 scripts/abrender/verify.sh --corpus /path/to/corpus --against baseline
 ```
 
-`record.sh --help` and `verify.sh --help` list every flag.
+`record.sh --help` and `verify.sh --help` list every flag. A third script, `instances.sh` (§4), checks
+that several emulators can run at once.
 
 ---
 
@@ -75,7 +76,7 @@ game and the filename names the track. By default one representative track is re
 directly under `--corpus`) needs `--every-song`.
 
 **Host vs device.** `--where host` runs the desktop CLI; `--parallel n` fans out n JVMs over disjoint
-shards (one JVM can't render concurrently — singleton native state per backend) and merges them, which
+shards (`render` is single-threaded) and merges them, which
 is how a 400-game sweep finishes in minutes. `--where device` installs the self-contained device-test
 APK, pushes the corpus, renders on arm64, and pulls the run back under `--out`.
 
@@ -112,7 +113,7 @@ you recorded earlier. It exits non-zero if any track differs beyond the toleranc
 | `--corpus <dir>` | corpus root to walk | **required** |
 | `--against <name\|path>` | run to compare against: a label under `--out`, or a path | `reference` |
 | `--out <dir>` | runs root | `<repo>/ab-runs` |
-| `--tolerance <t>` | `auto` \| `strict` \| `cross-isa` (see §7) | `auto` |
+| `--tolerance <t>` | `auto` \| `strict` \| `cross-isa` (see §8) | `auto` |
 | *(selection knobs)* | `--seconds/--ext/--game/--every-song/--subsong/--limit/--max-wall-seconds` | as recorded |
 | `--parallel`, `--serial`, `--skip-build` | as in `record.sh` | |
 
@@ -159,13 +160,62 @@ everything else is `IDENTICAL` is the ideal "surgical change" signal.
 
 ---
 
-## 4. Output layout
+## 4. `instances.sh` — check that emulators are independent
+
+```
+instances.sh --where host|device --corpus DIR [--ext a,b] [--seconds N] [--rounds N] [--require-all]
+```
+
+Proves that several emulators of one core can run at once without disturbing each other. It needs no
+recorded run: it compares each song with itself. Per core it pairs up the corpus' songs and renders
+each pair
+
+1. alone, twice, with a new emulator every time;
+2. interleaved on one thread, with uneven buffer sizes, one song loading and being torn down while the
+   other plays;
+3. on two threads at once.
+
+Steps 2 and 3 repeat `--rounds` times (default 3), `--seconds` of audio each (default 10), and every
+render must match the solo one. Both songs must also still be playing once both have loaded and
+rendered a buffer: one that ends sooner overlapped with nothing, and is a failure. A last pass renders
+one song of every core at the same time, a thread each. The report has a line for every core, whether or
+not it could be compared:
+
+```
+gme        PASS  5 pair(s)
+usf        SKIP  no songs
+all cores  SKIP  needs songs for two cores
+INSTANCES: PASS
+```
+
+It exits non-zero on a mismatch, on a song that fails to load or stays silent, and when nothing was
+compared. A core with one song is paired with itself, and its line says so. A core with no songs in the
+selection is skipped, which is normal for a run over one core's formats. `--require-all` turns every
+skip into a failure, the all-cores one included: use it over a corpus that covers every core. The
+selection knobs (`--ext`, `--game`,
+`--every-song`, `--subsong`, `--limit`) and the device ones (`--serial`, `--skip-build`) are
+`record.sh`'s.
+
+The browser's cores have their own check, `web-instances.mjs`: it interleaves two synthetic songs per
+core on the built WASM modules under Node (web instances share one thread, so nothing is concurrent).
+
+```sh
+./gradlew :apps:js:copyEmulatorWasm -Psage.js=true \
+  -Dorg.gradle.isolated-projects=false -Dorg.gradle.configureondemand=false --no-parallel
+node scripts/abrender/web-instances.mjs
+```
+
+The web suite (`scripts/ci/verify.sh --web`, and CI's `web` job) runs it on the bundle it has just built.
+
+---
+
+## 5. Output layout
 
 ```
 ab-runs/                                 # git-ignored
   reference/                             # a recorded run (record.sh --label reference)
     .provenance                          # where it was rendered (host/device) — used by --tolerance auto
-    metrics.tsv                          # one row per track (see §5)
+    metrics.tsv                          # one row per track (see §6)
     wav/<game>__<title>__t<subsong>__<hash>.wav
   baseline/ …                            # other runs, by --label
   .verify/                               # the candidate verify.sh just rendered
@@ -179,7 +229,7 @@ under the reference's and the candidate's `wav/`.
 
 ---
 
-## 5. `metrics.tsv` columns
+## 6. `metrics.tsv` columns
 
 Tab-separated, one row per track: `trackKey, game, title, ext, sampleRate, frames, rmsDbfs,
 peakDbfs, lufs, pcmHash, error, wav`. `rmsDbfs`/`peakDbfs` are dBFS (`-inf` = silent), `lufs` is
@@ -188,7 +238,7 @@ PCM (the bit-identity check), `error` is empty on success.
 
 ---
 
-## 6. Running unattended over a large corpus
+## 7. Running unattended over a large corpus
 
 - **Resumable.** Re-running the same `record.sh` skips tracks already present (matched by `metrics.tsv`
   + an existing WAV). A crashed or interrupted run continues where it left off; `--overwrite` forces a
@@ -203,7 +253,7 @@ PCM (the bit-identity check), `error` is empty on success.
 
 ---
 
-## 7. Cross-ISA: why `--tolerance` exists
+## 8. Cross-ISA: why `--tolerance` exists
 
 PCM should be the same on x86_64 and arm64, but a core that resamples through a `double` stage cannot
 promise it: mGBA's GBA sinc resampler computes its kernel with `sin`/`cos`, and those are not
@@ -217,7 +267,7 @@ same-machine before/after A/B stays strict, so it still catches sub-LSB (roundin
 
 ---
 
-## 8. Gotchas
+## 9. Gotchas
 
 - **Rebuild the native lib between passes.** For the host, `record.sh`/`verify.sh` depend on
   `:apps:jvm:chipboxHostNativeLibs` (input-tracked), so editing `cbox/native/<emu>/` rebuilds only the
@@ -237,7 +287,7 @@ same-machine before/after A/B stays strict, so it still catches sub-LSB (roundin
 
 ---
 
-## 9. On a device (`--where device`)
+## 10. On a device (`--where device`)
 
 `record.sh --where device` builds + installs the self-contained device-test APK (all nine arm64 cores),
 grants it All Files Access (`adb shell appops set … MANAGE_EXTERNAL_STORAGE allow`), stages the corpus
@@ -255,14 +305,16 @@ needs to run on the device.
 
 ---
 
-## 10. Under the hood
+## 11. Under the hood
 
-Both scripts are thin wrappers over the `abrender` CLI (`:testing:abrender`):
+The scripts are thin wrappers over the `abrender` CLI (`:testing:abrender`):
 
 - `record.sh` → `abrender render` (host) or the `DeviceRenderTest` instrumentation (device).
 - `verify.sh` → `record.sh` for the candidate, then `abrender diff --check --tolerance <t>`.
+- `instances.sh` → `abrender instances` (host) or the `DeviceInstancesTest` instrumentation (device).
+  It shares `record.sh`'s device staging through `device-common.sh`.
 
-The engine that both use lives in `:testing:abrender-core`; see
+The engine they use lives in `:testing:abrender-core`; see
 [`testing/abrender-core/README.md`](../abrender-core/README.md) for the module boundary and the
 tolerance semantics. Which `--ext` maps to which native lib:
 

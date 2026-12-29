@@ -1,190 +1,24 @@
 #include "Ssf.h"
 
-const char *last_error;
+#include <chipbox_psf_io.h>
 
-int xsf_version;
+#include <cstring>
+#include <utility>
 
-sdsf_loader_state * sdsf_state;
+#include "Core/sega.h"
 
-// Loader callback handed to psflib; only this translation unit needs it.
-static int sdsf_load(
-        void *context,
-        const uint8_t *exe, size_t exe_size,
-        const uint8_t *reserved,
-        size_t reserved_size
-);
+namespace {
 
-void loadFile(const char *filename_c_str) {
-    teardown();
+// psflib's merged program image (up to 8 MiB). It must outlive every sdsf_load() callback, and is dead
+// once the core has copied it.
+struct ProgramImage {
+    uint8_t *data = nullptr;
+    size_t data_size = 0;
 
-    // Clear any error left by a previous (failed) load: neither this nor teardown() resets it,
-    // so a stale string would otherwise make a following good load look failed. Matches the other
-    // cores (PSF/USF/NCSF clear here, GME/2SF overwrite on outcome).
-    last_error = nullptr;
+    ~ProgramImage() { free(data); }
+};
 
-    sdsf_loader_state image;
-    memset(&image, 0, sizeof(image));
-
-    // Owned by this function until each is either transferred into the live state or released
-    // by the single cleanup path below. `image.data` is psflib's merged program image (up to
-    // 8 MiB) and must outlive every sdsf_load() callback, so it is only freed once upload has
-    // consumed it.
-    sdsf_loader_state *sdsfinfo = nullptr;
-    void *sega_state = nullptr;
-    uint32_t start = 0;
-    uint32_t length = 0;
-    uint32_t max_length = 0;
-    int upload_status = 0;
-
-    xsf_version = psf_load(
-            filename_c_str,
-            &psf_file_system,
-            0,
-            0,
-            0,
-            0,
-            0,
-            0,
-            0,
-            0
-    );
-
-    switch (xsf_version) {
-        case 0x11:
-        case 0x12:
-            break;
-        default:
-            last_error = "Not a valid SSF file or DSF file.";
-            goto cleanup;
-    }
-
-    if (sega_init()) {
-        last_error = "Sega emulator static initialization failed";
-        goto cleanup;
-    }
-
-    if (psf_load(
-            filename_c_str,
-            &psf_file_system,
-            xsf_version,
-            sdsf_load,
-            &image,
-            0,
-            0,
-            0,
-            0,
-            0
-    ) != xsf_version) {
-        last_error = "Failed to load PSF file.";
-        goto cleanup;
-    }
-
-    if (image.data == nullptr || image.data_size < 4) {
-        last_error = "Loaded file contained no program image.";
-        goto cleanup;
-    }
-
-    sega_state = malloc(sega_get_state_size(xsf_version - 0x10));
-
-    if (sega_state == nullptr) {
-        last_error = "Failed to allocate Sega emulator state.";
-        goto cleanup;
-    }
-
-    sega_clear_state(sega_state, xsf_version - 0x10);
-
-    sega_enable_dsp_dynarec( sega_state, 0);
-
-    start = *(uint32_t*) image.data;
-    length = image.data_size;
-    max_length = ( xsf_version == 0x12 ) ? 0x800000 : 0x80000;
-
-    if (start + (length - 4) > max_length) {
-        length = max_length - start + 4;
-    }
-
-    upload_status = sega_upload_program(sega_state, image.data, length);
-
-    // sega_upload_program copies the program into emulator RAM and resets the CPU, so the
-    // loader image is dead from here on regardless of the result.
-    free(image.data);
-    image.data = nullptr;
-    image.data_size = 0;
-
-    if (upload_status == -1) {
-        last_error = "Failed to upload program.";
-        goto cleanup;
-    }
-
-    sdsfinfo = static_cast<sdsf_loader_state *>(calloc(1, sizeof(sdsf_loader_state)));
-
-    if (sdsfinfo == nullptr) {
-        last_error = "Failed to allocate loader state.";
-        goto cleanup;
-    }
-
-    sdsfinfo->emu = sega_state;
-    sdsfinfo->version = xsf_version;
-    sdsf_state = sdsfinfo;
-
-    // Transferred to sdsf_state; keep the cleanup path from freeing them.
-    sdsfinfo = nullptr;
-    sega_state = nullptr;
-
-cleanup:
-    free(image.data);
-    free(sega_state);
-    free(sdsfinfo);
-}
-
-int32_t generateBuffer(int16_t *target_array, int32_t output_size_frames) {
-    if (sdsf_state == nullptr || sdsf_state->emu == nullptr) {
-        last_error = "No track loaded.";
-        return 0;
-    }
-
-    if (target_array == nullptr || output_size_frames <= 0) {
-        last_error = "Invalid output buffer.";
-        return 0;
-    }
-
-    // Render straight into the caller's array: sega_execute never writes more than the
-    // requested frame count (it caps *sound_samples and tracks the remaining budget).
-    uint32_t frames_produced = static_cast<uint32_t>(output_size_frames);
-
-    int32_t cycles_executed = sega_execute(
-            sdsf_state->emu,
-            0x7FFFFFFF,
-            target_array,
-            &frames_produced
-    );
-
-    if (cycles_executed < 0) {
-        last_error = "Failed to generate any audio.";
-        return 0;
-    }
-
-    return static_cast<int32_t>(frames_produced);
-}
-
-void teardown() {
-    if (sdsf_state != nullptr) {
-        free(sdsf_state->emu);
-        free(sdsf_state);
-
-        sdsf_state = nullptr;
-    }
-}
-
-const char *get_last_error() {
-    return last_error;
-}
-
-int32_t get_sample_rate() {
-    return 44100;
-}
-
-static int sdsf_load(
+int sdsf_load(
         void *context,
         const uint8_t *exe,
         size_t exe_size,
@@ -193,7 +27,7 @@ static int sdsf_load(
 ) {
     if (exe_size < 4) return -1;
 
-    auto *state = (struct sdsf_loader_state *) context;
+    auto *state = static_cast<ProgramImage *>(context);
 
     uint8_t *dst = state->data;
 
@@ -236,4 +70,88 @@ static int sdsf_load(
     memcpy(dst + 4 + (src_start - dst_start), exe + 4, src_len);
 
     return 0;
+}
+
+} // namespace
+
+void SsfInstance::loadFile(const char *path) {
+    ChipboxLoadLock lock(chipboxLoadMutex());
+    state_.reset();
+    last_error_ = open(path);
+}
+
+const char *SsfInstance::open(const char *path) {
+    const int xsf_version = psf_load(path, &psf_file_system, 0, 0, 0, 0, 0, 0, 0, 0);
+    if (xsf_version != 0x11 && xsf_version != 0x12) {
+        return "Not a valid SSF file or DSF file.";
+    }
+
+    if (sega_init()) {
+        return "Sega emulator static initialization failed";
+    }
+
+    ProgramImage image;
+    if (psf_load(path, &psf_file_system, xsf_version, sdsf_load, &image, 0, 0, 0, 0, 0) != xsf_version) {
+        return "Failed to load PSF file.";
+    }
+
+    if (image.data == nullptr || image.data_size < 4) {
+        return "Loaded file contained no program image.";
+    }
+
+    std::unique_ptr<void, Free> state(malloc(sega_get_state_size(xsf_version - 0x10)));
+    if (!state) {
+        return "Failed to allocate Sega emulator state.";
+    }
+
+    sega_clear_state(state.get(), xsf_version - 0x10);
+
+    sega_enable_dsp_dynarec(state.get(), 0);
+
+    const uint32_t start = *(uint32_t *) image.data;
+    const uint32_t max_length = (xsf_version == 0x12) ? 0x800000 : 0x80000;
+    uint32_t length = image.data_size;
+    if (start + (length - 4) > max_length) {
+        length = max_length - start + 4;
+    }
+
+    // Copies the program into emulator RAM and resets the CPU.
+    if (sega_upload_program(state.get(), image.data, length) == -1) {
+        return "Failed to upload program.";
+    }
+
+    state_ = std::move(state);
+    return nullptr;
+}
+
+int32_t SsfInstance::generateBuffer(int16_t *target, int32_t frames) {
+    if (!state_) {
+        if (last_error_ == nullptr) {
+            last_error_ = "No track loaded.";
+        }
+        return 0;
+    }
+
+    if (target == nullptr || frames <= 0) {
+        last_error_ = "Invalid output buffer.";
+        return 0;
+    }
+
+    // Render straight into the caller's array: sega_execute never writes more than the
+    // requested frame count (it caps *sound_samples and tracks the remaining budget).
+    uint32_t frames_produced = static_cast<uint32_t>(frames);
+    if (sega_execute(state_.get(), 0x7FFFFFFF, target, &frames_produced) < 0) {
+        last_error_ = "Failed to generate any audio.";
+        return 0;
+    }
+
+    return static_cast<int32_t>(frames_produced);
+}
+
+const char *SsfInstance::lastError() const {
+    return last_error_;
+}
+
+int32_t SsfInstance::sampleRate() const {
+    return 44100;
 }

@@ -3,7 +3,7 @@
 > The `Emulator` backend for 2SF — Nintendo DS sound-program dumps.
 
 The `:real` module: a JNI wrapper that plays the 2SF family (`.2sf`, `.mini2sf`)
-by driving a native Nintendo DS sound emulator. It's a thin `Emulator` subclass;
+by driving a native Nintendo DS sound emulator. It's a thin `NativeEmulator` subclass;
 the audio comes from the native core packaged by the matching `:native`
 companion.
 
@@ -11,7 +11,7 @@ companion.
 
 | File | What it is |
 | --- | --- |
-| `TwosfEmulator.kt` | `object TwosfEmulator : Emulator()`. Loads `libtwosf` via `System.loadLibrary("twosf")`; declares extensions `2sf` / `mini2sf`; the load/generate/teardown/error/sample-rate methods are `external` JNI calls. |
+| `TwosfEmulator.kt` | `class TwosfEmulator : NativeEmulator()`: each object is its own native instance, and any number may run at once. Loads `libtwosf` via `System.loadLibrary("twosf")`; declares extensions `2sf` / `mini2sf`; the create/destroy/load/render/error/sample-rate functions are `external`, and `NativeEmulator` owns the handle they take. |
 
 ## Why depend on this module
 
@@ -24,9 +24,11 @@ host-builds the same native tree. Depend on `:api` for the `Emulator` type.
 ## Using it
 
 ```kotlin
-TwosfEmulator.loadNativeLib()       // System.loadLibrary("twosf")
-TwosfEmulator.loadTrack(track)      // track.path ends in .2sf / .mini2sf
-val frames = TwosfEmulator.generateBuffer(buffer)
+val emulator = TwosfEmulator()
+emulator.loadNativeLib()       // System.loadLibrary("twosf")
+emulator.loadTrack(track)      // track.path ends in .2sf / .mini2sf
+val frames = emulator.generateBuffer(buffer)
+emulator.teardown()             // frees the native instance
 ```
 
 ## Module facts

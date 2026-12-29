@@ -53,7 +53,9 @@ if (EMSCRIPTEN)
     # WASM build: no JNI, no filesystem. Loads from a memory buffer instead of `fopen(path)`
     # via libvgm's `MemoryLoader_Init`. zlib comes from `-sUSE_ZLIB=1` (Emscripten ports);
     # libvgm's util/ links against it for compressed-VGZ support.
-    add_executable(${library_name} Vgm_Web.cpp cpconv_stub.c)
+    add_executable(${library_name} Vgm_Web.cpp Vgm.cpp cpconv_stub.c)
+    # Only the shared instance headers: native-common's library is the psflib glue.
+    target_include_directories(${library_name} PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../native-common/include)
     set_target_properties(${library_name} PROPERTIES
             OUTPUT_NAME chipbox_vgm
             SUFFIX ".js")
@@ -86,6 +88,6 @@ else ()
             vgm-emu
             vgm-utils
             z
-            chipbox_jni_bridge
+            chipbox_instance
     )
 endif ()

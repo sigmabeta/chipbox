@@ -40,6 +40,7 @@
 #include "../snddef.h"
 #include "../EmuHelper.h"
 #include "../logging.h"
+#include "../ChipRand.h"
 #include "scsp.h"
 #include "scspdsp.h"
 
@@ -309,6 +310,8 @@ struct _scsp_state
 
 	int ARTABLE[64], DRTABLE[64];
 
+	UINT32 rand_state;	// for the noise source
+	UINT8 BypassDSP;
 	SCSPDSP DSP;
 
 	INT16 *RBUFDST;   //this points to where the sample will be stored in the RingBuf
@@ -325,8 +328,6 @@ struct _scsp_state
 
 static const float SDLT[8]={-1000000.0f,-36.0f,-30.0f,-24.0f,-18.0f,-12.0f,-6.0f,0.0f};
 
-
-static UINT8 BypassDSP = 0x01;
 
 static int Get_AR(scsp_state *scsp,int base,int R)
 {
@@ -587,7 +588,7 @@ static void SCSP_Init(scsp_state *scsp, UINT32 clock)
 		scsp->Slots[i].EG.state=SCSP_RELEASE;
 	}
 
-	LFO_Init();
+	LFO_Init(&scsp->rand_state);
 	// no "pend"
 	scsp->udata.data[0x20/2] = 0;
 	//scsp->TimCnt[0] = 0xffff;
@@ -977,7 +978,7 @@ INLINE INT32 SCSP_UpdateSlot(scsp_state *scsp, SCSP_SLOT *slot)
 		}
 	}
 	else if (SSCTL(slot) == 1)  // Internally generated data (Noise)
-		sample = (INT16)(rand() & 0xffff); // Unknown algorithm
+		sample = (INT16)(ChipRand(&scsp->rand_state) & 0xffff); // Unknown algorithm
 	else //if (SSCTL(slot) >= 2)  // Internally generated data (All 0)
 		sample = 0;
 
@@ -1118,7 +1119,7 @@ static void SCSP_DoMasterSamples(void* info, UINT32 nsamples, DEV_SMPL **outputs
 
 				sample=SCSP_UpdateSlot(scsp, slot);
 
-				if (! BypassDSP)
+				if (! scsp->BypassDSP)
 				{
 					Enc=((TL(slot))<<0x0)|((IMXL(slot))<<0xd);
 					SCSPDSP_SetSample(&scsp->DSP,(sample*scsp->LPANTABLE[Enc])>>(SHIFT-2),ISEL(slot),IMXL(slot));
@@ -1141,7 +1142,7 @@ static void SCSP_DoMasterSamples(void* info, UINT32 nsamples, DEV_SMPL **outputs
 #endif
 		}
 
-		if (! BypassDSP)
+		if (! scsp->BypassDSP)
 		{
 			SCSPDSP_Step(&scsp->DSP);
 
@@ -1192,6 +1193,9 @@ static UINT8 device_start_scsp(const DEV_GEN_CFG* cfg, DEV_INFO* retDevInf)
 	scsp = (scsp_state *)calloc(1, sizeof(scsp_state));
 	if (scsp == NULL)
 		return 0xFF;
+
+	scsp->rand_state = CHIPRAND_SEED;
+	scsp->BypassDSP = 0x01;
 
 	// init the emulation
 	SCSP_Init(scsp, cfg->clock);
@@ -1310,7 +1314,9 @@ static void scsp_set_mute_mask(void* info, UINT32 MuteMask)
 
 static void scsp_set_options(void* info, UINT32 Flags)
 {
-	BypassDSP = (Flags & 0x01) >> 0;
+	scsp_state *scsp = (scsp_state *)info;
+
+	scsp->BypassDSP = (Flags & 0x01) >> 0;
 	
 	return;
 }

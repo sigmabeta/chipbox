@@ -89,7 +89,8 @@ class DeviceCacheBenchmark {
                 mkdirs()
             }
             val hatchet = AndroidHatchet(enabled = true)
-            val counting = CountingEmulator(TwosfEmulator)
+            val emulator = TwosfEmulator()
+            val counting = CountingEmulator(emulator)
             val registry = registryFor(work)
             val corpusRoot = DeviceBenchmark.corpusRoot()
             val buffer = ShortArray(READ_BUFFER_FRAMES * SHORTS_PER_FRAME)
@@ -97,7 +98,7 @@ class DeviceCacheBenchmark {
             val tracks = DeviceBenchmark.section("walk-corpus") {
                 walkCorpus(
                     root = corpusRoot,
-                    supported = TwosfEmulator.supportedFileExtensions.toSet(),
+                    supported = emulator.supportedFileExtensions.toSet(),
                     extensionFilter = null,
                     gameFilter = null,
                     everySong = true,

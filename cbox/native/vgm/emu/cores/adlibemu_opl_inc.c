@@ -51,10 +51,7 @@ static Bit32s vibval_const[BLOCKBUF_SIZE];
 static Bit32s tremval_const[BLOCKBUF_SIZE];
 
 // vibrato value tables (used per-operator)
-static Bit32s vibval_var1[BLOCKBUF_SIZE];
-static Bit32s vibval_var2[BLOCKBUF_SIZE];
-//static Bit32s vibval_var3[BLOCKBUF_SIZE];
-//static Bit32s vibval_var4[BLOCKBUF_SIZE];
+// moved to adlib_getsample
 
 // vibrato/trmolo value table pointers
 //static Bit32s *vibval1, *vibval2, *vibval3, *vibval4;
@@ -171,7 +168,7 @@ INLINE void operator_advance_drums(OPL_DATA* chip, op_type* op_pt1, Bit32s vib1,
 	Bit32u c3 = op_pt3->tcount/FIXEDPT;
 	Bit32u phasebit = (((c1 & 0x88) ^ ((c1<<5) & 0x80)) | ((c3 ^ (c3<<2)) & 0x20)) ? 0x02 : 0x00;
 
-	Bit32u noisebit = rand()&1;
+	Bit32u noisebit = ChipRand(&chip->rand_state)&1;
 
 	Bit32u snare_phase_bit = (((Bitu)((op_pt1->tcount/FIXEDPT) / 0x100))&1);
 
@@ -673,6 +670,7 @@ void* ADLIBEMU(init)(UINT32 clock, UINT32 samplerate)
 	OPL->int_samplerate = (Bits)samplerate;
 	OPL->UpdateHandler = NULL;
 	OPL->UpdateParam = NULL;
+	OPL->rand_state = CHIPRAND_SEED;
 
 	OPL->generator_add = (Bit32u)(INTFREQU*FIXEDPT/OPL->int_samplerate);
 
@@ -1195,6 +1193,9 @@ void ADLIBEMU(getsample)(void *chip, UINT32 numsamples, DEV_SMPL** sndptr)
 	// vibrato/tremolo lookup tables (global, to possibly be used by all operators)
 	Bit32s vib_lut[BLOCKBUF_SIZE];
 	Bit32s trem_lut[BLOCKBUF_SIZE];
+	// vibrato value tables (used per-operator)
+	Bit32s vibval_var1[BLOCKBUF_SIZE];
+	Bit32s vibval_var2[BLOCKBUF_SIZE];
 
 	Bit32u cursmp;
 	Bit32s vib_tshift;

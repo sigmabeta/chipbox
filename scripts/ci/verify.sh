@@ -25,8 +25,8 @@
 # you care about; they are independent (one axis per process, so one can't disturb or delete another).
 #
 # The `web` task mirrors CI's main-push web job (scripts/ci/web.sh): WASM + bundle + bundle assertion +
-# jsNodeTest + server installDist (pull-request CI runs jsNodeTest only for the modules with JS-only
-# tests). It is OPT-IN (`--web`, or naming it in the filter): the Kotlin/JS test compile takes the better part of an hour and only passes reliably in CI's
+# emulator instance check + jsNodeTest + server installDist (pull-request CI runs jsNodeTest only for
+# the modules with JS-only tests). It is OPT-IN (`--web`, or naming it in the filter): the Kotlin/JS test compile takes the better part of an hour and only passes reliably in CI's
 # prepared environment, so a default run leaves it out. It SKIPs (exit 3) when emsdk/node/yarn
 # are unavailable. `--web-image` (opt-in too) also builds and smokes the Docker image (skipped
 # without a running daemon).
@@ -46,7 +46,7 @@
 #   scripts/ci/verify.sh --device-audio <corpus-dir>    # also run the on-device audio benchmark over that corpus
 #   scripts/ci/verify.sh --device-ui <corpus-dir>       # also run the on-device UI-scroll benchmark
 #   scripts/ci/verify.sh --device-startup <corpus-dir>  # also run the on-device startup benchmark
-#   scripts/ci/verify.sh --web           # also run the web suite (WASM bundle + jsNodeTest; slow)
+#   scripts/ci/verify.sh --web           # also run the web suite (WASM bundle + instance check + jsNodeTest; slow)
 #   scripts/ci/verify.sh --web-image     # also build + smoke the Docker image (needs a daemon)
 #   scripts/ci/verify.sh --rerun         # force every task to re-run (Gradle --rerun-tasks; ignores cache/up-to-date)
 #   scripts/ci/verify.sh --list          # list task names

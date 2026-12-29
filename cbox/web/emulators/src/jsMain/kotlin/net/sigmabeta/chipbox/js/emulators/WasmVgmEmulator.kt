@@ -31,7 +31,14 @@ class WasmVgmEmulator(
 
     private var core: VgmWasmCore? = null
     private var lastErrorMessage: String? = null
-    private var loadedSampleRate: Int = 44100
+    private var loadedSampleRate: Int = DEFAULT_SAMPLE_RATE
+
+    /**
+     * 2: each chip has its own random numbers, so a song that uses them (NES noise, OPL drums, SCSP
+     * noise) renders the same PCM every time. Keep in step with `VgmEmulator`, which runs the same
+     * `Vgm.cpp`.
+     */
+    override val renderVersion: Int = 2
 
     override val supportedFileExtensions: List<String> = listOf(
         "vgm", // Video Game Music — uncompressed
@@ -52,6 +59,8 @@ class WasmVgmEmulator(
     }
 
     override fun loadNativeLib() {
+        // A second core would orphan the first one's instance and staging buffer.
+        if (core != null) return
         val module = checkNotNull(loadedModule) {
             "WasmVgmEmulator.loadNativeLib() called before ensureNativeLibReady() — the " +
                 "PcmTrackSource factory should have awaited it before reaching here."
@@ -61,6 +70,7 @@ class WasmVgmEmulator(
 
     override fun loadTrackInternal(path: String) {
         val core = checkNotNull(core) { "WasmVgmEmulator not initialized — loadNativeLib first." }
+        teardownInternal()
         val bytes = try {
             fileSystem.read(path.toPath()) { readByteArray() }
         } catch (t: Throwable) {
@@ -69,7 +79,6 @@ class WasmVgmEmulator(
         }
         try {
             loadedSampleRate = core.loadTrack(bytes)
-            lastErrorMessage = null
         } catch (t: Throwable) {
             lastErrorMessage = t.message ?: t::class.simpleName
         }
@@ -88,6 +97,8 @@ class WasmVgmEmulator(
 
     override fun teardownInternal() {
         core?.teardown()
+        lastErrorMessage = null
+        loadedSampleRate = DEFAULT_SAMPLE_RATE
     }
 
     override fun getLastError(): String? = lastErrorMessage
@@ -95,6 +106,8 @@ class WasmVgmEmulator(
     override fun getSampleRateInternal(): Int = loadedSampleRate
 
     companion object {
+        private const val DEFAULT_SAMPLE_RATE = 44_100
+
         @Suppress("ObjectPropertyName")
         private var loadedModule: ChipboxVgmModule? = null
 

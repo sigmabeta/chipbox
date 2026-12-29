@@ -32,6 +32,12 @@ class WasmUsfEmulator(
     private var core: UsfWasmCore? = null
     private var lastErrorMessage: String? = null
 
+    /**
+     * Only to stay in step with `UsfEmulator`: WASM always rounds to nearest, so version 2 changed
+     * nothing here.
+     */
+    override val renderVersion: Int = 2
+
     override val supportedFileExtensions: List<String> = listOf(
         "usf", // Ultra Sound Format (Nintendo 64)
         "miniusf", // USF that depends on a `_lib.usf` sibling
@@ -51,6 +57,8 @@ class WasmUsfEmulator(
     }
 
     override fun loadNativeLib() {
+        // A second core would orphan the first one's instance and staging buffer.
+        if (core != null) return
         val module = checkNotNull(loadedModule) {
             "WasmUsfEmulator.loadNativeLib() called before ensureNativeLibReady() — the " +
                 "PcmTrackSource factory should have awaited it before reaching here."
@@ -65,6 +73,7 @@ class WasmUsfEmulator(
             lastErrorMessage = "WasmUsfEmulator not initialized — loadNativeLib first."
             return
         }
+        teardownInternal()
         val mainPath = path.toPath()
         val stagingDir = mainPath.parent ?: run {
             lastErrorMessage = "Staged path has no parent dir: $path"
@@ -78,7 +87,6 @@ class WasmUsfEmulator(
         }
         try {
             core.loadTrack(path)
-            lastErrorMessage = null
         } catch (t: Throwable) {
             lastErrorMessage = t.message ?: t::class.simpleName
         }
@@ -97,11 +105,13 @@ class WasmUsfEmulator(
 
     override fun teardownInternal() {
         core?.teardown()
+        lastErrorMessage = null
     }
 
     override fun getLastError(): String? = lastErrorMessage
 
-    override fun getSampleRateInternal(): Int = core?.sampleRate() ?: 44100
+    override fun getSampleRateInternal(): Int =
+        core?.sampleRate() ?: UsfWasmCore.DEFAULT_SAMPLE_RATE
 
     companion object {
         @Suppress("ObjectPropertyName")

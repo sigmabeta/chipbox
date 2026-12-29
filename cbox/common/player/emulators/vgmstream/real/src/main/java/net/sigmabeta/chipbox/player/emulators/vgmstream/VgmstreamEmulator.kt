@@ -1,6 +1,6 @@
 package net.sigmabeta.chipbox.player.emulators.vgmstream
 
-import net.sigmabeta.chipbox.player.emulators.Emulator
+import net.sigmabeta.chipbox.player.emulators.NativeEmulator
 
 /**
  * Wraps the vendored vgmstream library, which decodes hundreds of *streamed* (prerecorded) game
@@ -12,7 +12,7 @@ import net.sigmabeta.chipbox.player.emulators.Emulator
  * shared extension. Many vgmstream formats pack multiple subsongs per file; the subsong index
  * rides in as the track number (like [net.sigmabeta.chipbox.player.emulators.gme.GmeEmulator]).
  */
-object VgmstreamEmulator : Emulator() {
+class VgmstreamEmulator : NativeEmulator() {
     override fun loadNativeLib() {
         System.loadLibrary("vgmstream")
     }
@@ -30,20 +30,28 @@ object VgmstreamEmulator : Emulator() {
         this.trackNumber = number
     }
 
-    override fun loadTrackInternal(path: String) {
+    override val defaultSampleRate = DEFAULT_SAMPLE_RATE
+
+    override fun loadInstance(instance: Long, path: String) {
         hatchet.d("Starting vgmstream subsong $trackNumber from $path")
-        loadTrackInternalWithNumber(path, trackNumber)
+        loadInstanceTrack(instance, path, trackNumber)
     }
 
-    external override fun generateBufferInternal(buffer: ShortArray, framesPerBuffer: Int): Int
+    external override fun createInstance(): Long
 
-    external override fun teardownInternal()
+    external override fun destroyInstance(instance: Long)
 
-    external override fun getLastError(): String?
+    external override fun renderInstance(instance: Long, buffer: ShortArray, frames: Int): Int
 
-    external override fun getSampleRateInternal(): Int
+    external override fun instanceLastError(instance: Long): String?
 
-    private external fun loadTrackInternalWithNumber(path: String, trackNumber: Int)
+    external override fun instanceSampleRate(instance: Long): Int
+
+    private external fun loadInstanceTrack(instance: Long, path: String, trackNumber: Int)
 
     private external fun getSupportedExtensionsInternal(): Array<String>
+
+    private companion object {
+        const val DEFAULT_SAMPLE_RATE = 44_100
+    }
 }

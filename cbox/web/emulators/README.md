@@ -32,15 +32,20 @@ files here changed no import in the app.
   `WasmVgmstreamEmulator`, `WasmGbaEmulator`. Each reads its staged track from an okio
   `FileSystem` (a `FakeFileSystem` in the browser), loads its core lazily in
   `ensureNativeLibReady()` (single-flight, a failed load is not cached) and renders through its
-  `*WasmCore`. `WasmPsfEmulator` sets `renderVersion = 2` for the halted-core frame-count fix; keep
-  it in step with the JVM `PsfEmulator`, which runs the same `Psf.cpp`. `WasmVgmstreamEmulator`
-  answers `supportsExtension` from an extension source (the
-  app asks the worker), so selecting a track never loads vgmstream on the page.
+  `*WasmCore`. `WasmPsfEmulator` sets `renderVersion = 3`, `WasmVgmEmulator` and `WasmNcsfEmulator`
+  2 (random numbers belong to the instance, so a song renders the same PCM every time),
+  `WasmGbaEmulator` 2 (the driver's own output rate) and `WasmUsfEmulator` 2 (only to match the JVM,
+  whose songs now start with the FPU rounding to nearest; WASM always does that); keep each in step
+  with its JVM twin, which runs the same C++ wrapper. `WasmVgmstreamEmulator` answers
+  `supportsExtension` from an extension source (the app asks the worker), so selecting a track never
+  loads vgmstream on the page.
   `WasmCores` maps the manifest's core names (`gme`, `vgm`, `ssf`, `usf`, `psf`, `ncsf`, `2sf`,
   `vgmstream`, `gba`) to new instances, and `WasmCores.nameOf` maps an instance back to its name.
 - **Core bindings** (`wasm/`): per core, `*Wasm.kt` (the `external interface` of the module's
   exports and its `loadChipbox<Name>()`) and `*WasmCore.kt` (heap marshalling: copy the track in,
-  render PCM out). `WasmPcmOut.kt` is their shared PCM output path: every core renders into one
+  render PCM out). `WasmInstance.kt` owns a core object's handle to its own emulator inside the
+  shared module: created by every `loadTrack`, destroyed by the next one or by `teardown`.
+  `WasmPcmOut.kt` is their shared PCM output path: every core renders into one
   reusable WASM-heap staging buffer (allocated on first play, grown on demand, and released on
   every `loadTrack` and `teardown`) and copies each produced buffer straight into the caller's
   `ShortArray` with one typed-array `set`, re-deriving the heap view after every render and
@@ -104,7 +109,8 @@ files here changed no import in the app.
   covers the liveness decision; `WasmVgmstreamEmulatorTest` covers selection through an extension
   source; `WasmPcmOutTest` covers the shared PCM staging path (buffer reuse and growth, heap-view
   refresh after growth, shared-memory heap reads, partial renders, clamping, offsets, release and
-  core-error checks); `WasmCoreReleaseTest` checks every core frees its staging buffer on
+  core-error checks); `WasmInstanceTest` covers the handle's lifetime, and that two `GmeWasmCore`s on
+  one module keep to their own handles; `WasmCoreReleaseTest` checks every core frees its staging buffer on
   `loadTrack` and `teardown` over a fake module.
   `WorkerRenderParityTest` plays scripted tracks through the production
   `RealPcmTrackSourceFactory` in process and through `WorkerRenderLauncher` over an in-memory worker

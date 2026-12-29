@@ -47,6 +47,8 @@ class WasmTwosfEmulator(
     }
 
     override fun loadNativeLib() {
+        // A second core would orphan the first one's instance and staging buffer.
+        if (core != null) return
         val module = checkNotNull(loadedModule) {
             "WasmTwosfEmulator.loadNativeLib() called before ensureNativeLibReady() — the " +
                 "PcmTrackSource factory should have awaited it before reaching here."
@@ -61,6 +63,7 @@ class WasmTwosfEmulator(
             lastErrorMessage = "WasmTwosfEmulator not initialized — loadNativeLib first."
             return
         }
+        teardownInternal()
         val mainPath = path.toPath()
         val stagingDir = mainPath.parent ?: run {
             lastErrorMessage = "Staged path has no parent dir: $path"
@@ -74,7 +77,6 @@ class WasmTwosfEmulator(
         }
         try {
             core.loadTrack(path)
-            lastErrorMessage = null
         } catch (t: Throwable) {
             lastErrorMessage = t.message ?: t::class.simpleName
         }
@@ -93,11 +95,13 @@ class WasmTwosfEmulator(
 
     override fun teardownInternal() {
         core?.teardown()
+        lastErrorMessage = null
     }
 
     override fun getLastError(): String? = lastErrorMessage
 
-    override fun getSampleRateInternal(): Int = core?.sampleRate() ?: 44100
+    override fun getSampleRateInternal(): Int =
+        core?.sampleRate() ?: TwosfWasmCore.DEFAULT_SAMPLE_RATE
 
     companion object {
         @Suppress("ObjectPropertyName")

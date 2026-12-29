@@ -14,7 +14,7 @@ object NativeEmulators {
      *  know the target names. */
     val subdirs = listOf("gme", "psf", "ssf", "usf", "2sf", "vgm", "gba", "ncsf", "vgmstream")
 
-    /** Header-only JNI bridge shared by every emulator (referenced via add_subdirectory). */
+    /** Instance contract, bridges and psflib shared by the emulators (referenced via add_subdirectory). */
     const val COMMON_SUBDIR = "native-common"
 
     const val NDK_VERSION = "29.0.14206865"

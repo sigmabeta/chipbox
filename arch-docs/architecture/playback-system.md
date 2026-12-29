@@ -170,7 +170,7 @@ end itself still goes on in the next track.
 drains it exactly as the writer would, so both modes report the same errors.
 
 **Closing**: `stop` returns, and the next track loads, only once the previous source has closed,
-since the emulators are process-wide. The close is a job of its own: cancelling a wait for it
+since playback has one emulator object per core. The close is a job of its own: cancelling a wait for it
 doesn't cut it short, and whoever comes next still waits for it.
 
 ## Emulators — `cbox/common/player/emulators` + `cbox/native/*`
@@ -178,6 +178,9 @@ doesn't cut it short, and whoever comes next still waits for it.
 `Emulator` (abstract) defines `loadNativeLib`, `loadTrackInternal(path)`,
 `generateBufferInternal(buffer, frames): Int`, `teardownInternal`,
 `getSampleRateInternal`, `getLastError`, plus a `supportedFileExtensions` list.
+Each backend is a class over a handle to its own native instance, so any number can
+run at once: `NativeEmulator` owns the handle on JVM/Android, `WasmInstance` in the
+browser. Playback uses one emulator per backend, on one thread.
 The base class tracks remaining frames (track length + fade) and flips
 `trackOver`. `EmulatorProvider` holds the ordered list; `EmulatorSelector` picks
 the first backend whose extension matches. Selection probes through
@@ -186,7 +189,7 @@ extension list), so the browser's vgmstream backend can load its WASM module
 before answering — a lazy load that happens only when the ordered lookup reaches
 it, never for a shared extension an earlier backend already claimed.
 
-Nine cores, each an `object` JNI wrapper (`external` funs + `System.loadLibrary`):
+Nine cores, each a JNI wrapper (`external` funs + `System.loadLibrary`):
 GME (spc/nsf/nsfe/gbs), VGM (vgm/vgz), PSF (psf/minipsf/psf2…), USF (usf/miniusf),
 SSF/DSF, 2SF (`twosf`), NCSF, GBA/mGBA (gsf), vgmstream (many streamed formats).
 Each has a KMP `:real` wrapper (`cbox/common/player/emulators/<emu>/real`) plus an

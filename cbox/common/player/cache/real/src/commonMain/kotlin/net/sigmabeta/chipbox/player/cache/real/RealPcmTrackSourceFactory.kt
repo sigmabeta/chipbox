@@ -33,8 +33,8 @@ import okio.Path
  * hit performs no native track load, emulator reset or teardown.
  *
  * A miss's live render comes from [renderLauncher]. The default, [InProcessRenderLauncher], runs
- * the emulator in this process on [emulatorDispatcher] (Android and desktop), the one thread the
- * process-wide emulator cores are confined to; the web app supplies one that renders in its
+ * the emulator in this process on [emulatorDispatcher] (Android and desktop), the one thread
+ * the shared emulators are confined to; the web app supplies one that renders in its
  * emulator worker. The launcher readies the backend before staging and owns the staging directory
  * once the track is staged. A launcher that [LiveRenderLauncher.takesTrackInMemory] (the web
  * worker's) gets the staged files as bytes instead, and nothing is written to [stagingDir].
