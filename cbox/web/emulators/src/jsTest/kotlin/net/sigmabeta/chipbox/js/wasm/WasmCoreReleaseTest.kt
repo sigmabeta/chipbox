@@ -224,11 +224,12 @@ class WasmCoreReleaseTest {
             m._chipbox_vgmstream_destroy = { _: Int -> teardownCalls += 1 }
             m._chipbox_vgmstream_supported_extensions = { 0 }
 
-            m._chipbox_gba_load_file = { _: Int -> 0 }
-            m._chipbox_gba_play = { _: Int, frames: Int -> frames }
-            m._chipbox_gba_sample_rate = { SAMPLE_RATE }
-            m._chipbox_gba_last_error = { 0 }
-            m._chipbox_gba_teardown = { teardownCalls += 1 }
+            m._chipbox_gba_create = { 1 }
+            m._chipbox_gba_load_file = { _: Int, _: Int -> 0 }
+            m._chipbox_gba_play = { _: Int, _: Int, frames: Int -> frames }
+            m._chipbox_gba_sample_rate = { _: Int -> SAMPLE_RATE }
+            m._chipbox_gba_last_error = { _: Int -> 0 }
+            m._chipbox_gba_destroy = { _: Int -> teardownCalls += 1 }
         }
     }
 

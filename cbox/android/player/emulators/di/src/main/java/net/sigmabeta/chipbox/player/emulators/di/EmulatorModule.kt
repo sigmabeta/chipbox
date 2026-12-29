@@ -25,7 +25,7 @@ object EmulatorModule {
     fun provideEmulatorProvider(): EmulatorProvider = EmulatorProvider(
         listOf(
             TwosfEmulator,
-            GbaEmulator,
+            GbaEmulator(),
             GmeEmulator(),
             NcsfEmulator,
             PsfEmulator,

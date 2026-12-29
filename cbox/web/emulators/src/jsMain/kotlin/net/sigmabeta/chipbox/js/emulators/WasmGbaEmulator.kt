@@ -27,6 +27,7 @@ class WasmGbaEmulator(
 
     private var core: GbaWasmCore? = null
     private var lastErrorMessage: String? = null
+    private var loadedSampleRate: Int = DEFAULT_SAMPLE_RATE
 
     /**
      * 2: output is the GSF driver's own settled rate (32768 or 65536 Hz) instead of a resample to
@@ -53,6 +54,8 @@ class WasmGbaEmulator(
     }
 
     override fun loadNativeLib() {
+        // A second core would orphan the first one's instance and staging buffer.
+        if (core != null) return
         val module = checkNotNull(loadedModule) {
             "WasmGbaEmulator.loadNativeLib() called before ensureNativeLibReady() — the " +
                 "PcmTrackSource factory should have awaited it before reaching here."
@@ -67,6 +70,7 @@ class WasmGbaEmulator(
             lastErrorMessage = "WasmGbaEmulator not initialized — loadNativeLib first."
             return
         }
+        teardownInternal()
         val mainPath = path.toPath()
         val stagingDir = mainPath.parent ?: run {
             lastErrorMessage = "Staged path has no parent dir: $path"
@@ -79,8 +83,7 @@ class WasmGbaEmulator(
             return
         }
         try {
-            core.loadTrack(path)
-            lastErrorMessage = null
+            loadedSampleRate = core.loadTrack(path)
         } catch (t: Throwable) {
             lastErrorMessage = t.message ?: t::class.simpleName
         }
@@ -99,13 +102,17 @@ class WasmGbaEmulator(
 
     override fun teardownInternal() {
         core?.teardown()
+        lastErrorMessage = null
+        loadedSampleRate = DEFAULT_SAMPLE_RATE
     }
 
     override fun getLastError(): String? = lastErrorMessage
 
-    override fun getSampleRateInternal(): Int = core?.sampleRate() ?: 44100
+    override fun getSampleRateInternal(): Int = loadedSampleRate
 
     companion object {
+        private const val DEFAULT_SAMPLE_RATE = 32_768
+
         @Suppress("ObjectPropertyName")
         private var loadedModule: ChipboxGbaModule? = null
 

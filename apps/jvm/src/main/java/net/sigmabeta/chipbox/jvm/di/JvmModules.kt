@@ -300,7 +300,7 @@ object JvmEmulatorsModule {
     @Provides @SingleIn(AppScope::class)
     fun provideEmulatorProvider(): EmulatorProvider = EmulatorProvider(
         listOf<Emulator>(
-            GbaEmulator,
+            GbaEmulator(),
             GmeEmulator(),
             NcsfEmulator,
             PsfEmulator,

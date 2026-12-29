@@ -1,22 +1,16 @@
 #include "Gba.h"
-#include "GbaOutput.h"
 
 #include <algorithm>
+#include <climits>
 #include <cstdarg>
-#include <vector>
+#include <cstring>
 
+#include <chipbox_psf_io.h>
+
+#include <mgba/core/core.h>
 #include <mgba/core/log.h>
-
-static const char *last_error = nullptr;
-
-struct mCore *m_core;
-
-gsf_loader_state m_rom;
-
-static GbaOutput m_output;
-
-// One runFrame's worth of core audio, copied out of mGBA's ring buffer.
-static std::vector<int16_t> m_frame_audio;
+#include <mgba-util/audio-buffer.h>
+#include <mgba-util/vfs.h>
 
 // How much of the track loadFile() renders before it settles the output rate.
 // GSF drivers set their mixing rate during init; across 100 games the last
@@ -35,78 +29,37 @@ static const char *const kDerailError =
         "GSF file appears corrupt or unsupported: the emulated GBA CPU "
         "hit an illegal opcode and produced no audio.";
 
-// --- GBA log shim: silence trace spam, detect a derailed CPU -----------------
+// --- GBA log shim: silence mGBA, detect a derailed CPU -----------------------
 //
-// mGBA logs prolifically: per-frame "GBA DMA: Starting DMA ..." (INFO) and
-// "GBA BIOS: SWI: ..." (DEBUG) lines flood the log during normal playback. The
-// shim below drops everything below WARN so only real warnings and errors get
-// through.
+// mGBA has one logger for the whole library. Without one it prints every line to
+// stdout, and it logs prolifically: per-frame "GBA DMA: Starting DMA ..." (INFO)
+// and "GBA BIOS: SWI: ..." (DEBUG) lines. The shim below prints nothing.
 //
 // It also watches for the derail signature: a corrupt or unsupported GSF ROM
 // sends the emulated ARM core off into unmapped memory, where mGBA reads its
 // 0xE710B710 sentinel and raises an undefined-instruction exception on every
 // step -- GBAIllegal logs "Illegal opcode: %08x" (WARN) and the track renders
-// pure silence. A healthy track hits zero of these; a derail hits ~10^5/s. We
-// count them (capping the forwarded copies) so generateBuffer can fail the
-// track via last_error once a buffer is both silent and saw one.
+// pure silence. A healthy track hits zero of these; a derail hits ~10^5/s. The
+// shim counts them for the instance that is running, so generateBuffer can fail
+// the track via lastError() once a buffer is both silent and saw one.
 
-static long illegal_opcode_count = 0;
-static struct mLogger *prev_logger = nullptr;
+// The instance whose core is running on this thread, or null. mGBA logs from
+// inside runFrame, so this is the instance a line belongs to.
+static thread_local GbaInstance *running_instance = nullptr;
 
-// Forward only the first handful of illegal-opcode lines to the underlying
-// logger; the rest are pure noise (and there can be millions).
-static const long kIllegalOpcodeLogLimit = 8;
-
-static void chipbox_gba_log(struct mLogger *logger, int category,
-                            enum mLogLevel level, const char *format,
-                            va_list args) {
-    // Count every illegal opcode (before any drop) so the derail detector in
-    // generateBuffer sees the full rate.
-    const bool illegal = format && strncmp(format, "Illegal opcode", 14) == 0;
-    if (illegal) {
-        ++illegal_opcode_count;
-    }
-
-    // Drop mGBA's per-frame trace spam: only WARN and worse (lower enum value =
-    // higher severity) reach the underlying logger.
-    if (level > mLOG_WARN) {
-        return;
-    }
-
-    // Cap the illegal-opcode warnings too -- on a derail there can be millions.
-    if (illegal && illegal_opcode_count > kIllegalOpcodeLogLimit) {
-        return;
-    }
-
-    if (prev_logger && prev_logger->log && prev_logger != logger) {
-        prev_logger->log(prev_logger, category, level, format, args);
+static void chipbox_gba_log(struct mLogger *, int, enum mLogLevel, const char *format, va_list) {
+    if (running_instance && format && strncmp(format, "Illegal opcode", 14) == 0) {
+        running_instance->countIllegalOpcode();
     }
 }
 
-static struct mLogger chipbox_gba_logger = { chipbox_gba_log, nullptr };
-
-// Install our counting log shim once, chaining to whatever logger was already
-// active (and reusing its filter, so log volume is unchanged) -- existing
-// routing such as Android logcat is preserved across tracks.
+// Installs the shim on the first load. Other instances read the logger while
+// they render, so it is never set again.
 static void install_log_shim() {
-    if (mLogGetContext() != &chipbox_gba_logger) {
-        prev_logger = mLogGetContext();
-        chipbox_gba_logger.filter = prev_logger ? prev_logger->filter : nullptr;
-        mLogSetDefaultLogger(&chipbox_gba_logger);
+    static struct mLogger logger = { chipbox_gba_log, nullptr };
+    if (mLogGetContext() != &logger) {
+        mLogSetDefaultLogger(&logger);
     }
-}
-
-// Runs one GBA frame and moves the audio it made into m_frame_audio. Returns
-// the frame count; *rate is the rate the core mixed at.
-static size_t run_core_frame(int32_t *rate) {
-    m_core->runFrame(m_core);
-    // Read the rate after the frame: the driver can reprogram SOUNDBIAS at
-    // any time, and this is the rate the frame's tail was mixed at.
-    *rate = (int32_t) m_core->audioSampleRate(m_core);
-    struct mAudioBuffer *src = m_core->getAudioBuffer(m_core);
-    const size_t frames = mAudioBufferAvailable(src);
-    m_frame_audio.resize(frames * GbaOutput::kChannels);
-    return mAudioBufferRead(src, m_frame_audio.data(), frames);
 }
 
 // True if every sample in the just-rendered buffer is zero. Paired with the
@@ -121,65 +74,87 @@ static bool is_silent(const int16_t *interleaved, int32_t frames) {
     return true;
 }
 
-void loadFile(const char *filename_c_str) {
-    teardown();
+static int gsf_loader(void *, const uint8_t *, size_t, const uint8_t *, size_t);
 
-    // Clear any error carried over from a previous track and arm the
-    // illegal-opcode-storm watch for this one.
-    last_error = nullptr;
-    illegal_opcode_count = 0;
+GbaInstance::~GbaInstance() {
+    unload();
+}
+
+void GbaInstance::unload() {
+    output_.stop();
+    if (core_) {
+        mCoreConfigDeinit(&core_->config);
+        core_->deinit(core_);
+        core_ = nullptr;
+    }
+    rom_.clear();
+}
+
+void GbaInstance::loadFile(const char *path) {
+    ChipboxLoadLock lock(chipboxLoadMutex());
+    unload();
+    illegal_opcode_count_ = 0;
     install_log_shim();
 
-    if (!m_rom.data) {
-        int ret = psf_load(
-                filename_c_str,
-                &psf_file_system,
-                0x22,
-                gsf_loader,
-                &m_rom,
-                0,
-                0,
-                0,
-                0,
-                0
-        );
+    last_error_ = open(path);
+    if (last_error_) {
+        unload();
+    }
+}
 
-        if (ret < 0) {
-            last_error = "Invalid GSF";
-            return;
-        }
+// Runs one GBA frame and moves the audio it made into frame_audio_. Returns
+// the frame count; *rate is the rate the core mixed at.
+size_t GbaInstance::runCoreFrame(int32_t *rate) {
+    running_instance = this;
+    core_->runFrame(core_);
+    running_instance = nullptr;
+    // Read the rate after the frame: the driver can reprogram SOUNDBIAS at
+    // any time, and this is the rate the frame's tail was mixed at.
+    *rate = (int32_t) core_->audioSampleRate(core_);
+    struct mAudioBuffer *src = core_->getAudioBuffer(core_);
+    const size_t frames = mAudioBufferAvailable(src);
+    frame_audio_.resize(frames * GbaOutput::kChannels);
+    return mAudioBufferRead(src, frame_audio_.data(), frames);
+}
 
-        if (m_rom.data_size > UINT_MAX) {
-            last_error = "Invalid GSF";
-            return;
-        }
+const char *GbaInstance::open(const char *path) {
+    int ret = psf_load(
+            path,
+            &psf_file_system,
+            0x22,
+            gsf_loader,
+            &rom_,
+            0,
+            0,
+            0,
+            0,
+            0
+    );
+    if (ret < 0 || rom_.data_size > UINT_MAX) {
+        return "Invalid GSF";
     }
 
-    struct VFile *rom = VFileFromConstMemory(m_rom.data, m_rom.data_size);
+    struct VFile *rom = VFileFromConstMemory(rom_.data, rom_.data_size);
     if (!rom) {
-        last_error = "Bad allocation.";
-        return;
+        return "Bad allocation.";
     }
 
     struct mCore *core = mCoreFindVF(rom);
     if (!core) {
         rom->close(rom);
-        last_error = "Invalid GSF";
-        return;
+        return "Invalid GSF";
     }
 
-    core->init(core);
+    if (!core->init(core)) {
+        free(core);
+        rom->close(rom);
+        return "Bad allocation.";
+    }
     mCoreInitConfig(core, NULL);
-
-    struct mCoreOptions opts = {};
-    opts.useBios = false;
-    opts.skipBios = true;
-    opts.volume = 0x100;
+    core_ = core;
 
     core->loadROM(core, rom);
     core->reset(core);
-
-    m_core = core;
 
     // Pre-roll: render the driver's init so the output rate is the one it
     // settles on. The audio is kept and becomes the start of the track.
@@ -192,7 +167,7 @@ void loadFile(const char *filename_c_str) {
     std::vector<Chunk> chunks;
     for (int i = 0; i < kPrerollFrames; ++i) {
         int32_t rate;
-        const size_t frames = run_core_frame(&rate);
+        const size_t frames = runCoreFrame(&rate);
         if (frames == 0) {
             continue;
         }
@@ -201,35 +176,42 @@ void loadFile(const char *filename_c_str) {
         } else {
             chunks.push_back({rate, preroll.size() / GbaOutput::kChannels, frames});
         }
-        preroll.insert(preroll.end(), m_frame_audio.begin(), m_frame_audio.end());
+        preroll.insert(preroll.end(), frame_audio_.begin(), frame_audio_.end());
     }
 
     // A derailed ROM shows up here first: illegal opcodes and nothing but
     // silence for the whole pre-roll. See generateBuffer for the reasoning.
-    if (illegal_opcode_count > 0 &&
+    if (illegal_opcode_count_ > 0 &&
         is_silent(preroll.data(), (int32_t) (preroll.size() / GbaOutput::kChannels))) {
-        last_error = kDerailError;
-        return;
+        return kDerailError;
     }
 
     const int32_t settled = chunks.empty() ? kDefaultRate : chunks.back().rate;
-    m_output.start(std::min(settled, kMaxOutputRate));
+    output_.start(std::min(settled, kMaxOutputRate));
     for (const Chunk &chunk : chunks) {
-        m_output.feed(preroll.data() + chunk.offset * GbaOutput::kChannels,
-                      chunk.frames, chunk.rate);
+        output_.feed(preroll.data() + chunk.offset * GbaOutput::kChannels,
+                     chunk.frames, chunk.rate);
     }
+    return nullptr;
 }
 
-int32_t generateBuffer(int16_t *target_array, int32_t buffer_size_frames) {
-    const long illegal_before = illegal_opcode_count;
-
-    while ((int32_t) m_output.queued() < buffer_size_frames) {
-        int32_t rate;
-        const size_t frames = run_core_frame(&rate);
-        m_output.feed(m_frame_audio.data(), frames, rate);
+int32_t GbaInstance::generateBuffer(int16_t *target, int32_t wanted) {
+    if (!core_) {
+        if (!last_error_) {
+            last_error_ = "No track loaded";
+        }
+        return 0;
     }
 
-    int32_t frames = (int32_t) m_output.read(target_array, buffer_size_frames);
+    const long illegal_before = illegal_opcode_count_;
+
+    while ((int32_t) output_.queued() < wanted) {
+        int32_t rate;
+        const size_t frames = runCoreFrame(&rate);
+        output_.feed(frame_audio_.data(), frames, rate);
+    }
+
+    int32_t frames = (int32_t) output_.read(target, wanted);
 
     // An illegal opcode means the CPU executed something that isn't an
     // instruction -- in practice a corrupt or unsupported ROM that has run off
@@ -239,39 +221,23 @@ int32_t generateBuffer(int16_t *target_array, int32_t buffer_size_frames) {
     // won't kill a track that's actually playing. A derailed ROM hits illegal
     // opcodes AND emits silence every buffer, so this catches it on the first
     // one. Returning 0 frames matches the PSF wrapper's on-error convention.
-    if (!last_error && illegal_opcode_count > illegal_before &&
-        is_silent(target_array, frames)) {
-        last_error = kDerailError;
+    if (!last_error_ && illegal_opcode_count_ > illegal_before &&
+        is_silent(target, frames)) {
+        last_error_ = kDerailError;
         return 0;
     }
 
     return frames;
 }
 
-void teardown() {
-    illegal_opcode_count = 0;
-
-    m_output.stop();
-
-    if (m_core) {
-        m_core->deinit(m_core);
-        m_core = NULL;
-    }
-
-    // gsf_loader allocates with malloc/realloc, so it must be freed, not deleted.
-    free(m_rom.data);
-    m_rom.data = nullptr;
-    m_rom.data_size = 0;
+const char *GbaInstance::lastError() const {
+    return last_error_;
 }
 
-const char *get_last_error() {
-    return last_error;
-}
-
-int32_t get_sample_rate() {
+int32_t GbaInstance::sampleRate() const {
     // Fixed by loadFile()'s pre-roll for the whole track, so it's safe to read
     // before any frames are generated.
-    return m_output.outputRate() != 0 ? m_output.outputRate() : kDefaultRate;
+    return output_.outputRate() != 0 ? output_.outputRate() : kDefaultRate;
 }
 
 inline unsigned get_le32(void const *p) {
@@ -281,7 +247,7 @@ inline unsigned get_le32(void const *p) {
            (unsigned) ((unsigned char const *) p)[0];
 }
 
-int gsf_loader(void *context, const uint8_t *exe, size_t exe_size,
+static int gsf_loader(void *context, const uint8_t *exe, size_t exe_size,
                const uint8_t *reserved, size_t reserved_size) {
     if (exe_size < 12) return -1;
 
@@ -346,4 +312,3 @@ int gsf_loader(void *context, const uint8_t *exe, size_t exe_size,
     }
     return 0;
 }
-
