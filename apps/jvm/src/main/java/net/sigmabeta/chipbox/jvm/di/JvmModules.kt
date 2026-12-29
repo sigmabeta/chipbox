@@ -305,7 +305,7 @@ object JvmEmulatorsModule {
             NcsfEmulator(),
             PsfEmulator,
             SsfEmulator(),
-            TwosfEmulator,
+            TwosfEmulator(),
             UsfEmulator(),
             VgmEmulator,
             // Last: broad catch-all, so dedicated chiptune emulators win shared extensions.

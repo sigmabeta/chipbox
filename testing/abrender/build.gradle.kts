@@ -106,5 +106,6 @@ dependencies {
     testImplementation(projects.cbox.common.player.emulators.ncsf.real)
     testImplementation(projects.cbox.common.player.emulators.ssf.real)
     testImplementation(projects.cbox.common.player.emulators.usf.real)
+    testImplementation(projects.cbox.common.player.emulators.twosf.real)
     testImplementation(projects.cbox.common.player.emulators.psf.real)
 }

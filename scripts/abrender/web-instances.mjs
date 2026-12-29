@@ -17,7 +17,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { dsf, ncsf, ssf, usf } from './psf-songs.mjs';
+import { dsf, ncsf, ssf, twosf, usf } from './psf-songs.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const BUFFER_SIZES = [4096, 1021, 2055, 333, 3001];
@@ -30,6 +30,7 @@ const CORES = {
   ncsf: psfCore('ncsf', { sampled: ncsf(true, 6), chip: ncsf(false, 5) }),
   ssf: psfCore('ssf', { ssf: ssf(3), dsf: dsf(11) }),
   usf: psfCore('usf', { dark: usf(3), bright: usf(7) }),
+  twosf: psfCore('twosf', { slow: twosf(3), fast: twosf(11) }),
 };
 
 const options = parseOptions(process.argv.slice(2));

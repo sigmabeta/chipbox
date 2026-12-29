@@ -10,6 +10,7 @@
 #include "desmume/cp15.h"
 
 #include "desmume/state.h"
+#include "vio2sf.h"
 
 #include <chipbox_psf_io.h>
 
@@ -27,8 +28,11 @@ struct twosf_loader_state
 	int arm7_clockdown_level;
 };
 
-NDS_state * core;
-struct twosf_loader_state state;
+struct xsf_state
+{
+	NDS_state * core;
+	struct twosf_loader_state loader;
+};
 
 /* A loader failure after ownership moved into the loader state must not leave a
  * dangling pointer/size: the caller's error path frees whatever is still there,
@@ -47,36 +51,36 @@ static void twosf_clear_loader_slot(struct twosf_loader_state *loader, int issav
 	}
 }
 
-/* Frees the process-global core exactly once, unmapping the ROM from the MMU
- * (via state_deinit) before the loader state releases the ROM buffer. */
-static void twosf_release_core(void)
+/* Frees the core exactly once, unmapping the ROM from the MMU (via
+ * state_deinit) before the loader state releases the ROM buffer. */
+static void twosf_release_core(xsf_state *xsf)
 {
-	if (core)
+	if (xsf->core)
 	{
-		state_deinit(core);
-		free(core);
-		core = 0;
+		state_deinit(xsf->core);
+		free(xsf->core);
+		xsf->core = 0;
 	}
 }
 
 /* Frees every buffer owned by the loader state. The ROM is mapped into the
  * core for the whole track, so this must only run after the core is gone (or
  * after a failed load that never mapped it). */
-static void twosf_release_loader_state(void)
+static void twosf_release_loader_state(struct twosf_loader_state *state)
 {
-	if (state.rom)
+	if (state->rom)
 	{
-		free(state.rom);
-		state.rom = 0;
+		free(state->rom);
+		state->rom = 0;
 	}
-	state.rom_size = 0;
+	state->rom_size = 0;
 
-	if (state.state)
+	if (state->state)
 	{
-		free(state.state);
-		state.state = 0;
+		free(state->state);
+		state->state = 0;
 	}
-	state.state_size = 0;
+	state->state_size = 0;
 }
 
 static int load_twosf_map(struct twosf_loader_state *state, int issave, const unsigned char *udata, unsigned usize)
@@ -288,94 +292,102 @@ static int twosf_info(void * context, const char * name, const char * value)
 	return 0;
 }
 
-int xsf_start(char *filename)
+xsf_state *xsf_create(void)
 {
-	/* Defensive: a load that failed leaves Kotlin's hasLoadedTrack false, so the
-	 * next loadTrack does not call teardown first. A bare second xsf_start (WASM
-	 * callers, a wrapper bug) must not overwrite the previous core/buffers. */
-	twosf_release_core();
-	twosf_release_loader_state();
+	return (xsf_state *) calloc(1, sizeof(xsf_state));
+}
 
-	core = ( NDS_state * ) calloc(1, sizeof(NDS_state));
-	if (!core)
+int xsf_start(xsf_state *xsf, const char *filename)
+{
+	/* A second start must not overwrite the previous core/buffers. */
+	twosf_release_core(xsf);
+	twosf_release_loader_state(&xsf->loader);
+
+	xsf->core = ( NDS_state * ) calloc(1, sizeof(NDS_state));
+	if (!xsf->core)
 		return -2;
 
-	memset( &state, 0, sizeof(state) );
-	state.initial_frames = -1;
+	memset( &xsf->loader, 0, sizeof(xsf->loader) );
+	xsf->loader.initial_frames = -1;
 
 	int result = psf_load(
 			filename,
 			&psf_file_system,
 			0x24,
 			twosf_loader,
-			&state,
+			&xsf->loader,
 			twosf_info,
-			&state,
+			&xsf->loader,
 			1,
 			0,
 			0
 	);
 
 	if (result <= 0) {
-		twosf_release_loader_state();
-		twosf_release_core();
+		twosf_release_loader_state(&xsf->loader);
+		twosf_release_core(xsf);
 
 		return -1;
 	}
 
-	if (state_init(core)) {
-		state_deinit(core);
-		free(core);
-		core = 0;
-		twosf_release_loader_state();
+	if (state_init(xsf->core)) {
+		state_deinit(xsf->core);
+		free(xsf->core);
+		xsf->core = 0;
+		twosf_release_loader_state(&xsf->loader);
 
 		return -2;
 	}
 
-	core->dwInterpolation = 0;
-	core->dwChannelMute = 0;
+	xsf->core->dwInterpolation = 0;
+	xsf->core->dwChannelMute = 0;
 
-	if (!state.arm7_clockdown_level) {
-		state.arm7_clockdown_level = state.clockdown;
+	if (!xsf->loader.arm7_clockdown_level) {
+		xsf->loader.arm7_clockdown_level = xsf->loader.clockdown;
 	}
 
-	if (!state.arm9_clockdown_level) {
-		state.arm9_clockdown_level = state.clockdown;
+	if (!xsf->loader.arm9_clockdown_level) {
+		xsf->loader.arm9_clockdown_level = xsf->loader.clockdown;
 	}
 
-	core->initial_frames = state.initial_frames;
-	core->sync_type = state.sync_type;
-	core->arm7_clockdown_level = state.arm7_clockdown_level;
-	core->arm9_clockdown_level = state.arm9_clockdown_level;
+	xsf->core->initial_frames = xsf->loader.initial_frames;
+	xsf->core->sync_type = xsf->loader.sync_type;
+	xsf->core->arm7_clockdown_level = xsf->loader.arm7_clockdown_level;
+	xsf->core->arm9_clockdown_level = xsf->loader.arm9_clockdown_level;
 
-	if (state.rom) {
-		state_setrom(core, state.rom, (u32) state.rom_size);
+	if (xsf->loader.rom) {
+		state_setrom(xsf->core, xsf->loader.rom, (u32) xsf->loader.rom_size);
 	}
 
-	state_loadstate(core, state.state, (u32) state.state_size );
+	state_loadstate(xsf->core, xsf->loader.state, (u32) xsf->loader.state_size );
 
 	/* The core copies what it needs out of the SAVE image during the restore,
 	 * so the buffer is not needed for the life of the track. */
-	if (state.state) {
-		free(state.state);
-		state.state = NULL;
-		state.state_size = 0;
+	if (xsf->loader.state) {
+		free(xsf->loader.state);
+		xsf->loader.state = NULL;
+		xsf->loader.state_size = 0;
 	}
 
 	return 0;
 }
 
-int xsf_gen(void *pbuffer, unsigned samples)
+int xsf_gen(xsf_state *xsf, void *pbuffer, unsigned samples)
 {
-	if (!core)
+	if (!xsf->core)
 		return 0;
 
-	state_render(core, (s16*)pbuffer, samples);
+	state_render(xsf->core, (s16*)pbuffer, samples);
 
 	return samples;
 }
 
-void xsf_term(void) {
-	twosf_release_core();
-	twosf_release_loader_state();
+void xsf_destroy(xsf_state *xsf)
+{
+	if (!xsf)
+		return;
+
+	twosf_release_core(xsf);
+	twosf_release_loader_state(&xsf->loader);
+	free(xsf);
 }

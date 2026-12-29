@@ -85,14 +85,7 @@ struct channel_struct
 	void init_resampler()
 	{
 		if (!resampler)
-		{
-			if (!resampler_initialized)
-			{
-				resampler_init();
-				resampler_initialized = true;
-			}
 			resampler = resampler_create();
-		}
 	}
 	u32 num;
 	u8 vol;
@@ -285,17 +278,14 @@ extern "C" void SPU_Reset(NDS_state *state)
 
 
 
-extern "C" int SPU_Init(NDS_state *state, int coreid, int buffersize)
+// The tables every core reads while it renders. The first SPU_Init builds them, and nothing may write
+// them after that: another core may be playing. Callers serialize SPU_Init.
+static void SPU_InitTables()
 {
+	static bool initialized = false;
+	if (initialized) return;
+
 	int i, j;
-
-	//__asm int 3;
-
-	//for(int i=0;i<256;i++)
-	//	cos_lut[i] = cos(i/256.0*M_PI);
-
-	state->SPU_core = new SPU_struct(state, 44100); //pick a really big number just to make sure the plugin doesnt request more
-	SPU_Reset(state);
 
 	for(i = 0; i < 16; i++)
 	{
@@ -313,6 +303,22 @@ extern "C" int SPU_Init(NDS_state *state, int coreid, int buffersize)
 			precalcindextbl[j][i] = MinMax((j + indextbl[i]), 0, 88);
 		}
 	}
+
+	resampler_init();
+	initialized = true;
+}
+
+extern "C" int SPU_Init(NDS_state *state, int coreid, int buffersize)
+{
+	//__asm int 3;
+
+	//for(int i=0;i<256;i++)
+	//	cos_lut[i] = cos(i/256.0*M_PI);
+
+	state->SPU_core = new SPU_struct(state, 44100); //pick a really big number just to make sure the plugin doesnt request more
+	SPU_Reset(state);
+
+	SPU_InitTables();
 
 	//return SPU_ChangeSoundCore(coreid, buffersize);
 	return 0;

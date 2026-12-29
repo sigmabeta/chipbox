@@ -37,7 +37,7 @@ class EmulatorFactory(val core: String, val create: () -> Emulator)
  * plays a format.
  */
 fun hostEmulatorFactories(): List<EmulatorFactory> = listOf(
-    EmulatorFactory("2sf") { TwosfEmulator },
+    EmulatorFactory("2sf") { TwosfEmulator() },
     EmulatorFactory("gba") { GbaEmulator },
     EmulatorFactory("gme") { GmeEmulator() },
     EmulatorFactory("ncsf") { NcsfEmulator() },

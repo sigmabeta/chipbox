@@ -1,22 +1,30 @@
 #ifndef CHIPBOX_TWOSF_H
 #define CHIPBOX_TWOSF_H
 
-#include <array>
-#include <stdio.h>
-#include <string.h>
+#include <chipbox_emulator.h>
 
-#include <chipbox_psf_io.h>
+#include <cstdint>
+#include <memory>
 
-#include "Core//vio2sf/vio2sf.h"
+#include "Core/vio2sf/vio2sf.h"
 
-void loadFile(const char *);
+// One emulated Nintendo DS, the song it plays and its latest error.
+class CHIPBOX_HIDDEN TwosfInstance final : public ChipboxEmulator {
+public:
+    // Loads a file and its `_lib` chain. A failure is in lastError().
+    void loadFile(const char *path);
 
-int32_t generateBuffer(int16_t *, int32_t);
+    int32_t generateBuffer(int16_t *target, int32_t frames) override;
+    const char *lastError() const override;
+    int32_t sampleRate() const override;
 
-void teardown();
+private:
+    struct Destroy {
+        void operator()(xsf_state *xsf) const { xsf_destroy(xsf); }
+    };
 
-const char *get_last_error();
-
-int32_t get_sample_rate();
+    std::unique_ptr<xsf_state, Destroy> xsf_; // Null unless the latest load succeeded.
+    const char *last_error_ = nullptr;
+};
 
 #endif //CHIPBOX_TWOSF_H

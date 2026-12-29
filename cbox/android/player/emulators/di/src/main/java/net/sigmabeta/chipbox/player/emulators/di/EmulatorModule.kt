@@ -24,7 +24,7 @@ object EmulatorModule {
     @SingleIn(AppScope::class)
     fun provideEmulatorProvider(): EmulatorProvider = EmulatorProvider(
         listOf(
-            TwosfEmulator,
+            TwosfEmulator(),
             GbaEmulator,
             GmeEmulator(),
             NcsfEmulator(),
