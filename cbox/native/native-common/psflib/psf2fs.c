@@ -207,8 +207,10 @@ static struct DIR_ENTRY *makearchivedir(
       // if this new entry describes a real source file:
     } else {
       int i;
-      int blocks = (u + (b - 1)) / b;
-      int dataofs = o + 4 * blocks;
+      int blocks = u / b + (u % b != 0);
+      int dataofs;
+      if (blocks > (source->reserved_size - o) / 4) { goto corrupt; }
+      dataofs = o + 4 * blocks;
       if (dataofs >= source->reserved_size) { goto corrupt; }
       // record the info
       dir->length = u;
@@ -391,6 +393,7 @@ virtual_read(struct PSF2FS *fs, struct DIR_ENTRY *entry, int offset, char *buffe
     int block_zsize = entry->offset_table[blocknum + 1] - block_zofs;
     int block_usize;
     if (block_zofs <= 0 || block_zofs >= entry->source->reserved_size) goto bounds;
+    if (block_zsize < 0) goto bounds;
     if ((block_zofs + block_zsize) > entry->source->reserved_size) goto bounds;
 
     // get the actual uncompressed size of this block
