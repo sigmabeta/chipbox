@@ -130,9 +130,9 @@ internal object SyntheticPsfSongs {
     /**
      * A 2SF: a cartridge whose ARM7 loops an ADPCM sample, unless [sampled] is false, and the sound chip's
      * own square wave, and keeps raising their pitch by [step]. Only the square wave uses the resampler's
-     * tables.
+     * tables. [reserved] is the file's reserved area, where a song can bring a saved state.
      */
-    fun twosf(step: Int, sampled: Boolean = true): ByteArray {
+    fun twosf(step: Int, sampled: Boolean = true, reserved: ByteArray = ByteArray(0)): ByteArray {
         val rom = littleEndian(TWOSF_ROM_SIZE)
         // Where each CPU's program is in the cartridge, its start address, its load address and size.
         rom.putInts(0x20, 0x200, 0x02000000, 0x02000000, 0x10)
@@ -165,7 +165,8 @@ internal object SyntheticPsfSongs {
         rom.putInts(0x240 + 0x50, 0x807F, TWOSF_ARM7 + 0x80, 0x0001F000, 15, adpcm, 0xE3400040)
         rom.putInts(0x240 + 0x80, 40 shl 16) // ADPCM: start at 0 with step index 40
         repeat(60) { i -> rom.put(0x240 + 0x84 + i, (if (i % 8 < 4) 0x35 else 0xBD).toByte()) }
-        return psfFile(0x24, program = littleEndian(8).putInt(0).putInt(TWOSF_ROM_SIZE).array() + rom.array())
+        val header = littleEndian(8).putInt(0).putInt(TWOSF_ROM_SIZE).array()
+        return psfFile(0x24, reserved, program = header + rom.array())
     }
 
     /**
