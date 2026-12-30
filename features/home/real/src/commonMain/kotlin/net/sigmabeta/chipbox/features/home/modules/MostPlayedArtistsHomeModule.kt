@@ -10,9 +10,9 @@ import kotlinx.coroutines.flow.map
 import net.sigmabeta.chipbox.features.home.HomeAction
 import net.sigmabeta.sage.home.HomeModule
 import net.sigmabeta.sage.home.HomeModuleSection
+import net.sigmabeta.sage.home.asSectionStates
 import net.sigmabeta.chipbox.history.PlaybackHistoryRepository
 import net.sigmabeta.chipbox.models.Artist
-import net.sigmabeta.chipbox.repository.Data
 import net.sigmabeta.chipbox.repository.Repository
 import net.sigmabeta.chipbox.scanner.Scanner
 import net.sigmabeta.chipbox.strings.api.ChipboxStringId
@@ -51,21 +51,13 @@ class MostPlayedArtistsHomeModule(
                 // Resolve only the most-played artist ids (for name + photo) rather than hydrating
                 // the entire catalog to look a handful of them up.
                 repository.getArtistsByIds(counts.map { it.id }).map { artistsData ->
-                    when (artistsData) {
-                        Data.Loading -> LCE.Loading(LOAD_OP)
-
-                        Data.Empty -> LCE.Uninitialized
-
-                        is Data.Failed -> LCE.Error(LOAD_OP, IllegalStateException(artistsData.message))
-
-                        is Data.Succeeded -> {
-                            val byId = artistsData.data.associateBy { it.id }
-                            sectionOrHidden(counts.mapNotNull { byId[it.id] })
-                        }
+                    artistsData.toHomeSectionState { artists ->
+                        val byId = artists.associateBy { it.id }
+                        sectionOrHidden(counts.mapNotNull { byId[it.id] })
                     }
                 }
             }
-        }
+        }.asSectionStates(id, loadingFirst = false)
 
     private fun sectionOrHidden(artists: List<Artist>): LCE<HomeModuleSection> {
         if (artists.size < MIN_ITEMS) return LCE.Uninitialized
@@ -88,7 +80,6 @@ class MostPlayedArtistsHomeModule(
     private companion object {
         const val ID = "most_played_artists"
         const val PRIORITY = 500
-        const val LOAD_OP = "home.most_played_artists.load"
 
         const val QUERY_LIMIT = 10
         const val MIN_ITEMS = 3

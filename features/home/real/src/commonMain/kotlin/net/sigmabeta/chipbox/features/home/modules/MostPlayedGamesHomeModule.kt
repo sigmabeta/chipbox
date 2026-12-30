@@ -10,9 +10,9 @@ import kotlinx.coroutines.flow.map
 import net.sigmabeta.chipbox.features.home.HomeAction
 import net.sigmabeta.sage.home.HomeModule
 import net.sigmabeta.sage.home.HomeModuleSection
+import net.sigmabeta.sage.home.asSectionStates
 import net.sigmabeta.chipbox.history.PlaybackHistoryRepository
 import net.sigmabeta.chipbox.models.Game
-import net.sigmabeta.chipbox.repository.Data
 import net.sigmabeta.chipbox.repository.Repository
 import net.sigmabeta.chipbox.scanner.Scanner
 import net.sigmabeta.chipbox.strings.api.ChipboxStringId
@@ -51,21 +51,13 @@ class MostPlayedGamesHomeModule(
                 // Resolve only the most-played game ids (for title + cover art) rather than
                 // hydrating the entire catalog to look a handful of them up.
                 repository.getGamesByIds(counts.map { it.id }).map { gamesData ->
-                    when (gamesData) {
-                        Data.Loading -> LCE.Loading(LOAD_OP)
-
-                        Data.Empty -> LCE.Uninitialized
-
-                        is Data.Failed -> LCE.Error(LOAD_OP, IllegalStateException(gamesData.message))
-
-                        is Data.Succeeded -> {
-                            val byId = gamesData.data.associateBy { it.id }
-                            sectionOrHidden(counts.mapNotNull { byId[it.id] })
-                        }
+                    gamesData.toHomeSectionState { games ->
+                        val byId = games.associateBy { it.id }
+                        sectionOrHidden(counts.mapNotNull { byId[it.id] })
                     }
                 }
             }
-        }
+        }.asSectionStates(id, loadingFirst = false)
 
     private fun sectionOrHidden(games: List<Game>): LCE<HomeModuleSection> {
         if (games.size < MIN_ITEMS) return LCE.Uninitialized
@@ -89,7 +81,6 @@ class MostPlayedGamesHomeModule(
     private companion object {
         const val ID = "most_played_games"
         const val PRIORITY = 400
-        const val LOAD_OP = "home.most_played_games.load"
 
         const val QUERY_LIMIT = 10
         const val MIN_ITEMS = 3

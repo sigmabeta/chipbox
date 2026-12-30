@@ -12,11 +12,11 @@ import kotlinx.coroutines.flow.map
 import net.sigmabeta.chipbox.features.home.HomeAction
 import net.sigmabeta.sage.home.HomeModule
 import net.sigmabeta.sage.home.HomeModuleSection
+import net.sigmabeta.sage.home.asSectionStates
 import net.sigmabeta.chipbox.history.PlaybackHistoryRepository
 import net.sigmabeta.chipbox.history.RecentPlay
 import net.sigmabeta.chipbox.models.Game
 import net.sigmabeta.chipbox.models.Track
-import net.sigmabeta.chipbox.repository.Data
 import net.sigmabeta.chipbox.repository.Repository
 import net.sigmabeta.chipbox.scanner.Scanner
 import net.sigmabeta.chipbox.strings.api.ChipboxStringId
@@ -34,7 +34,7 @@ import net.sigmabeta.sage.ui.StringProvider
  *
  * Hidden unless there are at least [MIN_ITEMS] distinct games AND at least one song was played
  * within the last [MAX_AGE_MS] (4 days), so the row reflects current listening and quietly retires
- * once it goes stale — matching VGLS's RecentSongsModule freshness rule.
+ * once it goes stale.
  */
 @Inject
 class RecentlyPlayedGamesHomeModule(
@@ -60,21 +60,13 @@ class RecentlyPlayedGamesHomeModule(
             } else {
                 // Resolve only the recently-played track ids rather than the whole library.
                 repository.getTracksByIds(recents.map { it.trackId }, withGame = true).map { tracksData ->
-                    when (tracksData) {
-                        Data.Loading -> LCE.Loading(LOAD_OP)
-
-                        Data.Empty -> LCE.Uninitialized
-
-                        is Data.Failed -> LCE.Error(LOAD_OP, IllegalStateException(tracksData.message))
-
-                        is Data.Succeeded -> {
-                            val trackById = tracksData.data.associateBy { it.id }
-                            sectionOrHidden(recentGames(recents, trackById), hasRecentPlay(recents))
-                        }
+                    tracksData.toHomeSectionState { tracks ->
+                        val trackById = tracks.associateBy { it.id }
+                        sectionOrHidden(recentGames(recents, trackById), hasRecentPlay(recents))
                     }
                 }
             }
-        }
+        }.asSectionStates(id, loadingFirst = false)
 
     // Collapse the recent track plays to their distinct games, preserving newest-first order (the
     // first time a game appears wins, since `recents` is already newest-first). Capped at MAX_ITEMS.
@@ -118,7 +110,6 @@ class RecentlyPlayedGamesHomeModule(
     private companion object {
         const val ID = "recently_played_games"
         const val PRIORITY = 200
-        const val LOAD_OP = "home.recently_played_games.load"
 
         // Pull a generous window of recent track plays since many can collapse into the same game.
         const val QUERY_LIMIT = 40

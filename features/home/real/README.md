@@ -56,16 +56,28 @@ This is a large module; files are grouped by role.
   `RecentlyPlayedGamesHomeModule` (200),
   `MostPlayedSongsHomeModule` (300), `MostPlayedGamesHomeModule`,
   `MostPlayedArtistsHomeModule` (500), and `RngTakeTheWheelHomeModule` (1000,
-  the random-pick tiles).
+  the random-pick tiles). Each module that shows loading or error rows builds its
+  `content()` with SAGE's `asSectionStates(id)`, which owns `home.<id>.load` and
+  turns a failure into that module's error; it stays inside `content()`, after
+  `hideSectionWhileScanning`, so a running scan still hides the row. Modules that
+  can have nothing to show (most-played, recently-played, unplayed) pass
+  `loadingFirst = false`, so they add no `Loading` of their own and stay hidden
+  until the repository itself starts loading; with empty history the history rows
+  never show placeholders, including after a scan. Game-of-the-day and
+  recently-added always start with `Loading`.
 - **DI bindings** — `di/HomeModuleBindings.kt`:
   `@ContributesTo(AppScope)` interface that `@Multibinds` the `Set<HomeModule>`
   and `@Binds @IntoSet` each concrete module into it.
 - **Tests** (`commonTest`) — `HomeViewModelTest.kt`, `HomeCapabilitiesTest.kt`
   (server-managed empty state + ignored CTAs), `HomeSectionRenderingTest.kt`
   (inline error and empty-section rendering through the shared contract),
-  `modules/GameOfTheDayHomeModuleTest.kt`, `modules/NotifHomeModuleTest.kt`,
+  `modules/GameOfTheDayHomeModuleTest.kt`,
+  `modules/MostPlayedArtistsHomeModuleTest.kt`,
+  `modules/MostPlayedGamesHomeModuleTest.kt`,
+  `modules/MostPlayedSongsHomeModuleTest.kt`, `modules/NotifHomeModuleTest.kt`,
   `modules/NowPlayingHomeModuleTest.kt`,
   `modules/RecentlyAddedGamesHomeModuleTest.kt`,
+  `modules/RecentlyPlayedGamesHomeModuleTest.kt`,
   `modules/RngTakeTheWheelHomeModuleTest.kt`,
   `modules/ScanStatusHomeModuleTest.kt`, `modules/UnplayedGamesHomeModuleTest.kt`,
   driven over the repository/history/scanner/director/notif fakes.
@@ -93,7 +105,9 @@ class FavoritesHomeModule @Inject constructor(
     override val priority = 250 // renders between recently-played (200) and most-played-songs (300)
 
     override fun state(): Flow<LCE<HomeModuleSection>> =
-        repository.getFavorites().map { /* … */ LCE.Content(HomeModuleSection(title, items)) }
+        repository.getFavorites()
+            .map { /* … */ LCE.Content(HomeModuleSection(title, items)) }
+            .asSectionStates(id)
 }
 
 // In HomeModuleBindings:

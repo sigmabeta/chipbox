@@ -11,6 +11,5 @@
     <ID>MaxLineLength:ScanStatusHomeModule.kt:ScanStatusHomeModule$ScanCardStatus.SCANNING -&gt; ScanStatusDetail.Rows(acc.changes.asReversed().map { changeRow(it) }.toImmutableList())</ID>
     <ID>MaxLineLength:ScanStatusHomeModuleTest.kt:ScanStatusHomeModuleTest$scanner.pushState(ScannerState.Complete(timeInSeconds = 60, gamesFound = 10, tracksFound = 200, tracksFailed = 4))</ID>
     <ID>MaxLineLength:UnplayedGamesHomeModuleTest.kt:UnplayedGamesHomeModuleTest$UnplayedGamesHomeModule(repoWith(flow), FakePlaybackHistoryRepository(), idleScanner(), FakeStringProvider.ids())</ID>
-    <ID>ReturnCount:GameOfTheDayHomeModule.kt:GameOfTheDayHomeModule$private suspend fun pickOfTheDay: LCE&lt;HomeModuleSection&gt;</ID>
   </CurrentIssues>
 </SmellBaseline>
