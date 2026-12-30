@@ -144,6 +144,7 @@ internal class Rig(
  * Keeps [RING_FRAMES] frames rendered ahead of a device that holds [DEVICE_FRAMES] more, as SAGE's Android
  * output does: a flush drops the first and not the second, and the frames dropped don't count as
  * played unless [countsFlushed], as on a desktop line. It renders nothing in a pause, and fills up when resumed.
+ * Once its stream has failed it stays started, but neither plays nor renders until it is stopped and started again.
  */
 internal class PipeOutput(
     override val sampleRate: Int,
@@ -157,6 +158,9 @@ internal class PipeOutput(
     var isStarted = false
         private set
     var isStuck = false
+
+    /** The stream failed, whether or not the listener was told yet. */
+    private var isDead = false
 
     override var framesPlayed = 0L
 
@@ -198,7 +202,8 @@ internal class PipeOutput(
     private val device = ArrayDeque<Int>()
 
     fun play(frames: Int) {
-        if (!isStarted || isPaused || isStuck) return
+        if (!isStarted || isPaused) return
+        if (isStuck || isDead) return
         fillDevice()
         repeat(frames) {
             heard += device.removeFirst()
@@ -207,10 +212,19 @@ internal class PipeOutput(
         framesPlayed += frames
     }
 
-    fun disconnect() = checkNotNull(listener)
-        .onError(AudioOutputError(AudioOutputError.Kind.Disconnected, "unplugged"))
+    /** The device goes away. Nobody is told before [disconnect]. */
+    fun unplug() {
+        isDead = true
+    }
 
-    fun fail() = checkNotNull(listener).onError(AudioOutputError(AudioOutputError.Kind.StreamFailed, "boom"))
+    fun disconnect() = die(AudioOutputError.Kind.Disconnected, "unplugged")
+
+    fun fail() = die(AudioOutputError.Kind.StreamFailed, "boom")
+
+    private fun die(kind: AudioOutputError.Kind, message: String) {
+        isDead = true
+        checkNotNull(listener).onError(AudioOutputError(kind, message))
+    }
 
     private fun fillDevice() {
         while (device.size < DEVICE_FRAMES) {
@@ -220,6 +234,7 @@ internal class PipeOutput(
     }
 
     private fun renderAhead() {
+        if (isDead) return
         while (ring.size + BURST <= RING_FRAMES) {
             val window = FloatArray(BURST * 2)
             val rendered = renderer.render(window, BURST)
@@ -245,6 +260,7 @@ internal class PipeOutput(
     override fun stop() {
         isStarted = false
         isPaused = false
+        isDead = false
         ring.clear()
         device.clear()
     }
@@ -252,6 +268,7 @@ internal class PipeOutput(
     override fun pause() {
         if (!isStarted || isPaused) return
         isPaused = true
+        if (isDead) return
         repeat(framesPlayedIntoPause) {
             device += ring.removeFirst()
             heard += device.removeFirst()

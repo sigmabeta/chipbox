@@ -77,6 +77,40 @@ internal class AudioOutputSpeakerPausedDisconnectTest {
     }
 
     @Test
+    fun `a disconnect after a pause and resume reopens the output at once`() = runTest {
+        val rig = Rig(this)
+        val sent = rig.playAndPause()
+        rig.speaker.play()
+        delay(TICK_MS)
+        val output = rig.outputs.single()
+        val heard = output.heard.size
+        output.disconnect()
+        delay(SETTLE_MS)
+
+        rig.assertHeardRest(sent, heard)
+        rig.speaker.release()
+    }
+
+    @Test
+    fun `a disconnect in a pause that is reported only after the resume reopens the output at once`() = runTest {
+        val rig = Rig(this)
+        val sent = rig.playAndPause()
+        val output = rig.outputs.single()
+        val heard = output.heard.size
+        output.unplug()
+        rig.speaker.play()
+        delay(TICK_MS)
+        assertFalse(output.isPaused)
+        assertEquals(heard, output.heard.size, "nothing is heard from the stream that failed")
+        output.disconnect()
+        delay(SETTLE_MS)
+
+        rig.assertHeardRest(sent, heard)
+        assertTrue(rig.events.none { it is SpeakerEvent.Error })
+        rig.speaker.release()
+    }
+
+    @Test
     fun `a pause that takes back a resume after a disconnect stays silent`() = runTest {
         val rig = Rig(this)
         val sent = rig.playAndPause() + rig.queue(buffers = 2)
