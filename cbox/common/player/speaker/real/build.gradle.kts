@@ -9,6 +9,11 @@ plugins {
 kotlin {
     android {
         namespace = "net.sigmabeta.chipbox.common.player.speaker.real"
+
+        // The instrumented test that plays through the real speaker on a phone. The gate only compiles it.
+        withDeviceTest {
+            instrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        }
     }
 
     sourceSets {
@@ -32,6 +37,15 @@ kotlin {
                 implementation(libs.sage.testing.testSupport)
                 implementation(libs.kotlinx.coroutines.core)
                 implementation(libs.kotlinx.coroutines.test)
+            }
+        }
+
+        named("androidDeviceTest") {
+            dependencies {
+                implementation(kotlin("test"))
+                implementation(projects.cbox.common.player.buffer.real)
+                implementation(libs.androidx.test.runner)
+                implementation(libs.androidx.test.ext.junit)
             }
         }
     }
