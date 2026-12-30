@@ -256,6 +256,10 @@ abstract class BaseSpeaker(
      *  it holds, or was given up on. */
     protected open fun onRanDry() = Unit
 
+    /** A buffer that comes after the end of the track of a [playOutTrack] was discarded, on the consume
+     *  coroutine: the sink has all it gets of that track. Called for each. */
+    protected open fun onDiscardedAfterLastTrack() = Unit
+
     /** Called on the speaker coroutine for each buffer pulled from the queue. Must complete
      *  synchronously — `audio.data` is recycled as soon as this returns. */
     abstract fun onAudioReceived(audio: AudioBuffer)
@@ -510,6 +514,7 @@ abstract class BaseSpeaker(
                 isFirstAfterDrain = false
                 return true
             }
+            onDiscardedAfterLastTrack()
         }
         hatchet.d("Discarding buffer (track=${next.trackId}, awaiting target $target, last to play $lastTrackId).")
         bufferManager.recycleShortArray(next.data)

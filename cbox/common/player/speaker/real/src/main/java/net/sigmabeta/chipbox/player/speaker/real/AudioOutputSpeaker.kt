@@ -50,7 +50,10 @@ fun interface AudioOutputFactory {
  * the old one has played what it holds ([mustPlayOutBefore]). In-app resampling keeps the output.
  *
  * ### Transport
- * Pause and resume map to [AudioOutput.pause] / [AudioOutput.resume], which keep the queued audio.
+ * Pause and resume map to [AudioOutput.pause] / [AudioOutput.resume], which keep the queued audio. An output
+ * plays on for a moment before a pause takes effect, and asks for that much again as soon as it is resumed. So
+ * the buffers that wait for a resume are queued first, and the output is resumed ([resumeIfDue]) once a write has
+ * to wait for room, or there is no buffer to add.
  * A seek ([flushSink]) empties the ring, flushes the output and resets the resampler. [teardown]
  * stops the output and drops what is queued, as the old sinks did.
  *
@@ -131,6 +134,9 @@ open class AudioOutputSpeaker(
 
     // Consume coroutine only from here down.
     private var outputStarted = false
+
+    // Playback goes on, but the output wasn't told yet. A pause before it is takes this back.
+    private var isResumeDue = false
 
     // Native rate of the audio flowing in (the cache/emulator rate). Drives when to rebuild.
     private var currentInputRate: Int = 0
@@ -249,7 +255,8 @@ open class AudioOutputSpeaker(
 
     /**
      * Queue [frames] interleaved frames of [samples], waiting for room as the output drains. Starts
-     * the output once the first frames are queued.
+     * the output once the first frames are queued, and resumes a paused one before the first wait, since
+     * only the output makes room.
      */
     private fun write(activeOutput: AudioOutput, samples: ShortArray, frames: Int) {
         var written = 0
@@ -270,7 +277,10 @@ open class AudioOutputSpeaker(
             keepWriting = startIfNeeded(activeOutput) &&
                 written < frames &&
                 canKeepWaiting(activeOutput, frames - written, lastProgressNanos + timeoutNanos)
-            if (keepWriting) ring.awaitSpace(WAIT_SLICE_NANOS)
+            if (keepWriting) {
+                resumeIfDue()
+                ring.awaitSpace(WAIT_SLICE_NANOS)
+            }
         }
     }
 
@@ -366,6 +376,7 @@ open class AudioOutputSpeaker(
     override fun hasAudioToPlay(): Boolean {
         // Only asked while there is nothing the speaker could queue.
         silence.expect()
+        resumeIfDue()
         val activeOutput = output?.takeIf { outputStarted && !outputFailed }
         if (activeOutput == null || !mayHoldAudio || isGivenUpOn()) return false
         // Before the clock is read, so that what the output holds is counted from no earlier than this.
@@ -398,6 +409,7 @@ open class AudioOutputSpeaker(
         outputRateFor(sampleRate) != currentOutputRate && hasAudioToPlay()
 
     override fun onPaused() {
+        isResumeDue = false
         output?.let {
             it.pause()
             silence.sample(it, isForced = true)
@@ -408,6 +420,16 @@ open class AudioOutputSpeaker(
     }
 
     override fun onResumed() {
+        isResumeDue = true
+    }
+
+    /** The rest may be discarded for as long as the producer sends more, with the end of the track still to play. */
+    override fun onDiscardedAfterLastTrack() = resumeIfDue()
+
+    /** Resume the output if playback goes on and it wasn't yet. Does nothing to one that isn't paused. */
+    private fun resumeIfDue() {
+        if (!isResumeDue) return
+        isResumeDue = false
         output?.resume()
     }
 
@@ -436,6 +458,7 @@ open class AudioOutputSpeaker(
             previous
         } ?: return
         outputStarted = false
+        isResumeDue = false
         mayHoldAudio = false
         gaveUpAt = null
         referenceFramesPlayed = 0L

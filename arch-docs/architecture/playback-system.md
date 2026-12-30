@@ -287,7 +287,8 @@ Sinks (platform seam). The device sinks play through SAGE's `:common:audio:outpu
 (`sage-integration.md`): `AudioOutputSpeaker` (`speaker/real`, shared JVM/Android)
 queues each processed buffer into a stereo PCM ring that the output's renderer
 drains, blocking the consume loop while the ring is full; on a sample-rate change it keeps the
-output when it resamples in-app, and otherwise plays it out and rebuilds it; it maps pause/resume to the output, flushes ring + output
+output when it resamples in-app, and otherwise plays it out and rebuilds it; it maps pause/resume to the output, resuming it only once
+the ring is full or no other buffer waits, so that no silence comes before those that do; it flushes ring + output
 (+ resampler) on seek, and derives position from `framesPlayed` since the last
 buffer's track frame. A disconnect reopens the output; other output failures emit
 `SpeakerEvent.Error` and the next buffer builds a fresh one. The renderer writes the silence itself when

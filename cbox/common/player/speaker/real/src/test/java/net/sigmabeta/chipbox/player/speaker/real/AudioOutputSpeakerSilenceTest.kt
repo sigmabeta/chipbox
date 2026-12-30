@@ -228,9 +228,11 @@ internal class AudioOutputSpeakerSilenceTest {
         val output = rig.outputs.single()
         assertEquals(0, output.silentFrames, "the speaker's queue is only just empty")
         rig.speaker.pause()
+        rig.speaker.play()
+        // The speaker looks for a buffer every few milliseconds, and finds one the second time.
+        delay(1)
         rig.queue(buffers = 1)
         rig.onNextTake = { output.play(BURST) }
-        rig.speaker.play()
         delay(5)
         assertEquals(0, rig.dryCount)
         assertEquals(BURST, output.silentFrames, "one burst was rendered before the buffer came")
