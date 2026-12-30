@@ -131,8 +131,8 @@ scripts/ci/verify.sh --web                    # opt-in web suite (WASM bundle, i
   task) when a visual change is intentional.
 - **Never create or boot an emulator/AVD.** A **physical device already on `adb`**
   is fair game — run the device checks on it. The device recipes (corpus + snapshot
-  push, `ANDROID_SERIAL` pinning, the duplicate-device trap, the arm64-only benchmark
-  APK, per-scenario tuning) are in `device-bench/README.md`; background in
+  push, `ANDROID_SERIAL` pinning, the duplicate-device trap, the benchmark APK for
+  the phone's ABI, per-scenario tuning) are in `device-bench/README.md`; background in
   `arch-docs/scroll-performance-plan.md`. Hand off only what has no attached
   hardware.
 - Always run `scripts/ci/verify.sh` (the full CI-mirroring suite — lint, unit tests,
@@ -147,7 +147,7 @@ scripts/ci/verify.sh --web                    # opt-in web suite (WASM bundle, i
   being asked. Never force-push.
 - A/B-testing a native emulator change (USF/PSF/SSF/…): `testing/abrender` renders a corpus to WAV + RMS
   metrics and diffs two runs. Two scripts drive it, each taking `--where host|device` and `--corpus`:
-  `scripts/abrender/record.sh` renders a run (host JVM or arm64 on a device), and
+  `scripts/abrender/record.sh` renders a run (host JVM, or a device's own ABI), and
   `scripts/abrender/verify.sh` renders again and fails on any divergence beyond the tolerance (strict
   by default; `cross-isa`, a ±1 LSB allowance, when the reference and render came from different
   places). A recorded `reference` run is local + uncommitted. See `testing/abrender/README.md` and

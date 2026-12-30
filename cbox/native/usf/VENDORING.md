@@ -107,7 +107,7 @@ treat cuts 2–4 as small, not zero.
 
 - **`rsp_lle/su.h`**: `MASK_SA` always masks the shift count. It used to do so only on Android and
   leave the rest to the CPU, but 32-bit ARM shifts by the low 8 bits, not the low 5.
-- **`rsp_lle/su.h`**: halfwords in `DMEM` and in the vector registers go through `unaligned_short`,
+- **`rsp_lle/su.h`, `rsp_lle/execute.h`**: halfwords in `DMEM` and in the vector registers go through `unaligned_short`,
   as a microcode can address them at odd bytes.
 
 ### Local fixes to the NEON opcodes (preserve on sync)
