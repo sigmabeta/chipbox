@@ -252,6 +252,10 @@ abstract class BaseSpeaker(
      *  more audio until [onResumed], which can take as long as the producer needs to seek. */
     protected open fun onConsumeLoopEnded() = Unit
 
+    /** The consume loop has ended for a skip or a seek, and the producer is about to move, which can take long.
+     *  [flushSink] follows once it has. Also called in a pause, which goes on until [onResumed]. */
+    protected open fun onSeeking() = Unit
+
     /** [SpeakerEvent.Buffering] is about to be reported, on the consume coroutine: the sink has played what
      *  it holds, or was given up on. */
     protected open fun onRanDry() = Unit
@@ -372,6 +376,7 @@ abstract class BaseSpeaker(
         hatchet.i("$label: cancelling consume loop.")
         ongoingPlaybackJob?.cancelAndJoin()
         ongoingPlaybackJob = null
+        onSeeking()
         // Let the caller get what the old loop reported up to its end, before the new one reports anything:
         // the director tells the two apart by whether this has returned.
         yield()

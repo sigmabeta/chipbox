@@ -430,6 +430,9 @@ open class AudioOutputSpeaker(
         wasFlushed = false
     }
 
+    /** So that what the device holds is heard while the producer moves, and not after it: no flush reaches that. */
+    override fun onSeeking() = resumeIfDue()
+
     /** The rest may be discarded for as long as the producer sends more, with the end of the track still to play. */
     override fun onDiscardedAfterLastTrack() = resumeIfDue()
 

@@ -97,11 +97,12 @@ internal class AudioOutputSpeakerResumeTest {
     @Test
     fun `a seek before the first buffer after a resume plays the target in one piece`() = runTest {
         val rig = Rig(this)
-        rig.playAndPause()
+        val old = rig.playAndPause()
         rig.queue(buffers = 3)
         rig.speaker.play()
         yield()
-        rig.assertSeekPlaysInOnePiece()
+        rig.assertSeekPlaysInOnePiece(isPaused = false)
+        assertEquals(old, rig.outputs.single().music.take(old.size), "the old audio ends while the producer moves")
         rig.speaker.release()
     }
 
@@ -109,7 +110,7 @@ internal class AudioOutputSpeakerResumeTest {
     fun `a seek in a pause plays the target in one piece`() = runTest {
         val rig = Rig(this)
         rig.playAndPause()
-        rig.assertSeekPlaysInOnePiece()
+        rig.assertSeekPlaysInOnePiece(isPaused = true)
         rig.speaker.release()
     }
 
@@ -189,15 +190,16 @@ internal class AudioOutputSpeakerResumeTest {
         return sent
     }
 
-    /** Seeks with the output paused, to where the producer is slow to send more than a small buffer. The output is
-     *  empty then, and asks for more than that at once. */
-    private suspend fun Rig.assertSeekPlaysInOnePiece() {
+    /** Seeks to where the producer is slow to send more than a small buffer. The output is empty then, and asks for
+     *  more than that at once. [isPaused] is whether playback is, and so the output while the producer moves. */
+    private suspend fun Rig.assertSeekPlaysInOnePiece(isPaused: Boolean) {
         val output = outputs.single()
-        val heard = output.heard.size
+        var heard = 0
         var sent = emptyList<Int>()
         speaker.seek {
-            assertTrue(output.isPaused, "nothing to play until the producer has moved")
             delay(SETTLE_MS)
+            if (isPaused) assertTrue(output.isPaused, "a seek in a pause must not end it")
+            heard = output.heard.size
             sent = queue(buffers = 1, frames = 100)
             true
         }
@@ -205,8 +207,10 @@ internal class AudioOutputSpeakerResumeTest {
         sent = sent + queue(buffers = 3)
         delay(SETTLE_MS)
 
-        // The device still has what it held when it was paused.
-        val afterSeek = output.heard.drop(heard + DEVICE_FRAMES).dropWhile { it == 0 }
+        // In a pause the device keeps what it held, which no flush reaches.
+        val tail = if (isPaused) DEVICE_FRAMES else 0
+        val afterSeek = output.heard.drop(heard + tail).dropWhile { it == 0 }
+        assertEquals(sent.first(), afterSeek.first(), "heard first after the seek")
         assertEquals(sent, afterSeek.take(sent.size))
         assertEquals(0L, silence?.shortfallFrames)
     }
