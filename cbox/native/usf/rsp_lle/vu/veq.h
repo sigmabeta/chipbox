@@ -33,6 +33,7 @@ INLINE static void do_eq(usf_state_t * state, short* VD, short* VS, short* VT)
     vector_copy(VACC_L, VT);
     vector_copy(VD, VACC_L);
 	
+	vst1q_s16(state->clip,zero);
 	vst1q_s16(state->comp,v_comp_);
 	vst1q_s16(state->ne,zero);
 	vst1q_s16(state->co,zero);

@@ -110,6 +110,26 @@ treat cuts 2–4 as small, not zero.
 - **`rsp_lle/su.h`**: halfwords in `DMEM` and in the vector registers go through `unaligned_short`,
   as a microcode can address them at odd bytes.
 
+### Local fixes to the NEON opcodes (preserve on sync)
+
+The scalar branches in `rsp_lle/vu/` are the reference, and the NEON ones must give the same register,
+accumulator and flags. Upstream's didn't, for these:
+
+- **`clamp.h`** (`UNSIGNED_CLAMP`, used by VMACU): it read its temporary before filling it.
+- **`vmulf.h`, `vmulu.h`, `vmacf.h`, `vmacu.h`, `vmadh.h`**: -32768 × -32768 saturated in the accumulator.
+  VMULU also gave 0x8001 for that product instead of 65535.
+- **`vabs.h`, `vch.h`, `veq.h`, `vnor.h`, `vsaw.h`**: wrong results for some operands, `vce` or `clip` not
+  written, the destination not written, and a read past a table for an illegal element.
+
+`UsfVectorTest` in `:testing:abrender` runs every opcode through both branches. For that, host builds
+compile the interpreter a second time without NEON (`rsp_lle/vector_test.c`). It can only fail on an arm64
+host; elsewhere both sides are the scalar code. Two things it leaves alone:
+
+- The scalar VMULF and VSUBC read their first source again after writing the destination, so they give a
+  wrong result when both are the same register. The NEON code doesn't.
+- On every CPU, VABS gives VT + 1 when VS is 0 and (VT ^ 1) + 1 when VS is positive, where the comment
+  above it expects 0 and VT.
+
 ### Local additions to the build
 
 - **`rsp_hle/hvqm.c` + `rsp_hle/re2.c`** were vendored and added to `usf_SRCS`

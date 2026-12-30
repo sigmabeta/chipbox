@@ -24,6 +24,7 @@ static INLINE void do_nor(usf_state_t * state, short* VD, short* VS, short* VT)
 	vaccl = vmvnq_s16(vaccl);
 
 	vst1q_s16(VACC_L, vaccl);
+	vector_copy(VD, VACC_L);
 	return;
 #else
 

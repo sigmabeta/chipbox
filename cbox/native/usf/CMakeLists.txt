@@ -121,6 +121,10 @@ if (EMSCRIPTEN)
     target_compile_options(${library_name} PRIVATE "-O2" "-sUSE_ZLIB=1")
 else ()
     add_library(${library_name} SHARED ${usf_SRCS})
+    if (NOT ANDROID)
+        # The scalar RSP that UsfVectorTest compares the NEON one with.
+        target_sources(${library_name} PRIVATE rsp_lle/vector_test.c)
+    endif ()
     target_link_libraries(${library_name}
             # Shared psflib + PSF file-I/O. psflib calls into zlib to decompress PSF sections,
             # so this also links libz transitively.
