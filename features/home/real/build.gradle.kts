@@ -9,6 +9,7 @@ kotlin {
             dependencies {
                 api(projects.features.home.api)
 
+                implementation(libs.kotlinx.coroutines.core)
                 implementation(projects.cbox.common.ui.components.api)
                 implementation(projects.cbox.common.ui.list.api)
                 implementation(projects.cbox.common.appcomm.api)

@@ -61,10 +61,13 @@ This is a large module; files are grouped by role.
   `@ContributesTo(AppScope)` interface that `@Multibinds` the `Set<HomeModule>`
   and `@Binds @IntoSet` each concrete module into it.
 - **Tests** (`commonTest`) — `HomeViewModelTest.kt`, `HomeCapabilitiesTest.kt`
-  (server-managed empty state + ignored CTAs),
-  `modules/NotifHomeModuleTest.kt`, `modules/RngTakeTheWheelHomeModuleTest.kt`,
-  `modules/ScanStatusHomeModuleTest.kt`,
+  (server-managed empty state + ignored CTAs), `HomeSectionRenderingTest.kt`
+  (inline error and empty-section rendering through the shared contract),
+  `modules/GameOfTheDayHomeModuleTest.kt`, `modules/NotifHomeModuleTest.kt`,
+  `modules/NowPlayingHomeModuleTest.kt`,
   `modules/RecentlyAddedGamesHomeModuleTest.kt`,
+  `modules/RngTakeTheWheelHomeModuleTest.kt`,
+  `modules/ScanStatusHomeModuleTest.kt`, `modules/UnplayedGamesHomeModuleTest.kt`,
   driven over the repository/history/scanner/director/notif fakes.
 
 ## Why depend on this module

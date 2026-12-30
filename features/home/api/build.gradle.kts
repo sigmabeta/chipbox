@@ -15,7 +15,6 @@ kotlin {
                 api(libs.sage.common.home.modules)
                 api(libs.sage.common.ui.iconsApi)
                 api(libs.kotlinx.collections.immutable)
-                api(libs.kotlinx.coroutines.core)
                 api(libs.sage.common.ui.strings)
             }
         }
