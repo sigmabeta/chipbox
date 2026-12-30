@@ -13,7 +13,7 @@ import net.sigmabeta.chipbox.common.ui.components.api.ScanCardStatus
 import net.sigmabeta.chipbox.common.ui.components.api.ScanStatusCardListModel
 import net.sigmabeta.chipbox.common.ui.components.api.ScanStatusDetail
 import net.sigmabeta.chipbox.features.home.HomeAction
-import net.sigmabeta.chipbox.features.home.module.HomeModuleSection
+import net.sigmabeta.sage.home.HomeModuleSection
 import net.sigmabeta.chipbox.features.home.module.ScanRefreshInterval
 import net.sigmabeta.chipbox.scanner.fake.CountingScanner
 import net.sigmabeta.chipbox.scanner.state.ScanFailureKind

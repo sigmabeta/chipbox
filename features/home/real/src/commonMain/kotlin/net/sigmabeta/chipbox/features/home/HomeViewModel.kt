@@ -6,7 +6,6 @@ import dev.zacsweers.metro.ContributesIntoMap
 import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.binding
 import dev.zacsweers.metrox.viewmodel.ViewModelKey
-import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.launch
@@ -18,7 +17,6 @@ import net.sigmabeta.chipbox.contentsource.LibrarySource
 import net.sigmabeta.chipbox.features.artistdetail.ArtistDetail
 import net.sigmabeta.chipbox.features.folderpicker.FolderPicker
 import net.sigmabeta.chipbox.features.gamedetail.GameDetail
-import net.sigmabeta.chipbox.features.home.module.HomeModule
 import net.sigmabeta.chipbox.features.nowplaying.NowPlaying
 import net.sigmabeta.chipbox.features.rescanstatus.RescanStatus
 import net.sigmabeta.chipbox.notif.NotifManager
@@ -30,9 +28,11 @@ import net.sigmabeta.chipbox.player.director.SessionRequest
 import net.sigmabeta.chipbox.repository.Data
 import net.sigmabeta.chipbox.repository.Repository
 import net.sigmabeta.chipbox.scanner.Scanner
-import net.sigmabeta.sage.appcomm.LCE
 import net.sigmabeta.sage.appcomm.SageAction
 import net.sigmabeta.sage.di.AppScope
+import net.sigmabeta.sage.home.HomeModule
+import net.sigmabeta.sage.home.toSections
+import net.sigmabeta.sage.home.withReport
 import net.sigmabeta.sage.logging.Hatchet
 import net.sigmabeta.sage.ui.StringProvider
 
@@ -51,10 +51,7 @@ class HomeViewModel(
     hatchet: Hatchet,
 ) : ChipboxListViewModel<HomeState>(
     HomeState(
-        sections = modules
-            .sortedBy { it.priority }
-            .map { HomeSectionState(it.id, it.priority, LCE.Uninitialized, it.showHeader) }
-            .toImmutableList(),
+        sections = modules.toSections(),
         canManageLibrary = capabilities.canManageLibrary,
     ),
     stringProvider,
@@ -68,11 +65,7 @@ class HomeViewModel(
             viewModelScope.launch {
                 module.state().collect { lce ->
                     updateState { state ->
-                        state.copy(
-                            sections = state.sections.map { section ->
-                                if (section.id == module.id) section.copy(lce = lce) else section
-                            }.toImmutableList(),
-                        )
+                        state.copy(sections = state.sections.withReport(module.id, lce))
                     }
                 }
             }

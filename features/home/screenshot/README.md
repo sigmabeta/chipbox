@@ -12,15 +12,16 @@ scanner — every section is a hand-built `HomeState` fixture.
 
 | File | What it is |
 | --- | --- |
-| `src/main/java/.../preview/Home.kt` | `@DevicePreviews` composables wrapping `HomeState` fixtures in `ListScreenPreview`: a fully-populated home (`Home`), `HomeLoading`, the two empty states (`HomeEmptyNoFolders` / `HomeEmptyFoldersPresent`), and the three scan-status cards (`HomeScanStatusScanning` / `Complete` / `Failed`). Builds the section `ListModel`s inline (game/song/artist tiles, now-playing card, scan-status card) from `FakeModelGenerator` data. |
+| `src/main/java/.../preview/Home.kt` | `@DevicePreviews` composables wrapping `HomeState` fixtures in `ListScreenPreview`: a fully-populated home (`Home`), `HomeLoading`, the two empty states (`HomeEmptyNoFolders` / `HomeEmptyFoldersPresent`), and the three scan-status cards (`HomeScanStatusScanning` / `Complete` / `Failed`). Builds the section `ListModel`s inline (game/song/artist tiles, now-playing card, scan-status card) from `FakeModelGenerator` data, with each section slot held in SAGE's `HomeSectionState`. |
 | `src/test/java/.../preview/HomeScreenshots.kt` | `ScreenshotTest` subclass (Paparazzi); one `@Test` per preview, snapshotting each `ScreenshotDevices.matrix` config (light/dark × phone/tablet sizes). |
 
 ## Why depend on this module
 
 Nothing depends on `:features:home:screenshot` — it's a test-only leaf. It exists
 so changes to the Home UI (or the SAGE list components it renders) are caught as
-pixel diffs. It needs `:features:home:api` for `HomeState`/`HomeAction`/
-`HomeSectionState`, plus `sage.common.ui.components`, `cbox.common.appcomm.api`,
+pixel diffs. It needs `:features:home:api` for `HomeState`/`HomeAction` (which
+exposes SAGE's home-module contract, including `HomeSectionState` and
+`HomeModuleSection`), plus `sage.common.ui.components`, `cbox.common.appcomm.api`,
 and `cbox.common.ui.components.api` because the previews construct sage and
 chipbox `ListModel`s (e.g. `GridImageListModel`, `NowPlayingHomeCardListModel`,
 `ScanStatusCardListModel`) inline rather than going through a module's
