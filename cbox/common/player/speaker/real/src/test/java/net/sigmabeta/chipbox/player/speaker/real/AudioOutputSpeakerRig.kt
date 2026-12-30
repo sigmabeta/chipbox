@@ -117,11 +117,11 @@ internal class Rig(
     }
 
     /** Queues [buffers] buffers and returns their left samples, each unlike any other and never silent. */
-    fun queue(buffers: Int, trackId: Long = 1L, rate: Int = 44_100): List<Int> {
+    fun queue(buffers: Int, trackId: Long = 1L, rate: Int = 44_100, frames: Int = BUFFER_FRAMES): List<Int> {
         if (trackId != lastTrackId) nextFrame = 0L
         lastTrackId = trackId
         return List(buffers) {
-            val samples = List(BUFFER_FRAMES) { nextSample++ % Short.MAX_VALUE + 1 }
+            val samples = List(frames) { nextSample++ % Short.MAX_VALUE + 1 }
             this.buffers.queue(buffer(samples, rate))
             samples
         }.flatten()
@@ -134,16 +134,16 @@ internal class Rig(
         trackId = lastTrackId,
         sampleRate = rate,
         frameIndex = nextFrame,
-        data = ShortArray(BUFFER_FRAMES * 2) { samples[it / 2].toShort() },
+        data = ShortArray(samples.size * 2) { samples[it / 2].toShort() },
         fadeStartMs = 60_000L,
         fadeLengthMs = 0L,
-    ).also { nextFrame += BUFFER_FRAMES }
+    ).also { nextFrame += samples.size }
 }
 
 /**
  * Keeps [RING_FRAMES] frames rendered ahead of a device that holds [DEVICE_FRAMES] more, as SAGE's Android
  * output does: a flush drops the first and not the second, and the frames dropped don't count as
- * played unless [countsFlushed], as on a desktop line.
+ * played unless [countsFlushed], as on a desktop line. It renders nothing in a pause, and fills up when resumed.
  */
 internal class PipeOutput(
     override val sampleRate: Int,
@@ -187,7 +187,12 @@ internal class PipeOutput(
         underrunFrames = if (isStarted) underrunFrames else null,
     )
 
-    private var isPaused = false
+    var isPaused = false
+        private set
+
+    /** How many frames a [pause] still plays before it takes effect, with none rendered in their place. */
+    var framesPlayedIntoPause = 0
+
     private var listener: AudioOutputErrorListener? = null
     private val ring = ArrayDeque<Int>()
     private val device = ArrayDeque<Int>()
@@ -245,17 +250,25 @@ internal class PipeOutput(
     }
 
     override fun pause() {
-        isPaused = isStarted
+        if (!isStarted || isPaused) return
+        isPaused = true
+        repeat(framesPlayedIntoPause) {
+            device += ring.removeFirst()
+            heard += device.removeFirst()
+        }
+        framesPlayed += framesPlayedIntoPause
     }
 
     override fun resume() {
+        if (!isPaused) return
         isPaused = false
+        renderAhead()
     }
 
     override fun flush() {
         if (countsFlushed) framesPlayed += ring.size
         ring.clear()
-        renderAhead()
+        if (!isPaused) renderAhead()
     }
 
     override fun setErrorListener(listener: AudioOutputErrorListener?) {

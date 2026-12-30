@@ -113,7 +113,9 @@ internal class AudioOutputSpeakerTest {
         runBlocking { harness.speaker.pause() }
         assertTrue(output.isPaused)
         harness.speaker.resumeSink()
-        assertFalse(output.isPaused)
+        assertTrue(output.isPaused, "a buffer may be waiting, which is queued first")
+        assertTrue(harness.speaker.stillHasAudio())
+        assertFalse(output.isPaused, "there is no buffer")
         assertTrue(output.isStarted)
     }
 
@@ -299,6 +301,9 @@ internal class AudioOutputSpeakerTest {
         fun positionMs(): Long = readSinkPositionMs()
 
         fun resumeSink() = onResumed()
+
+        /** What the consume loop asks when it finds no buffer. */
+        fun stillHasAudio() = hasAudioToPlay()
 
         fun publishSilence(frames: Long) = updateSilenceDebug(OutputSilenceInfo(frames, underrunFrames = null))
 
