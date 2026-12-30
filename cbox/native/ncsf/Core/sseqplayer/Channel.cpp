@@ -407,7 +407,7 @@ static inline uint16_t Timer_Adjust(uint16_t basetmr, int pitch)
 	uint64_t tmr = static_cast<uint64_t>(basetmr) * (static_cast<uint32_t>(getpitchtbl[pitch]) + 0x10000);
 	shift -= 16;
 	if (shift <= 0)
-		tmr >>= -shift;
+		tmr >>= -shift & 63; // a very high pitch asks for 64 or more
 	else if (shift < 32)
 	{
 		if (tmr & ((~0ULL) << (32 - shift)))

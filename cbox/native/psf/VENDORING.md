@@ -33,3 +33,6 @@ port single fixes by hand. What a port must not undo:
   by `EMU_STATE_SIZE` (`emuconfig.h`), and `HLE_STATE.root_cnts` is an array of `uint64`. The timers
   hold 64-bit counters, and an ARMv7 compiler may use an instruction that faults when they are
   misaligned. Round the size of any substate you add.
+- **`render_noise` (`spucore.c`) masks its shift count.** `noiseclock << 6` is 64 or more for every clock
+  but 0, and 32-bit ARM shifts by the low 8 bits of a count, not the low 5. The mask gives what x86_64 and
+  arm64 always gave, which is the same noise pitch for every clock.

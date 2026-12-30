@@ -410,10 +410,11 @@ static auto varFuncMul = [](int16_t var, int16_t value) -> int16_t { return var 
 static auto varFuncDiv = [](int16_t var, int16_t value) -> int16_t { return var / value; };
 static auto varFuncShift = [](int16_t var, int16_t value) -> int16_t
 {
+	// A song can ask for a shift of 32 or more. Count modulo 32, as x86 and 64-bit ARM do.
 	if (value < 0)
-		return var >> -value;
+		return var >> (-value & 31);
 	else
-		return var << value;
+		return var << (value & 31);
 };
 
 static inline std::function<int16_t (int16_t, int16_t)> VarFunc(int cmd, Player &ply)
