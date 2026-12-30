@@ -267,8 +267,8 @@ recovers carries on from there, and the audio due while it was stuck is skipped.
 another 2 s (not counting a pause) has failed: the speaker reports an `Error`, which ends the session on the
 track being heard, and `Play` opens a fresh output. While playing out, an output that stands still for
 1.2 s is given up on without waiting for the 3 s.
-`Playing` comes after the write because the first buffer opens the output: an output that
-fails reports its `Error` first, so a restored session keeps its offset.
+`Playing` comes after the write, and only once the sink has started (`hasSinkStarted`), because the first
+buffers open the output: an output that fails reports its `Error` first, so a restored session keeps its offset.
 `Speaker.prepareForPlayback()` is the synchronous gesture seam: the Director
 calls it from `request` for play-starting requests before launching coroutine
 work; browser sinks create/resume their `AudioContext` there, device sinks
@@ -287,8 +287,9 @@ Sinks (platform seam). The device sinks play through SAGE's `:common:audio:outpu
 (`sage-integration.md`): `AudioOutputSpeaker` (`speaker/real`, shared JVM/Android)
 queues each processed buffer into a stereo PCM ring that the output's renderer
 drains, blocking the consume loop while the ring is full; on a sample-rate change it keeps the
-output when it resamples in-app, and otherwise plays it out and rebuilds it; it maps pause/resume to the output, resuming it only once
-the ring is full or no other buffer waits, so that no silence comes before those that do (at once after a seek); it flushes ring + output
+output when it resamples in-app, and otherwise plays it out and rebuilds it; it starts, resumes and reopens
+the output only once as much is queued as that asks for at once (`OutputFill`), or no other buffer waits, so that no
+silence comes between those that do (an empty output waits up to 100 ms for more to come); it flushes ring + output
 (+ resampler) on seek, and derives position from `framesPlayed` since the last
 buffer's track frame. A disconnect reopens the output (one in a pause does so on the resume); other output failures emit
 `SpeakerEvent.Error` and the next buffer builds a fresh one. The renderer writes the silence itself when

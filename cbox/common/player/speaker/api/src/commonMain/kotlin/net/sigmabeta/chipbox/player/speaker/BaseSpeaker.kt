@@ -132,6 +132,10 @@ abstract class BaseSpeaker(
      */
     private var heldBuffer: AudioBuffer? = null
 
+    /** The last buffer the sink took, to be reported once it plays. The position is still missing. Touched like
+     *  [pendingTargetTrackId]. */
+    private var unreportedPlaying: SpeakerEvent.Playing? = null
+
     /**
      * Set by [playOutTrack]: the track after which nothing more is played. Written on the director's side
      * and read on the consume coroutine, hence `@Volatile`. Cleared only with that coroutine cancel-joined.
@@ -239,6 +243,7 @@ abstract class BaseSpeaker(
         appliedNormalizationLufs = Double.NaN
         appliedNormalizationTruePeakDbtp = Double.NaN
         lastKnownPositionMs = 0L
+        unreportedPlaying = null
         discardHeldBuffer()
 
         teardown()
@@ -286,6 +291,13 @@ abstract class BaseSpeaker(
      * Default `false` for sinks that hold nothing (test/file sinks).
      */
     protected open fun hasAudioToPlay(): Boolean = false
+
+    /**
+     * Whether the sink has been told to play, at first or since a pause. It may collect some audio first, and until
+     * then no [SpeakerEvent.Playing] is reported. [hasAudioToPlay] is asked meanwhile when no buffer is queued, and
+     * must see to it that the sink starts, or be false. Default `true`.
+     */
+    protected open fun hasSinkStarted(): Boolean = true
 
     /** Whether the sink has to play what it holds before it can be given audio at [sampleRate], because it
      *  must be reopened for it. Asked like [hasAudioToPlay]. Default `false`. */
@@ -381,6 +393,7 @@ abstract class BaseSpeaker(
         // the director tells the two apart by whether this has returned.
         yield()
         hatchet.i("$label: consume loop cancelled, draining buffers.")
+        unreportedPlaying = null
         discardHeldBuffer()
         bufferManager.drain()
         if (!moveProducer()) {
@@ -472,17 +485,12 @@ abstract class BaseSpeaker(
                 onAudioReceived(audioBuffer)
                 bufferManager.recycleShortArray(audioBuffer.data)
 
-                // Only now, since the first buffer is what opens the output: if that failed, the sink has
-                // reported its error by now, and nothing was heard.
-                val playingEvent = SpeakerEvent.Playing(
-                    positionMs = refreshPositionMs(),
+                unreportedPlaying = SpeakerEvent.Playing(
+                    positionMs = 0L,
                     trackId = audioBuffer.trackId,
                     trackLengthMs = audioBuffer.trackLengthMs,
                 )
-                updateDebug {
-                    it.copy(lastEvent = playingEvent, positionMs = playingEvent.positionMs)
-                }
-                eventSink.emit(playingEvent)
+                reportPlaying()
 
                 // Throttle the loop to actual playback rate. Sinks whose `onAudioReceived` already
                 // blocks (e.g. AudioOutputSpeaker's queue write) leave this as a no-op; sinks with an
@@ -497,6 +505,18 @@ abstract class BaseSpeaker(
             updateDebug { it.copy(consumeLoopRunning = false) }
             onConsumeLoopEnded()
         }
+    }
+
+    /** Report the last buffer the sink took, once. Only when the sink has started: if it couldn't, it has
+     *  reported its error, and nothing was heard. */
+    private suspend fun reportPlaying() {
+        val position = refreshPositionMs()
+        val playingEvent = unreportedPlaying?.takeIf { hasSinkStarted() }?.copy(positionMs = position) ?: return
+        unreportedPlaying = null
+        updateDebug {
+            it.copy(lastEvent = playingEvent, positionMs = playingEvent.positionMs)
+        }
+        eventSink.emit(playingEvent)
     }
 
     /** Report that the sink has to be waited for, and do so. False when it can't become ready. */
@@ -520,6 +540,7 @@ abstract class BaseSpeaker(
                 return true
             }
             onDiscardedAfterLastTrack()
+            reportPlaying()
         }
         hatchet.d("Discarding buffer (track=${next.trackId}, awaiting target $target, last to play $lastTrackId).")
         bufferManager.recycleShortArray(next.data)
@@ -596,7 +617,7 @@ abstract class BaseSpeaker(
                 return
             }
             delay(PLAY_OUT_POLL)
-            val _ = refreshPositionMs()
+            reportPlaying()
             onPoll()
         }
     }

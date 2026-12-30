@@ -62,6 +62,12 @@ internal class Rig(
     writeStallMs: Long = 2_000L,
     tickMs: Long = TICK_MS,
     framesPerTick: Int = FRAMES_PER_TICK,
+    /** Of the outputs that are built from now on. */
+    var burst: Int = BURST,
+    // Whether the device takes its first audio while the speaker still waits for the start, as Android's does.
+    fillsDeviceOnStart: Boolean = false,
+    // The most frames that the speaker collects before a start.
+    startFillFrames: Int = 0,
 ) {
     private val buffers = QueuedBuffers()
 
@@ -71,6 +77,9 @@ internal class Rig(
     val silence get() = speaker.debugInfo().value.outputSilence
     val silenceLines get() = hatchet.formatted.filter { "in the music" in it }
     val dryCount get() = events.count { it is SpeakerEvent.Buffering }
+
+    /** Called with each new output, before it is started. */
+    var onOpen: (PipeOutput) -> Unit = {}
 
     /** Stop the speaker on an error, as the director does. */
     var stopOnError = false
@@ -89,9 +98,15 @@ internal class Rig(
         resampler = resampler,
         outputSampleRateHz = 48_000,
         outputOptions = AudioStreamOptions(channelCount = AudioStreamOptions.STEREO),
-        outputFactory = { rate, _, renderer -> PipeOutput(rate, renderer, countsFlushed).also { outputs += it } },
+        outputFactory = { rate, _, renderer ->
+            PipeOutput(rate, renderer, countsFlushed, burst, fillsDeviceOnStart).also {
+                outputs += it
+                onOpen(it)
+            }
+        },
         dispatcher = StandardTestDispatcher(scope.testScheduler),
         ringCapacityFrames = ringFrames,
+        maxStartFillFrames = startFillFrames,
         writeStallTimeoutNanos = writeStallMs * 1_000_000,
         timeSource = scope.testScheduler.timeSource,
     )
@@ -141,8 +156,8 @@ internal class Rig(
 }
 
 /**
- * Keeps [RING_FRAMES] frames rendered ahead of a device that holds [DEVICE_FRAMES] more, as SAGE's Android
- * output does: a flush drops the first and not the second, and the frames dropped don't count as
+ * Keeps four bursts ([RING_FRAMES] frames) rendered ahead of a device that holds two more ([DEVICE_FRAMES]), as
+ * SAGE's Android output does: a flush drops the first and not the second, and the frames dropped don't count as
  * played unless [countsFlushed], as on a desktop line. It renders nothing in a pause, and fills up when resumed.
  * Once its stream has failed it stays started, but neither plays nor renders until it is stopped and started again.
  */
@@ -150,7 +165,12 @@ internal class PipeOutput(
     override val sampleRate: Int,
     private val renderer: AudioRenderer,
     private val countsFlushed: Boolean,
+    private val burst: Int = BURST,
+    private val fillsDeviceOnStart: Boolean = false,
 ) : AudioOutput {
+    private val ringFrames = burst * RING_FRAMES / BURST
+    private val deviceFrames = burst * DEVICE_FRAMES / BURST
+
     /** The left sample of every frame played, silence included. */
     val heard = mutableListOf<Int>()
     val music get() = heard.filter { it != 0 }
@@ -165,6 +185,9 @@ internal class PipeOutput(
     override var framesPlayed = 0L
 
     var underrunFrames: Long? = 0L
+
+    /** Every frame rendered into the open stream, if it was never flushed. */
+    val renderedFrames get() = heard.size + ring.size + device.size
 
     /** Frames of silence rendered, whether the speaker wrote them or left them out. */
     var silentFrames = 0
@@ -184,7 +207,7 @@ internal class PipeOutput(
     override val streamFacts get() = AudioStreamFacts(
         performanceMode = AudioPerformanceMode.None,
         sharingMode = AudioSharingMode.Shared,
-        framesPerBurst = BURST,
+        framesPerBurst = burst,
         latencyMillis = null,
         channelCount = 2,
         shortfallFrames = if (isStarted) shortFrames else 0L,
@@ -227,7 +250,7 @@ internal class PipeOutput(
     }
 
     private fun fillDevice() {
-        while (device.size < DEVICE_FRAMES) {
+        while (device.size < deviceFrames) {
             device += ring.removeFirst()
             renderAhead()
         }
@@ -235,11 +258,11 @@ internal class PipeOutput(
 
     private fun renderAhead() {
         if (isDead) return
-        while (ring.size + BURST <= RING_FRAMES) {
-            val window = FloatArray(BURST * 2)
-            val rendered = renderer.render(window, BURST)
-            shortFrames += BURST - rendered
-            repeat(BURST) { frame ->
+        while (ring.size + burst <= ringFrames) {
+            val window = FloatArray(burst * 2)
+            val rendered = renderer.render(window, burst)
+            shortFrames += burst - rendered
+            repeat(burst) { frame ->
                 ring += if (frame < rendered) (window[frame * 2] * PcmRing.PCM_FULL_SCALE).roundToInt() else 0
                 if (ring.last() == 0) silentFrames++
             }
@@ -252,6 +275,7 @@ internal class PipeOutput(
         onStarting()
         isStarted = true
         renderAhead()
+        if (fillsDeviceOnStart) fillDevice()
         onStarted()
         shortFrames = 0L
         underrunFrames = 0L
@@ -280,9 +304,11 @@ internal class PipeOutput(
         if (!isPaused) return
         isPaused = false
         renderAhead()
+        if (fillsDeviceOnStart) fillDevice()
     }
 
     override fun flush() {
+        if (!isStarted) return
         if (countsFlushed) framesPlayed += ring.size
         ring.clear()
         if (!isPaused) renderAhead()

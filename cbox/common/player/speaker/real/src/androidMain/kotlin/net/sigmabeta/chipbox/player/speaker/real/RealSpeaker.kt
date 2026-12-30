@@ -36,7 +36,14 @@ import net.sigmabeta.sage.logging.Hatchet
  * 4,096 here) can need two renders back to back, and a phone that takes two smaller bursts at once
  * (1,922 × 2) needs two renders per refill too; a smaller ring is empty for the second, which plays
  * as silence and slows the music. Larger isn't free: track changes and the position are reported
- * when a buffer enters this ring.
+ * when a buffer enters this ring, and a change of volume is heard only after what is in it.
+ *
+ * Before an output starts, up to [MAX_START_FILL_FRAMES] are queued ([OutputFill]), for bursts of 50 ms. It takes six
+ * bursts as it starts, which leaves 756 frames with bursts of 1,922, and 3,060 with the smallest seen on a phone,
+ * 1,538. Below 1,365 more than [RING_CAPACITY_FRAMES] are left: with 192 at 48 kHz, 11,136 frames, so that those
+ * delays are up to 147 ms longer until the excess has played, in as many ms. Once a stream had bursts of 25 ms or less,
+ * later starts queue only what those take, until a stop or a disconnect. After a seek in a pause the device still has
+ * two bursts, and so many more frames are left: 4,600 with bursts of 1,922.
  */
 class RealSpeaker(
     bufferManager: ConsumerBufferManager,
@@ -54,6 +61,7 @@ class RealSpeaker(
     outputFactory = outputFactory,
     dispatcher = dispatcher,
     ringCapacityFrames = RING_CAPACITY_FRAMES,
+    maxStartFillFrames = MAX_START_FILL_FRAMES,
 ) {
     override fun release() {
         super.release()
@@ -70,6 +78,10 @@ class RealSpeaker(
          * doc.
          */
         internal const val RING_CAPACITY_FRAMES = 4_096
+
+        /** What SAGE's Android output renders at most until it has started: its whole ring of 8,192 frames, and
+         *  two renders of 2,048 for what the device takes. */
+        internal const val MAX_START_FILL_FRAMES = 12_288
 
         /** The stream options matching the replaced `AudioTrack`; see the class doc. */
         val OUTPUT_OPTIONS = AudioStreamOptions(
