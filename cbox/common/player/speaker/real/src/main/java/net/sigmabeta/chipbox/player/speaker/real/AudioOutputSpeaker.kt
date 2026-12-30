@@ -52,8 +52,9 @@ fun interface AudioOutputFactory {
  * An output asks for a lot of audio at once when it starts, and until it has it all, it holds up the speaker, which
  * can't add any. So the buffers that wait are queued first, as many as [OutputFill] says that it takes, and only
  * then is the output told to play ([letPlay]). For that the ring may hold more than its [ringCapacityFrames]. An output
- * with large bursts takes nearly all of it at once. One with small bursts leaves most of it the first time, before its
- * bursts are known, and the ring is back to its usual size once that has played. If too few buffers wait, more are
+ * with large bursts takes most of it at once. One with small bursts leaves most of it as long as they aren't known: at
+ * the first start, and the first after a stop or a disconnect. The ring is back to its usual size once that has
+ * played. If too few buffers wait, more are
  * given a short time to come. [hasSinkStarted] keeps the consume loop from reporting that it plays before that.
  *
  * ### Transport
@@ -245,7 +246,8 @@ open class AudioOutputSpeaker(
 
     /** Build (not yet start) an output for [inputRate], replacing the current one. */
     private fun openOutput(inputRate: Int) {
-        teardown()
+        // One that failed may have done so with its device.
+        if (outputFailed) teardown() else closeOutput()
         val outputRate = outputRateFor(inputRate)
         currentOutputRate = outputRate
         lead.restart(framesPlayed = 0L)
@@ -417,7 +419,7 @@ open class AudioOutputSpeaker(
     private fun onOutputError(failed: AudioOutput, error: AudioOutputError) {
         val recovery = synchronized(outputLock) {
             if (failed !== output) return
-            if (error.kind == AudioOutputError.Kind.Disconnected) fill.disconnected()
+            if (error.kind == AudioOutputError.Kind.Disconnected) fill.forgetBurst()
             when {
                 error.kind != AudioOutputError.Kind.Disconnected -> null
                 isOutputPaused -> "the output reopens once playback goes on".also { isReopenDue = true }
@@ -579,6 +581,12 @@ open class AudioOutputSpeaker(
     }
 
     override fun teardown() {
+        closeOutput()
+        // The device can change unnoticed while no stream is open.
+        fill.forgetBurst()
+    }
+
+    private fun closeOutput() {
         val current = synchronized(outputLock) {
             val previous = output
             output = null

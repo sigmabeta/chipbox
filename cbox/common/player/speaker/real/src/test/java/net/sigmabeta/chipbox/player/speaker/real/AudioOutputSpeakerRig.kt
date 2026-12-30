@@ -62,7 +62,8 @@ internal class Rig(
     writeStallMs: Long = 2_000L,
     tickMs: Long = TICK_MS,
     framesPerTick: Int = FRAMES_PER_TICK,
-    burst: Int = BURST,
+    /** Of the outputs that are built from now on. */
+    var burst: Int = BURST,
     // Whether the device takes its first audio while the speaker still waits for the start, as Android's does.
     fillsDeviceOnStart: Boolean = false,
     // The most frames that the speaker collects before a start.

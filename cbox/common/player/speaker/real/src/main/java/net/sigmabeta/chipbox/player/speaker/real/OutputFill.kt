@@ -20,7 +20,7 @@ import net.sigmabeta.sage.audio.output.AudioOutput
  * too little: what the output doesn't take at once stays in the ring until it has played, and that only delays what
  * acts before the ring.
  *
- * Threading: [opened] may run on the output's render thread, the rest on the consume coroutine.
+ * Threading: [opened] and [forgetBurst] may run on the output's render thread, the rest on the consume coroutine.
  */
 internal class OutputFill(
     /** What the speaker's ring holds in steady play. */
@@ -44,8 +44,8 @@ internal class OutputFill(
         streamBurst = Burst(output.streamFacts.framesPerBurst, output.sampleRate)
     }
 
-    /** The device went away. The next one may have larger bursts. */
-    fun disconnected() {
+    /** The next stream may be on another device, with larger bursts. */
+    fun forgetBurst() {
         streamBurst = null
     }
 

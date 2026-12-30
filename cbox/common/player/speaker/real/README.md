@@ -42,12 +42,17 @@ constructs its own sink directly.
   out what an empty output asks for, and the speaker queues that much before it starts, reopens or, after a seek in
   a pause, resumes one. If too few buffers wait, it gives more up to 100 ms to come, then plays what it has, and what
   is missing is silence after that. The burst isn't known before a stream is open, and can change with the next: a
-  Pixel 6a and 7 went from 1924 to 2405. Nothing public predicts it (`PROPERTY_OUTPUT_FRAMES_PER_BUFFER` says 96 to
+  Pixel 6a and 7 went from 1924 to 2405. No property predicts it (`PROPERTY_OUTPUT_FRAMES_PER_BUFFER` says 96 to
   144 on phones that take 1922 or more). So the largest burst, 50 ms, is assumed unless the last stream had bursts of
-  25 ms or less, and the ring takes up to 12,288 frames for it. What the output doesn't take of that stays in the ring:
-  756 frames with 1922-frame bursts and 3060 with the smallest seen (1538, a Fire 7), within the 4096 of steady play.
-  With bursts below 1365 frames the first start leaves more: 11,136 with 192. Changes of volume, fades and ducking
-  are then heard, and track changes reported, up to 147 ms further apart than usual, until that excess has played.
+  25 ms or less, and the ring takes up to 12,288 frames for it. A stop or a disconnect makes the speaker forget those
+  small bursts, since the next stream may be on another device; a rebuild for another rate doesn't. What the output
+  doesn't take stays in the ring. At 48 kHz, a start or a reopening leaves 756 frames with 1922-frame bursts and 3060
+  with the smallest seen (1538, a Fire 7), within the 4096 of steady play. A seek in a pause leaves two bursts more,
+  which the device kept: 4600 and 6136, up to 43 ms over. With bursts below 1365 frames, a start for which the largest
+  burst is assumed (the first, and the first after a stop or a disconnect) leaves more than 4096 too: 11,136 with 192.
+  Until the excess has played, changes of volume, fades and ducking are heard later than usual, and track changes
+  reported earlier, by as long as it lasts: for 192-frame bursts up to 147 ms at 48 kHz, and about 160 ms at 44.1 kHz
+  in OS mode.
   `Playing` is reported once the output has started, or plays again after a pause. The
   desktop output doesn't hold up the speaker, and starts with the first buffer.
 - **Resuming.** An output plays on for a moment before a pause takes effect, and asks for that much again

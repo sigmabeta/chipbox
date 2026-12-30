@@ -245,22 +245,6 @@ internal class AudioOutputSpeakerStartTest {
     }
 
     @Test
-    fun `a second start waits only for what the output is known to ask for`() = runTest {
-        val rig = largeBurstRig(burst = SMALL_BURST)
-        rig.queueLarge(buffers = 6)
-        rig.speaker.play()
-        delay(TICK_MS)
-        rig.speaker.stop()
-        val _ = rig.speaker.seek()
-        rig.queueLarge(buffers = 1)
-        delay(1)
-
-        assertEquals(2, rig.outputs.size)
-        assertTrue(rig.outputs.last().isStarted, "one buffer is enough for small bursts")
-        rig.speaker.release()
-    }
-
-    @Test
     fun `the queue is no longer once the output plays than it always was`() = runTest {
         val rig = largeBurstRig()
         rig.queueLarge(buffers = 8)
@@ -343,20 +327,53 @@ internal class AudioOutputSpeakerStartTest {
     }
 
     @Test
-    fun `only the first start leaves more than usual in the queue when bursts are small`() = runTest {
+    fun `small bursts leave more than usual in the queue until they are known`() = runTest {
         val rig = largeBurstRig(burst = SMALL_BURST)
         rig.queueLarge(buffers = 6)
         rig.speaker.play()
         delay(1)
         // The largest burst was assumed. The excess over the usual 4,096 frames takes 147 ms to play.
         assertEquals(11_136, 6 * BUFFER - rig.outputs.single().renderedFrames)
-        rig.speaker.stop()
 
-        rig.queueLarge(buffers = 1)
+        rig.queue(buffers = 1, trackId = 2L, rate = 32_000, frames = BUFFER)
+        while (rig.outputs.size < 2) delay(1)
+        delay(1)
+        assertTrue(rig.outputs.last().isStarted, "one buffer is enough for an output rebuilt for another rate")
+        rig.speaker.release()
+    }
+
+    @Test
+    fun `a play after a stop may be on a device with larger bursts`() = runTest {
+        val rig = largeBurstRig(burst = SMALL_BURST)
+        rig.queueLarge(buffers = 6)
         rig.speaker.play()
         delay(1)
-        assertEquals(6 * SMALL_BURST, rig.outputs.last().renderedFrames)
-        assertTrue(rig.outputs.last().isStarted, "one buffer is enough")
+        rig.speaker.stop()
+
+        rig.burst = LARGE_BURST
+        rig.queueLarge(buffers = 7)
+        rig.speaker.play()
+        delay(1)
+        assertEquals(6 * LARGE_BURST, rig.outputs.last().renderedFrames)
+        assertEquals(0, rig.outputs.last().silentFrames)
+        rig.speaker.release()
+    }
+
+    @Test
+    fun `a short last track is reported as playing while what follows it is still being discarded`() = runTest {
+        val rig = largeBurstRig()
+        rig.queueLarge(buffers = 1)
+        rig.speaker.playOutTrack(1L)
+        rig.queue(buffers = 3, trackId = 2L, rate = RATE, frames = BUFFER)
+        var isReported = false
+        // The track, the first buffer discarded, and the next.
+        rig.onNextTake = {
+            rig.onNextTake = { rig.onNextTake = { isReported = rig.events.any { it is SpeakerEvent.Playing } } }
+        }
+        rig.speaker.play()
+        delay(SETTLE_MS)
+
+        assertTrue(isReported, "a producer may go on for long")
         rig.speaker.release()
     }
 

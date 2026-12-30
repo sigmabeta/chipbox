@@ -27,7 +27,7 @@ internal class OutputFillTest {
     fun `a device that comes after small bursts may have large ones`() {
         fill.opened(outputWith(burst = 192, rate = 48_000))
         assertEquals(6 * 192, fill.framesToRefill(48_000))
-        fill.disconnected()
+        fill.forgetBurst()
         assertEquals(12_288, fill.framesToRefill(48_000))
     }
 
