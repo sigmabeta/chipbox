@@ -42,6 +42,10 @@ class RealSpeakerSilenceDeviceTest {
     private val producerScope = CoroutineScope(Dispatchers.Default)
     private val producer = ToneProducer(buffers, producerScope)
 
+    /** The shortfall after the last step, and what each step since steady play added to it. */
+    private var lastShortfall = 0L
+    private val shortfalls = mutableListOf<String>()
+
     @Test
     fun countsNoSilenceThatItIsNotToBlameFor() {
         try {
@@ -71,7 +75,7 @@ class RealSpeakerSilenceDeviceTest {
         delay(PAUSE_MS)
         speaker.play()
         delay(STEP_MS)
-        assertNoShortfall("a pause and resume")
+        checkShortfall("a pause and resume")
 
         val hasMoved = speaker.seek {
             producer.stop()
@@ -81,7 +85,7 @@ class RealSpeakerSilenceDeviceTest {
         }
         assertTrue(hasMoved, "the seek did not happen")
         delay(STEP_MS)
-        assertNoShortfall("a seek with a slow producer")
+        checkShortfall("a seek with a slow producer")
 
         val dryBefore = dryCount()
         producer.stop()
@@ -90,22 +94,26 @@ class RealSpeakerSilenceDeviceTest {
         }
         assertNotNull(ranDry, "the speaker did not report within $RUN_DRY_TIMEOUT_MS ms that the queue had ended")
         delay(DRY_MS)
-        assertNoShortfall("the end of the queue")
+        checkShortfall("the end of the queue")
 
         producer.start(producer.nextFrame)
         delay(STEP_MS)
-        assertNoShortfall("a refill after the end of the queue")
+        checkShortfall("a refill after the end of the queue")
 
         speaker.stop()
         report("the stop")
         assertEquals(1, hatchet.count(CLOSING_LINE), "the counts must be logged once when the output closes")
         assertNull(speaker.debugInfo().value.lastError, "the speaker reported an error")
+        assertTrue(shortfalls.isEmpty(), "frames were counted as not there in time: ${shortfalls.joinToString()}")
     }
 
-    /** Pauses for a moment, since that samples the counts. */
-    private suspend fun assertNoShortfall(step: String) {
+    /** Notes what [step] added to the shortfall, for the test to fail on once every step was played. Pauses for
+     *  a moment, since that samples the counts. */
+    private suspend fun checkShortfall(step: String) {
         speaker.pause()
-        assertEquals(0L, report(step).shortfallFrames, "frames were counted as not there in time after $step")
+        val shortfall = report(step).shortfallFrames
+        if (shortfall != lastShortfall) shortfalls += "${shortfall - lastShortfall} in $step"
+        lastShortfall = shortfall
         speaker.play()
     }
 
