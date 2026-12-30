@@ -73,7 +73,7 @@ constructs its own sink directly.
   playback: the error listener only notes that it is due, and the consume loop queues the audio and reopens the
   output. When the listener reopened it at once instead, with the 4096 frames of steady play, up to 72 ms of
   silence came about 0.1 s into the music on a OnePlus 7 Pro (21 of 30 simulated disconnects). There the music now goes
-  on, in one piece, 89 to 152 ms after the disconnect instead of 75 to 129 ms, and up to 100 ms later still if buffers
+  on, in one piece, 85 to 165 ms after the disconnect instead of 75 to 129 ms, and up to 100 ms later still if buffers
   are missing. The desktop output asks for no more than the ring holds, and is
   still reopened at once. If nothing is queued when playback goes on after a disconnect, there
   is nothing left to play, and the output stays closed until there is.
