@@ -7,8 +7,8 @@ import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.flow
 import net.sigmabeta.chipbox.features.home.HomeAction
 import net.sigmabeta.chipbox.features.home.module.HomeDay
-import net.sigmabeta.chipbox.features.home.module.HomeModule
-import net.sigmabeta.chipbox.features.home.module.HomeModuleSection
+import net.sigmabeta.sage.home.HomeModule
+import net.sigmabeta.sage.home.HomeModuleSection
 import net.sigmabeta.chipbox.models.Game
 import net.sigmabeta.chipbox.repository.Repository
 import net.sigmabeta.chipbox.scanner.Scanner
@@ -22,8 +22,8 @@ import net.sigmabeta.sage.ui.StringProvider
 /**
  * Surfaces a single date-seeded "game of the day". The seed is the [HomeDay] (by default the current
  * UTC epoch day), so the pick is stable across in-day re-mounts and rolls over once per day. The
- * section emits exactly one item, which makes [net.sigmabeta.chipbox.features.home.HomeState] render
- * it full-width rather than wrapping it in a horizontal scroller.
+ * section emits exactly one item, which the shared home-module contract renders full-width rather
+ * than wrapping it in a horizontal scroller.
  */
 @Inject
 class GameOfTheDayHomeModule(

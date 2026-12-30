@@ -8,7 +8,7 @@ import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
 import net.sigmabeta.chipbox.common.ui.components.api.NowPlayingHomeCardListModel
 import net.sigmabeta.chipbox.features.home.HomeAction
-import net.sigmabeta.chipbox.features.home.module.HomeModuleSection
+import net.sigmabeta.sage.home.HomeModuleSection
 import net.sigmabeta.chipbox.models.Platform
 import net.sigmabeta.chipbox.models.Track
 import net.sigmabeta.chipbox.player.director.ChipboxPlaybackState

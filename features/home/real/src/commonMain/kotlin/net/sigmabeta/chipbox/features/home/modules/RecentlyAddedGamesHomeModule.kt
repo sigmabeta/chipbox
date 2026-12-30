@@ -5,8 +5,8 @@ import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import net.sigmabeta.chipbox.features.home.HomeAction
-import net.sigmabeta.chipbox.features.home.module.HomeModule
-import net.sigmabeta.chipbox.features.home.module.HomeModuleSection
+import net.sigmabeta.sage.home.HomeModule
+import net.sigmabeta.sage.home.HomeModuleSection
 import net.sigmabeta.chipbox.models.Game
 import net.sigmabeta.chipbox.repository.Data
 import net.sigmabeta.chipbox.repository.Repository

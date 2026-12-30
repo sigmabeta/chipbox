@@ -1,17 +1,20 @@
 # `:features:home:real`
 
-> The Home screen implementation — a modular, card-stacked landing tab assembled from independent `HomeModule`s.
+> The Home screen implementation — a modular, card-stacked landing tab assembled from independent SAGE `HomeModule`s.
 
 > The screen's `State`/`Action` value types live in `:features:home:api`; this module holds the ViewModel, Route and runtime helpers.
 
 The `:real` half of the Home feature: the `ChipboxListViewModel`, the Compose
 `Route`, the concrete card modules, and the Metro DI bindings that wire them in.
-The `State`/`Action` types and the pluggable `HomeModule` abstraction live in
-`:features:home:api`. The
+The `State`/`Action` types live in `:features:home:api`, and each module
+implements SAGE's shared home-module contract (`:common:home-modules`, package
+`net.sigmabeta.sage.home`: `HomeModule`, `HomeModuleSection` and
+`HomeSectionState`). The
 app includes this module to actually render Home; it is the only module that
 depends on the content/playback/scanner repositories. The screen is a list of
 sections, each owned by a `HomeModule` that emits its own `LCE<HomeModuleSection>`
-flow — the ViewModel patches each slot independently as data arrives, so a new
+flow — the ViewModel seeds the slots with `toSections()` and patches each one
+independently with `withReport()` as data arrives, so a new
 row is a single-file change plus one DI `@Binds @IntoSet`.
 
 ## Contents
@@ -23,9 +26,9 @@ This is a large module; files are grouped by role.
   `Repository`/`Director`/`LibrarySource`/`Scanner`; collects every module's flow,
   drives the first-run empty state off `repository.getAllTracks(limit = 1)`, and
   routes clicks/random picks/playback toggles in `handleAction`), `HomeState.kt` (in `:api`)
-  (`HomeState : ListState` + `HomeSectionState`; builds section rows via
-  `withStandardErrorAndLoading`, wraps multi-item sections in a
-  `HorizontalScrollerListModel`, and renders the empty-state CTAs). Host policy:
+  (`HomeState : ListState` holding SAGE's `HomeSectionState` slots; renders each
+  slot through the shared `toListItems()`, which supplies the header, single-item
+  and scroller rules, and renders the empty-state CTAs). Host policy:
   `AppCapabilities.canManageLibrary = false` (web) swaps the empty-state copy to
   "managed on the server" and renders no folder/rescan CTAs; the ViewModel also
   ignores those two actions so a stale event cannot start a browser scan.
@@ -34,10 +37,10 @@ This is a large module; files are grouped by role.
   `HomeRoute.kt` (`HomeRoute(onEvent, modifier)` → `metroViewModel()` →
   `ChipboxListEntry`). `HomeViewModel` also handles SAGE's
   `SageAction.NotifClearClicked` by removing the notification from `NotifManager`.
-- **Module abstraction** (in `:api`) — `module/HomeModule.kt`: the `HomeModule` interface
-  (`id`, `priority`, `showHeader`, `state(): Flow<LCE<HomeModuleSection>>`, and
-  `onAction(action)`, which `HomeViewModel` calls with every action it handles) and
-  the `HomeModuleSection` row type (title + pre-built `ListModel`s).
+- **Module abstraction** (SAGE `:common:home-modules`, re-exposed by `:api`) — the `HomeModule`
+  interface (`id`, `priority`, `showHeader`, the optional section settings, `state():
+  Flow<LCE<HomeModuleSection>>`, and `onAction(action)`, which `HomeViewModel` calls with every
+  action it handles) and the `HomeModuleSection` row type (title + pre-built `ListModel`s).
 - **Card modules** — `modules/*HomeModule.kt`, one `HomeModule` per Home row,
   ordered by `priority`: `NotifHomeModule` (-100, the in-app notification /
   error-message row backed by `NotifManager`; hidden when empty),
@@ -58,10 +61,13 @@ This is a large module; files are grouped by role.
   `@ContributesTo(AppScope)` interface that `@Multibinds` the `Set<HomeModule>`
   and `@Binds @IntoSet` each concrete module into it.
 - **Tests** (`commonTest`) — `HomeViewModelTest.kt`, `HomeCapabilitiesTest.kt`
-  (server-managed empty state + ignored CTAs),
-  `modules/NotifHomeModuleTest.kt`, `modules/RngTakeTheWheelHomeModuleTest.kt`,
-  `modules/ScanStatusHomeModuleTest.kt`,
+  (server-managed empty state + ignored CTAs), `HomeSectionRenderingTest.kt`
+  (inline error and empty-section rendering through the shared contract),
+  `modules/GameOfTheDayHomeModuleTest.kt`, `modules/NotifHomeModuleTest.kt`,
+  `modules/NowPlayingHomeModuleTest.kt`,
   `modules/RecentlyAddedGamesHomeModuleTest.kt`,
+  `modules/RngTakeTheWheelHomeModuleTest.kt`,
+  `modules/ScanStatusHomeModuleTest.kt`, `modules/UnplayedGamesHomeModuleTest.kt`,
   driven over the repository/history/scanner/director/notif fakes.
 
 ## Why depend on this module
@@ -78,7 +84,7 @@ change.
 ## Using it
 
 ```kotlin
-// A new Home row: implement HomeModule, then bind it into the set.
+// A new Home row: implement SAGE's HomeModule, then bind it into the set.
 class FavoritesHomeModule @Inject constructor(
     private val repository: Repository,
     private val stringProvider: StringProvider,
@@ -118,7 +124,8 @@ fun HomeRoute(onEvent: (SageEvent) -> Unit, modifier: Modifier = Modifier) {
 - **Targets:** Android + JVM; JS (Node) when built with `-Psage.js` (the
   `feature.real` plugin transitively applies `sage.kmp.js`).
 - **Source set:** `commonMain` (impl) + `commonTest` (tests).
-- **SAGE/module dependencies:** `api`-exposes `:features:home:api`; implements
+- **SAGE/module dependencies:** `api`-exposes `:features:home:api` (and through it SAGE's
+  `:common:home-modules`); implements
   against `cbox/common` `ui.components.api`, `ui.list.api`, `appcomm.api`,
   `capabilities.api`, `notif.api`, `strings.api`, `repository.api`, `history.api`, `models.api`,
   `scanner.api`,
