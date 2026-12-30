@@ -336,10 +336,10 @@ static INLINE void UNSIGNED_CLAMP(usf_state_t * state, short* VD)
 #ifdef ARCH_MIN_ARM_NEON
 	
 	uint16x8_t c;
-	int16x8_t t = vld1q_s16((const int16_t*)temp);
 	int16x8_t vaccm = vld1q_s16((const int16_t*)VACC_M);
 
     SIGNED_CLAMP_AM(state, temp);
+	int16x8_t t = vld1q_s16((const int16_t*)temp);
 
 	c = vcgtq_s16(t,vaccm);
 	int16x8_t t_ = vshrq_n_s16(t,15);
