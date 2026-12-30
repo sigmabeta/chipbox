@@ -40,7 +40,7 @@ void decode_adx(VGMSTREAMCHANNEL* stream, sample_t* outbuf, int channelspacing, 
             }
             break;
         case coding_CRI_ADX_exp:
-            scale = 1 << (12 - scale);
+            scale = 1 << ((12 - scale) & 31);
             coef1 = stream->adpcm_coef[0];
             coef2 = stream->adpcm_coef[1];
             break;
