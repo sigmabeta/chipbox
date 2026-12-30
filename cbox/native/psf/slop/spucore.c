@@ -481,7 +481,7 @@ struct SPUCORE_IRQ_STATE {
 };
 
 uint32 EMU_CALL spucore_get_state_size(void) {
-    return (sizeof(struct SPUCORE_STATE));
+    return EMU_STATE_SIZE(sizeof(struct SPUCORE_STATE));
 }
 
 /*
@@ -1363,7 +1363,7 @@ static void EMU_CALL render_noise(
     int n;
     uint32 noisecounter = state->noisecounter;
     sint32 noiseval = state->noiseval;
-    uint32 noiseinc = (uint16) (0x8000 >> (state->noiseclock << 6));
+    uint32 noiseinc = (uint16) (0x8000 >> ((state->noiseclock << 6) & 31));
     for (n = 0; n < samples; n++) {
         noisecounter += noiseinc;
         noiseval += noisecounter + noisecounter + noisetable[(noisecounter >> 10) & 63];

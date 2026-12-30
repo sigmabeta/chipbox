@@ -24,6 +24,11 @@
 #include <stdlib.h>
 #include "types.h"
 
+/* A song can address memory at any byte, and a ROM image need not start on a word boundary. */
+typedef u16 u16_unaligned __attribute__((aligned(1)));
+typedef u32 u32_unaligned __attribute__((aligned(1)));
+typedef u64 u64_unaligned __attribute__((aligned(1)));
+
 /* Type 1 Memory, faster for byte (8 bits) accesses */
 
 static INLINE u8 T1ReadByte(u8 * mem, u32 addr)
@@ -36,7 +41,7 @@ static INLINE u16 T1ReadWord(u8 * mem, u32 addr)
 #ifdef WORDS_BIGENDIAN
    return (mem[addr + 1] << 8) | mem[addr];
 #else
-   return *((u16 *) (mem + addr));
+   return *((u16_unaligned *) (mem + addr));
 #endif
 }
 
@@ -46,7 +51,7 @@ static INLINE u32 T1ReadLong(u8 * mem, u32 addr)
    return (mem[addr + 3] << 24 | mem[addr + 2] << 16 |
            mem[addr + 1] << 8 | mem[addr]);
 #else
-   return *((u32 *)mem + (addr>>2));
+   return *((u32_unaligned *)mem + (addr>>2));
 #endif
 }
 
@@ -58,7 +63,7 @@ static INLINE u64 T1ReadQuad(u8 * mem, u32 addr)
            mem[addr + 3] << 24 | mem[addr + 2] << 16 |
            mem[addr + 1] << 8 | mem[addr]);
 #else
-   return *((u64 *) (mem + addr));
+   return *((u64_unaligned *) (mem + addr));
 #endif
 }
 
@@ -73,7 +78,7 @@ static INLINE void T1WriteWord(u8 * mem, u32 addr, u16 val)
    mem[addr + 1] = val >> 8;
    mem[addr] = val & 0xFF;
 #else
-   *((u16 *) (mem + addr)) = val;
+   *((u16_unaligned *) (mem + addr)) = val;
 #endif
 }
 
@@ -85,7 +90,7 @@ static INLINE void T1WriteLong(u8 * mem, u32 addr, u32 val)
    mem[addr + 1] = (val >> 8) & 0xFF;
    mem[addr] = val & 0xFF;
 #else
-   *((u32 *) (mem + addr)) = val;
+   *((u32_unaligned *) (mem + addr)) = val;
 #endif
 }
 
@@ -102,15 +107,15 @@ static INLINE u8 T2ReadByte(u8 * mem, u32 addr)
 
 static INLINE u16 T2ReadWord(u8 * mem, u32 addr)
 {
-   return *((u16 *) (mem + addr));
+   return *((u16_unaligned *) (mem + addr));
 }
 
 static INLINE u32 T2ReadLong(u8 * mem, u32 addr)
 {
 #ifdef WORDS_BIGENDIAN
-   return *((u16 *) (mem + addr + 2)) << 16 | *((u16 *) (mem + addr));
+   return *((u16_unaligned *) (mem + addr + 2)) << 16 | *((u16_unaligned *) (mem + addr));
 #else
-   return *((u32 *) (mem + addr));
+   return *((u32_unaligned *) (mem + addr));
 #endif
 }
 
@@ -125,16 +130,16 @@ static INLINE void T2WriteByte(u8 * mem, u32 addr, u8 val)
 
 static INLINE void T2WriteWord(u8 * mem, u32 addr, u16 val)
 {
-   *((u16 *) (mem + addr)) = val;
+   *((u16_unaligned *) (mem + addr)) = val;
 }
 
 static INLINE void T2WriteLong(u8 * mem, u32 addr, u32 val)
 {
 #ifdef WORDS_BIGENDIAN
-   *((u16 *) (mem + addr + 2)) = val >> 16;
-   *((u16 *) (mem + addr)) = val & 0xFFFF;
+   *((u16_unaligned *) (mem + addr + 2)) = val >> 16;
+   *((u16_unaligned *) (mem + addr)) = val & 0xFFFF;
 #else
-   *((u32 *) (mem + addr)) = val;
+   *((u32_unaligned *) (mem + addr)) = val;
 #endif
 }
 

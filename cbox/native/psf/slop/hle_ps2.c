@@ -28,7 +28,7 @@
 #include "iop.h"
 #include "chipbox_env.h"
 
-uint32 EMU_CALL hle_ps2_get_state_size(void) { return sizeof(PSX_STATE); }
+uint32 EMU_CALL hle_ps2_get_state_size(void) { return EMU_STATE_SIZE(sizeof(PSX_STATE)); }
 
 void EMU_CALL hle_ps2_clear_state(void *state) { memset(state, 0, sizeof(PSX_STATE)); }
 

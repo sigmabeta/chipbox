@@ -64,8 +64,8 @@ data class GoldenReport(
  * tolerated: a missing/extra track or an error is never a rounding artifact.
  *
  * - [STRICT] is bit-identity — the default, and what a host-to-host comparison uses.
- * - [CROSS_ISA] allows a single LSB of difference, for comparing an arm64 render against an x86_64
- *   reference. Some cores resample through a `double` stage (the GBA/mGBA sinc resampler is the one
+ * - [CROSS_ISA] allows a single LSB of difference, for comparing a render from one CPU architecture with a
+ *   reference from another. Some cores resample through a `double` stage (the GBA/mGBA sinc resampler is the one
  *   in this tree), and `sin`/`cos` are not bit-identical between glibc and Bionic, so a few samples
  *   can land one quantisation step apart. `maxDelta ≤ 1` is the binding criterion; the RMS floor is
  *   a secondary sanity bound (any `maxΔ ≤ 1` diff is already ≤ −90 dBFS).
@@ -88,7 +88,7 @@ data class GoldenTolerance(
         /** Bit-identical: no tolerance at all. */
         val STRICT = GoldenTolerance(maxDelta = 0, maxDiffRmsDbfs = Double.NEGATIVE_INFINITY)
 
-        /** arm64-vs-x86_64: one LSB, well below audibility. */
+        /** One CPU architecture against another: one LSB, well below audibility. */
         val CROSS_ISA = GoldenTolerance(maxDelta = 1, maxDiffRmsDbfs = -80.0)
     }
 }

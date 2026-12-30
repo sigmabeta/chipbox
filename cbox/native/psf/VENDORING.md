@@ -29,3 +29,10 @@ port single fixes by hand. What a port must not undo:
   rendering only reads what it wrote. A new debug switch must be resolved in its file's `_init`
   function. The counters behind the switches are shared and unsynchronised: with a switch on, run one
   machine at a time.
+- **Every substate starts on an 8-byte boundary.** Each `_get_state_size` and each offset is rounded
+  by `EMU_STATE_SIZE` (`emuconfig.h`), and `HLE_STATE.root_cnts` is an array of `uint64`. The timers
+  hold 64-bit counters, and an ARMv7 compiler may use an instruction that faults when they are
+  misaligned. Round the size of any substate you add.
+- **`render_noise` (`spucore.c`) masks its shift count.** `noiseclock << 6` is 64 or more for every clock
+  but 0, and 32-bit ARM shifts by the low 8 bits of a count, not the low 5. The mask gives what x86_64 and
+  arm64 always gave, which is the same noise pitch for every clock.

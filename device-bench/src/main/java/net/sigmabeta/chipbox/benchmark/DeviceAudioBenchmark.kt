@@ -24,8 +24,8 @@ import org.junit.runner.RunWith
  * Measures the audio axis on a real device: real-time factor (RTF) for every supported file in the
  * pushed corpus, one result per file keyed by its corpus-relative path, reusing the raw-core render
  * path unchanged. For each file it warms up once, then times [REPEATS] renders and reduces them with
- * [audioResult] — identical math to the host axis, only the emulator cores differ (the arm64 `.so`s
- * in this APK rather than the host's x86_64 ones). A file that fails to render is recorded as an
+ * [audioResult] — identical math to the host axis, only the emulator cores differ (this APK's
+ * `.so`s for the phone's ABI rather than the host's). A file that fails to render is recorded as an
  * errored result rather than dropped, so a run never silently shrinks. It writes `results-audio.json`
  * alongside the UI and startup artifacts, carrying the same device fingerprint, fixture hash and
  * corpus provenance via [DeviceBenchmark.perfResult]. It is a SAGE app-defined axis ([audioAxis]):

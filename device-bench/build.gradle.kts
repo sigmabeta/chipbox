@@ -17,11 +17,11 @@ android {
     packaging {
         jniLibs {
             // The audio axis links the emulator `:native` cores, whose `.so`s only exist for the
-            // ABIs we build (arm64-v8a on device, x86_64 on emulator). A transitive lib ships stray
-            // armeabi-v7a/armeabi/x86 ABIs; drop them so the install resolves an ABI that has our
+            // ABIs we build (arm64-v8a or armeabi-v7a on device, x86_64 on emulator). A transitive lib
+            // ships stray armeabi/x86 ABIs; drop them so the install resolves an ABI that has our
             // cores rather than a core-less primary one. Extract the `.so`s at install time
             // (extractNativeLibs=true) rather than mmap'ing from the APK, matching :testing:abrender-core.
-            excludes += setOf("**/armeabi-v7a/**", "**/armeabi/**", "**/x86/**")
+            excludes += setOf("**/armeabi/**", "**/x86/**")
             useLegacyPackaging = true
         }
     }
@@ -64,7 +64,7 @@ dependencies {
     // opens is derived exactly as the app derives it.
     implementation(projects.cbox.common.repository.api)
     // The reused raw-emulator-core render path (EmulatorBank/runRender) the device audio axis
-    // times — the same KMP consumer that pulls each emulator's arm64 `.so` into this test APK.
+    // times — the same KMP consumer that pulls each emulator's `.so`s into this test APK.
     implementation(projects.testing.abrenderCore)
     // The production PCM-cache path the device cache probe drives: the real factory, the real
     // content-source hash registry, and the 2SF tag reader that resolves `_lib` chain files.

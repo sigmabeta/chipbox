@@ -502,7 +502,7 @@ through the reused raw emulator core (`EmulatorBank.render` from
 [`:testing:bench-results`](../testing/bench-results/README.md) math the host audio axis
 uses. A file that fails to render is recorded as an errored result rather than
 dropped, so a run never silently shrinks. The only difference from the host axis
-is the backend: this APK carries the **arm64** emulator `.so`s, so the numbers are
+is the backend: this APK carries the emulator `.so`s for the phone's ABI, so the numbers are
 the phone's ground truth. The pushed corpus + snapshot must be in place (both are
 read and hashed into the result's corpus block, so a run is corpus-pinned). RTF is
 inherently machine-independent, so this is the one device axis directly comparable
@@ -564,7 +564,7 @@ records none, and its metrics list omits them rather than reporting a zero.
   detekt + ktlint and the non-debuggable `benchmark` build type).
 - **Targets:** Android only (instrumentation test, `minSdk 26` / `targetSdk 36`).
 - **Source set:** `src/main/java`.
-- **Packaging:** the audio axis's arm64/x86_64 emulator `.so`s are packaged into
+- **Packaging:** the audio axis's arm64-v8a, armeabi-v7a and x86_64 emulator `.so`s are packaged into
   the test APK (extracted at install). Stray core-less ABIs are excluded so the
   install resolves an ABI that actually has the cores.
 - **SAGE/module dependencies:** [`testing:bench-results`](../testing/bench-results/README.md)

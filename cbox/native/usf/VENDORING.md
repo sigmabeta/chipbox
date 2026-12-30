@@ -103,6 +103,33 @@ is **1.152x**, only ~+0.6% over ticket-01's 1.145x. The per-cut differences are
 near the edge of what five device runs resolve (per-run spread ≈0.1–0.3%), so
 treat cuts 2–4 as small, not zero.
 
+### Undefined behaviour that 32-bit ARM exposes (preserve on sync)
+
+- **`rsp_lle/su.h`**: `MASK_SA` always masks the shift count. It used to do so only on Android and
+  leave the rest to the CPU, but 32-bit ARM shifts by the low 8 bits, not the low 5.
+- **`rsp_lle/su.h`, `rsp_lle/execute.h`**: halfwords in `DMEM` and in the vector registers go through `unaligned_short`,
+  as a microcode can address them at odd bytes.
+
+### Local fixes to the NEON opcodes (preserve on sync)
+
+The scalar branches in `rsp_lle/vu/` are the reference, and the NEON ones must give the same register,
+accumulator and flags. Upstream's didn't, for these:
+
+- **`clamp.h`** (`UNSIGNED_CLAMP`, used by VMACU): it read its temporary before filling it.
+- **`vmulf.h`, `vmulu.h`, `vmacf.h`, `vmacu.h`, `vmadh.h`**: -32768 × -32768 saturated in the accumulator.
+  VMULU also gave 0x8001 for that product instead of 65535.
+- **`vabs.h`, `vch.h`, `veq.h`, `vnor.h`, `vsaw.h`**: wrong results for some operands, `vce` or `clip` not
+  written, the destination not written, and a read past a table for an illegal element.
+
+`UsfVectorTest` in `:testing:abrender` runs every opcode through both branches. For that, host builds
+compile the interpreter a second time without NEON (`rsp_lle/vector_test.c`). It can only fail on an arm64
+host; elsewhere both sides are the scalar code. Two things it leaves alone:
+
+- The scalar VMULF and VSUBC read their first source again after writing the destination, so they give a
+  wrong result when both are the same register. The NEON code doesn't.
+- On every CPU, VABS gives VT + 1 when VS is 0 and (VT ^ 1) + 1 when VS is positive, where the comment
+  above it expects 0 and VT.
+
 ### Local additions to the build
 
 - **`rsp_hle/hvqm.c` + `rsp_hle/re2.c`** were vendored and added to `usf_SRCS`
@@ -191,8 +218,8 @@ one-file-per-game mapping, only that all of it is `421f00b`'s restored interrupt
 handling acting on the re-rips' accuracy flags.
 
 **Per-architecture note:** the vendored NEON vector path
-(`ARCH_MIN_ARM_NEON` in `rsp_lle/vu/*.h`) is compiled for **arm64** targets —
-Android `arm64-v8a` and native `aarch64`/`arm64` hosts, selected by arch in
+(`ARCH_MIN_ARM_NEON` in `rsp_lle/vu/*.h`) is compiled for **ARM** targets —
+Android `arm64-v8a` and `armeabi-v7a`, and native `aarch64`/`arm64` hosts, selected by arch in
 `CMakeLists.txt`. x86_64 (the JVM host and the `x86_64` Android ABI) still
 compiles the scalar fallbacks; `ARCH_MIN_SSE2` stays deliberately unset. The
 corpus numbers above are from a scalar (x86-64) render, which is what arm64
@@ -204,6 +231,11 @@ arm64: an on-device `abrender` render over the 10-track USF corpus (Pixel 6a,
 render, the x86-64 host render is unchanged (10/10), and the perfbench audio
 axis (same corpus) records a **1.15x** geometric mean over the pre-change scalar
 build. This is the base the ticket-02 cuts build on.
+
+**Verified on armeabi-v7a (device).** On a Galaxy A13 with a 32-bit system, 20 seconds
+of each of 10 songs render bit-identically with NEON and with the scalar code, and match an arm64
+render. NEON plays them at 4.1x real time overall (slowest song 2.2x), the scalar code at
+3.7x (2.0x).
 
 `ac47dbe`'s VNE fix in `rsp_lle/vu/vne.h` lives inside `#ifdef ARCH_MIN_ARM_NEON`,
 so it was **inert** while the NEON path was never compiled (every target used the

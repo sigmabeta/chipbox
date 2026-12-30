@@ -4,13 +4,13 @@ import org.gradle.api.plugins.ExtensionAware
 /*
  * Shared render core for the A/B harness, factored out of `:testing:abrender` so it can run on BOTH the
  * JVM (the desktop CLI in `:testing:abrender`, which only proves the x86_64 emulators) and a real Android
- * device (the `androidDeviceTest` below, which proves the arm64 ones). The render loop, metrics, WAV
+ * device (the `androidDeviceTest` below, which proves the ARM ones). The render loop, metrics, WAV
  * writer, and corpus walker live in `jvmSharedMain` (`src/main/java`) — pure `java.*`, no Android — so
  * both targets render byte-identically and the desktop `abrender diff` can compare an on-device run
  * against an x86_64 oracle with no platform-specific analysis code.
  *
  * It must be KMP (not `sage.jvm`): only then does an Android consumer resolve the *android* variant of
- * each emulator `:real`, which pulls the `:native` companion's arm64 `.so` into the device-test APK.
+ * each emulator `:real`, which pulls the `:native` companion's `.so`s into the device-test APK.
  */
 plugins {
     alias(libs.plugins.sage.kmp)
@@ -25,12 +25,12 @@ kotlin {
         packaging {
             jniLibs {
                 // A transitive dep (libandroidx.graphics.path.so) ships ABIs we build no emulator
-                // cores for (armeabi-v7a, armeabi, x86). Their mere presence can make the package
+                // cores for (armeabi, x86). Their mere presence can make the package
                 // manager pick a core-less primary ABI and extract a lib dir with none of our cores,
                 // so `System.loadLibrary("vgmstream")` fails with "not found" even though the real .so
                 // is in the APK. Drop those stray ABIs so the install resolves one we actually build
-                // for (arm64-v8a on device, x86_64 on emulator).
-                excludes += setOf("**/armeabi-v7a/**", "**/armeabi/**", "**/x86/**")
+                // for (arm64-v8a or armeabi-v7a on device, x86_64 on emulator).
+                excludes += setOf("**/armeabi/**", "**/x86/**")
 
                 // Extract the .so to the on-disk native lib dir at install time (extractNativeLibs=
                 // true) rather than mmap'ing them from the APK, sidestepping any zip page-alignment
@@ -53,7 +53,7 @@ kotlin {
         // Emulator base type + every backend's JNI wrapper, plus EbuR128/SHORTS_PER_FRAME for the
         // loudness metric — same set `:testing:abrender` used to depend on directly. For the android
         // target these resolve to variants whose `androidMain` carries a runtimeOnly dep on the
-        // matching `:native` module, so the arm64 `.so` lands in the device-test APK.
+        // matching `:native` module, so its `.so`s land in the device-test APK.
         getByName("jvmSharedMain").dependencies {
             implementation(projects.cbox.common.player.emulators.api)
             implementation(projects.cbox.common.player.emulators.gba.real)

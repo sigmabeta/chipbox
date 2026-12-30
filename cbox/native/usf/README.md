@@ -16,7 +16,7 @@ If you are not either of the above architectures, you include r4300/empty_dynare
 
 In either case, you do not include the contents of the new_dynarec folder, since that code is not ready for use with this library yet.
 
-> Chipbox note: `CMakeLists.txt` now defines `ARCH_MIN_ARM_NEON` for **arm64**
-> targets (Android `arm64-v8a` and native `aarch64`/`arm64` hosts), so those
+> Chipbox note: `CMakeLists.txt` now defines `ARCH_MIN_ARM_NEON` for **ARM**
+> targets (Android `arm64-v8a` and `armeabi-v7a`, native `aarch64`/`arm64` hosts), so those
 > builds compile the vendored NEON vector path; x86_64 keeps the scalar
 > fallbacks and still leaves `ARCH_MIN_SSE2` unset. See `VENDORING.md`.

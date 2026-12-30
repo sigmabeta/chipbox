@@ -9,9 +9,9 @@ import org.junit.runner.RunWith
 
 /**
  * On-device counterpart to the desktop `abrender render` command. Runs the exact same [runRender]
- * engine on a real device so the **arm64** emulator `.so` files are exercised — the desktop harness
- * only ever proves x86_64. Output is identical in shape (a labelled run dir with `metrics.tsv` + per-
- * track WAVs), so the desktop `abrender diff` can A/B an on-device run against an x86_64 oracle with
+ * engine on a real device so the emulator `.so` files for its ABI are exercised — the desktop harness
+ * only ever proves the host's. Output is identical in shape (a labelled run dir with `metrics.tsv` + per-
+ * track WAVs), so the desktop `abrender diff` can A/B an on-device run against a host oracle with
  * no Android-specific analysis code.
  *
  * It is self-instrumenting (no app under test): the corpus is adb-staged into **shared storage**
@@ -26,7 +26,7 @@ import org.junit.runner.RunWith
  * adb shell am instrument -w \
  *   -e dir  /sdcard/Music/chipbox-test/abrender/in \
  *   -e out  /sdcard/Music/chipbox-test/abrender/out \
- *   -e ext usf,miniusf -e seconds 30 -e label arm64 \
+ *   -e ext usf,miniusf -e seconds 30 -e label phone \
  *   net.sigmabeta.chipbox.abrender.test/androidx.test.runner.AndroidJUnitRunner
  * ```
  *

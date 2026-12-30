@@ -74,11 +74,11 @@ set(usf_SRCS
 add_definitions(-DEMU_COMPILE -DEMU_LITTLE_ENDIAN -DHAVE_STDINT_H -DNO_DEBUG_LOGS)
 add_compile_options(-fno-strict-aliasing -Wno-pointer-sign)
 
-# arm64 (Android `arm64-v8a`, or a native `aarch64`/`arm64` host) selects the
-# vendored NEON vector path in rsp_lle/vu/*.h; every other target (x86_64 here)
-# compiles the scalar fallbacks, unchanged. The Android NDK toolchain names the
-# processor `aarch64`, so one match covers both Android and native arm64.
-if (ANDROID_ABI STREQUAL "arm64-v8a" OR CMAKE_SYSTEM_PROCESSOR MATCHES "^(aarch64|arm64)$")
+# ARM (Android `arm64-v8a` and `armeabi-v7a`, or a native `aarch64`/`arm64` host)
+# selects the vendored NEON vector path in rsp_lle/vu/*.h; every other target
+# (x86_64 here) compiles the scalar fallbacks, unchanged. The NDK turns NEON on
+# for armeabi-v7a by default.
+if (ANDROID_ABI MATCHES "^(arm64-v8a|armeabi-v7a)$" OR CMAKE_SYSTEM_PROCESSOR MATCHES "^(aarch64|arm64)$")
     add_definitions(-DARCH_MIN_ARM_NEON)
 endif ()
 
@@ -121,6 +121,10 @@ if (EMSCRIPTEN)
     target_compile_options(${library_name} PRIVATE "-O2" "-sUSE_ZLIB=1")
 else ()
     add_library(${library_name} SHARED ${usf_SRCS})
+    if (NOT ANDROID)
+        # The scalar RSP that UsfVectorTest compares the NEON one with.
+        target_sources(${library_name} PRIVATE rsp_lle/vector_test.c)
+    endif ()
     target_link_libraries(${library_name}
             # Shared psflib + PSF file-I/O. psflib calls into zlib to decompress PSF sections,
             # so this also links libz transitively.

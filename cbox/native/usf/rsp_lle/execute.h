@@ -360,7 +360,7 @@ EX:
                     else
                     {
                         addr -= HES(0x000)*(addr%0x004 - 1);
-                        SR[rt] = *(signed short *)(DMEM + addr);
+                        SR[rt] = *(unaligned_short *)(DMEM + addr);
                     }
                     SR[0] = 0x00000000;
                     CONTINUE
@@ -393,7 +393,7 @@ EX:
                     else
                     {
                         addr -= HES(0x000)*(addr%0x004 - 1);
-                        SR[rt] = *(unsigned short *)(DMEM + addr);
+                        SR[rt] = (unsigned short)*(unaligned_short *)(DMEM + addr);
                     }
                     SR[0] = 0x00000000;
                     CONTINUE
@@ -413,7 +413,7 @@ EX:
                         CONTINUE
                     }
                     addr -= HES(0x000)*(addr%0x004 - 1);
-                    *(short *)(DMEM + addr) = (short)(SR[rt]);
+                    *(unaligned_short *)(DMEM + addr) = (short)(SR[rt]);
                     CONTINUE
                 case 053: /* SW */
                     offset = (signed short)(inst);

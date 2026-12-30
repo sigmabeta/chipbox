@@ -41,7 +41,8 @@ extern "C" {
 
 #define INSTRUCTION_INDEX(i) ((((i)>>16)&0xFF0)|(((i)>>4)&0xF))
 
-#define ROR(i, j)   ((((u32)(i))>>(j)) | (((u32)(i))<<(32-(j))))
+/* Rotating by 0 must not shift by 32, which C leaves undefined. */
+#define ROR(i, j)   ((((u32)(i))>>(j)) | (((u32)(i))<<((32-(j))&31)))
 
 #define UNSIGNED_OVERFLOW(a,b,c) ((BIT31(a)&BIT31(b)) | \
 								  ((BIT31(a)|BIT31(b))&BIT31(~c)))

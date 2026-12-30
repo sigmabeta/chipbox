@@ -18,6 +18,10 @@ The chipbox glue around it (`ncsf.cpp`, `ncsf.h`, `kotlin-jni.cpp`, `Ncsf_Web.cp
   playing at once would take each other's numbers, and a song's PCM would depend on what
   played before it. Pinned by `NcsfInstancesTest` in `:testing:abrender`.
 
+- **Shift counts are masked** (`Track.cpp` `varFuncShift`, `Channel.cpp` `Timer_Adjust`): a song can ask for
+  a count as wide as the number or wider, which is undefined, and 32-bit ARM then gives another answer than
+  x86_64 and arm64. The masks give theirs.
+
 ### Shared data
 
 The interpolation tables in `Channel` (`sinc_lut`, `window_lut`) are the only writable

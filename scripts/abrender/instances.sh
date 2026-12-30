@@ -85,7 +85,7 @@ if [[ "${WHERE}" == host ]]; then
 fi
 
 device_prepare
-echo "==> Checking instances on device (arm64)"
+echo "==> Checking instances on device"
 device_instrument DeviceInstancesTest "-e dir $(shq "${REMOTE_IN}")${DEVICE_EXTRAS}"
 # A crash leaves no verdict, so only the check's own PASS counts.
 if ! grep -q 'INSTANCES: PASS' <<<"${INSTRUMENT_OUTPUT}" || grep -q 'FAILURES!!!' <<<"${INSTRUMENT_OUTPUT}"; then

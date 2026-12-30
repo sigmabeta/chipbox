@@ -366,7 +366,7 @@ static void SN76489_Update(SN76489_Context* chip, UINT32 length, DEV_SMPL **buff
 				} else	  /* Periodic noise */
 					Feedback=chip->NoiseShiftRegister&1;
 
-				chip->NoiseShiftRegister=(chip->NoiseShiftRegister>>1) | (Feedback << (chip->SRWidth-1));
+				chip->NoiseShiftRegister=(chip->NoiseShiftRegister>>1) | (Feedback << ((chip->SRWidth-1) & 31));
 			}
 		}
 	}

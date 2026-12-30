@@ -127,7 +127,7 @@ struct PSX_STATE {
 uint32 EMU_CALL psx_get_state_size(uint8 version) {
     uint32 size = 0;
     if (version != 2) version = 1;
-    size += sizeof(struct PSX_STATE);
+    size += EMU_STATE_SIZE(sizeof(struct PSX_STATE));
     size += iop_get_state_size(version);
     if (version == 2) size += vfs_get_state_size();
     return size;
@@ -147,7 +147,7 @@ void EMU_CALL psx_clear_state(void *state, uint8 version) {
     // Set local version
     PSXSTATE->version = version;
     // Set up offsets
-    offset = sizeof(struct PSX_STATE);
+    offset = EMU_STATE_SIZE(sizeof(struct PSX_STATE));
     if (version == 2) {
         PSXSTATE->offset_to_vfs = offset;
         offset += vfs_get_state_size();

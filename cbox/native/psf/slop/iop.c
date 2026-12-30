@@ -164,9 +164,9 @@ extern const uint32 iop_map_store_entries;
 uint32 EMU_CALL iop_get_state_size(int version) {
     uint32 size = 0;
     if (version != 2) { version = 1; }
-    size += sizeof(struct IOP_STATE);
-    size += sizeof(struct R3000_MEMORY_MAP) * iop_map_load_entries;
-    size += sizeof(struct R3000_MEMORY_MAP) * iop_map_store_entries;
+    size += EMU_STATE_SIZE(sizeof(struct IOP_STATE));
+    size += EMU_STATE_SIZE(sizeof(struct R3000_MEMORY_MAP) * iop_map_load_entries);
+    size += EMU_STATE_SIZE(sizeof(struct R3000_MEMORY_MAP) * iop_map_store_entries);
     size += ioptimer_get_state_size();
     size += hle_ps2_get_state_size();
     size += hle_get_state_size();
@@ -190,11 +190,11 @@ void EMU_CALL iop_clear_state(void *state, int version) {
     /* Set version */
     IOPSTATE->version = version;
     /* Set up offsets */
-    offset = sizeof(struct IOP_STATE);
+    offset = EMU_STATE_SIZE(sizeof(struct IOP_STATE));
     IOPSTATE->offset_to_map_load = offset;
-    offset += sizeof(struct R3000_MEMORY_MAP) * iop_map_load_entries;
+    offset += EMU_STATE_SIZE(sizeof(struct R3000_MEMORY_MAP) * iop_map_load_entries);
     IOPSTATE->offset_to_map_store = offset;
-    offset += sizeof(struct R3000_MEMORY_MAP) * iop_map_store_entries;
+    offset += EMU_STATE_SIZE(sizeof(struct R3000_MEMORY_MAP) * iop_map_store_entries);
     IOPSTATE->offset_to_ioptimer = offset;
     offset += ioptimer_get_state_size();
     IOPSTATE->offset_to_hle_ps2 = offset;

@@ -89,6 +89,11 @@ assert_contains "both: the universal APK is the primary button" "$OUT" \
   "]($RELEASES/download/1.2.3/chipbox-1.2.3.0-universal.apk){ .md-button .md-button--primary }"
 assert_contains "both: the per-ABI arm64 APK is linked" "$OUT" "chipbox-1.2.3.0-arm64-v8a.apk"
 assert_contains "both: the per-ABI x86_64 APK is linked" "$OUT" "chipbox-1.2.3.0-x86_64.apk"
+# The 1.2.3 fixture has no armeabi-v7a APK, like every release cut before that build existed.
+assert_contains "both: a release without a 32-bit APK links the two it has" "$OUT" \
+  "builds: [arm64-v8a]($RELEASES/download/1.2.3/chipbox-1.2.3.0-arm64-v8a.apk) · [x86_64]($RELEASES/download/1.2.3/chipbox-1.2.3.0-x86_64.apk)."
+assert_contains "both: the nightly's 32-bit APK is linked between the other two" "$OUT" \
+  "-arm64-v8a.apk) · [armeabi-v7a (32-bit)]($RELEASES/download/nightly/chipbox-nightly-261210-armeabi-v7a.apk) · [x86_64]("
 assert_contains "both: the .deb is linked" "$OUT" "chipbox-1.2.3-amd64.deb"
 assert_contains "both: the .rpm is linked" "$OUT" "chipbox-1.2.3-x86_64.rpm"
 assert_contains "both: the .msi is linked" "$OUT" "chipbox-1.2.3-x64.msi"

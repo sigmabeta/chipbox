@@ -77,6 +77,25 @@ arm64 wins).
 - **clang-format** applied to the whole tree (`Core/.clang-format`). This is why
   a raw `diff` looks large; the substantive content matches upstream.
 
+### Undefined behaviour that 32-bit ARM exposes
+
+- **`desmume/armcpu.h`** (`ROR`) and **`thumb_instructions.c`** (the two `LDR` rotates): the left
+  shift's count is masked, because rotating by 0 shifted by 32.
+- **`desmume/mem.h`**: words go through 1-byte-aligned types. A song's ROM image can start at any
+  byte of its file, and an ARMv7 compiler may use an instruction that faults on such an address.
+- **`desmume/NDSSystem.c`** (`NDS_Reset`): the cartridge header is read through the same types.
+
+None of these changes the output on any CPU.
+
+### Sizes a song supplies (`vio2sf.c`)
+
+- `load_twosf_map` rejects a program or saved state that ends beyond 512 MB, the largest cartridge. Without
+  the limit the sizes computed from it wrap in 32 bits, and the buffer is smaller than what is copied in.
+- `twosf_loader` compares a section's size with the bytes that are left. Adding it to the position wrapped
+  in 32 bits, so a bad size could pass the check or send the loop back to where it was, forever.
+
+`TwosfInstancesTest` covers both.
+
 ### Shared data
 
 The tables above, and the CPU feature flag set with the resampler's, are the only

@@ -65,7 +65,7 @@ struct IOPTIMER_STATE {
 };
 
 uint32 EMU_CALL ioptimer_get_state_size(void) {
-    return sizeof(struct IOPTIMER_STATE);
+    return EMU_STATE_SIZE(sizeof(struct IOPTIMER_STATE));
 }
 
 void EMU_CALL ioptimer_clear_state(void *state) {

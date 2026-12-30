@@ -97,7 +97,7 @@ struct R3000_STATE {
 };
 
 uint32 EMU_CALL r3000_get_state_size(void) {
-    return sizeof(struct R3000_STATE);
+    return EMU_STATE_SIZE(sizeof(struct R3000_STATE));
 }
 
 void EMU_CALL r3000_clear_state(void *state) {

@@ -53,13 +53,11 @@ static void set_PC(usf_state_t * state, int address)
     return;
 }
 
-#if ANDROID
-#define MASK_SA(sa) (sa & 31)
-/* Force masking in software. */
-#else
-#define MASK_SA(sa) (sa)
-/* Let hardware architecture do the mask for us. */
-#endif
+/* Always mask in software: 32-bit ARM shifts by the low 8 bits, not the low 5. */
+#define MASK_SA(sa) ((sa) & 31)
+
+/* A song can address DMEM at any byte. */
+typedef short unaligned_short __attribute__((aligned(1)));
 
 #if (0)
 #define ENDIAN   0
@@ -272,7 +270,7 @@ void SP_DMA_WRITE(usf_state_t * state)
  *
  * If the four-bit element is odd, then there is no solution in one hit.
  */
-#define VR_S(vt,element)    (*(short *)((byte *)(state->VR[vt]) + element))
+#define VR_S(vt,element)    (*(unaligned_short *)((byte *)(state->VR[vt]) + element))
 
 static unsigned short get_VCO(usf_state_t * state);
 static unsigned short get_VCC(usf_state_t * state);
@@ -375,7 +373,7 @@ INLINE static void LSV(usf_state_t * state, int vt, int element, int offset, int
         message(state, "LSV\nWeird addr.", 3);
         return;
     }
-    VR_S(vt, e) = *(short *)(state->DMEM + addr - HES(0x000)*(correction - 1));
+    VR_S(vt, e) = *(unaligned_short *)(state->DMEM + addr - HES(0x000)*(correction - 1));
     return;
 }
 INLINE static void LLV(usf_state_t * state, int vt, int element, int offset, int base)
@@ -396,9 +394,9 @@ INLINE static void LLV(usf_state_t * state, int vt, int element, int offset, int
         return;
     }
     correction = HES(0x000)*(addr%0x004 - 1);
-    VR_S(vt, e+0x0) = *(short *)(state->DMEM + addr - correction);
+    VR_S(vt, e+0x0) = *(unaligned_short *)(state->DMEM + addr - correction);
     addr = (addr + 0x00000002) & 0x00000FFF; /* F3DLX 1.23:  addr%4 is 0x002. */
-    VR_S(vt, e+0x2) = *(short *)(state->DMEM + addr + correction);
+    VR_S(vt, e+0x2) = *(unaligned_short *)(state->DMEM + addr + correction);
     return;
 }
 INLINE static void LDV(usf_state_t * state, int vt, int element, int offset, int base)
@@ -415,74 +413,74 @@ INLINE static void LDV(usf_state_t * state, int vt, int element, int offset, int
     switch (addr & 07)
     {
         case 00:
-            VR_S(vt, e+0x0) = *(short *)(state->DMEM + addr + HES(0x000));
-            VR_S(vt, e+0x2) = *(short *)(state->DMEM + addr + HES(0x002));
-            VR_S(vt, e+0x4) = *(short *)(state->DMEM + addr + HES(0x004));
-            VR_S(vt, e+0x6) = *(short *)(state->DMEM + addr + HES(0x006));
+            VR_S(vt, e+0x0) = *(unaligned_short *)(state->DMEM + addr + HES(0x000));
+            VR_S(vt, e+0x2) = *(unaligned_short *)(state->DMEM + addr + HES(0x002));
+            VR_S(vt, e+0x4) = *(unaligned_short *)(state->DMEM + addr + HES(0x004));
+            VR_S(vt, e+0x6) = *(unaligned_short *)(state->DMEM + addr + HES(0x006));
             return;
         case 01: /* standard ABI ucodes (unlike e.g. MusyX w/ even addresses) */
-            VR_S(vt, e+0x0) = *(short *)(state->DMEM + addr + 0x000);
+            VR_S(vt, e+0x0) = *(unaligned_short *)(state->DMEM + addr + 0x000);
             VR_A(vt, e+0x2) = state->DMEM[addr + 0x002 - BES(0x000)];
             VR_U(vt, e+0x3) = state->DMEM[addr + 0x003 + BES(0x000)];
-            VR_S(vt, e+0x4) = *(short *)(state->DMEM + addr + 0x004);
+            VR_S(vt, e+0x4) = *(unaligned_short *)(state->DMEM + addr + 0x004);
             VR_A(vt, e+0x6) = state->DMEM[addr + 0x006 - BES(0x000)];
             addr += 0x007 + BES(00);
             addr &= 0x00000FFF;
             VR_U(vt, e+0x7) = state->DMEM[addr];
             return;
         case 02:
-            VR_S(vt, e+0x0) = *(short *)(state->DMEM + addr + 0x000 - HES(0x000));
-            VR_S(vt, e+0x2) = *(short *)(state->DMEM + addr + 0x002 + HES(0x000));
-            VR_S(vt, e+0x4) = *(short *)(state->DMEM + addr + 0x004 - HES(0x000));
+            VR_S(vt, e+0x0) = *(unaligned_short *)(state->DMEM + addr + 0x000 - HES(0x000));
+            VR_S(vt, e+0x2) = *(unaligned_short *)(state->DMEM + addr + 0x002 + HES(0x000));
+            VR_S(vt, e+0x4) = *(unaligned_short *)(state->DMEM + addr + 0x004 - HES(0x000));
             addr += 0x006 + HES(00);
             addr &= 0x00000FFF;
-            VR_S(vt, e+0x6) = *(short *)(state->DMEM + addr);
+            VR_S(vt, e+0x6) = *(unaligned_short *)(state->DMEM + addr);
             return;
         case 03: /* standard ABI ucodes (unlike e.g. MusyX w/ even addresses) */
             VR_A(vt, e+0x0) = state->DMEM[addr + 0x000 - BES(0x000)];
             VR_U(vt, e+0x1) = state->DMEM[addr + 0x001 + BES(0x000)];
-            VR_S(vt, e+0x2) = *(short *)(state->DMEM + addr + 0x002);
+            VR_S(vt, e+0x2) = *(unaligned_short *)(state->DMEM + addr + 0x002);
             VR_A(vt, e+0x4) = state->DMEM[addr + 0x004 - BES(0x000)];
             addr += 0x005 + BES(00);
             addr &= 0x00000FFF;
             VR_U(vt, e+0x5) = state->DMEM[addr];
-            VR_S(vt, e+0x6) = *(short *)(state->DMEM + addr + 0x001 - BES(0x000));
+            VR_S(vt, e+0x6) = *(unaligned_short *)(state->DMEM + addr + 0x001 - BES(0x000));
             return;
         case 04:
-            VR_S(vt, e+0x0) = *(short *)(state->DMEM + addr + HES(0x000));
-            VR_S(vt, e+0x2) = *(short *)(state->DMEM + addr + HES(0x002));
+            VR_S(vt, e+0x0) = *(unaligned_short *)(state->DMEM + addr + HES(0x000));
+            VR_S(vt, e+0x2) = *(unaligned_short *)(state->DMEM + addr + HES(0x002));
             addr += 0x004 + WES(00);
             addr &= 0x00000FFF;
-            VR_S(vt, e+0x4) = *(short *)(state->DMEM + addr + HES(0x000));
-            VR_S(vt, e+0x6) = *(short *)(state->DMEM + addr + HES(0x002));
+            VR_S(vt, e+0x4) = *(unaligned_short *)(state->DMEM + addr + HES(0x000));
+            VR_S(vt, e+0x6) = *(unaligned_short *)(state->DMEM + addr + HES(0x002));
             return;
         case 05: /* standard ABI ucodes (unlike e.g. MusyX w/ even addresses) */
-            VR_S(vt, e+0x0) = *(short *)(state->DMEM + addr + 0x000);
+            VR_S(vt, e+0x0) = *(unaligned_short *)(state->DMEM + addr + 0x000);
             VR_A(vt, e+0x2) = state->DMEM[addr + 0x002 - BES(0x000)];
             addr += 0x003;
             addr &= 0x00000FFF;
             VR_U(vt, e+0x3) = state->DMEM[addr + BES(0x000)];
-            VR_S(vt, e+0x4) = *(short *)(state->DMEM + addr + 0x001);
+            VR_S(vt, e+0x4) = *(unaligned_short *)(state->DMEM + addr + 0x001);
             VR_A(vt, e+0x6) = state->DMEM[addr + BES(0x003)];
             VR_U(vt, e+0x7) = state->DMEM[addr + BES(0x004)];
             return;
         case 06:
-            VR_S(vt, e+0x0) = *(short *)(state->DMEM + addr - HES(0x000));
+            VR_S(vt, e+0x0) = *(unaligned_short *)(state->DMEM + addr - HES(0x000));
             addr += 0x002;
             addr &= 0x00000FFF;
-            VR_S(vt, e+0x2) = *(short *)(state->DMEM + addr + HES(0x000));
-            VR_S(vt, e+0x4) = *(short *)(state->DMEM + addr + HES(0x002));
-            VR_S(vt, e+0x6) = *(short *)(state->DMEM + addr + HES(0x004));
+            VR_S(vt, e+0x2) = *(unaligned_short *)(state->DMEM + addr + HES(0x000));
+            VR_S(vt, e+0x4) = *(unaligned_short *)(state->DMEM + addr + HES(0x002));
+            VR_S(vt, e+0x6) = *(unaligned_short *)(state->DMEM + addr + HES(0x004));
             return;
         case 07: /* standard ABI ucodes (unlike e.g. MusyX w/ even addresses) */
             VR_A(vt, e+0x0) = state->DMEM[addr - BES(0x000)];
             addr += 0x001;
             addr &= 0x00000FFF;
             VR_U(vt, e+0x1) = state->DMEM[addr + BES(0x000)];
-            VR_S(vt, e+0x2) = *(short *)(state->DMEM + addr + 0x001);
+            VR_S(vt, e+0x2) = *(unaligned_short *)(state->DMEM + addr + 0x001);
             VR_A(vt, e+0x4) = state->DMEM[addr + BES(0x003)];
             VR_U(vt, e+0x5) = state->DMEM[addr + BES(0x004)];
-            VR_S(vt, e+0x6) = *(short *)(state->DMEM + addr + 0x005);
+            VR_S(vt, e+0x6) = *(unaligned_short *)(state->DMEM + addr + 0x005);
             return;
     }
 }
@@ -524,9 +522,9 @@ INLINE static void SLV(usf_state_t * state, int vt, int element, int offset, int
         return;
     }
     correction = HES(0x000)*(addr%0x004 - 1);
-    *(short *)(state->DMEM + addr - correction) = VR_S(vt, e+0x0);
+    *(unaligned_short *)(state->DMEM + addr - correction) = VR_S(vt, e+0x0);
     addr = (addr + 0x00000002) & 0x00000FFF; /* F3DLX 0.95:  "Mario Kart 64" */
-    *(short *)(state->DMEM + addr + correction) = VR_S(vt, e+0x2);
+    *(unaligned_short *)(state->DMEM + addr + correction) = VR_S(vt, e+0x2);
     return;
 }
 INLINE static void SDV(usf_state_t * state, int vt, int element, int offset, int base)
@@ -546,70 +544,70 @@ INLINE static void SDV(usf_state_t * state, int vt, int element, int offset, int
     switch (addr & 07)
     {
         case 00:
-            *(short *)(state->DMEM + addr + HES(0x000)) = VR_S(vt, e+0x0);
-            *(short *)(state->DMEM + addr + HES(0x002)) = VR_S(vt, e+0x2);
-            *(short *)(state->DMEM + addr + HES(0x004)) = VR_S(vt, e+0x4);
-            *(short *)(state->DMEM + addr + HES(0x006)) = VR_S(vt, e+0x6);
+            *(unaligned_short *)(state->DMEM + addr + HES(0x000)) = VR_S(vt, e+0x0);
+            *(unaligned_short *)(state->DMEM + addr + HES(0x002)) = VR_S(vt, e+0x2);
+            *(unaligned_short *)(state->DMEM + addr + HES(0x004)) = VR_S(vt, e+0x4);
+            *(unaligned_short *)(state->DMEM + addr + HES(0x006)) = VR_S(vt, e+0x6);
             return;
         case 01: /* "Tetrisphere" audio ucode */
-            *(short *)(state->DMEM + addr + 0x000) = VR_S(vt, e+0x0);
+            *(unaligned_short *)(state->DMEM + addr + 0x000) = VR_S(vt, e+0x0);
             state->DMEM[addr + 0x002 - BES(0x000)] = VR_A(vt, e+0x2);
             state->DMEM[addr + 0x003 + BES(0x000)] = VR_U(vt, e+0x3);
-            *(short *)(state->DMEM + addr + 0x004) = VR_S(vt, e+0x4);
+            *(unaligned_short *)(state->DMEM + addr + 0x004) = VR_S(vt, e+0x4);
             state->DMEM[addr + 0x006 - BES(0x000)] = VR_A(vt, e+0x6);
             addr += 0x007 + BES(0x000);
             addr &= 0x00000FFF;
             state->DMEM[addr] = VR_U(vt, e+0x7);
             return;
         case 02:
-            *(short *)(state->DMEM + addr + 0x000 - HES(0x000)) = VR_S(vt, e+0x0);
-            *(short *)(state->DMEM + addr + 0x002 + HES(0x000)) = VR_S(vt, e+0x2);
-            *(short *)(state->DMEM + addr + 0x004 - HES(0x000)) = VR_S(vt, e+0x4);
+            *(unaligned_short *)(state->DMEM + addr + 0x000 - HES(0x000)) = VR_S(vt, e+0x0);
+            *(unaligned_short *)(state->DMEM + addr + 0x002 + HES(0x000)) = VR_S(vt, e+0x2);
+            *(unaligned_short *)(state->DMEM + addr + 0x004 - HES(0x000)) = VR_S(vt, e+0x4);
             addr += 0x006 + HES(0x000);
             addr &= 0x00000FFF;
-            *(short *)(state->DMEM + addr) = VR_S(vt, e+0x6);
+            *(unaligned_short *)(state->DMEM + addr) = VR_S(vt, e+0x6);
             return;
         case 03: /* "Tetrisphere" audio ucode */
             state->DMEM[addr + 0x000 - BES(0x000)] = VR_A(vt, e+0x0);
             state->DMEM[addr + 0x001 + BES(0x000)] = VR_U(vt, e+0x1);
-            *(short *)(state->DMEM + addr + 0x002) = VR_S(vt, e+0x2);
+            *(unaligned_short *)(state->DMEM + addr + 0x002) = VR_S(vt, e+0x2);
             state->DMEM[addr + 0x004 - BES(0x000)] = VR_A(vt, e+0x4);
             addr += 0x005 + BES(0x000);
             addr &= 0x00000FFF;
             state->DMEM[addr] = VR_U(vt, e+0x5);
-            *(short *)(state->DMEM + addr + 0x001 - BES(0x000)) = VR_S(vt, 0x6);
+            *(unaligned_short *)(state->DMEM + addr + 0x001 - BES(0x000)) = VR_S(vt, 0x6);
             return;
         case 04:
-            *(short *)(state->DMEM + addr + HES(0x000)) = VR_S(vt, e+0x0);
-            *(short *)(state->DMEM + addr + HES(0x002)) = VR_S(vt, e+0x2);
+            *(unaligned_short *)(state->DMEM + addr + HES(0x000)) = VR_S(vt, e+0x0);
+            *(unaligned_short *)(state->DMEM + addr + HES(0x002)) = VR_S(vt, e+0x2);
             addr = (addr + 0x004) & 0x00000FFF;
-            *(short *)(state->DMEM + addr + HES(0x000)) = VR_S(vt, e+0x4);
-            *(short *)(state->DMEM + addr + HES(0x002)) = VR_S(vt, e+0x6);
+            *(unaligned_short *)(state->DMEM + addr + HES(0x000)) = VR_S(vt, e+0x4);
+            *(unaligned_short *)(state->DMEM + addr + HES(0x002)) = VR_S(vt, e+0x6);
             return;
         case 05: /* "Tetrisphere" audio ucode */
-            *(short *)(state->DMEM + addr + 0x000) = VR_S(vt, e+0x0);
+            *(unaligned_short *)(state->DMEM + addr + 0x000) = VR_S(vt, e+0x0);
             state->DMEM[addr + 0x002 - BES(0x000)] = VR_A(vt, e+0x2);
             addr = (addr + 0x003) & 0x00000FFF;
             state->DMEM[addr + BES(0x000)] = VR_U(vt, e+0x3);
-            *(short *)(state->DMEM + addr + 0x001) = VR_S(vt, e+0x4);
+            *(unaligned_short *)(state->DMEM + addr + 0x001) = VR_S(vt, e+0x4);
             state->DMEM[addr + BES(0x003)] = VR_A(vt, e+0x6);
             state->DMEM[addr + BES(0x004)] = VR_U(vt, e+0x7);
             return;
         case 06:
-            *(short *)(state->DMEM + addr - HES(0x000)) = VR_S(vt, e+0x0);
+            *(unaligned_short *)(state->DMEM + addr - HES(0x000)) = VR_S(vt, e+0x0);
             addr = (addr + 0x002) & 0x00000FFF;
-            *(short *)(state->DMEM + addr + HES(0x000)) = VR_S(vt, e+0x2);
-            *(short *)(state->DMEM + addr + HES(0x002)) = VR_S(vt, e+0x4);
-            *(short *)(state->DMEM + addr + HES(0x004)) = VR_S(vt, e+0x6);
+            *(unaligned_short *)(state->DMEM + addr + HES(0x000)) = VR_S(vt, e+0x2);
+            *(unaligned_short *)(state->DMEM + addr + HES(0x002)) = VR_S(vt, e+0x4);
+            *(unaligned_short *)(state->DMEM + addr + HES(0x004)) = VR_S(vt, e+0x6);
             return;
         case 07: /* "Tetrisphere" audio ucode */
             state->DMEM[addr - BES(0x000)] = VR_A(vt, e+0x0);
             addr = (addr + 0x001) & 0x00000FFF;
             state->DMEM[addr + BES(0x000)] = VR_U(vt, e+0x1);
-            *(short *)(state->DMEM + addr + 0x001) = VR_S(vt, e+0x2);
+            *(unaligned_short *)(state->DMEM + addr + 0x001) = VR_S(vt, e+0x2);
             state->DMEM[addr + BES(0x003)] = VR_A(vt, e+0x4);
             state->DMEM[addr + BES(0x004)] = VR_U(vt, e+0x5);
-            *(short *)(state->DMEM + addr + 0x005) = VR_S(vt, e+0x6);
+            *(unaligned_short *)(state->DMEM + addr + 0x005) = VR_S(vt, e+0x6);
             return;
     }
 }
@@ -1132,56 +1130,56 @@ INLINE static void LQV(usf_state_t * state, int vt, int element, int offset, int
     switch (b/2) /* mistake in SGI patent regarding LQV */
     {
         case 0x0/2:
-            VR_S(vt,e+0x0) = *(short *)(state->DMEM + addr + HES(0x000));
-            VR_S(vt,e+0x2) = *(short *)(state->DMEM + addr + HES(0x002));
-            VR_S(vt,e+0x4) = *(short *)(state->DMEM + addr + HES(0x004));
-            VR_S(vt,e+0x6) = *(short *)(state->DMEM + addr + HES(0x006));
-            VR_S(vt,e+0x8) = *(short *)(state->DMEM + addr + HES(0x008));
-            VR_S(vt,e+0xA) = *(short *)(state->DMEM + addr + HES(0x00A));
-            VR_S(vt,e+0xC) = *(short *)(state->DMEM + addr + HES(0x00C));
-            VR_S(vt,e+0xE) = *(short *)(state->DMEM + addr + HES(0x00E));
+            VR_S(vt,e+0x0) = *(unaligned_short *)(state->DMEM + addr + HES(0x000));
+            VR_S(vt,e+0x2) = *(unaligned_short *)(state->DMEM + addr + HES(0x002));
+            VR_S(vt,e+0x4) = *(unaligned_short *)(state->DMEM + addr + HES(0x004));
+            VR_S(vt,e+0x6) = *(unaligned_short *)(state->DMEM + addr + HES(0x006));
+            VR_S(vt,e+0x8) = *(unaligned_short *)(state->DMEM + addr + HES(0x008));
+            VR_S(vt,e+0xA) = *(unaligned_short *)(state->DMEM + addr + HES(0x00A));
+            VR_S(vt,e+0xC) = *(unaligned_short *)(state->DMEM + addr + HES(0x00C));
+            VR_S(vt,e+0xE) = *(unaligned_short *)(state->DMEM + addr + HES(0x00E));
             return;
         case 0x2/2:
-            VR_S(vt,e+0x0) = *(short *)(state->DMEM + addr + HES(0x002));
-            VR_S(vt,e+0x2) = *(short *)(state->DMEM + addr + HES(0x004));
-            VR_S(vt,e+0x4) = *(short *)(state->DMEM + addr + HES(0x006));
-            VR_S(vt,e+0x6) = *(short *)(state->DMEM + addr + HES(0x008));
-            VR_S(vt,e+0x8) = *(short *)(state->DMEM + addr + HES(0x00A));
-            VR_S(vt,e+0xA) = *(short *)(state->DMEM + addr + HES(0x00C));
-            VR_S(vt,e+0xC) = *(short *)(state->DMEM + addr + HES(0x00E));
+            VR_S(vt,e+0x0) = *(unaligned_short *)(state->DMEM + addr + HES(0x002));
+            VR_S(vt,e+0x2) = *(unaligned_short *)(state->DMEM + addr + HES(0x004));
+            VR_S(vt,e+0x4) = *(unaligned_short *)(state->DMEM + addr + HES(0x006));
+            VR_S(vt,e+0x6) = *(unaligned_short *)(state->DMEM + addr + HES(0x008));
+            VR_S(vt,e+0x8) = *(unaligned_short *)(state->DMEM + addr + HES(0x00A));
+            VR_S(vt,e+0xA) = *(unaligned_short *)(state->DMEM + addr + HES(0x00C));
+            VR_S(vt,e+0xC) = *(unaligned_short *)(state->DMEM + addr + HES(0x00E));
             return;
         case 0x4/2:
-            VR_S(vt,e+0x0) = *(short *)(state->DMEM + addr + HES(0x004));
-            VR_S(vt,e+0x2) = *(short *)(state->DMEM + addr + HES(0x006));
-            VR_S(vt,e+0x4) = *(short *)(state->DMEM + addr + HES(0x008));
-            VR_S(vt,e+0x6) = *(short *)(state->DMEM + addr + HES(0x00A));
-            VR_S(vt,e+0x8) = *(short *)(state->DMEM + addr + HES(0x00C));
-            VR_S(vt,e+0xA) = *(short *)(state->DMEM + addr + HES(0x00E));
+            VR_S(vt,e+0x0) = *(unaligned_short *)(state->DMEM + addr + HES(0x004));
+            VR_S(vt,e+0x2) = *(unaligned_short *)(state->DMEM + addr + HES(0x006));
+            VR_S(vt,e+0x4) = *(unaligned_short *)(state->DMEM + addr + HES(0x008));
+            VR_S(vt,e+0x6) = *(unaligned_short *)(state->DMEM + addr + HES(0x00A));
+            VR_S(vt,e+0x8) = *(unaligned_short *)(state->DMEM + addr + HES(0x00C));
+            VR_S(vt,e+0xA) = *(unaligned_short *)(state->DMEM + addr + HES(0x00E));
             return;
         case 0x6/2:
-            VR_S(vt,e+0x0) = *(short *)(state->DMEM + addr + HES(0x006));
-            VR_S(vt,e+0x2) = *(short *)(state->DMEM + addr + HES(0x008));
-            VR_S(vt,e+0x4) = *(short *)(state->DMEM + addr + HES(0x00A));
-            VR_S(vt,e+0x6) = *(short *)(state->DMEM + addr + HES(0x00C));
-            VR_S(vt,e+0x8) = *(short *)(state->DMEM + addr + HES(0x00E));
+            VR_S(vt,e+0x0) = *(unaligned_short *)(state->DMEM + addr + HES(0x006));
+            VR_S(vt,e+0x2) = *(unaligned_short *)(state->DMEM + addr + HES(0x008));
+            VR_S(vt,e+0x4) = *(unaligned_short *)(state->DMEM + addr + HES(0x00A));
+            VR_S(vt,e+0x6) = *(unaligned_short *)(state->DMEM + addr + HES(0x00C));
+            VR_S(vt,e+0x8) = *(unaligned_short *)(state->DMEM + addr + HES(0x00E));
             return;
         case 0x8/2: /* "Resident Evil 2" cinematics and Boss Game Studios */
-            VR_S(vt,e+0x0) = *(short *)(state->DMEM + addr + HES(0x008));
-            VR_S(vt,e+0x2) = *(short *)(state->DMEM + addr + HES(0x00A));
-            VR_S(vt,e+0x4) = *(short *)(state->DMEM + addr + HES(0x00C));
-            VR_S(vt,e+0x6) = *(short *)(state->DMEM + addr + HES(0x00E));
+            VR_S(vt,e+0x0) = *(unaligned_short *)(state->DMEM + addr + HES(0x008));
+            VR_S(vt,e+0x2) = *(unaligned_short *)(state->DMEM + addr + HES(0x00A));
+            VR_S(vt,e+0x4) = *(unaligned_short *)(state->DMEM + addr + HES(0x00C));
+            VR_S(vt,e+0x6) = *(unaligned_short *)(state->DMEM + addr + HES(0x00E));
             return;
         case 0xA/2: /* "Conker's Bad Fur Day" audio microcode by Rareware */
-            VR_S(vt,e+0x0) = *(short *)(state->DMEM + addr + HES(0x00A));
-            VR_S(vt,e+0x2) = *(short *)(state->DMEM + addr + HES(0x00C));
-            VR_S(vt,e+0x4) = *(short *)(state->DMEM + addr + HES(0x00E));
+            VR_S(vt,e+0x0) = *(unaligned_short *)(state->DMEM + addr + HES(0x00A));
+            VR_S(vt,e+0x2) = *(unaligned_short *)(state->DMEM + addr + HES(0x00C));
+            VR_S(vt,e+0x4) = *(unaligned_short *)(state->DMEM + addr + HES(0x00E));
             return;
         case 0xC/2: /* "Conker's Bad Fur Day" audio microcode by Rareware */
-            VR_S(vt,e+0x0) = *(short *)(state->DMEM + addr + HES(0x00C));
-            VR_S(vt,e+0x2) = *(short *)(state->DMEM + addr + HES(0x00E));
+            VR_S(vt,e+0x0) = *(unaligned_short *)(state->DMEM + addr + HES(0x00C));
+            VR_S(vt,e+0x2) = *(unaligned_short *)(state->DMEM + addr + HES(0x00E));
             return;
         case 0xE/2: /* "Conker's Bad Fur Day" audio microcode by Rareware */
-            VR_S(vt,e+0x0) = *(short *)(state->DMEM + addr + HES(0x00E));
+            VR_S(vt,e+0x0) = *(unaligned_short *)(state->DMEM + addr + HES(0x00E));
             return;
     }
 }
@@ -1207,46 +1205,46 @@ static void LRV(usf_state_t * state, int vt, int element, int offset, int base)
     switch (b/2)
     {
         case 0xE/2:
-            state->VR[vt][01] = *(short *)(state->DMEM + addr + HES(0x000));
-            state->VR[vt][02] = *(short *)(state->DMEM + addr + HES(0x002));
-            state->VR[vt][03] = *(short *)(state->DMEM + addr + HES(0x004));
-            state->VR[vt][04] = *(short *)(state->DMEM + addr + HES(0x006));
-            state->VR[vt][05] = *(short *)(state->DMEM + addr + HES(0x008));
-            state->VR[vt][06] = *(short *)(state->DMEM + addr + HES(0x00A));
-            state->VR[vt][07] = *(short *)(state->DMEM + addr + HES(0x00C));
+            state->VR[vt][01] = *(unaligned_short *)(state->DMEM + addr + HES(0x000));
+            state->VR[vt][02] = *(unaligned_short *)(state->DMEM + addr + HES(0x002));
+            state->VR[vt][03] = *(unaligned_short *)(state->DMEM + addr + HES(0x004));
+            state->VR[vt][04] = *(unaligned_short *)(state->DMEM + addr + HES(0x006));
+            state->VR[vt][05] = *(unaligned_short *)(state->DMEM + addr + HES(0x008));
+            state->VR[vt][06] = *(unaligned_short *)(state->DMEM + addr + HES(0x00A));
+            state->VR[vt][07] = *(unaligned_short *)(state->DMEM + addr + HES(0x00C));
             return;
         case 0xC/2:
-            state->VR[vt][02] = *(short *)(state->DMEM + addr + HES(0x000));
-            state->VR[vt][03] = *(short *)(state->DMEM + addr + HES(0x002));
-            state->VR[vt][04] = *(short *)(state->DMEM + addr + HES(0x004));
-            state->VR[vt][05] = *(short *)(state->DMEM + addr + HES(0x006));
-            state->VR[vt][06] = *(short *)(state->DMEM + addr + HES(0x008));
-            state->VR[vt][07] = *(short *)(state->DMEM + addr + HES(0x00A));
+            state->VR[vt][02] = *(unaligned_short *)(state->DMEM + addr + HES(0x000));
+            state->VR[vt][03] = *(unaligned_short *)(state->DMEM + addr + HES(0x002));
+            state->VR[vt][04] = *(unaligned_short *)(state->DMEM + addr + HES(0x004));
+            state->VR[vt][05] = *(unaligned_short *)(state->DMEM + addr + HES(0x006));
+            state->VR[vt][06] = *(unaligned_short *)(state->DMEM + addr + HES(0x008));
+            state->VR[vt][07] = *(unaligned_short *)(state->DMEM + addr + HES(0x00A));
             return;
         case 0xA/2:
-            state->VR[vt][03] = *(short *)(state->DMEM + addr + HES(0x000));
-            state->VR[vt][04] = *(short *)(state->DMEM + addr + HES(0x002));
-            state->VR[vt][05] = *(short *)(state->DMEM + addr + HES(0x004));
-            state->VR[vt][06] = *(short *)(state->DMEM + addr + HES(0x006));
-            state->VR[vt][07] = *(short *)(state->DMEM + addr + HES(0x008));
+            state->VR[vt][03] = *(unaligned_short *)(state->DMEM + addr + HES(0x000));
+            state->VR[vt][04] = *(unaligned_short *)(state->DMEM + addr + HES(0x002));
+            state->VR[vt][05] = *(unaligned_short *)(state->DMEM + addr + HES(0x004));
+            state->VR[vt][06] = *(unaligned_short *)(state->DMEM + addr + HES(0x006));
+            state->VR[vt][07] = *(unaligned_short *)(state->DMEM + addr + HES(0x008));
             return;
         case 0x8/2:
-            state->VR[vt][04] = *(short *)(state->DMEM + addr + HES(0x000));
-            state->VR[vt][05] = *(short *)(state->DMEM + addr + HES(0x002));
-            state->VR[vt][06] = *(short *)(state->DMEM + addr + HES(0x004));
-            state->VR[vt][07] = *(short *)(state->DMEM + addr + HES(0x006));
+            state->VR[vt][04] = *(unaligned_short *)(state->DMEM + addr + HES(0x000));
+            state->VR[vt][05] = *(unaligned_short *)(state->DMEM + addr + HES(0x002));
+            state->VR[vt][06] = *(unaligned_short *)(state->DMEM + addr + HES(0x004));
+            state->VR[vt][07] = *(unaligned_short *)(state->DMEM + addr + HES(0x006));
             return;
         case 0x6/2:
-            state->VR[vt][05] = *(short *)(state->DMEM + addr + HES(0x000));
-            state->VR[vt][06] = *(short *)(state->DMEM + addr + HES(0x002));
-            state->VR[vt][07] = *(short *)(state->DMEM + addr + HES(0x004));
+            state->VR[vt][05] = *(unaligned_short *)(state->DMEM + addr + HES(0x000));
+            state->VR[vt][06] = *(unaligned_short *)(state->DMEM + addr + HES(0x002));
+            state->VR[vt][07] = *(unaligned_short *)(state->DMEM + addr + HES(0x004));
             return;
         case 0x4/2:
-            state->VR[vt][06] = *(short *)(state->DMEM + addr + HES(0x000));
-            state->VR[vt][07] = *(short *)(state->DMEM + addr + HES(0x002));
+            state->VR[vt][06] = *(unaligned_short *)(state->DMEM + addr + HES(0x000));
+            state->VR[vt][07] = *(unaligned_short *)(state->DMEM + addr + HES(0x002));
             return;
         case 0x2/2:
-            state->VR[vt][07] = *(short *)(state->DMEM + addr + HES(0x000));
+            state->VR[vt][07] = *(unaligned_short *)(state->DMEM + addr + HES(0x000));
             return;
         case 0x0/2:
             return;
@@ -1272,38 +1270,38 @@ INLINE static void SQV(usf_state_t * state, int vt, int element, int offset, int
     switch (b)
     {
         case 00:
-            *(short *)(state->DMEM + addr + HES(0x000)) = state->VR[vt][00];
-            *(short *)(state->DMEM + addr + HES(0x002)) = state->VR[vt][01];
-            *(short *)(state->DMEM + addr + HES(0x004)) = state->VR[vt][02];
-            *(short *)(state->DMEM + addr + HES(0x006)) = state->VR[vt][03];
-            *(short *)(state->DMEM + addr + HES(0x008)) = state->VR[vt][04];
-            *(short *)(state->DMEM + addr + HES(0x00A)) = state->VR[vt][05];
-            *(short *)(state->DMEM + addr + HES(0x00C)) = state->VR[vt][06];
-            *(short *)(state->DMEM + addr + HES(0x00E)) = state->VR[vt][07];
+            *(unaligned_short *)(state->DMEM + addr + HES(0x000)) = state->VR[vt][00];
+            *(unaligned_short *)(state->DMEM + addr + HES(0x002)) = state->VR[vt][01];
+            *(unaligned_short *)(state->DMEM + addr + HES(0x004)) = state->VR[vt][02];
+            *(unaligned_short *)(state->DMEM + addr + HES(0x006)) = state->VR[vt][03];
+            *(unaligned_short *)(state->DMEM + addr + HES(0x008)) = state->VR[vt][04];
+            *(unaligned_short *)(state->DMEM + addr + HES(0x00A)) = state->VR[vt][05];
+            *(unaligned_short *)(state->DMEM + addr + HES(0x00C)) = state->VR[vt][06];
+            *(unaligned_short *)(state->DMEM + addr + HES(0x00E)) = state->VR[vt][07];
             return;
         case 02:
-            *(short *)(state->DMEM + addr + HES(0x002)) = state->VR[vt][00];
-            *(short *)(state->DMEM + addr + HES(0x004)) = state->VR[vt][01];
-            *(short *)(state->DMEM + addr + HES(0x006)) = state->VR[vt][02];
-            *(short *)(state->DMEM + addr + HES(0x008)) = state->VR[vt][03];
-            *(short *)(state->DMEM + addr + HES(0x00A)) = state->VR[vt][04];
-            *(short *)(state->DMEM + addr + HES(0x00C)) = state->VR[vt][05];
-            *(short *)(state->DMEM + addr + HES(0x00E)) = state->VR[vt][06];
+            *(unaligned_short *)(state->DMEM + addr + HES(0x002)) = state->VR[vt][00];
+            *(unaligned_short *)(state->DMEM + addr + HES(0x004)) = state->VR[vt][01];
+            *(unaligned_short *)(state->DMEM + addr + HES(0x006)) = state->VR[vt][02];
+            *(unaligned_short *)(state->DMEM + addr + HES(0x008)) = state->VR[vt][03];
+            *(unaligned_short *)(state->DMEM + addr + HES(0x00A)) = state->VR[vt][04];
+            *(unaligned_short *)(state->DMEM + addr + HES(0x00C)) = state->VR[vt][05];
+            *(unaligned_short *)(state->DMEM + addr + HES(0x00E)) = state->VR[vt][06];
             return;
         case 04:
-            *(short *)(state->DMEM + addr + HES(0x004)) = state->VR[vt][00];
-            *(short *)(state->DMEM + addr + HES(0x006)) = state->VR[vt][01];
-            *(short *)(state->DMEM + addr + HES(0x008)) = state->VR[vt][02];
-            *(short *)(state->DMEM + addr + HES(0x00A)) = state->VR[vt][03];
-            *(short *)(state->DMEM + addr + HES(0x00C)) = state->VR[vt][04];
-            *(short *)(state->DMEM + addr + HES(0x00E)) = state->VR[vt][05];
+            *(unaligned_short *)(state->DMEM + addr + HES(0x004)) = state->VR[vt][00];
+            *(unaligned_short *)(state->DMEM + addr + HES(0x006)) = state->VR[vt][01];
+            *(unaligned_short *)(state->DMEM + addr + HES(0x008)) = state->VR[vt][02];
+            *(unaligned_short *)(state->DMEM + addr + HES(0x00A)) = state->VR[vt][03];
+            *(unaligned_short *)(state->DMEM + addr + HES(0x00C)) = state->VR[vt][04];
+            *(unaligned_short *)(state->DMEM + addr + HES(0x00E)) = state->VR[vt][05];
             return;
         case 06:
-            *(short *)(state->DMEM + addr + HES(0x006)) = state->VR[vt][00];
-            *(short *)(state->DMEM + addr + HES(0x008)) = state->VR[vt][01];
-            *(short *)(state->DMEM + addr + HES(0x00A)) = state->VR[vt][02];
-            *(short *)(state->DMEM + addr + HES(0x00C)) = state->VR[vt][03];
-            *(short *)(state->DMEM + addr + HES(0x00E)) = state->VR[vt][04];
+            *(unaligned_short *)(state->DMEM + addr + HES(0x006)) = state->VR[vt][00];
+            *(unaligned_short *)(state->DMEM + addr + HES(0x008)) = state->VR[vt][01];
+            *(unaligned_short *)(state->DMEM + addr + HES(0x00A)) = state->VR[vt][02];
+            *(unaligned_short *)(state->DMEM + addr + HES(0x00C)) = state->VR[vt][03];
+            *(unaligned_short *)(state->DMEM + addr + HES(0x00E)) = state->VR[vt][04];
             return;
         default:
             message(state, "SQV\nWeird addr.", 3);
@@ -1332,46 +1330,46 @@ static void SRV(usf_state_t * state, int vt, int element, int offset, int base)
     switch (b/2)
     {
         case 0xE/2:
-            *(short *)(state->DMEM + addr + HES(0x000)) = state->VR[vt][01];
-            *(short *)(state->DMEM + addr + HES(0x002)) = state->VR[vt][02];
-            *(short *)(state->DMEM + addr + HES(0x004)) = state->VR[vt][03];
-            *(short *)(state->DMEM + addr + HES(0x006)) = state->VR[vt][04];
-            *(short *)(state->DMEM + addr + HES(0x008)) = state->VR[vt][05];
-            *(short *)(state->DMEM + addr + HES(0x00A)) = state->VR[vt][06];
-            *(short *)(state->DMEM + addr + HES(0x00C)) = state->VR[vt][07];
+            *(unaligned_short *)(state->DMEM + addr + HES(0x000)) = state->VR[vt][01];
+            *(unaligned_short *)(state->DMEM + addr + HES(0x002)) = state->VR[vt][02];
+            *(unaligned_short *)(state->DMEM + addr + HES(0x004)) = state->VR[vt][03];
+            *(unaligned_short *)(state->DMEM + addr + HES(0x006)) = state->VR[vt][04];
+            *(unaligned_short *)(state->DMEM + addr + HES(0x008)) = state->VR[vt][05];
+            *(unaligned_short *)(state->DMEM + addr + HES(0x00A)) = state->VR[vt][06];
+            *(unaligned_short *)(state->DMEM + addr + HES(0x00C)) = state->VR[vt][07];
             return;
         case 0xC/2:
-            *(short *)(state->DMEM + addr + HES(0x000)) = state->VR[vt][02];
-            *(short *)(state->DMEM + addr + HES(0x002)) = state->VR[vt][03];
-            *(short *)(state->DMEM + addr + HES(0x004)) = state->VR[vt][04];
-            *(short *)(state->DMEM + addr + HES(0x006)) = state->VR[vt][05];
-            *(short *)(state->DMEM + addr + HES(0x008)) = state->VR[vt][06];
-            *(short *)(state->DMEM + addr + HES(0x00A)) = state->VR[vt][07];
+            *(unaligned_short *)(state->DMEM + addr + HES(0x000)) = state->VR[vt][02];
+            *(unaligned_short *)(state->DMEM + addr + HES(0x002)) = state->VR[vt][03];
+            *(unaligned_short *)(state->DMEM + addr + HES(0x004)) = state->VR[vt][04];
+            *(unaligned_short *)(state->DMEM + addr + HES(0x006)) = state->VR[vt][05];
+            *(unaligned_short *)(state->DMEM + addr + HES(0x008)) = state->VR[vt][06];
+            *(unaligned_short *)(state->DMEM + addr + HES(0x00A)) = state->VR[vt][07];
             return;
         case 0xA/2:
-            *(short *)(state->DMEM + addr + HES(0x000)) = state->VR[vt][03];
-            *(short *)(state->DMEM + addr + HES(0x002)) = state->VR[vt][04];
-            *(short *)(state->DMEM + addr + HES(0x004)) = state->VR[vt][05];
-            *(short *)(state->DMEM + addr + HES(0x006)) = state->VR[vt][06];
-            *(short *)(state->DMEM + addr + HES(0x008)) = state->VR[vt][07];
+            *(unaligned_short *)(state->DMEM + addr + HES(0x000)) = state->VR[vt][03];
+            *(unaligned_short *)(state->DMEM + addr + HES(0x002)) = state->VR[vt][04];
+            *(unaligned_short *)(state->DMEM + addr + HES(0x004)) = state->VR[vt][05];
+            *(unaligned_short *)(state->DMEM + addr + HES(0x006)) = state->VR[vt][06];
+            *(unaligned_short *)(state->DMEM + addr + HES(0x008)) = state->VR[vt][07];
             return;
         case 0x8/2:
-            *(short *)(state->DMEM + addr + HES(0x000)) = state->VR[vt][04];
-            *(short *)(state->DMEM + addr + HES(0x002)) = state->VR[vt][05];
-            *(short *)(state->DMEM + addr + HES(0x004)) = state->VR[vt][06];
-            *(short *)(state->DMEM + addr + HES(0x006)) = state->VR[vt][07];
+            *(unaligned_short *)(state->DMEM + addr + HES(0x000)) = state->VR[vt][04];
+            *(unaligned_short *)(state->DMEM + addr + HES(0x002)) = state->VR[vt][05];
+            *(unaligned_short *)(state->DMEM + addr + HES(0x004)) = state->VR[vt][06];
+            *(unaligned_short *)(state->DMEM + addr + HES(0x006)) = state->VR[vt][07];
             return;
         case 0x6/2:
-            *(short *)(state->DMEM + addr + HES(0x000)) = state->VR[vt][05];
-            *(short *)(state->DMEM + addr + HES(0x002)) = state->VR[vt][06];
-            *(short *)(state->DMEM + addr + HES(0x004)) = state->VR[vt][07];
+            *(unaligned_short *)(state->DMEM + addr + HES(0x000)) = state->VR[vt][05];
+            *(unaligned_short *)(state->DMEM + addr + HES(0x002)) = state->VR[vt][06];
+            *(unaligned_short *)(state->DMEM + addr + HES(0x004)) = state->VR[vt][07];
             return;
         case 0x4/2:
-            *(short *)(state->DMEM + addr + HES(0x000)) = state->VR[vt][06];
-            *(short *)(state->DMEM + addr + HES(0x002)) = state->VR[vt][07];
+            *(unaligned_short *)(state->DMEM + addr + HES(0x000)) = state->VR[vt][06];
+            *(unaligned_short *)(state->DMEM + addr + HES(0x002)) = state->VR[vt][07];
             return;
         case 0x2/2:
-            *(short *)(state->DMEM + addr + HES(0x000)) = state->VR[vt][07];
+            *(unaligned_short *)(state->DMEM + addr + HES(0x000)) = state->VR[vt][07];
             return;
         case 0x0/2:
             return;
@@ -1405,7 +1403,7 @@ INLINE static void LTV(usf_state_t * state, int vt, int element, int offset, int
         return;
     }
     for (i = 0; i < 8; i++) /* SGI screwed LTV up on N64.  See STV instead. */
-        state->VR[vt+i][(-e/2 + i) & 07] = *(short *)(state->DMEM + addr + HES(2*i));
+        state->VR[vt+i][(-e/2 + i) & 07] = *(unaligned_short *)(state->DMEM + addr + HES(2*i));
     return;
 }
 NOINLINE static void SWV(usf_state_t * state, int vt, int element, int offset, int base)
@@ -1446,7 +1444,7 @@ INLINE static void STV(usf_state_t * state, int vt, int element, int offset, int
         return;
     }
     for (i = 0; i < 8; i++)
-        *(short *)(state->DMEM + addr + HES(2*i)) = state->VR[vt + (e/2 + i)%8][i];
+        *(unaligned_short *)(state->DMEM + addr + HES(2*i)) = state->VR[vt + (e/2 + i)%8][i];
     return;
 }
 
@@ -1472,9 +1470,9 @@ void ULW(usf_state_t * state, int rd, uint32_t addr)
     }
     else /* addr & 0x00000002 */
     {
-        SR_temp.H[01] = *(short *)(state->DMEM + addr - HES(0x000));
+        SR_temp.H[01] = *(unaligned_short *)(state->DMEM + addr - HES(0x000));
         addr = (addr + 0x002) & 0xFFF;
-        SR_temp.H[00] = *(short *)(state->DMEM + addr + HES(0x000));
+        SR_temp.H[00] = *(unaligned_short *)(state->DMEM + addr + HES(0x000));
     }
     state->SR[rd] = SR_temp.W;
  /* state->SR[0] = 0x00000000; */
@@ -1502,9 +1500,9 @@ void USW(usf_state_t * state, int rs, uint32_t addr)
     }
     else /* addr & 0x00000002 */
     {
-        *(short *)(state->DMEM + addr - HES(0x000)) = SR_temp.H[01];
+        *(unaligned_short *)(state->DMEM + addr - HES(0x000)) = SR_temp.H[01];
         addr = (addr + 0x002) & 0xFFF;
-        *(short *)(state->DMEM + addr + HES(0x000)) = SR_temp.H[00];
+        *(unaligned_short *)(state->DMEM + addr + HES(0x000)) = SR_temp.H[00];
     }
     return;
 }

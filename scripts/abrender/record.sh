@@ -3,7 +3,7 @@
 # record.sh — render a corpus into a run, on the host or a connected Android device.
 #
 # The render engine is shared by both places (:testing:abrender-core): the host JVM exercises the
-# x86_64 emulator cores, the device's instrumentation exercises the arm64 ones. Both write the same
+# desktop emulator cores, the device's instrumentation exercises the phone's ABI. Both write the same
 # shape — <out>/<label>/{metrics.tsv,wav/} — plus a `.provenance` stamp so verify.sh can tell whether
 # a reference and a candidate came from the same place. Pair it with verify.sh:
 #
@@ -208,7 +208,7 @@ render_host_parallel() {
 render_device() {
   device_prepare
 
-  echo "==> Rendering on device (arm64)"
+  echo "==> Rendering on device"
   local extras="-e dir $(shq "${REMOTE_IN}") -e out $(shq "${REMOTE_OUT}") -e label $(shq "${LABEL}")"
   local j
   for (( j=0; j<${#EARGS[@]}; j+=3 )); do extras+=" -e ${EARGS[j + 1]} $(shq "${EARGS[j + 2]}")"; done

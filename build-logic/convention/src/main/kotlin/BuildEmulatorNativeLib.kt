@@ -20,7 +20,7 @@ import javax.inject.Inject
  * Builds an emulator's native `.so`(s) by invoking CMake directly, and emits them into a per-variant
  * output tree — a **cacheable** replacement for AGP's `externalNativeBuild` (not cacheable) and for
  * apps/jvm's `Exec` build tasks (incremental but not cacheable). One task, both worlds:
- *  - **Android:** one variant per ABI (arm64-v8a, x86_64), configured with the NDK toolchain.
+ *  - **Android:** one variant per ABI ([NativeEmulators.androidAbis]), configured with the NDK toolchain.
  *  - **JVM host:** a single "host" variant, configured with the host toolchain + log shim.
  *
  * It's `@CacheableTask` and fingerprints the native sources by RELATIVE path, so the remote build

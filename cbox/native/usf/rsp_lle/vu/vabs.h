@@ -36,13 +36,11 @@ INLINE static void do_abs(usf_state_t * state, short* VD, short* VS, short* VT)
     int16x8_t eightk = vdupq_n_s16(0x8000);
     int16x8_t one = vdupq_n_s16(1);
 
-    uint16x8_t negi = vcltq_s16(vs,zero);
-    int16x8_t posi = vaddq_s16((int16x8_t)negi,one);
-    posi = vorrq_s16(posi,(int16x8_t)negi);
-    resi = veorq_s16(resi,posi);
-    uint16x8_t ccch = vcgeq_s16(resi,eightk);
-    int16x8_t ch = vnegq_s16((int16x8_t)ccch);
-    resi = vaddq_s16(resi, (int16x8_t)ch);
+    /* -1, 0 or 1, by the sign of VS */
+    int16x8_t nezi = vorrq_s16((int16x8_t)vcltq_s16(vs,zero), vandq_s16((int16x8_t)vcgtq_s16(vs,zero),one));
+    resi = veorq_s16(resi,nezi);
+    uint16x8_t ccch = vmvnq_u16(vceqq_s16(resi,eightk));
+    resi = vsubq_s16(resi, (int16x8_t)ccch);
 	
 	vst1q_s16(VACC_L, resi);	
     vector_copy(VD, VACC_L);

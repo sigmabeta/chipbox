@@ -176,7 +176,7 @@ static UINT8 device_start_segapcm(const SEGAPCM_CFG* cfg, DEV_INFO* retDevInf)
 	segapcm_state *spcm;
 	
 	spcm = (segapcm_state *)calloc(1, sizeof(segapcm_state));
-	spcm->bankshift = cfg->bnkshift;
+	spcm->bankshift = cfg->bnkshift & 31;
 	spcm->intf_mask = cfg->bnkmask;
 	if (! spcm->intf_mask)
 		spcm->intf_mask = SEGAPCM_BANK_MASK7;

@@ -47,7 +47,7 @@ struct VFS_STATE {
 #define VFSSTATE ((struct VFS_STATE*)(state))
 
 uint32 EMU_CALL vfs_get_state_size(void) {
-    return sizeof(struct VFS_STATE);
+    return EMU_STATE_SIZE(sizeof(struct VFS_STATE));
 }
 
 void EMU_CALL vfs_clear_state(void *state) {

@@ -14,6 +14,9 @@
 
 #include <chipbox_psf_io.h>
 
+/* The largest DS cartridge holds 512 MB. */
+#define MAX_IMAGE_SIZE 0x20000000u
+
 struct twosf_loader_state
 {
 	uint8_t * rom;
@@ -92,6 +95,8 @@ static int load_twosf_map(struct twosf_loader_state *state, int issave, const un
 	unsigned char *xptr;
 	unsigned xsize = get_le32(udata + 4);
 	unsigned xofs = get_le32(udata + 0);
+	/* Bigger than any cartridge; also keeps the sizes below from wrapping, in 32 bits too. */
+	if (xsize > MAX_IMAGE_SIZE || xofs > MAX_IMAGE_SIZE - xsize) return -1;
 	if (issave)
 	{
 		iptr = state->state;
@@ -249,14 +254,17 @@ static int twosf_loader(void * context, const uint8_t * exe, size_t exe_size,
 		{
 			unsigned save_size = get_le32(reserved + resv_pos + 4);
 			unsigned save_crc = get_le32(reserved + resv_pos + 8);
+			size_t remaining = reserved_size - resv_pos - 12;
 			if (get_le32(reserved + resv_pos + 0) == 0x45564153)
 			{
-				if (resv_pos + 12 + save_size > reserved_size)
+				if (save_size > remaining)
 					return -1;
 				if (load_twosf_mapz(state, 1, reserved + resv_pos + 12, save_size, save_crc))
 					return -1;
 			}
-			resv_pos += 12 + save_size;
+			if (save_size > remaining)
+				break;
+			resv_pos += 12 + (size_t) save_size;
 		}
 	}
 

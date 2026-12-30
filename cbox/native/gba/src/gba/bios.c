@@ -620,7 +620,9 @@ uint32_t GBAChecksum(uint32_t* memory, size_t size) {
 	size_t i;
 	uint32_t sum = 0;
 	for (i = 0; i < size; i += 4) {
-		sum += memory[i >> 2];
+		uint32_t word;
+		LOAD_32(word, i, memory);
+		sum += word;
 	}
 	return sum;
 }
