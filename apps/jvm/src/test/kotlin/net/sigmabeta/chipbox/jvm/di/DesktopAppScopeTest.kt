@@ -37,7 +37,7 @@ class DesktopAppScopeTest {
         val graph = createGraphFactory<JvmChipboxGraph.Factory>().create(
             dbPath = File(workDir, "chipbox.db").path,
             workDir = workDir,
-            appInfo = JvmAppInfoModule.provideAppInfo(),
+            appInfo = desktopAppInfo(),
             telemetryEndpoint = TelemetryEndpoint(url = "", token = ""),
         )
         val scope = graph.appScope

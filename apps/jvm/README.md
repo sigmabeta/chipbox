@@ -83,7 +83,7 @@ block in `build.gradle.kts`), which reads the git tag in a release build only.
 - The installers' `packageVersion` is the tag, a strict `MAJOR.MINOR.PATCH` (`1.0.0` in a dev build). The plugin sets it on the jpackage tasks; the build script doesn't.
 - `generateDesktopBuildInfo` generates `net.sigmabeta.chipbox.jvm.DesktopBuildInfo`:
   `VERSION_NAME` (the tag; `0.0.0-dev` in a dev build), `VERSION_CODE` (platform digit 2; 1 in a dev build), `BUILD_TIME_MS` (the
-  commit's time), `BUILD_BRANCH` and `BUILD_COMMIT`. `JvmAppInfoModule` builds `AppInfo` (shown
+  commit's time), `BUILD_BRANCH` and `BUILD_COMMIT`. `desktopAppInfo()` builds `AppInfo` (shown
   in Settings) from it.
 - Builds without `.git` can pass the values as `CHIPBOX_BUILD_VERSION`, `_VERSION_CODE`,
   `_BRANCH`, `_COMMIT`, `_TIME_MS` (or `-Pchipbox.build.*`). Without either the version is
