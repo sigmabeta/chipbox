@@ -49,7 +49,11 @@ constructs its own sink directly.
 - **Disconnecting.** When the device goes away the output is reopened on the current one, and what the
   speaker still has queued is played there; what SAGE and the device had taken already is lost. In a pause
   the output stays closed, since a stream that is opened plays at once, and is reopened when it would have
-  been resumed. If that fails, the error is reported then, and not during the pause.
+  been resumed, or after a seek or a skip when the first buffer comes, before that is queued. (A skip in a
+  pause starts the consume loop for a moment, which must not open anything.) If reopening fails, the error is
+  reported then, and not during the pause. A new stream fills SAGE's ring at once, and the speaker's can't be
+  refilled while the resume waits for that. So if SAGE asks for more than the speaker has queued, silence
+  follows that audio before the music goes on, as at the start of playback, and it isn't counted.
 - **Playing out.** An `AudioOutput` can't be drained, and `stop()` discards. Before the
   speaker reports that it has run dry (on which the director stops it at the end of the
   queue), or reopens the output for another rate in OS mode, it waits until its ring is empty

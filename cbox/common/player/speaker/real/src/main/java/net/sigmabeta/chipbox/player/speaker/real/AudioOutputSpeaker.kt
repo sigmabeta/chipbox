@@ -57,7 +57,8 @@ fun interface AudioOutputFactory {
  * while paused is empty and asks for more than the ring may hold, so buffers queued first would be followed by the
  * silence instead of preceded by it.
  * An output whose device disconnects in a pause stays closed until then, and is reopened instead of resumed: a
- * stream that is opened plays at once.
+ * stream that is opened plays at once. After a seek or a skip it stays closed until the first buffer, and is
+ * reopened before that is queued: a skip in a pause starts the consume loop for a moment.
  * A seek ([flushSink]) empties the ring, flushes the output and resets the resampler. [teardown]
  * stops the output and drops what is queued, as the old sinks did.
  *
@@ -149,7 +150,7 @@ open class AudioOutputSpeaker(
     // Playback goes on, but the output wasn't told yet. A pause before it is takes this back.
     private var isResumeDue = false
 
-    // The output was flushed since the last time playback went on.
+    // The output was flushed since the last time playback went on, or since the last buffer if it is closed.
     private var wasFlushed = false
 
     // Native rate of the audio flowing in (the cache/emulator rate). Drives when to rebuild.
@@ -188,12 +189,7 @@ open class AudioOutputSpeaker(
             useInputRate(audio.sampleRate)
         }
         val activeOutput = output ?: return
-        if (hasHung()) {
-            outputFailed = true
-            hatchet.e("Audio output hung; giving up on it.")
-            emitError("Audio output failed: it stopped playing")
-            return
-        }
+        if (!isReadyForAudio()) return
 
         if (audio.trackId != lastLoggedTrackId) {
             hatchet.i(
@@ -223,6 +219,20 @@ open class AudioOutputSpeaker(
                 converter.process(audio.data, inputFrames, currentInputRate, currentOutputRate, resampleBuffer)
             write(activeOutput, resampleBuffer, outputFrames)
         }
+    }
+
+    /** Reopens the output if that waited for a buffer. False, after reporting it, when the output has failed. */
+    private fun isReadyForAudio(): Boolean {
+        if (wasFlushed) {
+            wasFlushed = false
+            resumeIfDue()
+        }
+        if (hasHung()) {
+            outputFailed = true
+            hatchet.e("Audio output hung; giving up on it.")
+            emitError("Audio output failed: it stopped playing")
+        }
+        return !outputFailed
     }
 
     /** True when an in-app resampler is engaged — a kernel is set and the rates actually differ. */
@@ -453,7 +463,8 @@ open class AudioOutputSpeaker(
     override fun onResumed() {
         isResumeDue = true
         if (wasFlushed) resumeIfDue()
-        wasFlushed = false
+        // Still due if the output is closed, which then waits for a buffer.
+        wasFlushed = wasFlushed && isResumeDue
     }
 
     /** So that what the device holds is heard while the producer moves, and not after it: no flush reaches that. */
@@ -463,16 +474,16 @@ open class AudioOutputSpeaker(
     override fun onDiscardedAfterLastTrack() = resumeIfDue()
 
     /** Resume the output if playback goes on and it wasn't yet, or reopen it if its device disconnected in the
-     *  pause. Does nothing to one that isn't paused. */
+     *  pause. Does nothing to one that isn't paused, and leaves a closed one that was flushed for later. */
     private fun resumeIfDue() {
         if (!isResumeDue) return
-        isResumeDue = false
         val mustReopen = synchronized(outputLock) {
-            isOutputPaused = false
-            isReopenDue.also { isReopenDue = false }
+            isResumeDue = isReopenDue && wasFlushed
+            if (!isResumeDue) isOutputPaused = false
+            isReopenDue.also { isReopenDue = isResumeDue }
         }
-        val paused = output ?: return
-        if (mustReopen) reopenAfterPause(paused) else paused.resume()
+        if (isResumeDue) return
+        output?.let { if (mustReopen) reopenAfterPause(it) else it.resume() }
     }
 
     /** Without [outputLock]: the listener is done with the stream that closed, and may need it for the new one. */

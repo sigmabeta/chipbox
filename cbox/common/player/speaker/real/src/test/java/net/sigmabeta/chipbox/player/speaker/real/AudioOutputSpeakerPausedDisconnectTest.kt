@@ -236,13 +236,64 @@ internal class AudioOutputSpeakerPausedDisconnectTest {
                     true
                 }
             }
-            val sent = rig.queue(buffers = 3, trackId = trackId)
+            // Less than the output asks for at once, so that silence comes after it if it is queued first.
+            var sent = rig.queue(buffers = 1, trackId = trackId, frames = 100)
+            delay(5)
+            sent = sent + rig.queue(buffers = 3, trackId = trackId)
             delay(SETTLE_MS)
 
-            assertEquals(sent, output.heard.drop(heard).filter { it != 0 }, "isSkip=$isSkip")
+            val afterSilence = output.heard.drop(heard).dropWhile { it == 0 }
+            assertEquals(sent, afterSilence.take(sent.size), "isSkip=$isSkip")
             assertEquals(0L, rig.silence?.shortfallFrames)
             rig.speaker.release()
         }
+    }
+
+    @Test
+    fun `a skip that is paused again before its first buffer leaves the output closed`() = runTest {
+        // As the director does for a skip in a pause. The consume loop has just started, or found no buffer.
+        for (loopRunsMs in listOf(0L, SETTLE_MS)) {
+            val rig = Rig(this)
+            rig.playAndPause()
+            val output = rig.outputs.single()
+            val heard = output.heard.size
+            output.refusesToStart = true
+            output.disconnect()
+            rig.speaker.switchTo(2L)
+            yield()
+            delay(loopRunsMs)
+            rig.speaker.pause()
+            delay(LONG_PAUSE_MS)
+            assertTrue(rig.events.none { it is SpeakerEvent.Error }, "loopRunsMs=$loopRunsMs: ${rig.events}")
+
+            // There is a device again by the time it is needed.
+            output.refusesToStart = false
+            val sent = rig.queue(buffers = 3, trackId = 2L)
+            rig.speaker.play()
+            delay(SETTLE_MS)
+            assertEquals(sent, output.heard.drop(heard).dropWhile { it == 0 }.take(sent.size))
+            assertEquals(1, rig.outputs.size)
+            rig.speaker.release()
+        }
+    }
+
+    @Test
+    fun `an output that can't be reopened after a seek is reported when the first buffer comes`() = runTest {
+        val rig = Rig(this)
+        rig.stopOnError = true
+        rig.playAndPause()
+        val output = rig.outputs.single()
+        output.refusesToStart = true
+        output.disconnect()
+        val _ = rig.speaker.seek()
+        delay(SETTLE_MS)
+        assertTrue(rig.events.none { it is SpeakerEvent.Error })
+        rig.queue(buffers = 1)
+        delay(SETTLE_MS)
+
+        val error = rig.events.filterIsInstance<SpeakerEvent.Error>().single()
+        assertEquals("Audio output unavailable: no device", error.message)
+        rig.speaker.release()
     }
 
     @Test
