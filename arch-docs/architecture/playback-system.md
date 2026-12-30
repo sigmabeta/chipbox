@@ -291,7 +291,7 @@ output when it resamples in-app, and otherwise plays it out and rebuilds it; it 
 the output only once as much is queued as that asks for at once (`OutputFill`), or no other buffer waits, so that no
 silence comes between those that do (an empty output waits up to 100 ms for more to come); it flushes ring + output
 (+ resampler) on seek, and derives position from `framesPlayed` since the last
-buffer's track frame. A disconnect reopens the output (one in a pause does so on the resume); other output failures emit
+buffer's track frame. A disconnect reopens the output, on Android likewise (one in a pause does so on the resume); other output failures emit
 `SpeakerEvent.Error` and the next buffer builds a fresh one. The renderer writes the silence itself when
 nothing is due (after the end, while `Buffering`, during a seek), so the output counts only the silence in
 the music; the counts are on the PlaybackStatus screen and in the log (`OutputSilence`).

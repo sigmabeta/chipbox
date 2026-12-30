@@ -32,6 +32,9 @@ internal class OutputFill(
     /** The most that is ever queued at once. */
     val capacityFrames = maxOf(ringFrames, maxStartFrames)
 
+    /** Whether an empty output can ask for more at once than the ring holds in steady play. */
+    val needsMoreThanRing = maxStartFrames > ringFrames
+
     private class Burst(val frames: Int, val sampleRate: Int)
 
     @Volatile
