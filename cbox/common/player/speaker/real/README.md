@@ -16,6 +16,7 @@ platform it's building.
 | `PcmRing.kt` | `src/main/java` | `internal` bounded stereo 16-bit queue between the consume loop and the render thread; converts to floats at `÷ 32767` on read. |
 | `OutputLead.kt` | `src/main/java` | `internal` measurement of how far an output renders ahead of what it has played. |
 | `OutputSilence.kt` | `src/main/java` | `internal`: writes the silence the output is meant to play, so that SAGE neither counts nor warns about it, and publishes and logs the counts of the rest. |
+| `FrameTally.kt` | `src/main/java` | `internal` lock-free count of frames, for `OutputSilence`. |
 | `RealSpeaker.kt` | `src/androidMain` | Android binding: SAGE `AndroidAudioOutput` (Oboe) opened stereo, performance `None`, sharing `Shared`, media/music, no Oboe resampler — the path the replaced `AudioTrack` took. Pins the consume loop to a dedicated `THREAD_PRIORITY_URGENT_AUDIO` thread. |
 | `SourceDataLineSpeaker.kt` | `src/jvmMain` | Desktop binding: SAGE `DesktopAudioOutput` (`javax.sound.sampled.SourceDataLine`) opened stereo with its default four-burst line. |
 
@@ -48,8 +49,9 @@ constructs its own sink directly.
   buffers arrive and shown on the PlaybackStatus screen. They are logged when they grow (every 10 s at
   most) and when the output closes. The silence after the end, while the speaker reports `Buffering` and
   during a seek is written by the speaker, so it isn't in them. A gap that ends before the output has
-  run dry is added to the shortfall. `underrunFrames` is unknown on the desktop. SAGE's own warning goes
-  to logcat or `System.err`, not to `Hatchet`.
+  run dry is added to the shortfall, but for what a pause or a reopened stream adds to it.
+  `underrunFrames` is unknown on the desktop. SAGE's own warning goes to logcat or `System.err`, not to
+  `Hatchet`.
 - **Precision.** 16-bit samples go to the output as `sample / 32767`; the desktop
   output converts back exactly, except `-32768`, which plays as `-32767`.
 - **Native code.** Android pulls in SAGE's `:common:audio:output-native`
@@ -99,6 +101,6 @@ val speaker = AudioOutputSpeaker(
 
 - **Plugin:** `sage.kmp` (no `sage.kmp.js` — the web sink is `WebAudioSpeaker` in `apps/js`)
 - **Targets:** Android + JVM
-- **Source sets:** `src/main/java` (`jvmSharedMain`: `AudioOutputSpeaker`, `PcmRing`, `OutputLead`, `OutputSilence`), `src/androidMain` (`RealSpeaker`), `src/jvmMain` (`SourceDataLineSpeaker`), `src/test/java` (`jvmSharedTest`), `src/jvmTest` (the desktop smoke test)
+- **Source sets:** `src/main/java` (`jvmSharedMain`: `AudioOutputSpeaker`, `PcmRing`, `OutputLead`, `OutputSilence`, `FrameTally`), `src/androidMain` (`RealSpeaker`), `src/jvmMain` (`SourceDataLineSpeaker`), `src/test/java` (`jvmSharedTest`), `src/jvmTest` (the desktop smoke test)
 - **SAGE/module dependencies:** `:cbox:common:player:speaker:api`, `:cbox:common:player:buffer:api`, SAGE `:common:audio:output-api` (`api`); SAGE `:common:audio:output-real` (which brings `:common:audio:output-native` at run time on Android), `:cbox:common:player:resampler:api`, `:cbox:common:settings:api`, `kotlinx.coroutines.core`, `sage.common.logging` (`implementation`); SAGE `:common:audio:output-fake` and `:testing:test-support` (tests)
-- **Tests:** `AudioOutputSpeakerTest` (stereo layout, output rate per resampler mode and its rebuild, the queue streaming a buffer bigger than itself in order, the stall drop, seek flush, pause/resume, position in both modes, start failure, disconnect reopen, other failures, teardown), `AudioOutputSpeakerPlayOutTest` (the consume loop in virtual time over an output that renders ahead: the end of the queue and a rate change are heard in full, and stop, skip, seek, pause, a stuck output and a late buffer during the wait; and which silence is counted and logged), `PcmRingTest` (wrap-around, short reads, clear, the exact 16-bit round trip through the desktop conversion), `OutputLeadTest` (when a flush ends the measurement), and `SourceDataLineSpeakerSmokeTest` (the desktop binding on a real line: plays silence, the position advances, a rate change reopens the line; passes with a SKIP line where no audio line exists). The Android binding has no device test here; SAGE's `AndroidAudioOutputDeviceTest` covers the output itself.
+- **Tests:** `AudioOutputSpeakerTest` (stereo layout, output rate per resampler mode and its rebuild, the queue streaming a buffer bigger than itself in order, the stall drop, seek flush, pause/resume, position in both modes, start failure, disconnect reopen, other failures, teardown), `AudioOutputSpeakerPlayOutTest` (the consume loop in virtual time over an output that renders ahead: the end of the queue and a rate change are heard in full, and stop, skip, seek, pause, a stuck output and a late buffer during the wait; and which silence is counted and logged), `PcmRingTest` (wrap-around, short reads, clear, the exact 16-bit round trip through the desktop conversion), `OutputLeadTest` (when a flush ends the measurement), `FrameTallyTest` (a render held up across a take), and `SourceDataLineSpeakerSmokeTest` (the desktop binding on a real line: plays silence, the position advances, a rate change reopens the line; passes with a SKIP line where no audio line exists). The Android binding has no device test here; SAGE's `AndroidAudioOutputDeviceTest` covers the output itself.

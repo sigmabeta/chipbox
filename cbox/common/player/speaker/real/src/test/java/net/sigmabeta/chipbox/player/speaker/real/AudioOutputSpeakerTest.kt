@@ -7,6 +7,8 @@ import kotlinx.coroutines.runBlocking
 import net.sigmabeta.chipbox.player.buffer.AudioBuffer
 import net.sigmabeta.chipbox.player.buffer.ConsumerBufferManager
 import net.sigmabeta.chipbox.player.resampler.Resampler
+import net.sigmabeta.chipbox.player.resampler.ResamplerDebugInfo
+import net.sigmabeta.chipbox.player.speaker.OutputSilenceInfo
 import net.sigmabeta.sage.audio.output.AudioOutput
 import net.sigmabeta.sage.audio.output.AudioOutputError
 import net.sigmabeta.sage.audio.output.AudioRenderer
@@ -221,6 +223,21 @@ internal class AudioOutputSpeakerTest {
         assertNull(harness.speaker.debugInfo().value.resampler)
     }
 
+    @Test
+    fun `debug info published from two threads at once is not lost`() {
+        val speaker = Harness().speaker
+        val other = Thread { repeat(DEBUG_UPDATES) { speaker.publishResampler(it) } }
+        other.start()
+        val lost = (0 until DEBUG_UPDATES).count { count ->
+            speaker.publishSilence(count.toLong())
+            speaker.debugInfo().value.outputSilence?.shortfallFrames != count.toLong()
+        }
+        other.join()
+
+        assertEquals(0, lost)
+        assertEquals(DEBUG_UPDATES - 1, speaker.debugInfo().value.resampler?.inputRateHz)
+    }
+
     // ---- fixtures ----
 
     private class Opened(
@@ -282,6 +299,11 @@ internal class AudioOutputSpeakerTest {
         fun positionMs(): Long = readSinkPositionMs()
 
         fun resumeSink() = onResumed()
+
+        fun publishSilence(frames: Long) = updateSilenceDebug(OutputSilenceInfo(frames, underrunFrames = null))
+
+        fun publishResampler(rate: Int) =
+            updateResamplerDebug(ResamplerDebugInfo(mode = "", active = true, inputRateHz = rate, outputRateHz = rate))
     }
 
     /** Duplicates every frame: a 2x "resampler" whose output is easy to predict. */
@@ -321,6 +343,8 @@ internal class AudioOutputSpeakerTest {
     }
 
     private companion object {
+        const val DEBUG_UPDATES = 200_000
+
         fun sample(frame: Int, channel: Int): Short =
             if (channel == 0) (100 + frame).toShort() else (-200 - frame).toShort()
 

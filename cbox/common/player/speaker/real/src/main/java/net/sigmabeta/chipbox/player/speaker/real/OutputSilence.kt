@@ -1,6 +1,5 @@
 package net.sigmabeta.chipbox.player.speaker.real
 
-import java.util.concurrent.atomic.AtomicLong
 import kotlin.concurrent.Volatile
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
@@ -19,10 +18,15 @@ import net.sigmabeta.sage.logging.Hatchet
  * and warns. So while the speaker has nothing to queue ([expect]), [render] writes the silence itself.
  * Only later is it known what that silence was. If the speaker ran dry ([ranDry]) it has said so, and
  * otherwise, if more audio came after all ([audioQueued]), it was a gap in the music, which is added to the
- * output's own count.
+ * output's own count. A gap may have a pause or a reopened stream in it ([hold]): what those add to it
+ * is left out ([forgive]). A gap that the stream was reopened in counts for the new one.
+ *
+ * A render that is under way when audio is queued may leave its silence out of the count: one render window
+ * at most, for each gap.
  *
  * Threading: [render] runs on the output's render thread, and neither locks (but for the ring), logs nor
- * allocates. [reopened] runs there too, once the stream has failed. The rest is for the consume coroutine.
+ * allocates. [hold], [closed] and [reopened] run there too, once the stream has failed. The rest is for the
+ * consume coroutine.
  */
 internal class OutputSilence(
     private val hatchet: Hatchet,
@@ -35,10 +39,13 @@ internal class OutputSilence(
     private var isDry = true
 
     /** Silence written by [render] that is either a gap or not, depending on what comes next. */
-    private val undecidedFrames = AtomicLong()
+    private val undecidedFrames = FrameTally()
 
     /** Guards what is reported, from here down. */
     private val reportLock = Any()
+
+    /** Undecided silence from before an interruption. */
+    private var heldFrames = 0L
 
     private var isOpen = false
     private var gapFrames = 0L
@@ -48,12 +55,13 @@ internal class OutputSilence(
 
     /** Fills [target] from [ring], as an [net.sigmabeta.sage.audio.output.AudioRenderer] does. */
     fun render(ring: PcmRing, target: FloatArray, frames: Int): Int {
-        // Read before the ring is: audio is queued before this is cleared, so it can't be missed.
+        // Both read before the ring is: audio is queued before the one is taken and the other cleared.
+        val mark = undecidedFrames.mark()
         val mayFill = isExpected
         val read = ring.read(target, frames)
         if (read == frames || !mayFill) return read
         target.fill(0f, read * ring.channels, frames * ring.channels)
-        undecidedFrames.addAndGet((frames - read).toLong())
+        undecidedFrames.add(frames - read, mark)
         return frames
     }
 
@@ -62,22 +70,29 @@ internal class OutputSilence(
         isExpected = true
     }
 
-    /** The output has played all that it was given, so silence up to [audioQueued] is no gap. */
+    /** The output is about to be paused or reopened: keep the silence so far apart from what that adds. */
+    fun hold() = synchronized(reportLock) { heldFrames += undecidedFrames.take() }
+
+    /** The speaker has reported that it ran dry, or dropped its audio, so silence before the next
+     *  [audioQueued] is no gap. */
     fun ranDry() {
         isDry = true
     }
 
-    /** Forget the silence so far: playback was interrupted on purpose. */
+    /** Playback goes on: forget the silence since [hold]. */
     fun forgive() {
-        undecidedFrames.set(0L)
+        val _ = undecidedFrames.take()
     }
 
     /** Audio was put in the ring. */
     fun audioQueued() {
         if (!isExpected) return
         isExpected = false
-        val frames = undecidedFrames.getAndSet(0L)
-        if (!isDry) synchronized(reportLock) { gapFrames += frames }
+        synchronized(reportLock) {
+            val frames = heldFrames + undecidedFrames.take()
+            heldFrames = 0L
+            if (!isDry) gapFrames += frames
+        }
         isDry = false
     }
 
@@ -85,7 +100,6 @@ internal class OutputSilence(
     fun opened(facts: AudioStreamFacts) = synchronized(reportLock) {
         isOpen = true
         gapFrames = 0L
-        forgive()
         logged = NONE
         lastLog = null
         lastSample = timeSource.markNow()
@@ -115,10 +129,10 @@ internal class OutputSilence(
         hatchet.i("Silence the audio output played in the music until it closed: ${silence.describe()}.")
     }
 
-    /** The output closed a stream, whose last facts were [before], and opened another. */
-    fun reopened(before: AudioStreamFacts, now: AudioStreamFacts) = synchronized(reportLock) {
-        closed(before)
-        opened(now)
+    /** The output has opened another stream after the last one [closed], while the speaker went on. */
+    fun reopened(facts: AudioStreamFacts) {
+        forgive()
+        opened(facts)
     }
 
     private fun AudioStreamFacts.silence() = OutputSilenceInfo(shortfallFrames + gapFrames, underrunFrames)

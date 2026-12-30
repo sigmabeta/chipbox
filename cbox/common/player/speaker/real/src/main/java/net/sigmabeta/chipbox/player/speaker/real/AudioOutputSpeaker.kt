@@ -330,14 +330,7 @@ open class AudioOutputSpeaker(
     private fun onOutputError(failed: AudioOutput, error: AudioOutputError) {
         val reopened = synchronized(outputLock) {
             if (failed !== output) return
-            error.kind == AudioOutputError.Kind.Disconnected &&
-                runCatching {
-                    val lastFacts = failed.streamFacts
-                    failed.stop()
-                    lead.restart(failed.framesPlayed)
-                    failed.start()
-                    silence.reopened(lastFacts, failed.streamFacts)
-                }.isSuccess
+            error.kind == AudioOutputError.Kind.Disconnected && runCatching { reopen(failed) }.isSuccess
         }
         if (reopened) {
             hatchet.w("Audio device disconnected; reopened the output on the current device.")
@@ -346,6 +339,16 @@ open class AudioOutputSpeaker(
         outputFailed = true
         hatchet.e("Audio output failed: $error")
         emitError("Audio output failed: ${error.message}")
+    }
+
+    private fun reopen(failed: AudioOutput) {
+        // The counts are gone once it is stopped, whether or not it starts again.
+        silence.closed(failed.streamFacts)
+        failed.stop()
+        lead.restart(failed.framesPlayed)
+        silence.hold()
+        failed.start()
+        silence.reopened(failed.streamFacts)
     }
 
     override fun readSinkPositionMs(): Long {
@@ -363,10 +366,6 @@ open class AudioOutputSpeaker(
     override fun hasAudioToPlay(): Boolean {
         // Only asked while there is nothing the speaker could queue.
         silence.expect()
-        return isPlayingOut().also { if (!it) silence.ranDry() }
-    }
-
-    private fun isPlayingOut(): Boolean {
         val activeOutput = output?.takeIf { outputStarted && !outputFailed }
         if (activeOutput == null || !mayHoldAudio || isGivenUpOn()) return false
         // Before the clock is read, so that what the output holds is counted from no earlier than this.
@@ -413,7 +412,12 @@ open class AudioOutputSpeaker(
         silence.forgive()
     }
 
-    override fun onConsumeLoopEnded() = silence.expect()
+    override fun onConsumeLoopEnded() {
+        silence.expect()
+        silence.hold()
+    }
+
+    override fun onRanDry() = silence.ranDry()
 
     override fun flushSink() {
         val activeOutput = output ?: return

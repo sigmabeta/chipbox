@@ -615,10 +615,100 @@ internal class AudioOutputSpeakerPlayOutTest {
         rig.outputs.single().disconnect()
 
         assertTrue("9 frames underrun" in rig.silenceLines.single())
-        rig.outputs.single().underrunFrames = 0L
         rig.speaker.stop()
         assertEquals(2, rig.silenceLines.size)
         assertEquals(0L, rig.silence?.underrunFrames)
+        rig.speaker.release()
+    }
+
+    @Test
+    fun `a disconnect that can't be reopened keeps the counts of the stream`() = runTest {
+        val rig = Rig(this)
+        rig.queue(buffers = 5)
+        rig.speaker.play()
+        delay(5)
+        val output = rig.outputs.single()
+        output.underrunFrames = 9L
+        output.refusesToStart = true
+        output.disconnect()
+        rig.speaker.stop()
+
+        assertTrue(rig.events.any { it is SpeakerEvent.Error })
+        assertTrue("9 frames underrun" in rig.silenceLines.single())
+        assertEquals(OutputSilenceInfo(shortfallFrames = 0L, underrunFrames = 9L), rig.silence)
+        rig.speaker.release()
+    }
+
+    @Test
+    fun `a gap that a pause falls in is counted`() = runTest {
+        val rig = Rig(this)
+        rig.queue(buffers = 1)
+        rig.speaker.play()
+        delay(IN_GAP_MS)
+        val gap = rig.outputs.single().silentFrames
+        assertTrue(gap > 0)
+        rig.speaker.pause()
+        delay(LONG_PAUSE_MS)
+        rig.queue(buffers = 1)
+        rig.speaker.play()
+        delay(5)
+        assertEquals(0, rig.dryCount)
+        rig.speaker.stop()
+
+        assertEquals(gap.toLong(), rig.silence?.shortfallFrames)
+        rig.speaker.release()
+    }
+
+    @Test
+    fun `a pause after the end of the queue does not make its silence a gap`() = runTest {
+        val rig = Rig(this)
+        rig.queue(buffers = 1)
+        rig.speaker.play()
+        delay(IN_GAP_MS)
+        rig.speaker.pause()
+        rig.speaker.play()
+        delay(SETTLE_MS)
+        assertEquals(1, rig.dryCount)
+        rig.queue(buffers = 1)
+        delay(5)
+        rig.speaker.stop()
+
+        assertEquals(0L, rig.silence?.shortfallFrames)
+        rig.speaker.release()
+    }
+
+    @Test
+    fun `a gap that a disconnect falls in is counted`() = runTest {
+        val rig = Rig(this)
+        rig.queue(buffers = 1)
+        rig.speaker.play()
+        delay(IN_GAP_MS)
+        val gap = rig.outputs.single().silentFrames
+        rig.outputs.single().disconnect()
+        rig.queue(buffers = 1)
+        delay(5)
+        assertEquals(0, rig.dryCount)
+        rig.speaker.stop()
+
+        assertEquals(gap.toLong(), rig.silence?.shortfallFrames)
+        rig.speaker.release()
+    }
+
+    @Test
+    fun `silence after the speaker gave up on the output playing out is not a gap`() = runTest {
+        // Slow enough not to be done after 3 s, and never still for long enough to be given up on before.
+        val rig = Rig(this, tickMs = 1_000L)
+        rig.queue(buffers = 1)
+        rig.speaker.play()
+        delay(3_100)
+        assertEquals(1, rig.dryCount)
+        delay(1_000)
+        assertTrue(rig.outputs.single().silentFrames > 0)
+        rig.queue(buffers = 1)
+        delay(5)
+        rig.speaker.stop()
+
+        assertEquals(0L, rig.silence?.shortfallFrames)
         rig.speaker.release()
     }
 
@@ -728,6 +818,13 @@ internal class AudioOutputSpeakerPlayOutTest {
 
         var underrunFrames: Long? = 0L
 
+        /** Frames of silence rendered, whether the speaker wrote them or left them out. */
+        var silentFrames = 0
+            private set
+
+        /** Whether the platform refuses to open a stream, from now on. */
+        var refusesToStart = false
+
         /** The frames that renders returned too few, but for the first fill, as SAGE counts them. */
         var shortFrames = 0L
             private set
@@ -738,8 +835,8 @@ internal class AudioOutputSpeakerPlayOutTest {
             framesPerBurst = BURST,
             latencyMillis = null,
             channelCount = 2,
-            shortfallFrames = shortFrames,
-            underrunFrames = underrunFrames,
+            shortfallFrames = if (isStarted) shortFrames else 0L,
+            underrunFrames = if (isStarted) underrunFrames else null,
         )
 
         private var isPaused = false
@@ -776,15 +873,18 @@ internal class AudioOutputSpeakerPlayOutTest {
                 shortFrames += BURST - rendered
                 repeat(BURST) { frame ->
                     ring += if (frame < rendered) (window[frame * 2] * PcmRing.PCM_FULL_SCALE).roundToInt() else 0
+                    if (ring.last() == 0) silentFrames++
                 }
             }
         }
 
         override fun start() {
             if (isStarted) return
+            check(!refusesToStart) { "no device" }
             isStarted = true
             renderAhead()
             shortFrames = 0L
+            underrunFrames = 0L
         }
 
         override fun stop() {
@@ -864,6 +964,9 @@ internal class AudioOutputSpeakerPlayOutTest {
 
         /** The queue is empty and the output still plays, in every test that uses it. */
         const val MID_TAIL_MS = 60L
+
+        /** One buffer has left the speaker's queue, and the output still plays it. Between two ticks. */
+        const val IN_GAP_MS = 42L
 
         /** Longer than all that a test queues takes to play. */
         const val SETTLE_MS = 1_000L
