@@ -18,6 +18,7 @@ import kotlinx.coroutines.test.runTest
 import net.sigmabeta.chipbox.player.buffer.AudioBuffer
 import net.sigmabeta.chipbox.player.buffer.ConsumerBufferManager
 import net.sigmabeta.chipbox.player.resampler.Resampler
+import net.sigmabeta.chipbox.player.speaker.OutputSilenceInfo
 import net.sigmabeta.chipbox.player.speaker.SpeakerEvent
 import net.sigmabeta.sage.audio.output.AudioOutput
 import net.sigmabeta.sage.audio.output.AudioOutputError
@@ -27,7 +28,7 @@ import net.sigmabeta.sage.audio.output.AudioRenderer
 import net.sigmabeta.sage.audio.output.AudioSharingMode
 import net.sigmabeta.sage.audio.output.AudioStreamFacts
 import net.sigmabeta.sage.audio.output.AudioStreamOptions
-import net.sigmabeta.sage.logging.BluntHatchet
+import net.sigmabeta.sage.testing.RecordingHatchet
 
 /**
  * What the output still holds when the queue ends or the sample rate changes is heard before the output is
@@ -490,6 +491,137 @@ internal class AudioOutputSpeakerPlayOutTest {
         rig.speaker.release()
     }
 
+    @Test
+    fun `the silence after the end of the queue is not a short render`() = runTest {
+        val rig = Rig(this)
+        rig.queue(buffers = 5)
+        rig.speaker.play()
+        delay(SETTLE_MS)
+
+        assertEquals(1, rig.dryCount)
+        assertEquals(0L, rig.outputs.single().shortFrames)
+        rig.speaker.release()
+    }
+
+    @Test
+    fun `a pause while the speaker is dry leaves no short render`() = runTest {
+        val rig = Rig(this)
+        rig.queue(buffers = 5)
+        rig.speaker.play()
+        delay(SETTLE_MS)
+        rig.speaker.pause()
+        delay(LONG_PAUSE_MS)
+        rig.speaker.play()
+        delay(SETTLE_MS)
+
+        assertEquals(0L, rig.outputs.single().shortFrames)
+        rig.speaker.release()
+    }
+
+    @Test
+    fun `the silence while a seek moves the producer is not a short render`() = runTest {
+        val rig = Rig(this)
+        rig.queue(buffers = 5)
+        rig.speaker.play()
+        delay(5)
+        rig.speaker.seek {
+            delay(SETTLE_MS)
+            true
+        }
+        rig.queue(buffers = 5)
+        delay(SETTLE_MS)
+
+        assertEquals(0L, rig.outputs.single().shortFrames)
+        rig.speaker.release()
+    }
+
+    @Test
+    fun `silence after the end is neither counted nor warned about`() = runTest {
+        val rig = Rig(this)
+        rig.queue(buffers = 5)
+        rig.speaker.play()
+        delay(SETTLE_MS)
+        rig.queue(buffers = 5)
+        delay(2 * SETTLE_MS)
+        rig.speaker.stop()
+
+        assertEquals(OutputSilenceInfo(shortfallFrames = 0L, underrunFrames = 0L), rig.silence)
+        assertEquals(1, rig.silenceLines.size, "only the line at the stop: ${rig.silenceLines}")
+        assertTrue("0 frames not there in time, 0 frames underrun" in rig.silenceLines.single())
+        rig.speaker.release()
+    }
+
+    @Test
+    fun `a gap that ends before the output has run dry is counted and logged`() = runTest {
+        val rig = Rig(this)
+        rig.queue(buffers = 1)
+        rig.speaker.play()
+        // The ring is empty by then, and the output still plays what it rendered ahead, with silence behind it.
+        delay(40)
+        rig.queue(buffers = 1)
+        delay(5)
+        assertEquals(0, rig.dryCount)
+        delay(SETTLE_MS)
+        rig.queue(buffers = 1)
+        delay(5)
+
+        val gap = rig.outputs.single().heard.dropWhile { it == 0 }.drop(BUFFER_FRAMES).takeWhile { it == 0 }.size
+        assertTrue(gap > 0)
+        assertEquals(gap.toLong(), rig.silence?.shortfallFrames)
+        assertEquals(1, rig.silenceLines.size)
+        assertTrue(rig.silenceLines.single().startsWith("w: "))
+        rig.speaker.release()
+    }
+
+    @Test
+    fun `counts that keep growing are logged now and then and at the end`() = runTest {
+        val rig = Rig(this)
+        rig.speaker.play()
+        repeat(300) {
+            rig.queue(buffers = 2)
+            rig.outputs.lastOrNull()?.let { it.underrunFrames = (it.underrunFrames ?: 0L) + 7L }
+            delay(100)
+        }
+        assertTrue(rig.silenceLines.size in 2..4, "30 s give a line every 10 s: ${rig.silenceLines}")
+        val total = rig.outputs.single().underrunFrames
+        rig.speaker.stop()
+
+        assertEquals(total, rig.silence?.underrunFrames)
+        assertTrue("$total frames underrun" in rig.silenceLines.last())
+        rig.speaker.release()
+    }
+
+    @Test
+    fun `an output that cannot count underruns says so`() = runTest {
+        val rig = Rig(this)
+        rig.queue(buffers = 2)
+        rig.speaker.play()
+        delay(5)
+        rig.outputs.single().underrunFrames = null
+        rig.speaker.stop()
+
+        assertEquals(OutputSilenceInfo(shortfallFrames = 0L, underrunFrames = null), rig.silence)
+        assertTrue("an unknown number of frames underrun" in rig.silenceLines.single())
+        rig.speaker.release()
+    }
+
+    @Test
+    fun `a disconnect logs the counts of the stream that closed and starts over`() = runTest {
+        val rig = Rig(this)
+        rig.queue(buffers = 5)
+        rig.speaker.play()
+        delay(5)
+        rig.outputs.single().underrunFrames = 9L
+        rig.outputs.single().disconnect()
+
+        assertTrue("9 frames underrun" in rig.silenceLines.single())
+        rig.outputs.single().underrunFrames = 0L
+        rig.speaker.stop()
+        assertEquals(2, rig.silenceLines.size)
+        assertEquals(0L, rig.silence?.underrunFrames)
+        rig.speaker.release()
+    }
+
     // ---- fixtures ----
 
     private class Rig(
@@ -505,6 +637,9 @@ internal class AudioOutputSpeakerPlayOutTest {
     ) {
         val outputs = mutableListOf<PipeOutput>()
         val events = mutableListOf<SpeakerEvent>()
+        val hatchet = RecordingHatchet()
+        val silence get() = speaker.debugInfo().value.outputSilence
+        val silenceLines get() = hatchet.formatted.filter { "in the music" in it }
         val dryCount get() = events.count { it is SpeakerEvent.Buffering }
 
         /** Stop the speaker on an error, as the director does. */
@@ -518,7 +653,7 @@ internal class AudioOutputSpeakerPlayOutTest {
 
         val speaker = AudioOutputSpeaker(
             bufferManager = buffers,
-            hatchet = BluntHatchet(),
+            hatchet = hatchet,
             resampler = resampler,
             outputSampleRateHz = 48_000,
             outputOptions = AudioStreamOptions(channelCount = AudioStreamOptions.STEREO),
@@ -590,12 +725,21 @@ internal class AudioOutputSpeakerPlayOutTest {
         var isStuck = false
 
         override var framesPlayed = 0L
-        override val streamFacts = AudioStreamFacts(
+
+        var underrunFrames: Long? = 0L
+
+        /** The frames that renders returned too few, but for the first fill, as SAGE counts them. */
+        var shortFrames = 0L
+            private set
+
+        override val streamFacts get() = AudioStreamFacts(
             performanceMode = AudioPerformanceMode.None,
             sharingMode = AudioSharingMode.Shared,
             framesPerBurst = BURST,
             latencyMillis = null,
             channelCount = 2,
+            shortfallFrames = shortFrames,
+            underrunFrames = underrunFrames,
         )
 
         private var isPaused = false
@@ -629,6 +773,7 @@ internal class AudioOutputSpeakerPlayOutTest {
             while (ring.size + BURST <= RING_FRAMES) {
                 val window = FloatArray(BURST * 2)
                 val rendered = renderer.render(window, BURST)
+                shortFrames += BURST - rendered
                 repeat(BURST) { frame ->
                     ring += if (frame < rendered) (window[frame * 2] * PcmRing.PCM_FULL_SCALE).roundToInt() else 0
                 }
@@ -639,6 +784,7 @@ internal class AudioOutputSpeakerPlayOutTest {
             if (isStarted) return
             isStarted = true
             renderAhead()
+            shortFrames = 0L
         }
 
         override fun stop() {

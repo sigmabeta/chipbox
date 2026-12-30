@@ -180,6 +180,11 @@ abstract class BaseSpeaker(
         updateDebug { it.copy(resampler = info) }
     }
 
+    /** Publish what the sink's audio output counted, for the debug PlaybackStatus screen. */
+    protected fun updateSilenceDebug(info: OutputSilenceInfo) {
+        updateDebug { it.copy(outputSilence = info) }
+    }
+
     /**
      * Last play-head position sampled on the consume coroutine, in ms within the current track.
      * Published by [refreshPositionMs] so [currentPositionMs] — which the director calls from its
@@ -240,6 +245,10 @@ abstract class BaseSpeaker(
     protected open fun onPaused() = Unit
 
     protected open fun onResumed() = Unit
+
+    /** The consume loop has ended, on its coroutine: for a pause, a stop, a skip or a seek. The sink gets no
+     *  more audio until [onResumed], which can take as long as the producer needs to seek. */
+    protected open fun onConsumeLoopEnded() = Unit
 
     /** Called on the speaker coroutine for each buffer pulled from the queue. Must complete
      *  synchronously — `audio.data` is recycled as soon as this returns. */
@@ -471,6 +480,7 @@ abstract class BaseSpeaker(
         } finally {
             hatchet.i("Consume loop exiting (playingTrackId=$playingTrackId).")
             updateDebug { it.copy(consumeLoopRunning = false) }
+            onConsumeLoopEnded()
         }
     }
 

@@ -290,7 +290,9 @@ drains, blocking the consume loop while the ring is full; on a sample-rate chang
 output when it resamples in-app, and otherwise plays it out and rebuilds it; it maps pause/resume to the output, flushes ring + output
 (+ resampler) on seek, and derives position from `framesPlayed` since the last
 buffer's track frame. A disconnect reopens the output; other output failures emit
-`SpeakerEvent.Error` and the next buffer builds a fresh one.
+`SpeakerEvent.Error` and the next buffer builds a fresh one. The renderer writes the silence itself when
+nothing is due (after the end, while `Buffering`, during a seek), so the output counts only the silence in
+the music; the counts are on the PlaybackStatus screen and in the log (`OutputSilence`).
 - `RealSpeaker` (androidMain) — SAGE `AndroidAudioOutput` (Oboe, shared,
   non-low-latency, stereo).
 - `SourceDataLineSpeaker` (jvmMain) — SAGE `DesktopAudioOutput` (`SourceDataLine`).
