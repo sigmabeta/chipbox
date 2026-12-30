@@ -64,7 +64,7 @@ val hostOsResourceDir: String = when {
     else -> "linux"
 }
 // SAGE generates `DesktopBuildInfo` (version name/code, commit time, branch, commit) into this module's
-// main source set; JvmAppInfoModule reads it. In a release the version is the git tag and the
+// main source set; desktopAppInfo() reads it. In a release the version is the git tag and the
 // standard code with platform digit 2, in a nightly its date, otherwise 0.0.0-dev / 1. The overrides
 // share the web app's names (CHIPBOX_BUILD_* / -Pchipbox.build.*) for builds without `.git`;
 // without either it falls back to 0.0.0-dev / 1 and the branch "desktop". The installers' packageVersion (the tag's numeric

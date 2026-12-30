@@ -4,6 +4,7 @@ import dev.zacsweers.metro.createGraphFactory
 import kotlinx.coroutines.launch
 import net.sigmabeta.chipbox.common.appui.api.toShellTarget
 import net.sigmabeta.chipbox.jvm.di.JvmChipboxGraph
+import net.sigmabeta.chipbox.jvm.di.desktopAppInfo
 import net.sigmabeta.chipbox.jvm.mediasession.createDesktopMediaControls
 import net.sigmabeta.chipbox.telemetry.startTelemetry
 import net.sigmabeta.chipbox.webroutes.ChipboxDeepLink
@@ -80,6 +81,7 @@ internal fun buildGraph(): JvmChipboxGraph {
     return createGraphFactory<JvmChipboxGraph.Factory>().create(
         dbPath = File(workDir, LIBRARY_DB_NAME).absolutePath,
         workDir = workDir,
+        appInfo = desktopAppInfo(),
         telemetryEndpoint = TelemetryEndpoint(TelemetryBuildConfig.URL, TelemetryBuildConfig.TOKEN),
     )
 }

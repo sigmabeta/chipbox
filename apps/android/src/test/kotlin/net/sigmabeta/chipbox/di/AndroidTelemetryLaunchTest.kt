@@ -199,7 +199,7 @@ class AndroidTelemetryLaunchTest {
         val INSTALL_ID = Regex(""""key":"service.instance.id","value":\{"stringValue":"([^"]*)"""")
         val APP_INFO = AppInfo(
             isDebug = false,
-            versionName = "test",
+            versionName = "1.2.3",
             versionCode = 1,
             buildTimeMs = null,
             buildBranch = "test",

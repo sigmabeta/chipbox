@@ -97,7 +97,8 @@ removes the `index.html` splash, and mounts `ChipboxAppUi` in a
   (`telemetryEndpoint = true`) generates from `SAGE_TELEMETRY_BUILD_URL` /
   `SAGE_TELEMETRY_BUILD_TOKEN` (the Dockerfile takes them as build args) into both distributions,
   and which `index.html` loads before `chipbox.js`. Without them it sets blank values and the app
-  sends nothing. `verifyWebBundle` and `scripts/ci/verify-web-bundle.sh` require the file.
+  sends nothing. Only release and nightly builds send Telemetry; development builds never do.
+  `verifyWebBundle` and `scripts/ci/verify-web-bundle.sh` require the file.
   See `PRIVACY.md`.
 - **Inert admin bindings:** `inert/NoopScanner.kt` + `inert/EmptyLibrarySource.kt`.
   The shared view models still take a `Scanner`/`LibrarySource`, but on web the

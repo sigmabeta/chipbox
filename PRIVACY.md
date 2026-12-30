@@ -6,6 +6,7 @@ runs, so the maintainer can see whether a release works and which screens get us
 page lists everything that is sent. The decision record is
 [`docs/adr/0004-device-telemetry.md`](docs/adr/0004-device-telemetry.md).
 
+Only release and nightly builds send Telemetry and crash reports; development builds never do.
 On Android only the `release` build type can send. A `debug` or `benchmark` build never does.
 
 ## Turning it off

@@ -161,7 +161,7 @@ JVM classpath.
   `ArtworkProvider`) cast `application` to `ChipboxApplication` and read graph
   accessors directly (`app.appGraph.director`, etc.). `MainActivity` provides the
   ViewModel factory into composition via `LocalMetroViewModelFactory`.
-- `apps/jvm` has its own Metro graph + JVM-side bindings (`JvmModules`, `JvmAppInfoModule`, …) since it can't use the Android-only
+- `apps/jvm` has its own Metro graph + JVM-side bindings (`JvmModules`, …) since it can't use the Android-only
   pieces.
 
 ## The boundary in one table

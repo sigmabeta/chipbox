@@ -8,6 +8,7 @@ import net.sigmabeta.chipbox.telemetry.fake.bodiesOfOneLaunch
 import net.sigmabeta.chipbox.telemetry.fake.bodiesOfTwoLaunches
 import net.sigmabeta.sage.crash.CrashReportStore
 import net.sigmabeta.sage.crash.FileCrashReportStore
+import net.sigmabeta.sage.appinfo.AppInfo
 import net.sigmabeta.sage.crash.StoredCrashes
 import net.sigmabeta.sage.telemetry.TelemetryEndpoint
 import net.sigmabeta.sage.testing.TestCollector
@@ -129,6 +130,13 @@ class JvmTelemetryLaunchTest {
     private fun graph(endpoint: TelemetryEndpoint) = createGraphFactory<JvmChipboxGraph.Factory>().create(
         dbPath = File(workDir, "chipbox.db").path,
         workDir = workDir,
+        appInfo = AppInfo(
+            isDebug = false,
+            versionName = "1.2.3",
+            versionCode = 7,
+            buildTimeMs = null,
+            buildBranch = "main",
+        ),
         telemetryEndpoint = endpoint,
     )
 

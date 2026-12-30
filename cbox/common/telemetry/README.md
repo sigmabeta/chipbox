@@ -5,7 +5,8 @@
 Kotlin Multiplatform (Android, JVM, JS). SAGE's
 [`:common:telemetry`](../../../sage/common/telemetry/README.md) and
 [`:common:crash`](../../../sage/common/crash/README.md) do the work: consent, Install id, queue, sending, `app_open`,
-`screen_view`, `search_performed`, `error` and `crash`. `PRIVACY.md` says what is sent, and
+`screen_view`, `search_performed`, `error` and `crash`. Only release and nightly builds send
+Telemetry and crash reports; development builds never do. `PRIVACY.md` says what is sent, and
 `docs/adr/0004-device-telemetry.md` why.
 
 ## Contents

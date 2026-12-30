@@ -101,7 +101,8 @@ and crash files in `noBackupFilesDir`. `TelemetryFilesMove.kt` takes both out of
 earlier versions kept them and Android backs them up. The endpoint and write token come from the
 `telemetry.properties` asset SAGE's plugin generates (`telemetryEndpoint = true`) from
 `SAGE_TELEMETRY_BUILD_URL` / `SAGE_TELEMETRY_BUILD_TOKEN`. Only the `release` build type gets them:
-any other build, or one without them, sends nothing. `scripts/ci/verify-silent-benchmark.sh` checks
+any other build, or one without them, sends nothing. Only release and nightly builds send Telemetry;
+development builds never do. `scripts/ci/verify-silent-benchmark.sh` checks
 that. See `PRIVACY.md`.
 
 ## Contents

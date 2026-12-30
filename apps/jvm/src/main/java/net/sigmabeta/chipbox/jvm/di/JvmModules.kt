@@ -556,19 +556,16 @@ object JvmCapabilitiesModule {
     fun provideAppCapabilities(): AppCapabilities = AppCapabilities.Default
 }
 
-@BindingContainer
-@ContributesTo(AppScope::class)
-object JvmAppInfoModule {
-    // The Android target builds this from Gradle-injected BuildConfig fields; on JVM there's no
-    // BuildConfig. isDebug defaults to release (false) — packaged installers get the release
-    // name/icon/colors/splash — and is flipped on only for the dev `run` task via
-    // -Dchipbox.debug=true (apps/jvm/build.gradle.kts). Version, build time (the commit's) and branch
-    // come from DesktopBuildInfo, which SAGE's sage.desktop.app generates from git.
-    @Provides @SingleIn(AppScope::class) fun provideAppInfo(): AppInfo = AppInfo(
-        isDebug = System.getProperty("chipbox.debug")?.toBooleanStrictOrNull() ?: false,
-        versionName = DesktopBuildInfo.VERSION_NAME,
-        versionCode = DesktopBuildInfo.VERSION_CODE,
-        buildTimeMs = DesktopBuildInfo.BUILD_TIME_MS,
-        buildBranch = DesktopBuildInfo.BUILD_BRANCH,
-    )
-}
+// The Android target builds this from Gradle-injected BuildConfig fields; on JVM there's no
+// BuildConfig. isDebug defaults to release (false) — packaged installers get the release
+// name/icon/colors/splash — and is flipped on only for the dev `run` task via
+// -Dchipbox.debug=true (apps/jvm/build.gradle.kts). Version, build time (the commit's) and branch
+// come from DesktopBuildInfo, which SAGE's sage.desktop.app generates from git. Callers pass it
+// to JvmChipboxGraph.Factory, as Android passes its AppInfo; tests pass their own.
+internal fun desktopAppInfo(): AppInfo = AppInfo(
+    isDebug = System.getProperty("chipbox.debug")?.toBooleanStrictOrNull() ?: false,
+    versionName = DesktopBuildInfo.VERSION_NAME,
+    versionCode = DesktopBuildInfo.VERSION_CODE,
+    buildTimeMs = DesktopBuildInfo.BUILD_TIME_MS,
+    buildBranch = DesktopBuildInfo.BUILD_BRANCH,
+)
