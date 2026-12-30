@@ -101,6 +101,7 @@ interface JvmChipboxGraph :
         fun create(
             @Provides @Named("dbPath") dbPath: String,
             @Provides @Named("workDir") workDir: File,
+            @Provides appInfo: AppInfo,
             @Provides telemetryEndpoint: TelemetryEndpoint,
         ): JvmChipboxGraph
     }

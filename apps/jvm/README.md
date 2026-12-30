@@ -97,7 +97,8 @@ forwarding, then the crashes recorded since the last launch. `di/JvmTelemetryBin
 what is the desktop's own: the OkHttp engine, the queue in `<appDataDir>/telemetry/queue.jsonl` and
 the crash files in `<appDataDir>/crashes`. The endpoint and write token are compiled in by SAGE's
 plugin (`telemetryEndpoint = true`) from `SAGE_TELEMETRY_BUILD_URL` / `SAGE_TELEMETRY_BUILD_TOKEN`.
-Without them the app sends nothing and keeps no queue. See `PRIVACY.md`.
+Without them the app sends nothing and keeps no queue. Only release and nightly builds send
+Telemetry; development builds never do. See `PRIVACY.md`.
 
 ## Verification status (host, x86-64 Linux)
 
