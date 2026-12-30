@@ -630,8 +630,9 @@ class ChipboxUiTest internal constructor(
             compose.waitForIdle()
             headerIndex = rows.fetchSemanticsNodes().indexOfFirst { header.matches(it) }
         }
-        // The scroller is the header's next sibling; its first child is the first card.
-        rows[headerIndex + 1].onChildren().onFirst().performClick()
+        // The scroller is the header's next sibling. It wraps a lazy row, whose first child is the first card.
+        val lazyRow = rows[headerIndex + 1].onChildren().onFirst()
+        lazyRow.onChildren().onFirst().performClick()
         compose.waitForIdle()
     }
 
