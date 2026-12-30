@@ -19,7 +19,8 @@ INLINE static void do_madh(usf_state_t * state, short* VD, short* VS, short* VT)
 #ifdef ARCH_MIN_ARM_NEON
 	
 	int16x8_t vs,vt, vaccm, vacch, vacc_h, vacc_m,prod_low,prod_high,one,cond;
-	uint16x8_t cond_u,res;
+	uint16x8_t cond_u,res,both_min;
+	int16x8_t min = vdupq_n_s16(-32768);
 	 	     
 	one = vdupq_n_s16(1);
     vs = vld1q_s16((const int16_t *)VS);
@@ -32,6 +33,9 @@ INLINE static void do_madh(usf_state_t * state, short* VD, short* VS, short* VT)
 
 	prod_high = vqdmulhq_s16(vs,vt);
 	prod_high = vshrq_n_s16(prod_high, 1);
+	/* -32768 * -32768 saturates, which leaves 0x3FFF here instead of 0x4000. */
+	both_min = vandq_u16(vceqq_s16(vs, min), vceqq_s16(vt, min));
+	prod_high = vsubq_s16(prod_high, (int16x8_t)both_min);
 		
 	res = vqaddq_u16((uint16x8_t)vaccm, (uint16x8_t)prod_low);
 	cond_u = vceqq_s16((int16x8_t)res,vacc_m);

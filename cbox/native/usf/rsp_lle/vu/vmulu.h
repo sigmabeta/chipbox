@@ -31,7 +31,8 @@ INLINE static void do_mulu(usf_state_t * state, short* VD, short* VS, short* VT)
 #ifdef ARCH_MIN_ARM_NEON
 	
 	int16x8_t vd, vs,vt,res,four,zero,vacc_l, vacc_m, vacc_h;
-	uint16x8_t cond_u, vacc_m_cond_u,one;
+	uint16x8_t cond_u, vacc_m_cond_u,one,both_min;
+	int16x8_t min = vdupq_n_s16(-32768);
 	   
 	one = vdupq_n_u16(1);
     four = vdupq_n_s16(0x4000);
@@ -42,6 +43,9 @@ INLINE static void do_mulu(usf_state_t * state, short* VD, short* VS, short* VT)
 	
 
     vacc_m = vqrdmulhq_s16(vs, vt);
+    /* -32768 * -32768 saturates to 0x7FFF, but the accumulator holds 0x8000. */
+    both_min = vandq_u16(vceqq_s16(vs, min), vceqq_s16(vt, min));
+    vacc_m = vsubq_s16(vacc_m, (int16x8_t)both_min);
     vacc_l = vmlaq_s16(four, vs,vt);
     vacc_l = vshlq_n_s16(vacc_l,1);
    
@@ -58,8 +62,7 @@ INLINE static void do_mulu(usf_state_t * state, short* VD, short* VS, short* VT)
 	
 	vd = vacc_m;
 
-	uint16x8_t vacc_m_u = vshrq_n_u16((uint16x8_t)vacc_m, 15);
-	vd = vorrq_s16(vd, (int16x8_t)vacc_m_u);
+	vd = vorrq_s16(vd, vshrq_n_s16(vacc_m, 15));
 	vd = vbicq_s16(vd, vacc_h);
 	vst1q_s16(VD, vd);
 	return;

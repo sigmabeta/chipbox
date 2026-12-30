@@ -35,8 +35,15 @@ INLINE static void do_macu(usf_state_t * state, short* VD, short* VS, short* VT)
     uint16x4_t vt_low =  vget_low_u16(vt);
     uint16x4_t vt_high = vget_high_u16(vt);
 	
-	int32x4_t product_L = vqdmlal_s16(zero, (int16x4_t)vs_low, (int16x4_t)vt_low);
-	int32x4_t product_H = vqdmlal_s16(zero, (int16x4_t)vs_high, (int16x4_t)vt_high);
+	int32x4_t product_L = vmull_s16((int16x4_t)vs_low, (int16x4_t)vt_low);
+	int32x4_t product_H = vmull_s16((int16x4_t)vs_high, (int16x4_t)vt_high);
+
+	/* The signs, before doubling -32768 * -32768 reaches the sign bit. */
+	uint32x4_t cond_L = vcltq_s32(product_L,zero);
+	uint32x4_t cond_H = vcltq_s32(product_H,zero);
+	product_L = vshlq_n_s32(product_L, 1);
+	product_H = vshlq_n_s32(product_H, 1);
+
 	uint32x4_t addend_L = vandq_u32(highmask, (uint32x4_t)product_L);
 	uint32x4_t addend_H = vandq_u32(highmask, (uint32x4_t)product_H);
 
@@ -61,12 +68,7 @@ INLINE static void do_macu(usf_state_t * state, short* VD, short* VS, short* VT)
 
 	uint16x8_t v_vaccm = vcombine_u16(vmovn_u32(addend_L), vmovn_u32(addend_H));
 
-	//product_L = vshrq_n_s32(product_L, 1);
-	//product_H = vshrq_n_s32(product_H, 1);
-
-	uint32x4_t cond_L = vcltq_s32(product_L,zero);
 	int32x4_t cond_L_s = vnegq_s32((int32x4_t)cond_L);
-	uint32x4_t cond_H = vcltq_s32(product_H,zero);
 	int32x4_t cond_H_s = vnegq_s32((int32x4_t)cond_H);
 	
 	v_vacch_low = vsub_u16(v_vacch_low, vmovn_u32((uint32x4_t)cond_L_s));
