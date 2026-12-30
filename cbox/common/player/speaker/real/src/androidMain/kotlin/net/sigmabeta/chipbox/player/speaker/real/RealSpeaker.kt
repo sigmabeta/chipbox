@@ -44,7 +44,7 @@ class RealSpeaker(
     resampler: Resampler?,
     outputSampleRateHz: Int,
     private val dispatcher: CoroutineDispatcher = newSinkDispatcher(),
-    outputFactory: AudioOutputFactory = OUTPUT_FACTORY,
+    outputFactory: AudioOutputFactory = outputsWarning(hatchet),
 ) : AudioOutputSpeaker(
     bufferManager = bufferManager,
     hatchet = hatchet,
@@ -81,9 +81,9 @@ class RealSpeaker(
             sampleRateConversion = false,
         )
 
-        /** SAGE's Oboe output. */
-        val OUTPUT_FACTORY = AudioOutputFactory { rate, options, renderer ->
-            AndroidAudioOutput(rate, options, renderer)
+        /** SAGE's Oboe output, with its warning about a renderer that falls behind going to [hatchet]. */
+        fun outputsWarning(hatchet: Hatchet) = AudioOutputFactory { rate, options, renderer ->
+            AndroidAudioOutput(rate, options, log = hatchet::w, renderer = renderer)
         }
 
         private const val AUDIO_THREAD_NAME = "ChipboxAudioSink"
