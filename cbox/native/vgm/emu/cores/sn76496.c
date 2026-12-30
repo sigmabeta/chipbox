@@ -639,9 +639,9 @@ static UINT8 device_start_sn76496_mame(const SN76496_CFG* cfg, DEV_INFO* retDevI
 	curtap = 0;
 	for (i = 0; i < cfg->shiftRegWidth; i ++)
 	{
-		if (cfg->noiseTaps & (1 << i))
+		if (cfg->noiseTaps & (1 << (i & 31)))
 		{
-			ntap[curtap] = (1 << i);
+			ntap[curtap] = (1 << (i & 31));
 			curtap ++;
 			if (curtap >= 2)
 				break;
@@ -650,7 +650,7 @@ static UINT8 device_start_sn76496_mame(const SN76496_CFG* cfg, DEV_INFO* retDevI
 	
 	chip->clock = cfg->_genCfg.clock;
 	chip->clock_divider = cfg->clkDiv ? cfg->clkDiv : 8;
-	chip->feedback_mask = 1 << (cfg->shiftRegWidth - 1);    // mask for feedback
+	chip->feedback_mask = 1 << ((cfg->shiftRegWidth - 1) & 31);    // mask for feedback
 	chip->whitenoise_tap1 = ntap[0];        // mask for white noise tap 1
 	chip->whitenoise_tap2 = ntap[1];        // mask for white noise tap 2
 	chip->negate = cfg->negate;             // channel negation

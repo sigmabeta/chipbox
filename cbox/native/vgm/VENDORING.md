@@ -43,3 +43,6 @@ only in `PlayerA::Start`, which `VgmInstance` calls under the library's load mut
 - **`player/vgmplayer.cpp`, `player/vgmplayer_cmdhandler.cpp`**: `ReadLE16`, `ReadBE16`, `ReadLE24` and
   `ReadLE32` copy their bytes with `memcpy`. Command operands sit at any byte of a VGM, and an ARMv7
   compiler may read a cast pointer with an instruction that faults on such an address.
+- **Shift counts from the file are masked to 5 bits**, as x86_64 and arm64 do: `emu/cores/sn76489.c` and
+  `sn76496.c` (the header's noise shift register width), `emu/cores/segapcm.c` (the header's bank shift) and
+  `player/dblk_compr.c` (a compressed data block's bit widths). 32-bit ARM uses the low 8 bits instead.

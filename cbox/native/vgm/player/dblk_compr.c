@@ -78,7 +78,7 @@ INLINE void WriteLE32(UINT8* Buffer, UINT32 Value)
 				inValB |= (*inPos << inShift >> 8) & bitMask;	\
 		}	\
 		\
-		inVal |= inValB << outBit;	\
+		inVal |= inValB << (outBit & 31);	\
 		outBit += bitReadVal;	\
 	}	\
 }
@@ -176,7 +176,7 @@ static UINT8 Decompress_BitPacking_8(UINT32 outLen, UINT8* outData, UINT32 inLen
 		{
 			READ_BITS(inPos, inVal, inShift, bitsCmp);
 			
-			outVal = (inVal << outShift) + addVal;
+			outVal = (inVal << (outShift & 31)) + addVal;
 			*outPos = (UINT8)outVal;
 		}
 		break;
@@ -258,7 +258,7 @@ static UINT8 Decompress_BitPacking_16(UINT32 outLen, UINT8* outData, UINT32 inLe
 		{
 			READ_BITS(inPos, inVal, inShift, bitsCmp);
 			
-			outVal = (inVal << outShift) + addVal;
+			outVal = (inVal << (outShift & 31)) + addVal;
 			// save explicitly in Little Endian
 			WriteLE16(outPos, (UINT16)outVal);
 		}
