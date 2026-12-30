@@ -1,5 +1,6 @@
 package net.sigmabeta.chipbox.player.speaker.real
 
+import kotlin.concurrent.thread
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -104,10 +105,156 @@ internal class AudioOutputSpeakerStartTest {
         all = all + rig.feed(buffers = 3)
         delay(SETTLE_MS)
 
-        val rest = output.heard.drop(heard)
-        val first = all.indexOf(rest.first())
-        assertTrue(first > 0, "starts with music")
-        assertSameFrames(all.drop(first), rest.take(all.size - first))
+        rig.assertRestInOnePiece(all, heard)
+        rig.speaker.release()
+    }
+
+    @Test
+    fun `a disconnect while playing goes on with the buffers that wait in one piece`() = runTest {
+        val rig = largeBurstRig()
+        val sent = rig.playForAMoment()
+        val output = rig.outputs.single()
+        val heard = output.heard.size
+        output.disconnect()
+        var all = sent + rig.queueLarge(buffers = 7)
+        delay(1)
+        all = all + rig.feed(buffers = 3)
+        delay(SETTLE_MS)
+
+        rig.assertRestInOnePiece(all, heard)
+        assertTrue(rig.events.none { it is SpeakerEvent.Error }, "${rig.events}")
+        assertEquals(1, rig.dryCount, "the end of the queue is the only time it runs dry")
+        assertEquals(1, rig.outputs.size)
+        rig.speaker.release()
+    }
+
+    @Test
+    fun `a disconnect at the end of the music plays what is left after a short wait`() = runTest {
+        val rig = largeBurstRig()
+        val sent = rig.playForAMoment()
+        val output = rig.outputs.single()
+        val heard = output.heard.size
+        output.disconnect()
+        delay(MAX_WAIT_MS - 10)
+        assertEquals(heard, output.heard.size, "more may come")
+        delay(SETTLE_MS)
+
+        rig.assertRestInOnePiece(sent, heard)
+        assertEquals(1, rig.dryCount)
+        rig.speaker.release()
+    }
+
+    @Test
+    fun `a pause while a reopening waits for buffers stays silent`() = runTest {
+        val rig = largeBurstRig()
+        var sent = rig.playForAMoment()
+        val output = rig.outputs.single()
+        val heard = output.heard.size
+        output.disconnect()
+        sent = sent + rig.queueLarge(buffers = 1)
+        delay(RENDER_MS)
+        rig.speaker.pause()
+        delay(LONG_PAUSE_MS)
+        assertEquals(heard, output.heard.size, "frames heard while paused")
+
+        sent = sent + rig.queueLarge(buffers = 4)
+        rig.speaker.play()
+        delay(SETTLE_MS)
+        rig.assertRestInOnePiece(sent, heard)
+        rig.speaker.release()
+    }
+
+    @Test
+    fun `a seek or a skip while a reopening waits for buffers plays only the target`() = runTest {
+        for (isSkip in listOf(false, true)) {
+            val rig = largeBurstRig()
+            rig.playForAMoment()
+            val output = rig.outputs.single()
+            val heard = output.heard.size
+            output.disconnect()
+            delay(RENDER_MS)
+            val trackId = if (isSkip) 2L else 1L
+            if (isSkip) rig.speaker.switchTo(trackId) else rig.speaker.seek()
+            val sent = rig.queue(buffers = 7, trackId = trackId, rate = RATE, frames = BUFFER)
+            delay(SETTLE_MS)
+
+            assertSameFrames(sent, output.heard.drop(heard).take(sent.size))
+            rig.speaker.release()
+        }
+    }
+
+    @Test
+    fun `another disconnect while the output reopens during playback goes on playing`() = runTest {
+        val rig = largeBurstRig()
+        rig.playForAMoment()
+        val output = rig.outputs.single()
+        output.onStarted = {
+            output.onStarted = {}
+            // From the render thread of the new stream, which must not have to wait for the speaker.
+            val listener = thread { output.disconnect() }
+            listener.join(LISTENER_TIMEOUT_MS)
+            assertFalse(listener.isAlive, "the listener waits for the speaker")
+        }
+        output.disconnect()
+        rig.queueLarge(buffers = 7)
+        delay(1)
+        val sent = rig.queueLarge(buffers = 5)
+        delay(SETTLE_MS)
+
+        assertSameFrames(sent, output.music.takeLast(sent.size))
+        assertTrue(rig.events.none { it is SpeakerEvent.Error }, "${rig.events}")
+        rig.speaker.release()
+    }
+
+    @Test
+    fun `another disconnect while the last audio reopens the output loses only what that stream took`() = runTest {
+        val rig = largeBurstRig(burst = SMALL_BURST, stopWhenDry = true)
+        val (sent, heard) = rig.playLastBuffersAndDisconnect()
+        val output = rig.outputs.single()
+        val lost = output.renderedFrames + 6 * SMALL_BURST
+        output.onStarted = {
+            output.onStarted = {}
+            output.disconnect()
+        }
+        delay(SETTLE_MS)
+
+        rig.assertRestInOnePiece(sent, heard)
+        assertEquals(sent[lost], output.heard[heard], "the stream that opened took six bursts")
+        assertEquals(1, rig.dryCount, "${rig.events}")
+        rig.speaker.release()
+    }
+
+    @Test
+    fun `an output that disconnects whenever it reopens is not waited for without end`() = runTest {
+        val rig = largeBurstRig(burst = SMALL_BURST, stopWhenDry = true)
+        rig.playLastBuffersAndDisconnect()
+        val output = rig.outputs.single()
+        var starts = 0
+        output.onStarted = {
+            starts++
+            output.disconnect()
+        }
+        delay(LONG_PAUSE_MS)
+
+        assertEquals(8, starts, "until the queue is empty, at six bursts a time")
+        assertEquals(1, rig.dryCount, "${rig.events}")
+        assertFalse(output.isStarted, "stopped, as at the end of the queue")
+        rig.speaker.release()
+    }
+
+    @Test
+    fun `an output that can't be reopened during playback is reported once`() = runTest {
+        val rig = largeBurstRig()
+        rig.stopOnError = true
+        rig.playForAMoment()
+        rig.events.clear()
+        rig.outputs.single().refusesToStart = true
+        rig.outputs.single().disconnect()
+        rig.queueLarge(buffers = 5)
+        delay(SETTLE_MS)
+
+        assertEquals(1, rig.events.count { it is SpeakerEvent.Error }, "${rig.events}")
+        assertTrue(rig.events.none { it is SpeakerEvent.Playing }, "${rig.events}")
         rig.speaker.release()
     }
 
@@ -378,12 +525,25 @@ internal class AudioOutputSpeakerStartTest {
     }
 
     /** Plays for a moment with buffers enough, then pauses. Returns what was sent. */
-    private suspend fun Rig.playAndPause(): List<Int> {
+    private suspend fun Rig.playAndPause(): List<Int> = playForAMoment().also { speaker.pause() }
+
+    /** Plays for a moment with buffers enough, and leaves some audio in the speaker's queue. Returns what was sent. */
+    private suspend fun Rig.playForAMoment(): List<Int> {
         val sent = queueLarge(buffers = 7)
         speaker.play()
         delay(BURST_MS + 1)
-        speaker.pause()
         return sent
+    }
+
+    /** Plays the last buffers there are for a moment, with small bursts, so that most of them are still queued when the
+     *  device disconnects. Returns what was sent, and how much of it was heard. */
+    private suspend fun Rig.playLastBuffersAndDisconnect(): Pair<List<Int>, Int> {
+        val sent = queueLarge(buffers = 6)
+        speaker.play()
+        delay(BURST_MS + 1)
+        val heard = outputs.single().heard.size
+        outputs.single().disconnect()
+        return sent to heard
     }
 
     private fun Rig.queueLarge(buffers: Int) = queue(buffers, rate = RATE, frames = BUFFER)
@@ -397,6 +557,15 @@ internal class AudioOutputSpeakerStartTest {
     private fun Rig.assertHeardInOnePiece(sent: List<Int>) =
         assertSameFrames(sent, outputs.single().heard.take(sent.size))
 
+    /** After the [heardBefore] frames, what the closed stream held is lost. The rest of [sent] follows at once. */
+    private fun Rig.assertRestInOnePiece(sent: List<Int>, heardBefore: Int) {
+        val rest = outputs.single().heard.drop(heardBefore)
+        assertTrue(rest.isNotEmpty(), "nothing more was heard; events: $events")
+        val first = sent.indexOf(rest.first())
+        assertTrue(first > 0, "starts with music")
+        assertSameFrames(sent.drop(first), rest.take(sent.size - first))
+    }
+
     /** Unlike `assertEquals`, says where they differ and not what the thousands of frames are. */
     private fun assertSameFrames(expected: List<Int>, actual: List<Int>) {
         val start = expected.indices.firstOrNull { actual.getOrNull(it) != expected[it] }
@@ -405,8 +574,13 @@ internal class AudioOutputSpeakerStartTest {
         assertEquals(expected.size, actual.size)
     }
 
-    private fun TestScope.largeBurstRig(burst: Int = LARGE_BURST, writeStallMs: Long = STALL_MS) = Rig(
+    private fun TestScope.largeBurstRig(
+        burst: Int = LARGE_BURST,
+        writeStallMs: Long = STALL_MS,
+        stopWhenDry: Boolean = false,
+    ) = Rig(
         scope = this,
+        stopWhenDry = stopWhenDry,
         ringFrames = RealRing.STEADY_FRAMES,
         writeStallMs = writeStallMs,
         tickMs = BURST_MS,
@@ -434,5 +608,7 @@ internal class AudioOutputSpeakerStartTest {
 
         /** As long as the speaker waits for more before it starts. */
         const val MAX_WAIT_MS = 100L
+
+        const val LISTENER_TIMEOUT_MS = 5_000L
     }
 }

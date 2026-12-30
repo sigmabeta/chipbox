@@ -88,15 +88,18 @@ fun interface AudioOutputFactory {
  *
  * ### Errors
  * A device disconnect reopens the output on the current device (an `AudioTrack` re-routed by
- * itself; Oboe needs a restart), or, in a pause, as soon as playback goes on, so that a device that can't be
- * opened is reported only then. Any other failure, or a reopen that fails, emits a
+ * itself; Oboe needs a restart). An output that asks for more at once than the ring holds is reopened as it is
+ * started, with that much queued first, or what has come within the short wait; any other at once. In a pause
+ * that waits until playback goes on, so that a device that can't be opened is reported only then. Any
+ * other failure, or a reopen that fails, emits a
  * [net.sigmabeta.chipbox.player.speaker.SpeakerEvent.Error] and the next buffer builds a fresh
  * output. So does an output that hangs without saying so (see Push to pull). An output that cannot
  * start emits "Audio output unavailable" and is retried on the next buffer.
  *
  * Threading: everything but the error listener runs on the consume coroutine (or, for [teardown]
  * and [flushSink], after it was cancel-joined). The listener runs on the output's render thread and
- * only touches the output under [outputLock]. In a pause it leaves the output to the consume side.
+ * only touches the output under [outputLock]. It leaves the output to the consume side in a pause, and
+ * when more has to be queued before it reopens.
  */
 open class AudioOutputSpeaker(
     bufferManager: ConsumerBufferManager,
@@ -151,7 +154,9 @@ open class AudioOutputSpeaker(
     // Under outputLock: the output is paused, or about to be, and wasn't told to go on.
     private var isOutputPaused = false
 
-    // Under outputLock: the device disconnected while the output was paused.
+    // The device disconnected, and the consume side is to reopen the output: once playback goes on if it is
+    // paused, or else once enough audio is queued. Written under outputLock.
+    @Volatile
     private var isReopenDue = false
 
     // Consume coroutine only from here down.
@@ -324,21 +329,22 @@ open class AudioOutputSpeaker(
     }
 
     /** Whether the output is yet to be told that it can play. */
-    private fun isPlayDue(): Boolean = !outputStarted || isResumeDue
+    private fun isPlayDue(): Boolean = !outputStarted || isResumeDue || mustReopen()
 
-    private fun isReopenDue(): Boolean = synchronized(outputLock) { isReopenDue }
+    /** Whether the output closed while playback goes on. In a pause that waits for the resume. */
+    private fun mustReopen(): Boolean = isReopenDue && !isOutputPaused
 
     /** How much to queue before the output is told to play. */
     private fun framesToFill(): Int = when {
         !outputStarted -> fill.framesToStart(currentOutputRate)
-        wasFlushed || isReopenDue() -> fill.framesToRefill(currentOutputRate)
+        wasFlushed || isReopenDue -> fill.framesToRefill(currentOutputRate)
         else -> fill.framesToResume(currentOutputRate)
     }
 
     /** Tell [activeOutput] to play, if it wasn't yet. False when it can't start, after reporting why. */
     private fun letPlay(activeOutput: AudioOutput): Boolean {
         fill.endWait()
-        resumeIfDue()
+        resumeOrReopenIfDue()
         return startIfNeeded(activeOutput)
     }
 
@@ -351,7 +357,7 @@ open class AudioOutputSpeaker(
     }
 
     /** Whether the output holds nothing from before it is to play. */
-    private fun isOutputEmpty(): Boolean = !outputStarted || wasFlushed || isReopenDue()
+    private fun isOutputEmpty(): Boolean = !outputStarted || wasFlushed || isReopenDue
 
     /** Whether an empty output has some audio queued, but may get more before it is told to play. */
     private fun isCollecting(): Boolean =
@@ -414,8 +420,8 @@ open class AudioOutputSpeaker(
         emitError("Audio output unavailable: $reason")
     }
 
-    /** The output's render thread: reopen after a disconnect, or leave that to the resume; otherwise report and
-     *  mark it failed. */
+    /** The output's render thread: reopen after a disconnect, or leave that to the consume side; otherwise report
+     *  and mark it failed. */
     private fun onOutputError(failed: AudioOutput, error: AudioOutputError) {
         val recovery = synchronized(outputLock) {
             if (failed !== output) return
@@ -423,6 +429,7 @@ open class AudioOutputSpeaker(
             when {
                 error.kind != AudioOutputError.Kind.Disconnected -> null
                 isOutputPaused -> "the output reopens once playback goes on".also { isReopenDue = true }
+                fill.needsMoreThanRing -> "the output reopens once enough is queued".also { isReopenDue = true }
                 runCatching { reopen(failed) }.isSuccess -> "reopened the output on the current device"
                 else -> null
             }
@@ -464,8 +471,9 @@ open class AudioOutputSpeaker(
         silence.expect()
         val isCollecting = isCollecting()
         if (!isCollecting) letPlayRest()
-        // Nothing was queued to reopen the output for, and what the closed stream held is lost.
-        if (!isCollecting && isReopenDue()) mayHoldAudio = false
+        // Nothing is queued to reopen the output for, and what the closed stream held is lost. With audio queued, the
+        // device disconnected only just now, or again: the next call collects, and reopens the output for the rest.
+        if (!isCollecting && isReopenDue && ring.bufferedFrames == 0) mayHoldAudio = false
         return isCollecting || isPlayingOut()
     }
 
@@ -505,8 +513,8 @@ open class AudioOutputSpeaker(
         return mustReopen && hasAudioToPlay()
     }
 
-    /** Also false while a resume is due, which may have to collect audio or fail to reopen the output. */
-    override fun hasSinkStarted(): Boolean = outputStarted && !isResumeDue && !outputFailed
+    /** Also false while a resume or a reopening is due, which may have to collect audio or fail. */
+    override fun hasSinkStarted(): Boolean = !isPlayDue() && !outputFailed
 
     override fun onPaused() {
         isResumeDue = false
@@ -530,27 +538,26 @@ open class AudioOutputSpeaker(
     /** So that what the device holds is heard while the producer moves, and not after it: no flush reaches that.
      *  What is only queued for an empty output is about to be dropped. */
     override fun onSeeking() {
-        if (outputStarted && !wasFlushed) letPlayRest()
+        if (!isOutputEmpty()) letPlayRest()
     }
 
     /** The rest may be discarded for as long as the producer sends more, with the end of the track still to play. */
     override fun onDiscardedAfterLastTrack() = letPlayRest()
 
-    /** Resume the output if playback goes on and it wasn't yet, or reopen it if its device disconnected in the
-     *  pause. */
-    private fun resumeIfDue() {
-        if (!isResumeDue) return
+    /** Resume the output if playback goes on and it wasn't yet, or reopen it if its device disconnected. */
+    private fun resumeOrReopenIfDue() {
+        if (!isResumeDue && !mustReopen()) return
         isResumeDue = false
         wasFlushed = false
         val mustReopen = synchronized(outputLock) {
             isOutputPaused = false
             isReopenDue.also { isReopenDue = false }
         }
-        output?.let { if (mustReopen) reopenAfterPause(it) else it.resume() }
+        output?.let { if (mustReopen) reopenFromConsumeSide(it) else it.resume() }
     }
 
     /** Without [outputLock]: the listener is done with the stream that closed, and may need it for the new one. */
-    private fun reopenAfterPause(closed: AudioOutput) {
+    private fun reopenFromConsumeSide(closed: AudioOutput) {
         runCatching { reopen(closed) }
             .onSuccess { hatchet.i("Reopened the audio output on the current device.") }
             .onFailure { ex ->

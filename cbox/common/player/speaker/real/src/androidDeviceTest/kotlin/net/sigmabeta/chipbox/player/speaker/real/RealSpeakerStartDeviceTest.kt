@@ -25,7 +25,7 @@ import org.junit.runner.RunWith
 /**
  * Plays a quiet tone that is never 0 through [RealSpeaker] on a real device, keeps every frame that the output
  * is given, and checks that none of it is silence once the music has begun: after a first start, a resume, a
- * seek in a pause and a disconnect in one. The output's own counts leave that silence out.
+ * seek in a pause, and a disconnect in one or while playing. The output's own counts leave that silence out.
  *
  * What each step rendered, and how long it took until the device played music, is in logcat under [TAG].
  */
@@ -47,6 +47,16 @@ class RealSpeakerStartDeviceTest {
         assertTrue(holes.isEmpty(), "silence in the music: ${holes.joinToString()}")
     }
 
+    @Test
+    fun playsInOnePieceAfterADisconnectWhilePlaying() = runBlocking {
+        withTimeout(TEST_TIMEOUT_MS) {
+            Session().use { it.disconnectRepeatedly("all waiting") }
+            Session(rate = NATIVE_RATE).use { it.disconnectRepeatedly("at $NATIVE_RATE Hz") }
+            Session(speed = SLOW).use { it.disconnectRepeatedly("renders at $SLOW x") }
+        }
+        assertTrue(holes.isEmpty(), "silence in the music: ${holes.joinToString()}")
+    }
+
     private inner class Session(speed: Int? = null, private val rate: Int = SAMPLE_RATE) : AutoCloseable {
         private val buffers = RealBufferManager(QuietHatchet)
         private val scope = CoroutineScope(Dispatchers.Default)
@@ -59,7 +69,7 @@ class RealSpeakerStartDeviceTest {
             outputSampleRateHz = SAMPLE_RATE,
             outputFactory = { rate, options, renderer ->
                 val create = RealSpeaker.outputsWarning(QuietHatchet)
-                TappedOutput(create.create(rate, options, tap.over(renderer))).also { tap.output = it }
+                TappedOutput(create.create(rate, options, tap.over(renderer)), tap).also { tap.output = it }
             },
         ).apply {
             // The tone must not become 0.
@@ -101,6 +111,19 @@ class RealSpeakerStartDeviceTest {
             measure("$name, first start") { speaker.play() }
         }
 
+        suspend fun disconnectRepeatedly(name: String) {
+            buffers.setSampleRate(rate)
+            producer.start(fromFrame = 0L)
+            delay(FILL_MS)
+            speaker.play()
+            repeat(DISCONNECTS) { count ->
+                // At another moment between two bursts each time.
+                delay(FILL_MS + count * PHASE_STEP_MS)
+                // Beside the consume loop and the clock, as the output's own thread is.
+                measure("$name, disconnect $count while playing") { scope.launch { tap.output?.disconnect() } }
+            }
+        }
+
         private suspend fun measure(step: String, play: suspend () -> Unit) {
             tap.mark()
             play()
@@ -129,6 +152,8 @@ class RealSpeakerStartDeviceTest {
         val leadingSilence: Int,
         val holes: List<String>,
         val firstMusicPlayedAfterMs: Long?,
+        /** When the device took the first music after the last hole. */
+        val inOnePieceAfterMs: Long?,
         val renders: String,
     )
 
@@ -175,6 +200,13 @@ class RealSpeakerStartDeviceTest {
             clock.clear()
         }
 
+        /** A stream is about to open: what the one before it rendered isn't part of the step. */
+        fun streamOpens() {
+            startSize = size
+            startPlayed = output?.framesPlayed ?: 0L
+            renders = 0
+        }
+
         fun lookAtClock() {
             clock += System.nanoTime() to (output?.framesPlayed ?: 0L)
         }
@@ -184,29 +216,40 @@ class RealSpeakerStartDeviceTest {
             val music = (startSize until end).firstOrNull { samples[it] != SILENT } ?: end
             val holes = mutableListOf<String>()
             var frame = music
+            var lastPiece = music
             while (frame < end) {
                 val holeStart = (frame until end).firstOrNull { samples[it] == SILENT } ?: break
                 frame = (holeStart until end).firstOrNull { samples[it] != SILENT } ?: end
                 holes += "${frame - holeStart} frames after ${holeStart - music}"
+                lastPiece = frame
             }
             val lead = music - startSize
-            val played = clock.firstOrNull { it.second > startPlayed + lead }?.first
             val listed = (0 until renders).joinToString(" ") {
                 "${(renderTimes[it] - startNanos) / NANOS_PER_MILLI}ms:${renderReads[it]}/${renderFrames[it]}"
             }
-            return Result(lead, holes, played?.let { (it - startNanos) / NANOS_PER_MILLI }, listed)
+            return Result(lead, holes, playedAfterMs(music), playedAfterMs(lastPiece), listed)
         }
+
+        private fun playedAfterMs(frame: Int): Long? =
+            clock.firstOrNull { it.second > startPlayed + frame - startSize }
+                ?.let { (it.first - startNanos) / NANOS_PER_MILLI }
 
         private fun Float.toInt16() = roundToInt().toShort()
     }
 
-    /** [output], which can be told that its device went away. The speaker then restarts it. */
-    private class TappedOutput(private val output: AudioOutput) : AudioOutput by output {
+    /** [output], which can be told that its device went away. The speaker then restarts it. That only calls the
+     *  listener: unlike after a real disconnect, the old stream goes on taking audio until the speaker stops it. */
+    private class TappedOutput(private val output: AudioOutput, private val tap: Tap) : AudioOutput by output {
         private var listener: AudioOutputErrorListener? = null
 
         override fun setErrorListener(listener: AudioOutputErrorListener?) {
             this.listener = listener
             output.setErrorListener(listener)
+        }
+
+        override fun start() {
+            tap.streamOpens()
+            output.start()
         }
 
         fun disconnect() {
@@ -298,7 +341,9 @@ class RealSpeakerStartDeviceTest {
         /** Long enough for the queue to fill up. */
         const val FILL_MS = 300L
         const val STEP_MS = 1_200L
-        const val TAP_SECONDS = 12
+        const val DISCONNECTS = 10
+        const val PHASE_STEP_MS = 7L
+        const val TAP_SECONDS = 20
         const val MAX_LISTED_RENDERS = 12
         const val SEEK_TARGET_FRAME = 60L * SAMPLE_RATE
         const val TRACK_LENGTH_MS = 600_000L
