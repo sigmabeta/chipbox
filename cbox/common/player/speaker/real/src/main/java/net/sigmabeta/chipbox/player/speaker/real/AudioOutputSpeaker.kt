@@ -346,7 +346,7 @@ open class AudioOutputSpeaker(
         silence.closed(failed.streamFacts)
         failed.stop()
         lead.restart(failed.framesPlayed)
-        silence.hold()
+        silence.interrupted()
         failed.start()
         silence.reopened(failed.streamFacts)
     }
@@ -409,12 +409,11 @@ open class AudioOutputSpeaker(
 
     override fun onResumed() {
         output?.resume()
-        silence.forgive()
     }
 
     override fun onConsumeLoopEnded() {
         silence.expect()
-        silence.hold()
+        silence.interrupted()
     }
 
     override fun onRanDry() = silence.ranDry()

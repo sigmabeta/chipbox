@@ -220,6 +220,111 @@ internal class AudioOutputSpeakerSilenceTest {
     }
 
     @Test
+    fun `silence between a resume and the first buffer after it is not a gap`() = runTest {
+        val rig = Rig(this)
+        rig.queue(buffers = 2)
+        rig.speaker.play()
+        delay(IN_GAP_MS)
+        val output = rig.outputs.single()
+        assertEquals(0, output.silentFrames, "the speaker's queue is only just empty")
+        rig.speaker.pause()
+        rig.queue(buffers = 1)
+        rig.onNextTake = { output.play(BURST) }
+        rig.speaker.play()
+        delay(5)
+        assertEquals(0, rig.dryCount)
+        assertEquals(BURST, output.silentFrames, "one burst was rendered before the buffer came")
+        rig.speaker.stop()
+
+        assertEquals(0L, rig.silence?.shortfallFrames)
+        rig.speaker.release()
+    }
+
+    @Test
+    fun `silence between a reopening and the first buffer after it is not a gap`() = runTest {
+        val rig = Rig(this)
+        rig.queue(buffers = 2)
+        rig.speaker.play()
+        delay(IN_GAP_MS)
+        val output = rig.outputs.single()
+        output.disconnect()
+        val fromReopening = output.silentFrames
+        rig.queue(buffers = 1)
+        rig.onNextTake = { output.play(BURST) }
+        delay(5)
+        assertEquals(0, rig.dryCount)
+        assertTrue(output.silentFrames > fromReopening)
+        rig.speaker.stop()
+
+        assertEquals(0L, rig.silence?.shortfallFrames)
+        rig.speaker.release()
+    }
+
+    @Test
+    fun `silence of two pauses without a buffer in between is not a gap`() = runTest {
+        val rig = Rig(this)
+        rig.queue(buffers = 2)
+        rig.speaker.play()
+        delay(IN_GAP_MS)
+        rig.speaker.pause()
+        rig.speaker.play()
+        delay(10)
+        assertTrue(rig.outputs.single().silentFrames > 0)
+        rig.speaker.pause()
+        rig.queue(buffers = 1)
+        rig.speaker.play()
+        delay(5)
+        assertEquals(0, rig.dryCount)
+        rig.speaker.stop()
+
+        assertEquals(0L, rig.silence?.shortfallFrames)
+        rig.speaker.release()
+    }
+
+    @Test
+    fun `a gap after the first buffer after a resume is counted`() = runTest {
+        val rig = Rig(this)
+        rig.queue(buffers = 2)
+        rig.speaker.play()
+        delay(IN_GAP_MS)
+        rig.speaker.pause()
+        rig.queue(buffers = 1)
+        rig.speaker.play()
+        delay(70)
+        val gap = rig.outputs.single().silentFrames
+        assertTrue(gap > 0)
+        rig.queue(buffers = 1)
+        delay(5)
+        assertEquals(0, rig.dryCount)
+        rig.speaker.stop()
+
+        assertEquals(gap.toLong(), rig.silence?.shortfallFrames)
+        rig.speaker.release()
+    }
+
+    @Test
+    fun `a gap well after a reopening in the middle of the queue is counted`() = runTest {
+        val rig = Rig(this)
+        rig.queue(buffers = 3)
+        rig.speaker.play()
+        // Between two buffers, so that the speaker isn't waiting for any.
+        rig.onNextTake = { rig.onNextTake = { rig.outputs.single().disconnect() } }
+        delay(5)
+        val output = rig.outputs.single()
+        val fromReopening = output.silentFrames
+        while (output.silentFrames == fromReopening) delay(1)
+        rig.queue(buffers = 1)
+        // Long enough for the speaker to look for it, and not for the output to render more.
+        delay(6)
+        val gap = output.silentFrames - fromReopening
+        assertEquals(0, rig.dryCount)
+        rig.speaker.stop()
+
+        assertEquals(gap.toLong(), rig.silence?.shortfallFrames)
+        rig.speaker.release()
+    }
+
+    @Test
     fun `a gap that ends while the output reopens is counted`() = runTest {
         val rig = Rig(this)
         rig.queue(buffers = 1)

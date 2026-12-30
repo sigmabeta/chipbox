@@ -63,6 +63,8 @@ internal class Rig(
     tickMs: Long = TICK_MS,
     framesPerTick: Int = FRAMES_PER_TICK,
 ) {
+    private val buffers = QueuedBuffers()
+
     val outputs = mutableListOf<PipeOutput>()
     val events = mutableListOf<SpeakerEvent>()
     val hatchet = RecordingHatchet()
@@ -74,7 +76,9 @@ internal class Rig(
     var stopOnError = false
     val queuedCount get() = buffers.count
 
-    private val buffers = QueuedBuffers()
+    /** Called once, when the consume loop next takes a buffer that was waiting, before it gets it. */
+    var onNextTake: (() -> Unit)? by buffers::onNextTake
+
     private var nextSample = 1
     private var nextFrame = 0L
     private var lastTrackId = 0L
@@ -288,7 +292,14 @@ private class QueuedBuffers : ConsumerBufferManager {
         count++
     }
 
-    override fun checkForNextAudioBuffer(): AudioBuffer? = full.tryReceive().getOrNull()?.also { count-- }
+    var onNextTake: (() -> Unit)? = null
+
+    override fun checkForNextAudioBuffer(): AudioBuffer? = full.tryReceive().getOrNull()?.also {
+        count--
+        val callback = onNextTake
+        onNextTake = null
+        callback?.invoke()
+    }
 
     override suspend fun waitForNextAudioBuffer(): AudioBuffer = full.receive().also { count-- }
 

@@ -18,17 +18,17 @@ import net.sigmabeta.sage.logging.Hatchet
  * and warns. So while the speaker has nothing to queue ([expect]), [render] writes the silence itself.
  * Only later is it known what that silence was. If the speaker ran dry ([ranDry]) it has said so, and
  * otherwise, if more audio came after all ([audioQueued]), it was a gap in the music, which is added to the
- * output's own count. A gap may have a pause or a reopened stream in it ([hold]): what those add to it
- * is left out ([forgive]). If the stream is reopened in a gap, the gap counts for the new stream once audio
- * comes. But it may not be counted at all: the speaker can find the new stream with nothing to play yet, and
- * then reports that it ran dry.
+ * output's own count. A gap may have a pause or a reopened stream in it ([interrupted]): what those add to
+ * it, up to the first audio after them, is left out. If the stream is reopened in a gap, the gap counts for
+ * the new stream once audio comes. But it may not be counted at all: the speaker can find the new stream with
+ * nothing to play yet, and then reports that it ran dry.
  *
  * A render that is under way when the count is taken may leave its silence out: one render window at most for
  * each time a gap is interrupted, and one at its end.
  *
  * Threading: [render] runs on the output's render thread, and neither locks (but for the ring), logs nor
- * allocates. [hold], [closed] and [reopened] run there too, once the stream has failed. The rest is for the
- * consume coroutine.
+ * allocates. [interrupted], [closed] and [reopened] run there too, once the stream has failed. The rest is
+ * for the consume coroutine.
  */
 internal class OutputSilence(
     private val hatchet: Hatchet,
@@ -49,7 +49,8 @@ internal class OutputSilence(
     /** Undecided silence from before an interruption. */
     private var heldFrames = 0L
 
-    /** Between [hold] and [forgive]. */
+    /** From [interrupted] until audio is queued: silence is the interruption's meanwhile, also once playback
+     *  goes on, since the ring may be empty by then. */
     private var isInterrupted = false
 
     private var isOpen = false
@@ -75,9 +76,10 @@ internal class OutputSilence(
         isExpected = true
     }
 
-    /** The output is about to be paused or reopened: keep the silence so far apart from what that adds. */
-    fun hold() = synchronized(reportLock) {
-        heldFrames += undecidedFrames.take()
+    /** The output is about to be paused or reopened: keep the silence so far, and leave out what comes now. */
+    fun interrupted() = synchronized(reportLock) {
+        val frames = undecidedFrames.take()
+        if (!isInterrupted) heldFrames += frames
         isInterrupted = true
     }
 
@@ -87,20 +89,15 @@ internal class OutputSilence(
         isDry = true
     }
 
-    /** Playback goes on: forget the silence since [hold]. */
-    fun forgive() = synchronized(reportLock) {
-        val _ = undecidedFrames.take()
-        isInterrupted = false
-    }
-
     /** Audio was put in the ring. */
     fun audioQueued() {
         if (!isExpected) return
-        isExpected = false
         synchronized(reportLock) {
+            isExpected = false
             val frames = undecidedFrames.take()
             if (!isDry) gapFrames += if (isInterrupted) heldFrames else heldFrames + frames
             heldFrames = 0L
+            isInterrupted = false
         }
         isDry = false
     }
@@ -141,8 +138,9 @@ internal class OutputSilence(
     }
 
     /** The output has opened another stream after the last one [closed], while the speaker went on. */
-    fun reopened(facts: AudioStreamFacts) {
-        forgive()
+    fun reopened(facts: AudioStreamFacts) = synchronized(reportLock) {
+        // With audio on its way all along, no [audioQueued] would end the interruption.
+        if (!isExpected) isInterrupted = false
         opened(facts)
     }
 

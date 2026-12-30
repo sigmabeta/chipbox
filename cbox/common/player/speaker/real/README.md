@@ -49,8 +49,8 @@ constructs its own sink directly.
   buffers arrive and shown on the PlaybackStatus screen. They are logged when they grow (every 10 s at
   most) and when the output closes. The silence after the end, while the speaker reports `Buffering` and
   during a seek is written by the speaker, so it isn't in them. A gap that ends before the output has
-  run dry is added to the shortfall, but for what a pause or a reopened stream adds to it.
-  A gap that is still open when the device disconnects may not be counted.
+  run dry is added to the shortfall, but for what a pause or a reopened stream adds to it, up to
+  the first buffer after it. A gap that is still open when the device disconnects may not be counted.
   `underrunFrames` is unknown on the desktop. SAGE's own warning about a renderer that falls behind goes
   to `Hatchet` too, on a thread of SAGE's.
 - **Precision.** 16-bit samples go to the output as `sample / 32767`; the desktop
