@@ -95,26 +95,21 @@ internal class AudioOutputSpeakerResumeTest {
     }
 
     @Test
-    fun `a seek before the first buffer after a resume goes on with the target without silence`() = runTest {
+    fun `a seek before the first buffer after a resume plays the target in one piece`() = runTest {
         val rig = Rig(this)
         rig.playAndPause()
         rig.queue(buffers = 3)
-        val output = rig.outputs.single()
-        val heard = output.heard.size
         rig.speaker.play()
         yield()
-        var sent = emptyList<Int>()
-        rig.speaker.seek {
-            assertTrue(output.isPaused, "nothing to play until the producer has moved")
-            delay(SETTLE_MS)
-            sent = rig.queue(buffers = 3)
-            true
-        }
-        delay(SETTLE_MS)
+        rig.assertSeekPlaysInOnePiece()
+        rig.speaker.release()
+    }
 
-        // The device still has what it held when it was paused.
-        val afterSeek = output.heard.drop(heard + DEVICE_FRAMES)
-        assertEquals(sent, afterSeek.take(sent.size))
+    @Test
+    fun `a seek in a pause plays the target in one piece`() = runTest {
+        val rig = Rig(this)
+        rig.playAndPause()
+        rig.assertSeekPlaysInOnePiece()
         rig.speaker.release()
     }
 
@@ -192,6 +187,28 @@ internal class AudioOutputSpeakerResumeTest {
         output.framesPlayedIntoPause = playedIntoPause
         speaker.pause()
         return sent
+    }
+
+    /** Seeks with the output paused, to where the producer is slow to send more than a small buffer. The output is
+     *  empty then, and asks for more than that at once. */
+    private suspend fun Rig.assertSeekPlaysInOnePiece() {
+        val output = outputs.single()
+        val heard = output.heard.size
+        var sent = emptyList<Int>()
+        speaker.seek {
+            assertTrue(output.isPaused, "nothing to play until the producer has moved")
+            delay(SETTLE_MS)
+            sent = queue(buffers = 1, frames = 100)
+            true
+        }
+        delay(5)
+        sent = sent + queue(buffers = 3)
+        delay(SETTLE_MS)
+
+        // The device still has what it held when it was paused.
+        val afterSeek = output.heard.drop(heard + DEVICE_FRAMES).dropWhile { it == 0 }
+        assertEquals(sent, afterSeek.take(sent.size))
+        assertEquals(0L, silence?.shortfallFrames)
     }
 
     private fun Rig.assertHeardWithoutSilence(sent: List<Int>) =

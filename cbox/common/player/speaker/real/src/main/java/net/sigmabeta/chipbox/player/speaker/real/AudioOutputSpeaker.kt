@@ -53,7 +53,9 @@ fun interface AudioOutputFactory {
  * Pause and resume map to [AudioOutput.pause] / [AudioOutput.resume], which keep the queued audio. An output
  * plays on for a moment before a pause takes effect, and asks for that much again as soon as it is resumed. So
  * the buffers that wait for a resume are queued first, and the output is resumed ([resumeIfDue]) once a write has
- * to wait for room, or there is no buffer to add.
+ * to wait for room, or there is no buffer to add. After a seek it is resumed at once: an output that was flushed
+ * while paused is empty and asks for more than the ring may hold, so buffers queued first would be followed by the
+ * silence instead of preceded by it.
  * A seek ([flushSink]) empties the ring, flushes the output and resets the resampler. [teardown]
  * stops the output and drops what is queued, as the old sinks did.
  *
@@ -137,6 +139,9 @@ open class AudioOutputSpeaker(
 
     // Playback goes on, but the output wasn't told yet. A pause before it is takes this back.
     private var isResumeDue = false
+
+    // The output was flushed since the last time playback went on.
+    private var wasFlushed = false
 
     // Native rate of the audio flowing in (the cache/emulator rate). Drives when to rebuild.
     private var currentInputRate: Int = 0
@@ -421,6 +426,8 @@ open class AudioOutputSpeaker(
 
     override fun onResumed() {
         isResumeDue = true
+        if (wasFlushed) resumeIfDue()
+        wasFlushed = false
     }
 
     /** The rest may be discarded for as long as the producer sends more, with the end of the track still to play. */
@@ -447,6 +454,7 @@ open class AudioOutputSpeaker(
         mayHoldAudio = false
         silence.ranDry()
         lead.flush(activeOutput)
+        wasFlushed = true
         // Drop the resampler's phase + history so post-seek frames don't interpolate across the gap.
         resampler?.reset()
     }
