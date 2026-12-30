@@ -38,8 +38,11 @@ import net.sigmabeta.sage.logging.Hatchet
  * as silence and slows the music. Larger isn't free: track changes and the position are reported
  * when a buffer enters this ring, and a change of volume is heard only after what is in it.
  *
- * Before an output starts, up to [MAX_START_FILL_FRAMES] are queued ([OutputFill]). It takes them all as it starts,
- * so they add nothing to those delays afterwards.
+ * Before an output starts, up to [MAX_START_FILL_FRAMES] are queued ([OutputFill]), for bursts of 50 ms. It takes six
+ * bursts as it starts, which leaves 756 frames with bursts of 1,922, and 3,060 with the smallest seen on a phone,
+ * 1,538. Below 1,365 more than [RING_CAPACITY_FRAMES] are left: with 192, 11,136 frames, so that those delays are up
+ * to 147 ms longer until the excess has played, in as many ms. Once a stream had bursts of 25 ms or less, later
+ * starts queue only what those take, until a disconnect.
  */
 class RealSpeaker(
     bufferManager: ConsumerBufferManager,

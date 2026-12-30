@@ -51,9 +51,10 @@ fun interface AudioOutputFactory {
  * ### Starting
  * An output asks for a lot of audio at once when it starts, and until it has it all, it holds up the speaker, which
  * can't add any. So the buffers that wait are queued first, as many as [OutputFill] says that it takes, and only
- * then is the output told to play ([letPlay]). For that the ring may hold more than its [ringCapacityFrames], which
- * the output has taken by the time it plays. If too few buffers wait, more are given a short time to come.
- * [hasSinkStarted] keeps the consume loop from reporting that it plays before that.
+ * then is the output told to play ([letPlay]). For that the ring may hold more than its [ringCapacityFrames]. An output
+ * with large bursts takes nearly all of it at once. One with small bursts leaves most of it the first time, before its
+ * bursts are known, and the ring is back to its usual size once that has played. If too few buffers wait, more are
+ * given a short time to come. [hasSinkStarted] keeps the consume loop from reporting that it plays before that.
  *
  * ### Transport
  * Pause and resume map to [AudioOutput.pause] / [AudioOutput.resume], which keep the queued audio. An output
@@ -301,15 +302,19 @@ open class AudioOutputSpeaker(
         }
         var keepWriting = true
         while (keepWriting) {
-            val fillFrames = if (isPlayDue()) framesToFill() else 0
+            val isDue = isPlayDue()
+            val fillFrames = if (isDue) framesToFill() else 0
             val copied = ring.offer(samples, written, frames - written, maxOf(fillFrames, ringCapacityFrames))
             written += copied
             if (copied > 0) {
                 silence.audioQueued()
                 lastProgressNanos = System.nanoTime()
             }
-            val isFull = written < frames || ring.bufferedFrames >= fillFrames
-            keepWriting = (!isFull || letPlay(activeOutput)) &&
+            val mustPlay = isDue && (written < frames || ring.bufferedFrames >= fillFrames)
+            val isPlaying = !mustPlay || letPlay(activeOutput)
+            // Opening a stream can take long, and says nothing about whether the output drains.
+            if (mustPlay) lastProgressNanos = System.nanoTime()
+            keepWriting = isPlaying &&
                 written < frames &&
                 canKeepWaiting(activeOutput, frames - written, lastProgressNanos + timeoutNanos)
             if (keepWriting) ring.awaitSpace(WAIT_SLICE_NANOS, ringCapacityFrames)
@@ -412,6 +417,7 @@ open class AudioOutputSpeaker(
     private fun onOutputError(failed: AudioOutput, error: AudioOutputError) {
         val recovery = synchronized(outputLock) {
             if (failed !== output) return
+            if (error.kind == AudioOutputError.Kind.Disconnected) fill.disconnected()
             when {
                 error.kind != AudioOutputError.Kind.Disconnected -> null
                 isOutputPaused -> "the output reopens once playback goes on".also { isReopenDue = true }
@@ -456,6 +462,8 @@ open class AudioOutputSpeaker(
         silence.expect()
         val isCollecting = isCollecting()
         if (!isCollecting) letPlayRest()
+        // Nothing was queued to reopen the output for, and what the closed stream held is lost.
+        if (!isCollecting && isReopenDue()) mayHoldAudio = false
         return isCollecting || isPlayingOut()
     }
 
@@ -495,7 +503,8 @@ open class AudioOutputSpeaker(
         return mustReopen && hasAudioToPlay()
     }
 
-    override fun hasSinkStarted(): Boolean = outputStarted
+    /** Also false while a resume is due, which may have to collect audio or fail to reopen the output. */
+    override fun hasSinkStarted(): Boolean = outputStarted && !isResumeDue && !outputFailed
 
     override fun onPaused() {
         isResumeDue = false

@@ -185,6 +185,9 @@ internal class PipeOutput(
 
     var underrunFrames: Long? = 0L
 
+    /** Every frame rendered into the open stream, if it was never flushed. */
+    val renderedFrames get() = heard.size + ring.size + device.size
+
     /** Frames of silence rendered, whether the speaker wrote them or left them out. */
     var silentFrames = 0
         private set

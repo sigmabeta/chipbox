@@ -293,9 +293,9 @@ abstract class BaseSpeaker(
     protected open fun hasAudioToPlay(): Boolean = false
 
     /**
-     * Whether the sink has been told to play. It may collect some audio first, and until then no
-     * [SpeakerEvent.Playing] is reported. [hasAudioToPlay] is asked meanwhile when no buffer is queued, and must
-     * see to it that the sink starts, or be false. Default `true`.
+     * Whether the sink has been told to play, at first or since a pause. It may collect some audio first, and until
+     * then no [SpeakerEvent.Playing] is reported. [hasAudioToPlay] is asked meanwhile when no buffer is queued, and
+     * must see to it that the sink starts, or be false. Default `true`.
      */
     protected open fun hasSinkStarted(): Boolean = true
 
@@ -540,6 +540,7 @@ abstract class BaseSpeaker(
                 return true
             }
             onDiscardedAfterLastTrack()
+            reportPlaying()
         }
         hatchet.d("Discarding buffer (track=${next.trackId}, awaiting target $target, last to play $lastTrackId).")
         bufferManager.recycleShortArray(next.data)

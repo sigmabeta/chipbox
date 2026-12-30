@@ -14,8 +14,11 @@ import net.sigmabeta.sage.audio.output.AudioOutput
  * is heard as silence, after the audio that was. An output that kept audio through a pause needs less: at most what
  * the device took on its way into the pause, and what it takes on its way out.
  *
- * The burst is only known once a stream is open, and is a fixed time on a device whatever the rate. Until then
- * the largest one seen on a phone is assumed.
+ * The burst is only known once a stream is open, and may be another one for the next stream: some phones go from 40
+ * to 50 ms, and another device may have any. Nothing that Android says beforehand can be relied on. So the largest
+ * one seen on a phone is assumed for an empty output, unless the last stream had small ones. Too much is better than
+ * too little: what the output doesn't take at once stays in the ring until it has played, and that only delays what
+ * acts before the ring.
  *
  * Threading: [opened] may run on the output's render thread, the rest on the consume coroutine.
  */
@@ -32,13 +35,18 @@ internal class OutputFill(
     private class Burst(val frames: Int, val sampleRate: Int)
 
     @Volatile
-    private var burst = Burst(UNKNOWN_BURST_FRAMES, UNKNOWN_BURST_RATE)
+    private var streamBurst: Burst? = null
 
     private var waitingSince: TimeMark? = null
 
     /** The stream of [output] is open, which tells its burst. */
     fun opened(output: AudioOutput) {
-        burst = Burst(output.streamFacts.framesPerBurst, output.sampleRate)
+        streamBurst = Burst(output.streamFacts.framesPerBurst, output.sampleRate)
+    }
+
+    /** The device went away. The next one may have larger bursts. */
+    fun disconnected() {
+        streamBurst = null
     }
 
     /** For an output that was never started. */
@@ -49,7 +57,7 @@ internal class OutputFill(
 
     /** For one that kept its audio through a pause. */
     fun framesToResume(sampleRate: Int): Int =
-        (burstAt(sampleRate) * BURSTS_TO_RESUME).coerceIn(ringFrames, capacityFrames)
+        ((streamBurst ?: LARGEST_BURST).framesAt(sampleRate) * BURSTS_TO_RESUME).coerceIn(ringFrames, capacityFrames)
 
     /** Whether more audio was waited for long enough, counting from the first time this was asked. */
     fun hasWaited(): Boolean {
@@ -63,14 +71,14 @@ internal class OutputFill(
     }
 
     private fun framesWhenEmpty(sampleRate: Int): Int {
-        val burst = burstAt(sampleRate)
+        val small = streamBurst?.takeIf { it.frames <= it.sampleRate / SMALL_BURSTS_PER_SECOND }
+        val burst = (small ?: LARGEST_BURST).framesAt(sampleRate)
         return maxOf(burst * BURSTS_AHEAD, sampleRate / MIN_AHEAD_PER_SECOND) + burst * BURSTS_IN_DEVICE
     }
 
-    /** Rounded up. */
-    private fun burstAt(sampleRate: Int): Int = burst.let {
-        ((it.frames.toLong() * sampleRate + it.sampleRate - 1) / it.sampleRate).toInt()
-    }
+    /** How long a burst lasts depends little on the rate, but a resampling platform adds a few frames. */
+    private fun Burst.framesAt(rate: Int): Int =
+        if (rate == sampleRate) frames else (frames.toLong() * rate / sampleRate).toInt() + RESAMPLED_EXTRA_FRAMES
 
     private companion object {
         /** What SAGE's Android output keeps ahead of the device, or 10 ms if that is more. */
@@ -81,8 +89,13 @@ internal class OutputFill(
         const val BURSTS_TO_RESUME = 2 * BURSTS_IN_DEVICE
 
         /** 50 ms. */
-        const val UNKNOWN_BURST_FRAMES = 2_405
-        const val UNKNOWN_BURST_RATE = 48_000
+        val LARGEST_BURST = Burst(frames = 2_405, sampleRate = 48_000)
+
+        /** Bursts of 25 ms or less are small. */
+        const val SMALL_BURSTS_PER_SECOND = 40
+
+        /** Up to 6 were seen. */
+        const val RESAMPLED_EXTRA_FRAMES = 16
 
         /** A source that renders at three times the speed it plays at fills up the largest bursts within this. */
         val MAX_WAIT = 100.milliseconds

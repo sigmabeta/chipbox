@@ -38,6 +38,7 @@ class RealSpeakerStartDeviceTest {
         withTimeout(TEST_TIMEOUT_MS) {
             repeat(ROUNDS) { round ->
                 Session().use { it.playThrough("round $round") }
+                Session(rate = NATIVE_RATE).use { it.playThrough("round $round at $NATIVE_RATE Hz") }
                 // As in the app, which plays as soon as there is one buffer.
                 Session(speed = FAST).use { it.playAtFirstBuffer("round $round, renders at $FAST x") }
                 Session(speed = SLOW).use { it.playAtFirstBuffer("round $round, renders at $SLOW x") }
@@ -46,10 +47,10 @@ class RealSpeakerStartDeviceTest {
         assertTrue(holes.isEmpty(), "silence in the music: ${holes.joinToString()}")
     }
 
-    private inner class Session(speed: Int? = null) : AutoCloseable {
+    private inner class Session(speed: Int? = null, private val rate: Int = SAMPLE_RATE) : AutoCloseable {
         private val buffers = RealBufferManager(QuietHatchet)
         private val scope = CoroutineScope(Dispatchers.Default)
-        private val producer = Producer(buffers, scope, speed)
+        private val producer = Producer(buffers, scope, speed, rate)
         private val tap = Tap()
         private val speaker = RealSpeaker(
             bufferManager = buffers,
@@ -67,7 +68,7 @@ class RealSpeakerStartDeviceTest {
         }
 
         suspend fun playThrough(name: String) {
-            buffers.setSampleRate(SAMPLE_RATE)
+            buffers.setSampleRate(rate)
             producer.start(fromFrame = 0L)
             delay(FILL_MS)
             measure("$name, first start") { speaker.play() }
@@ -94,7 +95,7 @@ class RealSpeakerStartDeviceTest {
         }
 
         suspend fun playAtFirstBuffer(name: String) {
-            buffers.setSampleRate(SAMPLE_RATE)
+            buffers.setSampleRate(rate)
             producer.start(fromFrame = 0L)
             while (producer.nextFrame == 0L) delay(1)
             measure("$name, first start") { speaker.play() }
@@ -218,6 +219,7 @@ class RealSpeakerStartDeviceTest {
         private val buffers: RealBufferManager,
         private val scope: CoroutineScope,
         private val speed: Int?,
+        private val rate: Int,
     ) {
         @Volatile
         var nextFrame = 0L
@@ -243,7 +245,7 @@ class RealSpeakerStartDeviceTest {
         private suspend fun send() {
             val data = buffers.getNextEmptyBuffer()
             val frames = data.size / 2
-            speed?.let { delay(frames * MILLIS_PER_SECOND / SAMPLE_RATE / it) }
+            speed?.let { delay(frames * MILLIS_PER_SECOND / rate / it) }
             for (frame in 0 until frames) {
                 val sample = ((nextFrame + frame) % PERIOD_FRAMES + 1).toShort()
                 data[frame * 2] = sample
@@ -252,7 +254,7 @@ class RealSpeakerStartDeviceTest {
             buffers.sendAudioBuffer(
                 AudioBuffer(
                     trackId = 1L,
-                    sampleRate = SAMPLE_RATE,
+                    sampleRate = rate,
                     frameIndex = nextFrame,
                     data = data,
                     fadeStartMs = TRACK_LENGTH_MS,
@@ -279,6 +281,9 @@ class RealSpeakerStartDeviceTest {
     private companion object {
         const val TAG = "SpeakerStartTest"
         const val SAMPLE_RATE = 48_000
+
+        /** Of many a track, which the platform then resamples. */
+        const val NATIVE_RATE = 32_000
         const val SILENT: Short = 0
         const val MILLIS_PER_SECOND = 1_000L
         const val NANOS_PER_MILLI = 1_000_000L
@@ -297,7 +302,7 @@ class RealSpeakerStartDeviceTest {
         const val MAX_LISTED_RENDERS = 12
         const val SEEK_TARGET_FRAME = 60L * SAMPLE_RATE
         const val TRACK_LENGTH_MS = 600_000L
-        const val TEST_TIMEOUT_MS = 90_000L
+        const val TEST_TIMEOUT_MS = 120_000L
         const val RELEASE_TIMEOUT_MS = 8_000L
     }
 }

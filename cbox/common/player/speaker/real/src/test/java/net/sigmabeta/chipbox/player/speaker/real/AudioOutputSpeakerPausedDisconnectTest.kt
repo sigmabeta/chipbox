@@ -343,10 +343,9 @@ internal class AudioOutputSpeakerPausedDisconnectTest {
         assertTrue(gap > 0)
         rig.speaker.pause()
         output.disconnect()
-        // Enough for the output to reopen without waiting for more.
-        rig.queue(buffers = 2)
+        rig.queue(buffers = 1)
         rig.speaker.play()
-        delay(5)
+        delay(REOPENED_MS)
         assertEquals(0, rig.dryCount)
         rig.speaker.stop()
 
@@ -354,6 +353,63 @@ internal class AudioOutputSpeakerPausedDisconnectTest {
         assertTrue(": $gap frames not there" in rig.silenceLines.first(), "${rig.silenceLines}")
         assertEquals(0L, rig.silence?.shortfallFrames)
         rig.speaker.release()
+    }
+
+    @Test
+    fun `a disconnect with only the output's own audio left leaves nothing to wait for`() = runTest {
+        val rig = Rig(this, writeStallMs = SHORT_STALL_MS)
+        rig.playUntilOnlyOutputHoldsAudio()
+        rig.pauseDisconnectAndPlay()
+        delay(SOON_MS)
+        assertEquals(1, rig.dryCount, "what the closed stream held is lost, and nothing else was queued")
+
+        delay(LONG_PAUSE_MS)
+        // An output counts as hung in real time.
+        Thread.sleep(2 * SHORT_STALL_MS)
+        val sent = rig.queue(buffers = 3)
+        delay(SETTLE_MS)
+        assertTrue(rig.events.none { it is SpeakerEvent.Error }, "${rig.events}")
+        assertEquals(1, rig.outputs.size)
+        assertEquals(sent, rig.outputs.single().music.takeLast(sent.size))
+        rig.speaker.release()
+    }
+
+    @Test
+    fun `a track at another rate doesn't wait for an output that closed with the end of the one before`() = runTest {
+        // Either the track comes in the pause, or it waited for the end already when the pause came.
+        for (isHeldBefore in listOf(false, true)) {
+            val rig = Rig(this)
+            var second = emptyList<Int>()
+            rig.playUntilOnlyOutputHoldsAudio {
+                if (isHeldBefore) second = rig.queue(buffers = 3, trackId = 2L, rate = 32_000)
+            }
+            assertEquals(1, rig.outputs.size)
+            rig.pauseDisconnectAndPlay {
+                if (!isHeldBefore) second = rig.queue(buffers = 3, trackId = 2L, rate = 32_000)
+            }
+            delay(SOON_MS)
+
+            assertEquals(2, rig.outputs.size, "isHeldBefore=$isHeldBefore")
+            assertEquals(second, rig.outputs[1].heard.take(second.size))
+            assertTrue(rig.events.none { it is SpeakerEvent.Error })
+            rig.speaker.release()
+        }
+    }
+
+    private suspend fun Rig.playUntilOnlyOutputHoldsAudio(thenQueue: () -> Unit = {}) {
+        queue(buffers = 2)
+        thenQueue()
+        speaker.play()
+        delay(IN_GAP_MS)
+        assertEquals(0, outputs.single().silentFrames)
+        assertEquals(0, dryCount)
+    }
+
+    private suspend fun Rig.pauseDisconnectAndPlay(beforePlay: () -> Unit = {}) {
+        speaker.pause()
+        outputs.single().disconnect()
+        beforePlay()
+        speaker.play()
     }
 
     /** Pauses with most of what was sent still in the speaker's queue. Returns what was sent. */
@@ -374,5 +430,11 @@ internal class AudioOutputSpeakerPausedDisconnectTest {
 
     private companion object {
         const val LISTENER_TIMEOUT_MS = 5_000L
+
+        /** Just after the output reopens with less than it asks for, since no more came. */
+        const val REOPENED_MS = 110L
+
+        /** Less than the speaker gives an output that stands still. */
+        const val SOON_MS = 500L
     }
 }

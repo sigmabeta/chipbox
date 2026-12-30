@@ -8,6 +8,7 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
 import net.sigmabeta.chipbox.player.speaker.SpeakerEvent
@@ -170,6 +171,7 @@ internal class AudioOutputSpeakerStartTest {
         delay(SETTLE_MS)
 
         assertSameFrames(sent, rig.outputs.single().music)
+        assertEquals(1, rig.events.count { it is SpeakerEvent.Playing })
         rig.speaker.release()
     }
 
@@ -271,6 +273,93 @@ internal class AudioOutputSpeakerStartTest {
         rig.speaker.release()
     }
 
+    @Test
+    fun `playing is reported only once an output that was emptied in a pause plays again`() = runTest {
+        val rig = largeBurstRig()
+        rig.playAndPause()
+        rig.events.clear()
+        rig.speaker.seek {
+            rig.queueLarge(buffers = 1)
+            true
+        }
+        delay(MAX_WAIT_MS - 10)
+        assertTrue(rig.outputs.single().isPaused, "more may come")
+        assertTrue(rig.events.none { it is SpeakerEvent.Playing }, "${rig.events}")
+        delay(20)
+        assertFalse(rig.outputs.single().isPaused)
+        assertEquals(1, rig.events.count { it is SpeakerEvent.Playing })
+        rig.speaker.release()
+    }
+
+    @Test
+    fun `an output that can't be reopened is never reported as playing`() = runTest {
+        val rig = largeBurstRig()
+        rig.stopOnError = true
+        rig.playAndPause()
+        rig.events.clear()
+        rig.outputs.single().refusesToStart = true
+        rig.outputs.single().disconnect()
+        rig.queueLarge(buffers = 1)
+        rig.speaker.play()
+        delay(SETTLE_MS)
+
+        assertEquals(1, rig.events.count { it is SpeakerEvent.Error })
+        assertTrue(rig.events.none { it is SpeakerEvent.Playing }, "${rig.events}")
+        rig.speaker.release()
+    }
+
+    @Test
+    fun `playing is reported after a resume with or without a buffer that waits`() = runTest {
+        for (pausesAtOnce in listOf(false, true)) {
+            val rig = largeBurstRig()
+            rig.playAndPause()
+            rig.events.clear()
+            rig.queueLarge(buffers = 1)
+            rig.speaker.play()
+            if (pausesAtOnce) {
+                // The buffer was taken, but the output is still paused.
+                rig.onNextTake = { launch { rig.speaker.pause() } }
+                delay(LONG_PAUSE_MS)
+                rig.speaker.play()
+            }
+            delay(SETTLE_MS)
+            assertEquals(1, rig.events.count { it is SpeakerEvent.Playing }, "pausesAtOnce=$pausesAtOnce")
+            rig.speaker.release()
+        }
+    }
+
+    @Test
+    fun `an output that takes long to start or reopen costs no audio`() = runTest {
+        val rig = largeBurstRig(writeStallMs = SHORT_STALL_MS)
+        rig.onOpen = { it.onStarting = { Thread.sleep(3 * SHORT_STALL_MS) } }
+        rig.playAndPause()
+        rig.outputs.single().disconnect()
+        rig.queueLarge(buffers = 7)
+        rig.speaker.play()
+        delay(1)
+
+        assertTrue(rig.hatchet.formatted.none { "Dropping" in it }, "${rig.hatchet.formatted}")
+        rig.speaker.release()
+    }
+
+    @Test
+    fun `only the first start leaves more than usual in the queue when bursts are small`() = runTest {
+        val rig = largeBurstRig(burst = SMALL_BURST)
+        rig.queueLarge(buffers = 6)
+        rig.speaker.play()
+        delay(1)
+        // The largest burst was assumed. The excess over the usual 4,096 frames takes 147 ms to play.
+        assertEquals(11_136, 6 * BUFFER - rig.outputs.single().renderedFrames)
+        rig.speaker.stop()
+
+        rig.queueLarge(buffers = 1)
+        rig.speaker.play()
+        delay(1)
+        assertEquals(6 * SMALL_BURST, rig.outputs.last().renderedFrames)
+        assertTrue(rig.outputs.last().isStarted, "one buffer is enough")
+        rig.speaker.release()
+    }
+
     /** Plays for a moment with buffers enough, then pauses. Returns what was sent. */
     private suspend fun Rig.playAndPause(): List<Int> {
         val sent = queueLarge(buffers = 7)
@@ -299,10 +388,10 @@ internal class AudioOutputSpeakerStartTest {
         assertEquals(expected.size, actual.size)
     }
 
-    private fun TestScope.largeBurstRig(burst: Int = LARGE_BURST) = Rig(
+    private fun TestScope.largeBurstRig(burst: Int = LARGE_BURST, writeStallMs: Long = STALL_MS) = Rig(
         scope = this,
         ringFrames = RealRing.STEADY_FRAMES,
-        writeStallMs = STALL_MS,
+        writeStallMs = writeStallMs,
         tickMs = BURST_MS,
         framesPerTick = LARGE_BURST,
         burst = burst,
