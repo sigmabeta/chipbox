@@ -9,9 +9,9 @@ import kotlinx.coroutines.flow.map
 import net.sigmabeta.chipbox.features.home.HomeAction
 import net.sigmabeta.sage.home.HomeModule
 import net.sigmabeta.sage.home.HomeModuleSection
+import net.sigmabeta.sage.home.asSectionStates
 import net.sigmabeta.chipbox.history.PlaybackHistoryRepository
 import net.sigmabeta.chipbox.models.Game
-import net.sigmabeta.chipbox.repository.Data
 import net.sigmabeta.chipbox.repository.Repository
 import net.sigmabeta.chipbox.scanner.Scanner
 import net.sigmabeta.chipbox.strings.api.ChipboxStringId
@@ -48,15 +48,9 @@ class UnplayedGamesHomeModule(
     @OptIn(ExperimentalCoroutinesApi::class)
     private fun content(): Flow<LCE<HomeModuleSection>> =
         historyRepository.playedGameIds().flatMapLatest { playedIds ->
-            repository.getUnplayedGames(playedIds, MAX_ITEMS).map { data ->
-                when (data) {
-                    Data.Loading -> LCE.Loading(LOAD_OP)
-                    Data.Empty -> LCE.Uninitialized
-                    is Data.Failed -> LCE.Error(LOAD_OP, IllegalStateException(data.message))
-                    is Data.Succeeded -> section(data.data)
-                }
-            }
-        }
+            repository.getUnplayedGames(playedIds, MAX_ITEMS)
+                .map { data -> data.toHomeSectionState(::section) }
+        }.asSectionStates(id, loadingFirst = false)
 
     private fun section(games: List<Game>): LCE<HomeModuleSection> = LCE.Content(
         HomeModuleSection(
@@ -77,7 +71,6 @@ class UnplayedGamesHomeModule(
     private companion object {
         const val ID = "unplayed_games"
         const val PRIORITY = 600
-        const val LOAD_OP = "home.unplayed_games.load"
 
         const val MAX_ITEMS = 10
 

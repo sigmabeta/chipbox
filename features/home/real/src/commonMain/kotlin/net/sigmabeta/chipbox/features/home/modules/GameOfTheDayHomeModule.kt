@@ -3,12 +3,12 @@ package net.sigmabeta.chipbox.features.home.modules
 import dev.zacsweers.metro.Inject
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.flow
 import net.sigmabeta.chipbox.features.home.HomeAction
 import net.sigmabeta.chipbox.features.home.module.HomeDay
 import net.sigmabeta.sage.home.HomeModule
 import net.sigmabeta.sage.home.HomeModuleSection
+import net.sigmabeta.sage.home.asSectionStates
 import net.sigmabeta.chipbox.models.Game
 import net.sigmabeta.chipbox.repository.Repository
 import net.sigmabeta.chipbox.scanner.Scanner
@@ -42,35 +42,30 @@ class GameOfTheDayHomeModule(
     // until the scan settles, then we surface the day's game.
     override fun state(): Flow<LCE<HomeModuleSection>> = scanner.hideSectionWhileScanning(::content)
 
-    private fun content(): Flow<LCE<HomeModuleSection>> = flow {
-        emit(LCE.Loading(LOAD_OP))
-        emit(pickOfTheDay())
-    }.catch { emit(LCE.Error(LOAD_OP, it)) }
+    private fun content(): Flow<LCE<HomeModuleSection>> = flow { emit(pickOfTheDay()) }
+        .asSectionStates(id)
 
     // Pick one game deterministically for the day with a surgical count + offset fetch — no need to
     // load the whole catalog. The epoch-day seed makes the pick stable within a day and roll over
     // once per day. Hidden (Uninitialized) when the library is empty.
-    private suspend fun pickOfTheDay(): LCE<HomeModuleSection> {
+    private suspend fun pickOfTheDay(): HomeModuleSection? {
         val count = repository.getGameCount()
-        if (count == 0) return LCE.Uninitialized
+        if (count == 0) return null
         val index = (homeDay.epochDay() % count).toInt()
-        val pick = repository.getGameAtIndex(index) ?: return LCE.Uninitialized
-        return sectionFrom(pick)
+        return repository.getGameAtIndex(index)?.let(::sectionFrom)
     }
 
-    private fun sectionFrom(pick: Game): LCE<HomeModuleSection> = LCE.Content(
-        HomeModuleSection(
-            title = stringProvider.getString(ChipboxStringId.HOME_SECTION_GAME_OF_THE_DAY),
-            items = persistentListOf(
-                GridImageListModel(
-                    dataId = pick.id + ID_OFFSET,
-                    name = pick.title,
-                    sourceInfo = SourceInfo(pick.photoUrl),
-                    imagePlaceholder = Icon.Album,
-                    clickAction = HomeAction.GameClicked(pick.id),
-                    aspectRatio = GAME_COVER_ASPECT_RATIO,
-                    maxWidthDp = MAX_WIDTH_DP,
-                ),
+    private fun sectionFrom(pick: Game): HomeModuleSection = HomeModuleSection(
+        title = stringProvider.getString(ChipboxStringId.HOME_SECTION_GAME_OF_THE_DAY),
+        items = persistentListOf(
+            GridImageListModel(
+                dataId = pick.id + ID_OFFSET,
+                name = pick.title,
+                sourceInfo = SourceInfo(pick.photoUrl),
+                imagePlaceholder = Icon.Album,
+                clickAction = HomeAction.GameClicked(pick.id),
+                aspectRatio = GAME_COVER_ASPECT_RATIO,
+                maxWidthDp = MAX_WIDTH_DP,
             ),
         ),
     )
@@ -78,7 +73,6 @@ class GameOfTheDayHomeModule(
     private companion object {
         const val ID = "game_of_the_day"
         const val PRIORITY = 100
-        const val LOAD_OP = "home.game_of_the_day.load"
 
         // Keep this row's dataId disjoint from any other module's that also surfaces games.
         const val ID_OFFSET = 3_000_000_000L

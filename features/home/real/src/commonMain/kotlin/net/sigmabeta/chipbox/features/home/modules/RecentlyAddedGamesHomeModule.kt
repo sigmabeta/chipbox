@@ -7,8 +7,8 @@ import kotlinx.coroutines.flow.map
 import net.sigmabeta.chipbox.features.home.HomeAction
 import net.sigmabeta.sage.home.HomeModule
 import net.sigmabeta.sage.home.HomeModuleSection
+import net.sigmabeta.sage.home.asSectionStates
 import net.sigmabeta.chipbox.models.Game
-import net.sigmabeta.chipbox.repository.Data
 import net.sigmabeta.chipbox.repository.Repository
 import net.sigmabeta.chipbox.scanner.Scanner
 import net.sigmabeta.chipbox.strings.api.ChipboxStringId
@@ -42,14 +42,9 @@ class RecentlyAddedGamesHomeModule(
     override fun state(): Flow<LCE<HomeModuleSection>> = scanner.hideSectionWhileScanning(::content)
 
     private fun content(): Flow<LCE<HomeModuleSection>> =
-        repository.getRecentlyAddedGames(MAX_ITEMS, WINDOW_MS).map { data ->
-            when (data) {
-                Data.Loading -> LCE.Loading(LOAD_OP)
-                Data.Empty -> LCE.Uninitialized
-                is Data.Failed -> LCE.Error(LOAD_OP, IllegalStateException(data.message))
-                is Data.Succeeded -> section(data.data)
-            }
-        }
+        repository.getRecentlyAddedGames(MAX_ITEMS, WINDOW_MS)
+            .map { data -> data.toHomeSectionState(::section) }
+            .asSectionStates(id)
 
     private fun section(games: List<Game>): LCE<HomeModuleSection> = LCE.Content(
         HomeModuleSection(
@@ -70,7 +65,6 @@ class RecentlyAddedGamesHomeModule(
     private companion object {
         const val ID = "recently_added_games"
         const val PRIORITY = 150
-        const val LOAD_OP = "home.recently_added_games.load"
 
         const val MAX_ITEMS = 10
 
