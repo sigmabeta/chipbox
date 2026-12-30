@@ -46,6 +46,9 @@
     <string name="playback_status_label_spk_consume_loop">Consume loop running</string>
     <string name="playback_status_label_spk_last_event">Last event</string>
     <string name="playback_status_label_spk_underruns">Underruns</string>
+    <string name="playback_status_label_spk_output_shortfall">Output shortfall (frames)</string>
+    <string name="playback_status_label_spk_output_underruns">Output underruns (frames)</string>
+    <string name="playback_status_value_spk_output_unknown">Unknown</string>
     <string name="playback_status_label_spk_last_error">Last error</string>
 
     <string name="playback_status_section_volume">Volume</string>

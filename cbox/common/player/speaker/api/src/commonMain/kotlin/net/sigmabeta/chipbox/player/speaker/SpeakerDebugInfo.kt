@@ -16,6 +16,9 @@ data class SpeakerDebugInfo(
     val lastEvent: SpeakerEvent? = null,
     /** Count of [SpeakerEvent.Buffering] events (queue-empty underruns) this run. */
     val underrunCount: Int = 0,
+    /** The silence the audio output played in the music, sampled about once a second while it plays. After
+     *  a stop these are its last counts. Null before the first output opens, and for sinks that don't count. */
+    val outputSilence: OutputSilenceInfo? = null,
     val lastError: String? = null,
     /** Gain state of the speaker's [net.sigmabeta.chipbox.player.common.VolumeProcessor],
      *  sampled after the most recent buffer was processed. */

@@ -65,6 +65,12 @@ fun interface AudioOutputFactory {
  * time; the result is right whether or not the speaker resamples. It stops at the end of that buffer,
  * since `framesPlayed` also counts the silence an output plays when there is nothing more.
  *
+ * ### Silence
+ * SAGE counts, and warns about, the frames a render returns too few. That is right when a buffer comes
+ * late, but the ring is also empty after the end, while the speaker reports that it has run dry, and while
+ * a seek moves the producer. [OutputSilence] keeps those out of the count, samples it as buffers arrive,
+ * and logs it when it grows and when the output closes.
+ *
  * ### Errors
  * A device disconnect reopens the output on the current device (an `AudioTrack` re-routed by
  * itself; Oboe needs a restart). Any other failure, or a reopen that fails, emits a
@@ -99,10 +105,12 @@ open class AudioOutputSpeaker(
 
     private val lead = OutputLead()
 
+    private val silence = OutputSilence(hatchet, timeSource, ::updateSilenceDebug)
+
     private val renderer = AudioRenderer { buffer, frames ->
         // Counted before the read, which wakes the writer, so that it measures these frames too.
         lead.onRender(frames)
-        ring.read(buffer, frames)
+        silence.render(ring, buffer, frames)
     }
 
     /**
@@ -175,6 +183,7 @@ open class AudioOutputSpeaker(
             lastLoggedTrackId = audio.trackId
         }
 
+        silence.sample(activeOutput)
         referenceFramesPlayed = lead.measure(activeOutput)
         referenceTrackFrame = audio.frameIndex
         referenceFrames = audio.data.size / SHORTS_PER_FRAME
@@ -254,7 +263,10 @@ open class AudioOutputSpeaker(
         while (keepWriting) {
             val copied = ring.offer(samples, written, frames - written)
             written += copied
-            if (copied > 0) lastProgressNanos = System.nanoTime()
+            if (copied > 0) {
+                silence.audioQueued()
+                lastProgressNanos = System.nanoTime()
+            }
             keepWriting = startIfNeeded(activeOutput) &&
                 written < frames &&
                 canKeepWaiting(activeOutput, frames - written, lastProgressNanos + timeoutNanos)
@@ -301,7 +313,9 @@ open class AudioOutputSpeaker(
         return try {
             activeOutput.start()
             outputStarted = true
-            hatchet.i("Audio output started at ${activeOutput.sampleRate} Hz: ${activeOutput.streamFacts}.")
+            val facts = activeOutput.streamFacts
+            silence.opened(facts)
+            hatchet.i("Audio output started at ${activeOutput.sampleRate} Hz: $facts.")
             true
         } catch (ex: IllegalStateException) {
             val reason = ex.cause?.message ?: ex.message
@@ -316,12 +330,7 @@ open class AudioOutputSpeaker(
     private fun onOutputError(failed: AudioOutput, error: AudioOutputError) {
         val reopened = synchronized(outputLock) {
             if (failed !== output) return
-            error.kind == AudioOutputError.Kind.Disconnected &&
-                runCatching {
-                    failed.stop()
-                    lead.restart(failed.framesPlayed)
-                    failed.start()
-                }.isSuccess
+            error.kind == AudioOutputError.Kind.Disconnected && runCatching { reopen(failed) }.isSuccess
         }
         if (reopened) {
             hatchet.w("Audio device disconnected; reopened the output on the current device.")
@@ -330,6 +339,16 @@ open class AudioOutputSpeaker(
         outputFailed = true
         hatchet.e("Audio output failed: $error")
         emitError("Audio output failed: ${error.message}")
+    }
+
+    private fun reopen(failed: AudioOutput) {
+        // The counts are gone once it is stopped, whether or not it starts again.
+        silence.closed(failed.streamFacts)
+        failed.stop()
+        lead.restart(failed.framesPlayed)
+        silence.interrupted()
+        failed.start()
+        silence.reopened(failed.streamFacts)
     }
 
     override fun readSinkPositionMs(): Long {
@@ -345,6 +364,8 @@ open class AudioOutputSpeaker(
     }
 
     override fun hasAudioToPlay(): Boolean {
+        // Only asked while there is nothing the speaker could queue.
+        silence.expect()
         val activeOutput = output?.takeIf { outputStarted && !outputFailed }
         if (activeOutput == null || !mayHoldAudio || isGivenUpOn()) return false
         // Before the clock is read, so that what the output holds is counted from no earlier than this.
@@ -377,7 +398,10 @@ open class AudioOutputSpeaker(
         outputRateFor(sampleRate) != currentOutputRate && hasAudioToPlay()
 
     override fun onPaused() {
-        output?.pause()
+        output?.let {
+            it.pause()
+            silence.sample(it, isForced = true)
+        }
         // It is meant to stand still now, and gets its full time again once resumed.
         gaveUpAt = null
         lastProgressMark = null
@@ -387,11 +411,19 @@ open class AudioOutputSpeaker(
         output?.resume()
     }
 
+    override fun onConsumeLoopEnded() {
+        silence.expect()
+        silence.interrupted()
+    }
+
+    override fun onRanDry() = silence.ranDry()
+
     override fun flushSink() {
         val activeOutput = output ?: return
         hatchet.d("flushSink: clearing the queue and flushing the output.")
         ring.clear()
         mayHoldAudio = false
+        silence.ranDry()
         lead.flush(activeOutput)
         // Drop the resampler's phase + history so post-seek frames don't interpolate across the gap.
         resampler?.reset()
@@ -413,6 +445,8 @@ open class AudioOutputSpeaker(
 
         hatchet.i("Tearing down the audio output.")
         current.setErrorListener(null)
+        silence.closed(current.streamFacts)
+        silence.ranDry()
         current.stop()
         ring.clear()
     }

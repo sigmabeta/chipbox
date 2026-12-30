@@ -72,6 +72,7 @@ tasks.register("deviceTestCompile") {
     group = "verification"
     description = "Compiles every module's Android device tests (no device needed)."
     dependsOn(
+        ":cbox:common:player:speaker:real:compileAndroidDeviceTest",
         ":cbox:common:uitest:compileAndroidDeviceTest",
         ":testing:abrender-core:compileAndroidDeviceTest",
     )

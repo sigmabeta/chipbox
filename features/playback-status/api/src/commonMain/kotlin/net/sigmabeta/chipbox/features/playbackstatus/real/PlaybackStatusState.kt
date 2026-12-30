@@ -205,6 +205,9 @@ data class PlaybackStatusState(
 
     private fun speakerSection(stringProvider: StringProvider): List<ListModel> {
         val speaker = debug?.speaker
+        fun outputFrames(count: Long?) = speaker?.let {
+            count?.toString() ?: stringProvider.getString(ChipboxStringId.PLAYBACK_STATUS_VALUE_SPK_OUTPUT_UNKNOWN)
+        }
         return listOf(
             section(stringProvider, ChipboxStringId.PLAYBACK_STATUS_SECTION_SPEAKER),
             row(
@@ -231,6 +234,16 @@ data class PlaybackStatusState(
                 stringProvider,
                 ChipboxStringId.PLAYBACK_STATUS_LABEL_SPK_UNDERRUNS,
                 speaker?.underrunCount?.toString()
+            ),
+            row(
+                stringProvider,
+                ChipboxStringId.PLAYBACK_STATUS_LABEL_SPK_OUTPUT_SHORTFALL,
+                outputFrames(speaker?.outputSilence?.shortfallFrames)
+            ),
+            row(
+                stringProvider,
+                ChipboxStringId.PLAYBACK_STATUS_LABEL_SPK_OUTPUT_UNDERRUNS,
+                outputFrames(speaker?.outputSilence?.underrunFrames)
             ),
             row(
                 stringProvider,

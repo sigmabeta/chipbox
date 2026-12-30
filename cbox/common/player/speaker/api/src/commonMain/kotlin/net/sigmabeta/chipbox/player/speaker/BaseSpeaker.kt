@@ -18,6 +18,7 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.yield
 import net.sigmabeta.chipbox.player.buffer.AudioBuffer
@@ -167,7 +168,8 @@ abstract class BaseSpeaker(
     override fun debugInfo(): StateFlow<SpeakerDebugInfo> = debugInfoMutable.asStateFlow()
 
     private fun updateDebug(block: (SpeakerDebugInfo) -> SpeakerDebugInfo) {
-        debugInfoMutable.value = block(debugInfoMutable.value)
+        // The output's render thread publishes too, when it reports an error or reopens the output.
+        debugInfoMutable.update(block)
     }
 
     /**
@@ -178,6 +180,11 @@ abstract class BaseSpeaker(
      */
     protected fun updateResamplerDebug(info: ResamplerDebugInfo?) {
         updateDebug { it.copy(resampler = info) }
+    }
+
+    /** Publish what the sink's audio output counted, for the debug PlaybackStatus screen. */
+    protected fun updateSilenceDebug(info: OutputSilenceInfo) {
+        updateDebug { it.copy(outputSilence = info) }
     }
 
     /**
@@ -240,6 +247,14 @@ abstract class BaseSpeaker(
     protected open fun onPaused() = Unit
 
     protected open fun onResumed() = Unit
+
+    /** The consume loop has ended, on its coroutine: for a pause, a stop, a skip or a seek. The sink gets no
+     *  more audio until [onResumed], which can take as long as the producer needs to seek. */
+    protected open fun onConsumeLoopEnded() = Unit
+
+    /** [SpeakerEvent.Buffering] is about to be reported, on the consume coroutine: the sink has played what
+     *  it holds, or was given up on. */
+    protected open fun onRanDry() = Unit
 
     /** Called on the speaker coroutine for each buffer pulled from the queue. Must complete
      *  synchronously — `audio.data` is recycled as soon as this returns. */
@@ -471,6 +486,7 @@ abstract class BaseSpeaker(
         } finally {
             hatchet.i("Consume loop exiting (playingTrackId=$playingTrackId).")
             updateDebug { it.copy(consumeLoopRunning = false) }
+            onConsumeLoopEnded()
         }
     }
 
@@ -525,6 +541,7 @@ abstract class BaseSpeaker(
      *  next buffer arrives. */
     private suspend fun awaitBufferDry(): AudioBuffer {
         hatchet.d("Consume: no buffer ready and the sink is dry, emitting Buffering and awaiting.")
+        onRanDry()
         val bufferingEvent = SpeakerEvent.Buffering(refreshPositionMs())
         updateDebug {
             it.copy(

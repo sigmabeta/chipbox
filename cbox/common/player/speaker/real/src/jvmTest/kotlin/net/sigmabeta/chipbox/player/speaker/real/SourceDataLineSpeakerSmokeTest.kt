@@ -1,11 +1,13 @@
 package net.sigmabeta.chipbox.player.speaker.real
 
+import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.awaitCancellation
 import net.sigmabeta.chipbox.player.buffer.AudioBuffer
 import net.sigmabeta.chipbox.player.buffer.ConsumerBufferManager
 import net.sigmabeta.sage.logging.BluntHatchet
+import net.sigmabeta.sage.logging.Hatchet
 import kotlin.test.Test
 import kotlin.test.assertTrue
 
@@ -40,6 +42,27 @@ internal class SourceDataLineSpeakerSmokeTest {
         }
     }
 
+    @Test
+    fun `the output's warning about a renderer that falls behind reaches Hatchet`() {
+        val warnings = LinkedBlockingQueue<String>()
+        val hatchet = object : Hatchet by BluntHatchet() {
+            override fun w(message: String) {
+                warnings += message
+            }
+        }
+        val output = SourceDataLineSpeaker.outputsWarning(hatchet)
+            .create(44_100, SourceDataLineSpeaker.OUTPUT_OPTIONS) { _, _ -> 0 }
+        try {
+            output.start()
+            val warning = warnings.poll(5, TimeUnit.SECONDS)
+            assertTrue(warning.orEmpty().contains("not keeping up"), "Hatchet got: $warning")
+        } catch (ex: IllegalStateException) {
+            println("SKIP: no audio line on this machine (${ex.cause?.message ?: ex.message})")
+        } finally {
+            output.stop()
+        }
+    }
+
     private fun awaitPosition(speaker: DesktopSpeaker, atLeastMs: Long): Boolean {
         val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5)
         while (System.nanoTime() < deadline) {
@@ -57,7 +80,7 @@ internal class SourceDataLineSpeakerSmokeTest {
             resampler = null,
             outputSampleRateHz = 48_000,
             outputOptions = SourceDataLineSpeaker.OUTPUT_OPTIONS,
-            outputFactory = SourceDataLineSpeaker.OUTPUT_FACTORY,
+            outputFactory = SourceDataLineSpeaker.outputsWarning(BluntHatchet()),
             dispatcher = Dispatchers.Unconfined,
         ) {
         fun positionMs(): Long = readSinkPositionMs()

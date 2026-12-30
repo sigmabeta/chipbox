@@ -14,6 +14,10 @@ import net.sigmabeta.chipbox.debuginfo.PlaybackDebugInfo
 import net.sigmabeta.chipbox.debuginfo.fake.FakeDebugInfoManager
 import net.sigmabeta.chipbox.player.director.ChipboxPlaybackState
 import net.sigmabeta.chipbox.player.director.PlayerState
+import net.sigmabeta.chipbox.player.speaker.OutputSilenceInfo
+import net.sigmabeta.chipbox.player.speaker.SpeakerDebugInfo
+import net.sigmabeta.chipbox.strings.api.ChipboxStringId
+import net.sigmabeta.sage.components.LabelValueListModel
 import net.sigmabeta.sage.logging.BluntHatchet
 import net.sigmabeta.sage.testing.FakeStringProvider
 import kotlin.test.AfterTest
@@ -126,7 +130,32 @@ class PlaybackStatusViewModelTest {
         assertEquals(snapshot.toString(), event.text)
     }
 
+    @Test
+    fun `the speaker section shows the output's silence counts`() {
+        val info = SpeakerDebugInfo(outputSilence = OutputSilenceInfo(shortfallFrames = 12L, underrunFrames = 34L))
+        assertEquals("12", speakerValue(info, ChipboxStringId.PLAYBACK_STATUS_LABEL_SPK_OUTPUT_SHORTFALL))
+        assertEquals("34", speakerValue(info, ChipboxStringId.PLAYBACK_STATUS_LABEL_SPK_OUTPUT_UNDERRUNS))
+    }
+
+    @Test
+    fun `the speaker section says when an output count is unknown`() {
+        val unknown = ChipboxStringId.PLAYBACK_STATUS_VALUE_SPK_OUTPUT_UNKNOWN.toString()
+        val desktop = SpeakerDebugInfo(outputSilence = OutputSilenceInfo(shortfallFrames = 0L, underrunFrames = null))
+        assertEquals("0", speakerValue(desktop, ChipboxStringId.PLAYBACK_STATUS_LABEL_SPK_OUTPUT_SHORTFALL))
+        assertEquals(unknown, speakerValue(desktop, ChipboxStringId.PLAYBACK_STATUS_LABEL_SPK_OUTPUT_UNDERRUNS))
+
+        val web = SpeakerDebugInfo()
+        assertEquals(unknown, speakerValue(web, ChipboxStringId.PLAYBACK_STATUS_LABEL_SPK_OUTPUT_SHORTFALL))
+    }
+
     // ---- helpers ----
+
+    private fun speakerValue(info: SpeakerDebugInfo, label: ChipboxStringId): String? =
+        PlaybackStatusState(PlaybackDebugInfo(speaker = info))
+            .toListItems(FakeStringProvider.ids())
+            .filterIsInstance<LabelValueListModel>()
+            .single { it.label == label.toString() }
+            .value
 
     private fun playbackState(state: PlayerState): ChipboxPlaybackState = ChipboxPlaybackState(
         state = state,
