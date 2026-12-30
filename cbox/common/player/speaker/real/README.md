@@ -39,7 +39,9 @@ constructs its own sink directly.
 - **Resuming.** An output plays on for a moment before a pause takes effect, and asks for that much again
   as soon as it is resumed. So on a resume the speaker first queues the buffers that wait, and resumes the
   output once its ring is full or there is no other buffer; it never waits for one. Silence is left only
-  where the ring ran empty before the pause took effect, or fewer frames wait than the output asks for.
+  where the ring ran empty before the pause took effect, fewer frames wait than the output asks for, or it
+  asks for more than the ring holds. The ring can't be refilled while a resuming output fills up, so then the
+  silence comes after the first ringful, however many buffers wait; none of them is lost.
   After a seek it resumes at once: an output flushed while paused is empty and may ask for more than the
   ring holds, and that silence belongs before the music, not in it. If a seek comes before a resume has
   reached the output, that is resumed before the producer moves, so that the device's last audio isn't

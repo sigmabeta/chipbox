@@ -61,6 +61,26 @@ internal class AudioOutputSpeakerResumeTest {
     }
 
     @Test
+    fun `an output that asks for more than the queue holds gets the rest late but in order`() = runTest {
+        val rig = Rig(this, ringFrames = 300, writeStallMs = STALL_MS)
+        rig.queue(buffers = 1, frames = 300)
+        rig.speaker.play()
+        delay(5)
+        val output = rig.outputs.single()
+        output.framesPlayedIntoPause = 400
+        rig.speaker.pause()
+        val heard = output.heard.size
+        // As much again as fits, since nothing makes room in the real time that a write waits.
+        val sent = rig.queue(buffers = 6, frames = 100)
+        rig.speaker.play()
+        delay(SETTLE_MS)
+
+        val expected = sent.take(300) + List(100) { 0 } + sent.drop(300)
+        assertEquals(expected, output.heard.drop(heard).take(expected.size))
+        rig.speaker.release()
+    }
+
+    @Test
     fun `a resume with nothing queued plays what is left at once`() = runTest {
         val rig = Rig(this)
         val sent = rig.playAndPause()
