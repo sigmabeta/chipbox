@@ -89,8 +89,9 @@ fun interface AudioOutputFactory {
  * ### Errors
  * A device disconnect reopens the output on the current device (an `AudioTrack` re-routed by
  * itself; Oboe needs a restart). An output that asks for more at once than the ring holds is reopened as it is
- * started, with that much queued first; any other at once. In a pause that waits until playback goes on, so that a
- * device that can't be opened is reported only then. Any other failure, or a reopen that fails, emits a
+ * started, with that much queued first, or what has come within the short wait; any other at once. In a pause
+ * that waits until playback goes on, so that a device that can't be opened is reported only then. Any
+ * other failure, or a reopen that fails, emits a
  * [net.sigmabeta.chipbox.player.speaker.SpeakerEvent.Error] and the next buffer builds a fresh
  * output. So does an output that hangs without saying so (see Push to pull). An output that cannot
  * start emits "Audio output unavailable" and is retried on the next buffer.
@@ -470,8 +471,9 @@ open class AudioOutputSpeaker(
         silence.expect()
         val isCollecting = isCollecting()
         if (!isCollecting) letPlayRest()
-        // Nothing was queued to reopen the output for, and what the closed stream held is lost.
-        if (!isCollecting && isReopenDue) mayHoldAudio = false
+        // Nothing is queued to reopen the output for, and what the closed stream held is lost. With audio queued, the
+        // device disconnected only just now, or again: the next call collects, and reopens the output for the rest.
+        if (!isCollecting && isReopenDue && ring.bufferedFrames == 0) mayHoldAudio = false
         return isCollecting || isPlayingOut()
     }
 

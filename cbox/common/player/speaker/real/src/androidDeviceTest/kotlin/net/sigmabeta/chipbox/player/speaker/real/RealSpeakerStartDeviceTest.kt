@@ -237,7 +237,8 @@ class RealSpeakerStartDeviceTest {
         private fun Float.toInt16() = roundToInt().toShort()
     }
 
-    /** [output], which can be told that its device went away. The speaker then restarts it. */
+    /** [output], which can be told that its device went away. The speaker then restarts it. That only calls the
+     *  listener: unlike after a real disconnect, the old stream goes on taking audio until the speaker stops it. */
     private class TappedOutput(private val output: AudioOutput, private val tap: Tap) : AudioOutput by output {
         private var listener: AudioOutputErrorListener? = null
 
