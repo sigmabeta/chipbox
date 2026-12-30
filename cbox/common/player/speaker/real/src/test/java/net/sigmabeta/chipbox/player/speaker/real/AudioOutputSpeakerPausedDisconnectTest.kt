@@ -343,7 +343,8 @@ internal class AudioOutputSpeakerPausedDisconnectTest {
         assertTrue(gap > 0)
         rig.speaker.pause()
         output.disconnect()
-        rig.queue(buffers = 1)
+        // Enough for the output to reopen without waiting for more.
+        rig.queue(buffers = 2)
         rig.speaker.play()
         delay(5)
         assertEquals(0, rig.dryCount)

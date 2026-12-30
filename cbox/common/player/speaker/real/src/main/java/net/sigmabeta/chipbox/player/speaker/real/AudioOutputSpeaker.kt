@@ -32,8 +32,7 @@ fun interface AudioOutputFactory {
  * buffer into the ring and waits for room while it is full, the same backpressure a blocking
  * `AudioTrack.write` or `SourceDataLine.write` gave, and the renderer drains it. The ring holds
  * interleaved stereo frames and the output is opened with [AudioStreamOptions.STEREO] channels, so
- * left and right stay where they were. The output starts after the first frames are queued, so it
- * primes with music rather than silence. If the ring stops draining for [writeStallTimeoutNanos]
+ * left and right stay where they were. If the ring stops draining for [writeStallTimeoutNanos]
  * (a device that went away and could not be reopened) the rest of the buffer is dropped rather than
  * wedging the consume loop. Until the output takes audio again, it is then not waited for: each buffer
  * gets only the time it lasts, so that the loop neither stalls nor races through the track, and
@@ -49,16 +48,22 @@ fun interface AudioOutputFactory {
  * when it is built, so in OS mode the speaker builds a new one whenever the input rate changes, once
  * the old one has played what it holds ([mustPlayOutBefore]). In-app resampling keeps the output.
  *
+ * ### Starting
+ * An output asks for a lot of audio at once when it starts, and until it has it all, it holds up the speaker, which
+ * can't add any. So the buffers that wait are queued first, as many as [OutputFill] says that it takes, and only
+ * then is the output told to play ([letPlay]). For that the ring may hold more than its [ringCapacityFrames], which
+ * the output has taken by the time it plays. If too few buffers wait, more are given a short time to come.
+ * [hasSinkStarted] keeps the consume loop from reporting that it plays before that.
+ *
  * ### Transport
  * Pause and resume map to [AudioOutput.pause] / [AudioOutput.resume], which keep the queued audio. An output
  * plays on for a moment before a pause takes effect, and asks for that much again as soon as it is resumed. So
- * the buffers that wait for a resume are queued first, and the output is resumed ([resumeIfDue]) once a write has
- * to wait for room, or there is no buffer to add. After a seek it is resumed at once: an output that was flushed
- * while paused is empty and asks for more than the ring may hold, so buffers queued first would be followed by the
- * silence instead of preceded by it.
+ * a resume waits likewise for the buffers that are there to be queued, but not for any other: without them the
+ * output still has audio of its own to go on with. One that was flushed in the pause has none, and is resumed as
+ * it is started.
  * An output whose device disconnects in a pause stays closed until then, and is reopened instead of resumed: a
- * stream that is opened plays at once. After a seek or a skip it stays closed until the first buffer, and is
- * reopened before that is queued: a skip in a pause starts the consume loop for a moment.
+ * stream that is opened plays at once. Nothing is started, reopened or resumed empty: a skip in a pause starts the
+ * consume loop for a moment.
  * A seek ([flushSink]) empties the ring, flushes the output and resets the resampler. [teardown]
  * stops the output and drops what is queued, as the old sinks did.
  *
@@ -99,7 +104,8 @@ open class AudioOutputSpeaker(
     private val outputOptions: AudioStreamOptions,
     private val outputFactory: AudioOutputFactory,
     dispatcher: CoroutineDispatcher,
-    ringCapacityFrames: Int = DEFAULT_RING_CAPACITY_FRAMES,
+    private val ringCapacityFrames: Int = DEFAULT_RING_CAPACITY_FRAMES,
+    maxStartFillFrames: Int = 0,
     private val writeStallTimeoutNanos: Long = DEFAULT_WRITE_STALL_TIMEOUT_NANOS,
     private val timeSource: TimeSource = TimeSource.Monotonic,
 ) : BaseSpeaker(bufferManager, hatchet, dispatcher, timeSource) {
@@ -110,7 +116,9 @@ open class AudioOutputSpeaker(
         }
     }
 
-    private val ring = PcmRing(ringCapacityFrames, AudioStreamOptions.STEREO)
+    private val fill = OutputFill(ringCapacityFrames, maxStartFillFrames, timeSource)
+
+    private val ring = PcmRing(fill.capacityFrames, AudioStreamOptions.STEREO)
 
     private val lead = OutputLead()
 
@@ -150,7 +158,7 @@ open class AudioOutputSpeaker(
     // Playback goes on, but the output wasn't told yet. A pause before it is takes this back.
     private var isResumeDue = false
 
-    // The output was flushed since the last time playback went on, or since the last buffer if it is closed.
+    // The output was flushed in this pause, or in the last one if the resume is still due.
     private var wasFlushed = false
 
     // Native rate of the audio flowing in (the cache/emulator rate). Drives when to rebuild.
@@ -221,12 +229,8 @@ open class AudioOutputSpeaker(
         }
     }
 
-    /** Reopens the output if that waited for a buffer. False, after reporting it, when the output has failed. */
+    /** False, after reporting it, when the output has failed. */
     private fun isReadyForAudio(): Boolean {
-        if (wasFlushed) {
-            wasFlushed = false
-            resumeIfDue()
-        }
         if (hasHung()) {
             outputFailed = true
             hatchet.e("Audio output hung; giving up on it.")
@@ -249,6 +253,7 @@ open class AudioOutputSpeaker(
         created.setErrorListener { error -> onOutputError(created, error) }
         outputFailed = false
         outputStarted = false
+        wasFlushed = false
         synchronized(outputLock) {
             output = created
             isOutputPaused = false
@@ -282,9 +287,9 @@ open class AudioOutputSpeaker(
     }
 
     /**
-     * Queue [frames] interleaved frames of [samples], waiting for room as the output drains. Starts
-     * the output once the first frames are queued, and resumes a paused one before the first wait, since
-     * only the output makes room.
+     * Queue [frames] interleaved frames of [samples], waiting for room as the output drains. An output that
+     * is yet to play is told to before the first wait, since only the output makes room, or once there is as much
+     * as it will ask for.
      */
     private fun write(activeOutput: AudioOutput, samples: ShortArray, frames: Int) {
         var written = 0
@@ -296,21 +301,54 @@ open class AudioOutputSpeaker(
         }
         var keepWriting = true
         while (keepWriting) {
-            val copied = ring.offer(samples, written, frames - written)
+            val fillFrames = if (isPlayDue()) framesToFill() else 0
+            val copied = ring.offer(samples, written, frames - written, maxOf(fillFrames, ringCapacityFrames))
             written += copied
             if (copied > 0) {
                 silence.audioQueued()
                 lastProgressNanos = System.nanoTime()
             }
-            keepWriting = startIfNeeded(activeOutput) &&
+            val isFull = written < frames || ring.bufferedFrames >= fillFrames
+            keepWriting = (!isFull || letPlay(activeOutput)) &&
                 written < frames &&
                 canKeepWaiting(activeOutput, frames - written, lastProgressNanos + timeoutNanos)
-            if (keepWriting) {
-                resumeIfDue()
-                ring.awaitSpace(WAIT_SLICE_NANOS)
-            }
+            if (keepWriting) ring.awaitSpace(WAIT_SLICE_NANOS, ringCapacityFrames)
         }
     }
+
+    /** Whether the output is yet to be told that it can play. */
+    private fun isPlayDue(): Boolean = !outputStarted || isResumeDue
+
+    private fun isReopenDue(): Boolean = synchronized(outputLock) { isReopenDue }
+
+    /** How much to queue before the output is told to play. */
+    private fun framesToFill(): Int = when {
+        !outputStarted -> fill.framesToStart(currentOutputRate)
+        wasFlushed || isReopenDue() -> fill.framesToRefill(currentOutputRate)
+        else -> fill.framesToResume(currentOutputRate)
+    }
+
+    /** Tell [activeOutput] to play, if it wasn't yet. False when it can't start, after reporting why. */
+    private fun letPlay(activeOutput: AudioOutput): Boolean {
+        fill.endWait()
+        resumeIfDue()
+        return startIfNeeded(activeOutput)
+    }
+
+    /** Let the output play what there is, as nothing more comes for now. One that is empty is left alone while
+     *  there is nothing queued for it either: it would play silence first. */
+    private fun letPlayRest() {
+        val activeOutput = output ?: return
+        val hasAudio = ring.bufferedFrames > 0 || !isOutputEmpty()
+        if (isPlayDue() && hasAudio) letPlay(activeOutput)
+    }
+
+    /** Whether the output holds nothing from before it is to play. */
+    private fun isOutputEmpty(): Boolean = !outputStarted || wasFlushed || isReopenDue()
+
+    /** Whether an empty output has some audio queued, but may get more before it is told to play. */
+    private fun isCollecting(): Boolean =
+        output != null && isPlayDue() && isOutputEmpty() && ring.bufferedFrames > 0 && !fill.hasWaited()
 
     /**
      * Whether a write still waiting for room should keep waiting; false, after logging how many
@@ -353,6 +391,7 @@ open class AudioOutputSpeaker(
             outputStarted = true
             val facts = activeOutput.streamFacts
             silence.opened(facts)
+            fill.opened(activeOutput)
             hatchet.i("Audio output started at ${activeOutput.sampleRate} Hz: $facts.")
             true
         } catch (ex: IllegalStateException) {
@@ -397,6 +436,7 @@ open class AudioOutputSpeaker(
         silence.interrupted()
         failed.start()
         silence.reopened(failed.streamFacts)
+        fill.opened(failed)
     }
 
     override fun readSinkPositionMs(): Long {
@@ -414,7 +454,12 @@ open class AudioOutputSpeaker(
     override fun hasAudioToPlay(): Boolean {
         // Only asked while there is nothing the speaker could queue.
         silence.expect()
-        resumeIfDue()
+        val isCollecting = isCollecting()
+        if (!isCollecting) letPlayRest()
+        return isCollecting || isPlayingOut()
+    }
+
+    private fun isPlayingOut(): Boolean {
         val activeOutput = output?.takeIf { outputStarted && !outputFailed }
         if (activeOutput == null || !mayHoldAudio || isGivenUpOn()) return false
         // Before the clock is read, so that what the output holds is counted from no earlier than this.
@@ -443,11 +488,18 @@ open class AudioOutputSpeaker(
         return mark.elapsedNow() >= STANDSTILL_TIMEOUT
     }
 
-    override fun mustPlayOutBefore(sampleRate: Int): Boolean =
-        outputRateFor(sampleRate) != currentOutputRate && hasAudioToPlay()
+    override fun mustPlayOutBefore(sampleRate: Int): Boolean {
+        val mustReopen = outputRateFor(sampleRate) != currentOutputRate
+        // Not worth waiting for more: what comes next is for the next output.
+        if (mustReopen) letPlayRest()
+        return mustReopen && hasAudioToPlay()
+    }
+
+    override fun hasSinkStarted(): Boolean = outputStarted
 
     override fun onPaused() {
         isResumeDue = false
+        fill.endWait()
         // Waits for a reopening under way, so that the pause reaches the new stream. A disconnect after this
         // leaves the output closed.
         synchronized(outputLock) { isOutputPaused = true }
@@ -461,28 +513,28 @@ open class AudioOutputSpeaker(
     }
 
     override fun onResumed() {
-        isResumeDue = true
-        if (wasFlushed) resumeIfDue()
-        // Still due if the output is closed, which then waits for a buffer.
-        wasFlushed = wasFlushed && isResumeDue
+        isResumeDue = synchronized(outputLock) { isOutputPaused }
     }
 
-    /** So that what the device holds is heard while the producer moves, and not after it: no flush reaches that. */
-    override fun onSeeking() = resumeIfDue()
+    /** So that what the device holds is heard while the producer moves, and not after it: no flush reaches that.
+     *  What is only queued for an empty output is about to be dropped. */
+    override fun onSeeking() {
+        if (outputStarted && !wasFlushed) letPlayRest()
+    }
 
     /** The rest may be discarded for as long as the producer sends more, with the end of the track still to play. */
-    override fun onDiscardedAfterLastTrack() = resumeIfDue()
+    override fun onDiscardedAfterLastTrack() = letPlayRest()
 
     /** Resume the output if playback goes on and it wasn't yet, or reopen it if its device disconnected in the
-     *  pause. Does nothing to one that isn't paused, and leaves a closed one that was flushed for later. */
+     *  pause. */
     private fun resumeIfDue() {
         if (!isResumeDue) return
+        isResumeDue = false
+        wasFlushed = false
         val mustReopen = synchronized(outputLock) {
-            isResumeDue = isReopenDue && wasFlushed
-            if (!isResumeDue) isOutputPaused = false
-            isReopenDue.also { isReopenDue = isResumeDue }
+            isOutputPaused = false
+            isReopenDue.also { isReopenDue = false }
         }
-        if (isResumeDue) return
         output?.let { if (mustReopen) reopenAfterPause(it) else it.resume() }
     }
 
@@ -510,7 +562,9 @@ open class AudioOutputSpeaker(
         mayHoldAudio = false
         silence.ranDry()
         lead.flush(activeOutput)
-        wasFlushed = true
+        fill.endWait()
+        // One that plays fills up again at once, with silence.
+        wasFlushed = synchronized(outputLock) { isOutputPaused }
         // Drop the resampler's phase + history so post-seek frames don't interpolate across the gap.
         resampler?.reset()
     }
@@ -525,6 +579,7 @@ open class AudioOutputSpeaker(
         } ?: return
         outputStarted = false
         isResumeDue = false
+        fill.endWait()
         mayHoldAudio = false
         gaveUpAt = null
         referenceFramesPlayed = 0L

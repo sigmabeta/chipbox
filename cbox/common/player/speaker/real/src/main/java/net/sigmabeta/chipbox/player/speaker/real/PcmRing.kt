@@ -39,10 +39,15 @@ internal class PcmRing(val capacityFrames: Int, val channels: Int) {
 
     /**
      * Copies up to [frames] frames of [source], starting at frame [offsetFrames], into the queue,
-     * as many as fit. Returns how many it copied; never waits.
+     * as many as fit without queueing more than [limitFrames] in all. Returns how many it copied; never waits.
      */
-    fun offer(source: ShortArray, offsetFrames: Int, frames: Int): Int = lock.withLock {
-        val count = min(frames, capacityFrames - queued())
+    fun offer(
+        source: ShortArray,
+        offsetFrames: Int,
+        frames: Int,
+        limitFrames: Int = capacityFrames,
+    ): Int = lock.withLock {
+        val count = min(frames, min(limitFrames, capacityFrames) - queued())
         if (count <= 0) return@withLock 0
         val start = ((writtenFrames % capacityFrames) * channels).toInt()
         val sampleCount = count * channels
@@ -73,17 +78,17 @@ internal class PcmRing(val capacityFrames: Int, val channels: Int) {
     }
 
     /**
-     * Waits up to [timeoutNanos] for room to queue at least one frame. Returns whether there is room.
-     * An interrupt ends the wait early and stays set on the thread.
+     * Waits up to [timeoutNanos] for room to queue at least one frame within [limitFrames]. Returns whether
+     * there is room. An interrupt ends the wait early and stays set on the thread.
      */
-    fun awaitSpace(timeoutNanos: Long): Boolean = lock.withLock {
-        if (queued() < capacityFrames) return@withLock true
+    fun awaitSpace(timeoutNanos: Long, limitFrames: Int = capacityFrames): Boolean = lock.withLock {
+        if (queued() < limitFrames) return@withLock true
         try {
             spaceFreed.await(timeoutNanos, TimeUnit.NANOSECONDS)
         } catch (_: InterruptedException) {
             Thread.currentThread().interrupt()
         }
-        queued() < capacityFrames
+        queued() < limitFrames
     }
 
     /** Drops every queued frame and wakes a writer waiting for room. */
