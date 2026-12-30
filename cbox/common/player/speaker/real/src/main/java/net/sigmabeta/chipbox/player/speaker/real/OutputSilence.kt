@@ -19,10 +19,12 @@ import net.sigmabeta.sage.logging.Hatchet
  * Only later is it known what that silence was. If the speaker ran dry ([ranDry]) it has said so, and
  * otherwise, if more audio came after all ([audioQueued]), it was a gap in the music, which is added to the
  * output's own count. A gap may have a pause or a reopened stream in it ([hold]): what those add to it
- * is left out ([forgive]). A gap that the stream was reopened in counts for the new one.
+ * is left out ([forgive]). If the stream is reopened in a gap, the gap counts for the new stream once audio
+ * comes. But it may not be counted at all: the speaker can find the new stream with nothing to play yet, and
+ * then reports that it ran dry.
  *
- * A render that is under way when audio is queued may leave its silence out of the count: one render window
- * at most, for each gap.
+ * A render that is under way when the count is taken may leave its silence out: one render window at most for
+ * each time a gap is interrupted, and one at its end.
  *
  * Threading: [render] runs on the output's render thread, and neither locks (but for the ring), logs nor
  * allocates. [hold], [closed] and [reopened] run there too, once the stream has failed. The rest is for the
@@ -46,6 +48,9 @@ internal class OutputSilence(
 
     /** Undecided silence from before an interruption. */
     private var heldFrames = 0L
+
+    /** Between [hold] and [forgive]. */
+    private var isInterrupted = false
 
     private var isOpen = false
     private var gapFrames = 0L
@@ -71,7 +76,10 @@ internal class OutputSilence(
     }
 
     /** The output is about to be paused or reopened: keep the silence so far apart from what that adds. */
-    fun hold() = synchronized(reportLock) { heldFrames += undecidedFrames.take() }
+    fun hold() = synchronized(reportLock) {
+        heldFrames += undecidedFrames.take()
+        isInterrupted = true
+    }
 
     /** The speaker has reported that it ran dry, or dropped its audio, so silence before the next
      *  [audioQueued] is no gap. */
@@ -80,8 +88,9 @@ internal class OutputSilence(
     }
 
     /** Playback goes on: forget the silence since [hold]. */
-    fun forgive() {
+    fun forgive() = synchronized(reportLock) {
         val _ = undecidedFrames.take()
+        isInterrupted = false
     }
 
     /** Audio was put in the ring. */
@@ -89,17 +98,16 @@ internal class OutputSilence(
         if (!isExpected) return
         isExpected = false
         synchronized(reportLock) {
-            val frames = heldFrames + undecidedFrames.take()
+            val frames = undecidedFrames.take()
+            if (!isDry) gapFrames += if (isInterrupted) heldFrames else heldFrames + frames
             heldFrames = 0L
-            if (!isDry) gapFrames += frames
         }
         isDry = false
     }
 
-    /** The output has opened a stream, which counts from 0. */
+    /** The output has opened a stream, which counts from 0. A gap may have ended since the last one [closed]. */
     fun opened(facts: AudioStreamFacts) = synchronized(reportLock) {
         isOpen = true
-        gapFrames = 0L
         logged = NONE
         lastLog = null
         lastSample = timeSource.markNow()
@@ -122,11 +130,14 @@ internal class OutputSilence(
 
     /** The stream closes, or has closed; [facts] are its last. Logs the counts, once for each stream. */
     fun closed(facts: AudioStreamFacts) = synchronized(reportLock) {
-        if (!isOpen) return@synchronized
+        if (isOpen) {
+            val silence = facts.silence()
+            publish(silence)
+            hatchet.i("Silence the audio output played in the music until it closed: ${silence.describe()}.")
+        }
         isOpen = false
-        val silence = facts.silence()
-        publish(silence)
-        hatchet.i("Silence the audio output played in the music until it closed: ${silence.describe()}.")
+        // Also when it was closed already, for a gap that ended while it failed to reopen.
+        gapFrames = 0L
     }
 
     /** The output has opened another stream after the last one [closed], while the speaker went on. */
