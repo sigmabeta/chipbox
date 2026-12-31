@@ -3,12 +3,13 @@ package net.sigmabeta.chipbox.scanner
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -17,6 +18,7 @@ import net.sigmabeta.chipbox.scanner.state.ScannerEvent
 import net.sigmabeta.chipbox.scanner.state.ScannerState
 import net.sigmabeta.sage.logging.BluntHatchet
 import net.sigmabeta.sage.logging.Hatchet
+import kotlin.concurrent.Volatile
 import kotlin.concurrent.atomics.AtomicBoolean
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
 
@@ -48,6 +50,7 @@ abstract class Scanner(
                 // Before the scan reads the library: a request from here on may be about something
                 // it misses.
                 scanIsWaiting.store(false)
+                beginScan()
                 runScan()
             }
         }
@@ -78,15 +81,30 @@ abstract class Scanner(
         }
     }
 
-    @OptIn(FlowPreview::class)
-    fun state() = stateChannel
-        .asSharedFlow()
+    fun state(): Flow<ScannerState> = stateChannel
+        .map { it.value }
         .onStart { emit(currentState) }
 
-    @OptIn(FlowPreview::class)
-    fun scanEvents() = eventChannel
-        .asSharedFlow()
+    fun scanEvents(): Flow<ScannerEvent> = eventChannel
+        .map { it.value }
         .onStart { emit(lastEvent) }
+
+    /**
+     * [state], with the scan each state is from. It is all that tells two scans apart, as a short one may be over
+     * before a collector has seen it run. A new collector gets the current state at once.
+     */
+    fun statesByScan(): Flow<InScan<ScannerState>> = stateChannel
+        .onStart { if (stateChannel.replayCache.isEmpty()) emit(InScan(scanId, currentState)) }
+
+    /**
+     * [scanEvents], with the scan each event is from. A new collector gets the last event once; [scanEvents] gives it
+     * twice, which would list a changed game twice.
+     */
+    fun eventsByScan(): Flow<InScan<ScannerEvent>> = eventChannel.asSharedFlow()
+
+    // Written only under [oneScan], or by a test fake; read by whatever emits.
+    @Volatile
+    private var scanId = 0L
 
     private var currentState: ScannerState = ScannerState.Unknown
     private var lastEvent: ScannerEvent = ScannerEvent.Unknown
@@ -98,12 +116,12 @@ abstract class Scanner(
     /** Whether a scan has been asked for that hasn't started yet. */
     private val scanIsWaiting = AtomicBoolean(false)
 
-    private val eventChannel = MutableSharedFlow<ScannerEvent>(
+    private val eventChannel = MutableSharedFlow<InScan<ScannerEvent>>(
         replay = 1,
         onBufferOverflow = BufferOverflow.DROP_OLDEST
     )
 
-    private val stateChannel = MutableSharedFlow<ScannerState>(
+    private val stateChannel = MutableSharedFlow<InScan<ScannerState>>(
         replay = 1,
         onBufferOverflow = BufferOverflow.DROP_OLDEST
     )
@@ -118,14 +136,19 @@ abstract class Scanner(
     protected val stateSubscriptionCount: StateFlow<Int> get() = stateChannel.subscriptionCount
     protected val eventSubscriptionCount: StateFlow<Int> get() = eventChannel.subscriptionCount
 
+    /** Moves on to the next scan's id. [startScan] does this itself; only a fake that plays a scan's part calls it. */
+    protected fun beginScan() {
+        scanId++
+    }
+
     protected suspend fun emitState(state: ScannerState) {
         currentState = state
-        stateChannel.emit(state)
+        stateChannel.emit(InScan(scanId, state))
     }
 
     protected suspend fun emitEvent(event: ScannerEvent) {
         lastEvent = event
-        eventChannel.emit(event)
+        eventChannel.emit(InScan(scanId, event))
     }
 
     protected fun isFailedAlready() = currentState is ScannerState.Failed
