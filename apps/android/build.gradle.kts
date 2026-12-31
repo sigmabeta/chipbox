@@ -278,7 +278,6 @@ dependencies {
     implementation(libs.sage.common.ui.listScreens)
     implementation(libs.sage.android.ui.themes)
 
-    implementation(libs.androidx.core.splash)
     implementation(libs.androidx.core.ktx)
 
     implementation(platform(libs.androidx.compose.bom))
@@ -292,7 +291,9 @@ dependencies {
     implementation(libs.metrox.viewmodel.compose)
 
     testImplementation(libs.kotlin.test.junit)
+    testImplementation(libs.sage.testing.testSupport)
     testImplementation(projects.cbox.common.telemetry.fake)
+    testImplementation(projects.cbox.common.ui.theme.api)
 }
 
 // One-shot dependency warm-up for CI's `setup` job (moved here from the root build for Isolated

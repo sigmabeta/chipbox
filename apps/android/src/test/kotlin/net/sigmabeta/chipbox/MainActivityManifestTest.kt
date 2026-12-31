@@ -41,6 +41,16 @@ class MainActivityManifestTest {
     }
 
     @Test
+    fun `the app launches in SAGE's shared launch theme`() {
+        val document = manifest()
+        val application = document.getElementsByTagName("application").item(0) as org.w3c.dom.Element
+        assertEquals(
+            "@style/Theme.Sage.Starting",
+            application.getAttributeNS(ANDROID_NS, "theme"),
+        )
+    }
+
+    @Test
     fun `MainActivity declares a BROWSABLE chipbox VIEW filter`() {
         val filters = mainActivity().childElements("intent-filter")
         val viewFilter = filters.single { filter ->
@@ -59,18 +69,20 @@ class MainActivityManifestTest {
     }
 
     private fun mainActivity(): org.w3c.dom.Element {
+        val activities = manifest().getElementsByTagName("activity")
+        return (0 until activities.length)
+            .map { activities.item(it) as org.w3c.dom.Element }
+            .firstOrNull { it.getAttributeNS(ANDROID_NS, "name") == ".MainActivity" }
+            ?: error("Manifest should declare .MainActivity")
+    }
+
+    private fun manifest(): org.w3c.dom.Document {
         val manifest = generateSequence(File("").absoluteFile) { it.parentFile }
             .first { File(it, "settings.gradle.kts").isFile }
             .resolve("apps/android/src/main/AndroidManifest.xml")
 
         val factory = DocumentBuilderFactory.newInstance().apply { isNamespaceAware = true }
-        val document = factory.newDocumentBuilder().parse(manifest)
-
-        val activities = document.getElementsByTagName("activity")
-        return (0 until activities.length)
-            .map { activities.item(it) as org.w3c.dom.Element }
-            .firstOrNull { it.getAttributeNS(ANDROID_NS, "name") == ".MainActivity" }
-            ?: error("Manifest should declare .MainActivity")
+        return factory.newDocumentBuilder().parse(manifest)
     }
 
     private fun org.w3c.dom.Element.childElements(tag: String): List<org.w3c.dom.Element> {
