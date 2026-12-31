@@ -6,9 +6,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.runTest
-import net.sigmabeta.chipbox.contentsource.LibraryFileInfo
-import net.sigmabeta.chipbox.contentsource.LibraryFolderInfo
-import net.sigmabeta.chipbox.contentsource.LibraryLocationInfo
 import net.sigmabeta.chipbox.contentsource.LibrarySource
 import net.sigmabeta.chipbox.models.DEFAULT_LENGTH_MS
 import net.sigmabeta.chipbox.models.TrackLengthSource
@@ -20,6 +17,9 @@ import net.sigmabeta.chipbox.repository.RawTrack
 import net.sigmabeta.chipbox.repository.Repository
 import net.sigmabeta.chipbox.repository.fake.FakeRepository
 import net.sigmabeta.chipbox.scanner.state.ScannerState
+import net.sigmabeta.sage.library.LibraryFileInfo
+import net.sigmabeta.sage.library.LibraryFolderInfo
+import net.sigmabeta.sage.library.LibraryLocationInfo
 import net.sigmabeta.sage.logging.BluntHatchet
 import kotlin.test.Test
 import kotlin.test.assertEquals

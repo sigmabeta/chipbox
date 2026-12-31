@@ -63,6 +63,10 @@ chipbox commit that depends on them must also stage the updated submodule pointe
 - `ui/icons-api` — `Icon` contract (Compose-free).
 - `di` — `AppScope` marker class (private ctor) referenced by FQCN in Metro
   annotations. Lives in sage to avoid a sage→chipbox cycle.
+- `library-folders` — the folders a user added, the rule that they can't overlap, and the
+  walk over their files. `LibrarySource` (`:cbox:common:contentsource:api`) extends its
+  `LibraryFolderSource`; `LocalFileContentSource` delegates to its
+  `LocalLibraryFolderSource`. What a file means, and scanning, stay in chipbox.
 - plus `nav` (`RouteDescriptor`, `ArgType`), `coroutines` (`SageDispatchers`),
   `storage/common` (`Storage`), `appinfo` (`AppInfo`), `analytics`, `events`,
   `connectivity`, `perf`.

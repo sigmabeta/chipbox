@@ -103,6 +103,10 @@ leaves `failedFile` absent, because there is no failing file. The log names both
 configured roots in full, and the scan writes/prunes nothing. Remove one of the
 roots and rescan.
 
+The scanner walks with `scanFolders()`, which leaves out a folder it can't read, so
+the games in an unplugged location are pruned. SAGE's `walkFolders()` reports such
+folders; using it would change what a scan drops.
+
 ## Using it
 
 ```kotlin

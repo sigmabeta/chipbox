@@ -1,49 +1,27 @@
 package net.sigmabeta.chipbox.contentsource.fake
 
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.emptyFlow
-import kotlinx.coroutines.flow.update
-import net.sigmabeta.chipbox.contentsource.LibraryFolderInfo
-import net.sigmabeta.chipbox.contentsource.LibraryLocationInfo
 import net.sigmabeta.chipbox.contentsource.LibrarySource
+import net.sigmabeta.sage.library.LibraryFolderSource
+import net.sigmabeta.sage.library.LibraryLocationInfo
+import net.sigmabeta.sage.testing.FakeLibraryFolderSource
 
 /**
- * Test [LibrarySource] backed by a mutable in-memory locations list. Tests can both observe the
- * `locations` StateFlow (production view-model wires up an init-time collect) and push fresh
- * values through [setLocations]; [addLibraryLocation] / [removeLibraryLocation] mutate the list
- * AND record the call (via [addedLocations] / [removedLocations]) so assertions can verify the
- * view-model dispatched the right thing.
- *
- * `openBytes` returns null and `scanFolders` returns an empty flow — neither is exercised by
- * view-model tests; they're here only because [LibrarySource] inherits them from
- * `ContentSource`.
+ * SAGE's [FakeLibraryFolderSource] as a [LibrarySource]. It has no files: `openBytes` returns null and a walk finds
+ * nothing.
  */
-class FakeLibrarySource(
-    initial: List<LibraryLocationInfo> = emptyList(),
-) : LibrarySource {
+class FakeLibrarySource private constructor(
+    private val folders: FakeLibraryFolderSource,
+) : LibrarySource,
+    LibraryFolderSource by folders {
+
+    constructor(initial: List<LibraryLocationInfo> = emptyList()) : this(FakeLibraryFolderSource(initial))
+
     override val sourceId: String = "fake"
 
-    private val _locations = MutableStateFlow(initial)
-    override val locations: StateFlow<List<LibraryLocationInfo>> = _locations.asStateFlow()
+    val addedLocations: List<String> get() = folders.addedLocations
+    val removedLocations: List<String> get() = folders.removedLocations
 
-    val addedLocations: MutableList<String> = mutableListOf()
-    val removedLocations: MutableList<String> = mutableListOf()
-
-    fun setLocations(locations: List<LibraryLocationInfo>) {
-        _locations.value = locations
-    }
+    fun setLocations(locations: List<LibraryLocationInfo>) = folders.setLocations(locations)
 
     override suspend fun openBytes(identifier: String): ByteArray? = null
-    override fun scanFolders(): Flow<LibraryFolderInfo> = emptyFlow()
-    override fun addLibraryLocation(identifier: String) {
-        addedLocations += identifier
-        _locations.update { it + LibraryLocationInfo(identifier, null) }
-    }
-    override fun removeLibraryLocation(identifier: String) {
-        removedLocations += identifier
-        _locations.update { existing -> existing.filterNot { it.identifier == identifier } }
-    }
 }

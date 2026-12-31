@@ -3,7 +3,6 @@ package net.sigmabeta.chipbox.scanner.real
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
-import net.sigmabeta.chipbox.contentsource.LibraryLocationInfo
 import net.sigmabeta.chipbox.contentsource.fake.FakeLibrarySource
 import net.sigmabeta.chipbox.readers.Readers
 import net.sigmabeta.chipbox.repository.FolderSnapshot
@@ -13,6 +12,7 @@ import net.sigmabeta.chipbox.repository.Repository
 import net.sigmabeta.chipbox.repository.fake.FakeRepository
 import net.sigmabeta.chipbox.scanner.state.ScanFailureKind
 import net.sigmabeta.chipbox.scanner.state.ScannerState
+import net.sigmabeta.sage.library.LibraryLocationInfo
 import net.sigmabeta.sage.logging.Hatchet
 import net.sigmabeta.sage.testing.RecordingHatchet
 import kotlin.test.Test

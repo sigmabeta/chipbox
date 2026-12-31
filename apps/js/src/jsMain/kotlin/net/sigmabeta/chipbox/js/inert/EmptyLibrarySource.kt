@@ -5,9 +5,9 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.emptyFlow
-import net.sigmabeta.chipbox.contentsource.LibraryFolderInfo
-import net.sigmabeta.chipbox.contentsource.LibraryLocationInfo
 import net.sigmabeta.chipbox.contentsource.LibrarySource
+import net.sigmabeta.sage.library.LibraryFolderInfo
+import net.sigmabeta.sage.library.LibraryLocationInfo
 
 /**
  * The browser has no library roots to list: the server owns the single `CHIPBOX_LIBRARY_DIR`, and

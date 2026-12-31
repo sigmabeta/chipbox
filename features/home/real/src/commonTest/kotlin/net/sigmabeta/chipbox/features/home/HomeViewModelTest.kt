@@ -18,7 +18,6 @@ import kotlinx.coroutines.test.setMain
 import net.sigmabeta.chipbox.appcomm.ChipboxEvent
 import net.sigmabeta.chipbox.capabilities.AppCapabilities
 import net.sigmabeta.chipbox.common.ui.components.api.NowPlayingHomeCardListModel
-import net.sigmabeta.chipbox.contentsource.LibraryLocationInfo
 import net.sigmabeta.chipbox.contentsource.LibrarySource
 import net.sigmabeta.chipbox.contentsource.fake.FakeLibrarySource
 import net.sigmabeta.chipbox.features.artistdetail.ArtistDetail
@@ -56,6 +55,7 @@ import net.sigmabeta.sage.appcomm.SageEvent
 import net.sigmabeta.sage.components.CtaListModel
 import net.sigmabeta.sage.components.EmptyStateListModel
 import net.sigmabeta.sage.components.SectionListModel
+import net.sigmabeta.sage.library.LibraryLocationInfo
 import net.sigmabeta.sage.logging.BluntHatchet
 import net.sigmabeta.sage.testing.FakeStringProvider
 import kotlin.test.AfterTest

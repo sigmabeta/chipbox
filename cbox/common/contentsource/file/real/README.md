@@ -3,21 +3,20 @@
 > The local-filesystem `LibrarySource` — identifies files and library roots by
 > absolute path.
 
-The `:real` filesystem impl of `:cbox:common:contentsource:api`.
-`LocalFileContentSource` is an okio-backed `LibrarySource` (source id `"file"`):
-it walks library roots, opens bytes by absolute path, and persists the user's
-locations as a newline-separated text file. It lives in `commonMain` and does all
-I/O through an injected `okio.FileSystem`, so the JVM/desktop app, the Android
-app, the CLI and the server share it — Android uses `MANAGE_EXTERNAL_STORAGE` +
-raw paths rather than SAF, so every target drives the same walker (and the same
-shared `RealScanner`).
+The `:real` filesystem impl of `:cbox:common:contentsource:api`, for the Android
+and desktop apps, the CLI and the server. `LocalFileContentSource` (source id
+`"file"`) opens bytes by absolute path through an injected `okio.FileSystem`, and
+delegates everything about folders to SAGE's `LocalLibraryFolderSource`
+(`sage/common/library-folders`): the persisted list, the refusal of overlapping
+roots, and the walk. Android uses `MANAGE_EXTERNAL_STORAGE` + raw paths, so every
+target drives the same code.
 
 ## Contents
 
 | File | What it is |
 | --- | --- |
-| `LocalFileContentSource.kt` | The `LibrarySource`. `scanFolders()` is a depth-first walk that emits each directory as a `LibraryFolderInfo` (the dir + its direct files) the moment it's enumerated, so reading overlaps discovery; `openBytes()` reads a file by path; add/remove-location validate directories and persist the list to `locationsFile`. Also `addLocation(Path)`. Internal `SOURCE_ID = "file"`. Add-time and scan-time overlap checks canonicalize through the injected `FileSystem` (resolving `.`/`..`, trailing separators, symlinks, case aliases) — `addLibraryLocation` fails fast with an `IllegalArgumentException` for a nested/containing root, while re-adding an already-configured root is an idempotent no-op (startup and rescans re-add theirs); the folder picker asks `findOverlappingLocation` first so it can show a snackbar, and `findOverlappingLocations()` reports a hand-edited locations file. Stored identifiers keep the form the user picked, so folder keys never change under a rescan. |
-| `LocalFileContentSourceLocationsTest.kt` (`commonTest`) | The disjointness cases over a `FakeFileSystem`: nested root, containing root, exact duplicate, sibling roots, a symlink alias, `.`/trailing separators, and the refused-add never persisting. |
+| `LocalFileContentSource.kt` | The `LibrarySource`: `openBytes()`, the source id, and `addLocation(Path)`; the rest is SAGE's. It uses SAGE's default skip rule, so folders starting with a dot are not scanned. |
+| `LocalFileContentSourceTest.kt` (`commonTest`) | A file the walk found opens by its identifier; folders and missing files have no bytes; the source id stays `"file"`. The folder list and the walk are tested in SAGE. |
 
 ## Why depend on this module
 
@@ -27,23 +26,18 @@ JVM, `context.filesDir` on Android). Elsewhere depend on
 `:cbox:common:contentsource:api` for the interface; tests use
 `:cbox:common:contentsource:fake`.
 
-## Library locations must be disjoint
+## The locations file
 
-A folder equal to an existing root, inside one, or containing one is refused at
-add time (an `IllegalArgumentException` from `addLibraryLocation`) and again at
-scan start, so a hand-edited `locationsFile` cannot produce
-a double-walk of the same folder (which would duplicate folder keys and race the
-scanner's parallel readers on the unique `game.folder_key` index). Two distinct
-paths that resolve to the same folder (a symlink, `..`, a trailing separator) are
-detected via canonicalization. Known limit: bind mounts and case-folded aliases
-that `canonicalize` cannot resolve may still produce duplicate entries — benign
-duplicate games, not row corruption.
+Installed apps keep the user's folders in a `library-locations.txt`, so neither
+its place nor its format may change. SAGE's tests pin the format, and each app's
+tests pin the place (`*LocationsTest` in `:apps:android`, `:apps:jvm`,
+`:apps:server` and `:apps:cli`).
 
 ## Using it
 
 ```kotlin
-val source = LocalFileContentSource(locationsFile = File(workDir, "library-locations.txt"))
-source.addLocation(File("/storage/emulated/0/Music"))
+val source = LocalFileContentSource(FileSystem.SYSTEM, workDir / "library-locations.txt")
+source.addLocation("/storage/emulated/0/Music".toPath())
 
 source.scanFolders().collect { folder -> /* feed RealScanner — read while later folders discover */ }
 val bytes = source.openBytes("/storage/emulated/0/Music/game/track.spc")
@@ -54,4 +48,4 @@ val bytes = source.openBytes("/storage/emulated/0/Music/game/track.spc")
 - **Plugin:** `sage.kmp`
 - **Targets:** Android + JVM
 - **Source set:** `src/commonMain` (okio-backed; no `java.io`)
-- **SAGE/module dependencies:** `:cbox:common:contentsource:api`, `sage.common.logging`, `okio` (tests: `okio-fakefilesystem`)
+- **SAGE/module dependencies:** `:cbox:common:contentsource:api` (which brings `sage.common.library.folders`), `okio` (tests: `okio-fakefilesystem`)

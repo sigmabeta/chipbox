@@ -11,7 +11,8 @@ kotlin {
     sourceSets {
         named("commonMain") {
             dependencies {
-                api(libs.sage.common.coroutines)
+                // LibrarySource is SAGE's LibraryFolderSource plus the bytes of its files.
+                api(libs.sage.common.library.folders)
             }
         }
 

@@ -3,8 +3,7 @@ plugins {
     alias(libs.plugins.sage.kmp.js)
 }
 
-// Test-only LibrarySource implementation that lets tests drive the `locations` StateFlow and
-// count add/remove calls without going through SAF (Android) or the filesystem (JVM).
+// SAGE's fake library folder source as a LibrarySource. Depend on it from test source sets only.
 kotlin {
     android {
         namespace = "net.sigmabeta.chipbox.common.contentsource.fake"
@@ -14,8 +13,7 @@ kotlin {
         named("commonMain") {
             dependencies {
                 api(projects.cbox.common.contentsource.api)
-
-                implementation(libs.kotlinx.coroutines.core)
+                implementation(libs.sage.testing.testSupport)
             }
         }
     }

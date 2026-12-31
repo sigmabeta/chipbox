@@ -3,15 +3,15 @@
 > An in-memory `LibrarySource` for tests — drives the `locations` flow and
 > records add/remove calls.
 
-The `:fake` test double for `:cbox:common:contentsource:api`. `FakeLibrarySource`
-backs `locations` with a mutable in-memory list so view-model tests can observe
-and push location changes without touching the filesystem.
+The `:fake` test double for `:cbox:common:contentsource:api`: SAGE's
+`FakeLibraryFolderSource` with the `ContentSource` half added, so view-model tests
+can observe and push location changes without touching the filesystem.
 
 ## Contents
 
 | File | What it is |
 | --- | --- |
-| `FakeLibrarySource.kt` | `LibrarySource` over a `MutableStateFlow` of locations. `setLocations` pushes values; `addLibraryLocation`/`removeLibraryLocation` mutate the list and record into `addedLocations`/`removedLocations`. `openBytes` returns null and `scanFolders` an empty flow (unused by VM tests). Overlap checks use the interface defaults (raw identifier comparison), so two nested fake locations are refused without a filesystem. |
+| `FakeLibrarySource.kt` | A `LibrarySource` that delegates to SAGE's `FakeLibraryFolderSource`. `setLocations` pushes values; `addLibraryLocation`/`removeLibraryLocation` change the list and are recorded in `addedLocations`/`removedLocations`. `openBytes` returns null and `scanFolders` finds nothing. Overlap checks compare the raw identifiers. |
 
 ## Why depend on this module
 
@@ -35,4 +35,4 @@ assertEquals(listOf("/music"), source.removedLocations)
 - **Plugin:** `sage.kmp` + `sage.kmp.js`
 - **Targets:** Android + JVM; JS (Node) when built with `-Psage.js`
 - **Source set:** `commonMain`
-- **SAGE/module dependencies:** `:cbox:common:contentsource:api`, `kotlinx-coroutines-core`
+- **SAGE/module dependencies:** `:cbox:common:contentsource:api`, `sage.testing.testSupport`

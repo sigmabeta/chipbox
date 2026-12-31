@@ -11,7 +11,6 @@ import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
-import net.sigmabeta.chipbox.contentsource.LibraryFileInfo
 import net.sigmabeta.chipbox.contentsource.LibrarySource
 import net.sigmabeta.chipbox.models.ChainFile
 import net.sigmabeta.chipbox.models.DEFAULT_LENGTH_MS
@@ -42,6 +41,7 @@ import net.sigmabeta.chipbox.telemetry.ChipboxAction
 import net.sigmabeta.chipbox.telemetry.recordRescanFinished
 import net.sigmabeta.chipbox.utils.RSN_EXTENSION
 import net.sigmabeta.chipbox.utils.RSN_MEMBER_EXTENSION
+import net.sigmabeta.sage.library.LibraryFileInfo
 import net.sigmabeta.sage.logging.Hatchet
 import net.sigmabeta.sage.telemetry.Telemetry
 import okio.ByteString.Companion.toByteString

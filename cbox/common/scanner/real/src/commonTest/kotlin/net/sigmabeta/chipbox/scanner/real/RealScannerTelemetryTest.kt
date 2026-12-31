@@ -6,9 +6,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
-import net.sigmabeta.chipbox.contentsource.LibraryFileInfo
-import net.sigmabeta.chipbox.contentsource.LibraryFolderInfo
-import net.sigmabeta.chipbox.contentsource.LibraryLocationInfo
 import net.sigmabeta.chipbox.contentsource.LibrarySource
 import net.sigmabeta.chipbox.contentsource.fake.FakeLibrarySource
 import net.sigmabeta.chipbox.readers.Readers
@@ -16,6 +13,9 @@ import net.sigmabeta.chipbox.repository.fake.FakeRepository
 import net.sigmabeta.chipbox.scanner.state.ScannerState
 import net.sigmabeta.chipbox.telemetry.ChipboxAction
 import net.sigmabeta.chipbox.telemetry.recordRescanFinished
+import net.sigmabeta.sage.library.LibraryFileInfo
+import net.sigmabeta.sage.library.LibraryFolderInfo
+import net.sigmabeta.sage.library.LibraryLocationInfo
 import net.sigmabeta.sage.logging.BluntHatchet
 import net.sigmabeta.sage.testing.FakeTelemetry
 import net.sigmabeta.sage.testing.FakeTelemetry.Call
