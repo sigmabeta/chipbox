@@ -5,8 +5,8 @@ plugins {
 }
 
 // Production scanner — pure Kotlin now that it talks to the library via the platform-neutral
-// `LibrarySource` interface. Both Android (SAF impl in cbox/android/contentsource/file/real)
-// and JVM (LocalFileContentSource in apps/jvm) drive this same code.
+// `LibrarySource` interface. Every platform drives this same code, over LocalFileContentSource
+// (cbox/common/contentsource/file/real).
 kotlin {
     android {
         namespace = "net.sigmabeta.chipbox.scanner.real"

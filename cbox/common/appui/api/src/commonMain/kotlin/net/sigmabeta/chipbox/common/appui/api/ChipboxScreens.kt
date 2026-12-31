@@ -271,7 +271,7 @@ internal object SettingsDeepScreen : DestinationScreen, TablessScreen {
 /**
  * Library-folder management, pushed from the Settings "Manage Library" row (which replaces the
  * "Add folder to library" row once at least one folder exists). Lists the user's folders and
- * removes one on tap; its own "Add folder to library" CTA reuses the SAF/Swing picker.
+ * removes one on tap; its own "Add folder to library" CTA opens [FolderPickerScreen].
  */
 private object ManageLibraryScreen : DestinationScreen {
     override val destination: Any get() = ManageLibrary
@@ -282,9 +282,8 @@ private object ManageLibraryScreen : DestinationScreen {
 }
 
 /**
- * In-app folder picker for platforms without (or opting out of) an OS-delegated picker — JVM and
- * pre-SAF Android. Self-contained: on "Add this folder" it commits the picked path to
- * [LibrarySource] and routes to [RescanStatusScreen] like ManageLibrary's `FolderPicked` flow.
+ * In-app folder picker, on Android and the desktop alike. Self-contained: on "Add this folder" it
+ * commits the picked path to the library, starts a scan and routes to [RescanStatusScreen].
  */
 private object FolderPickerScreen : DestinationScreen {
     override val destination: Any get() = FolderPicker

@@ -91,8 +91,8 @@ import javax.sound.sampled.DataLine
 /**
  * Plain-Dagger modules for the headless JVM target. These mirror the Hilt `@Module` classes
  * under `cbox/.../di` shape-for-shape, but live in `apps/jvm` because the JVM has different
- * wiring needs: a JDBC SQLite driver instead of Context-backed Room, a file walker instead
- * of SAF, a CLI-supplied output dir instead of `Environment.getExternalStorageDirectory()`.
+ * wiring needs: a JDBC SQLite driver instead of Context-backed Room, a CLI-supplied output dir
+ * instead of `Environment.getExternalStorageDirectory()`.
  *
  * Hilt itself is Android-only by design — the cbox `:di` modules are sage.android and apply
  * Hilt's Android plugin. Duplicating the trivial emulator/buffer providers here is simpler

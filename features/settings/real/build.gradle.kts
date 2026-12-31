@@ -54,8 +54,7 @@ kotlin {
         }
         named("androidMain") {
             dependencies {
-                // FolderPicker route key — Android now pushes the in-app picker (raw-path + All
-                // Files Access) instead of launching SAF OpenDocumentTree.
+                // FolderPicker route key — the Android actual routes PickFolder to the in-app picker.
                 implementation(projects.features.folderPicker.api)
             }
         }

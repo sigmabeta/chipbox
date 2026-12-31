@@ -65,7 +65,7 @@ dependsOn(commonMain)`. So the rule is:
 - Pure Kotlin → `src/commonMain/kotlin/`.
 - Needs `ConcurrentHashMap` / `RandomAccessFile` / `ByteBuffer` / `String.format`
   / Room DAOs etc. → leave in `src/main/java/` (jvmSharedMain).
-- Genuinely Android (Context, AudioTrack, SAF) → `src/androidMain`.
+- Genuinely Android (Context, AudioTrack, StorageManager) → `src/androidMain`.
 - Genuinely JVM (javax.sound, Swing, java.io.File walking) → `src/jvmMain`.
 
 Convert a `sage.android`/`sage.jvm` module to KMP first (plugin swap, no moves),

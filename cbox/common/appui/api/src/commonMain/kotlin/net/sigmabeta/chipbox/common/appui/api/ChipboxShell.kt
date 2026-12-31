@@ -220,8 +220,8 @@ internal fun buildOuterSink(
         // One that reaches the app came from outside any screen and has nothing to apply to.
         is ChipboxEvent.RequestMiniPlayerVisibility -> onUnhandled(event)
 
-        // Screen-local effects intercepted by their owning route (see SettingsRoute on Android —
-        // SAF folder picker). On a host that does not manage its library there is nowhere for this
+        // Screen-local effects intercepted by their owning route (see SettingsRoute, which
+        // opens the in-app folder picker). On a host that does not manage its library there is nowhere for this
         // to go, so explain the server-side flow instead of silently dead-ending.
         ChipboxEvent.PickFolder -> if (!capabilities.canManageLibrary) {
             val snackbar = SageEvent.ShowSnackbar(

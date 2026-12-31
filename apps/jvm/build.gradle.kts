@@ -294,8 +294,8 @@ dependencies {
     implementation(projects.cbox.common.playlists.real)
     implementation(projects.cbox.common.playlists.di)
 
-    // Shared scanner — uses the new LibrarySource interface; LocalFileContentSource
-    // is the JVM impl, the Android twin is AndroidFileContentSource (SAF).
+    // Shared scanner — reads through the LibrarySource interface; LocalFileContentSource is the
+    // impl here and on Android.
     implementation(projects.cbox.common.scanner.real)
     implementation(projects.cbox.common.readers.api)
 

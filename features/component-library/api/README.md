@@ -13,7 +13,7 @@ live style controls, and the loading/empty/error states. Chipbox only supplies i
 | --- | --- |
 | `ComponentLibrary.kt` (in `:features:component-library:route`, re-exported) | `@Serializable data object ComponentLibrary` — the route key (reached from Settings' debug section, gated behind `shouldShowDebug`). |
 | `real/ChipboxComponentLibraryState.kt` | `chipboxComponentLibraryState()` — SAGE's `ComponentLibraryState` opened under Chipbox's title (with a back button), with `chipboxSampleCards()` as its extra rows. |
-| `real/ChipboxSampleCards.kt` | `chipboxSampleCards()` — Chipbox's own `ListModel`s for the gallery's "App rows" section: `NowPlayingHomeCardListModel` (playing, paused, buffering, error) and `ScanStatusCardListModel` (scanning, complete, failed). Plain English text (debug-only), synthetic artwork (the host forces preview art), ids from `componentLibraryExtraId`. |
+| `real/ChipboxSampleCards.kt` | `chipboxSampleCards()` — Chipbox's own `ListModel`s for the gallery's "App rows" section: `NowPlayingHomeCardListModel` (playing, paused, buffering, error) and SAGE's `ScanStatusCardListModel` (scanning, complete, failed). Plain English text (debug-only), synthetic artwork (the host forces preview art), ids from `componentLibraryExtraId`. |
 
 Gallery actions are SAGE's `ComponentLibraryAction`; there is no Chipbox action type.
 
