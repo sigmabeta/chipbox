@@ -2,12 +2,13 @@ package net.sigmabeta.chipbox.features.managelibrary.preview
 
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.Composable
-import net.sigmabeta.chipbox.features.managelibrary.LibraryFolder
-import net.sigmabeta.chipbox.features.managelibrary.ManageLibraryState
-import net.sigmabeta.sage.testing.screenshot.DevicePreviews
 import net.sigmabeta.chipbox.ui.previews.ListScreenPreview
 import net.sigmabeta.chipbox.ui.previews.previewWidthClass
+import net.sigmabeta.sage.library.LibraryLocationInfo
+import net.sigmabeta.sage.library.screens.ManageLibraryState
 import net.sigmabeta.sage.list.WidthClass
+import net.sigmabeta.sage.testing.screenshot.DevicePreviews
+import net.sigmabeta.sage.ui.Icon
 
 @DevicePreviews
 @Composable
@@ -29,7 +30,7 @@ internal fun ManageLibraryEmpty(
     syntheticWidthClass: WidthClass = previewWidthClass(),
 ) {
     ListScreenPreview(
-        screenState = ManageLibraryState(),
+        screenState = ManageLibraryState(emptyIcon = Icon.MusicNote),
         syntheticWidthClass = syntheticWidthClass,
         darkTheme = darkTheme,
     )
@@ -37,8 +38,8 @@ internal fun ManageLibraryEmpty(
 
 private fun manageLibraryState() = ManageLibraryState(
     folders = listOf(
-        LibraryFolder("/storage/emulated/0/Music/NSF", "NSF"),
-        LibraryFolder("/storage/emulated/0/Music/SPC", "SPC"),
-        LibraryFolder("/storage/emulated/0/Music/PSF", "PSF"),
+        LibraryLocationInfo("/storage/emulated/0/Music/NSF", "NSF"),
+        LibraryLocationInfo("/storage/emulated/0/Music/SPC", "SPC"),
+        LibraryLocationInfo("/storage/emulated/0/Music/PSF", "PSF"),
     ),
 )

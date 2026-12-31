@@ -10,5 +10,5 @@ sageScreenshot {
 }
 
 dependencies {
-    implementation(projects.features.manageLibrary.api)
+    implementation(libs.sage.common.library.screens)
 }
