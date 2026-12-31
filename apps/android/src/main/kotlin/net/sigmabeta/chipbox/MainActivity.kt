@@ -68,8 +68,8 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        // Must run before super.onCreate so the platform splash (Theme.Chipbox.Starting)
-        // is handed off to postSplashScreenTheme instead of leaving its window visible.
+        // Must run before super.onCreate so SAGE's launch theme (Theme.Sage.Starting) is
+        // handed off to postSplashScreenTheme instead of leaving its window visible.
         installSplashScreen()
         systemBars.enable()
         super.onCreate(savedInstanceState)

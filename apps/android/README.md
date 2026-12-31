@@ -64,7 +64,8 @@ produces the installable app.
   provider authority in `attachBaseContext`, and implements the narrow
   `ArtworkProviderGraph` / `ChipboxServiceGraph` faces that the
   `ContentProvider` / playback service cast to.
-- `MainActivity` — the single `ComponentActivity`. Installs the splash, enables
+- `MainActivity` — the single `ComponentActivity`. Installs SAGE's shared launch
+  theme (`installSplashScreen()` before `super.onCreate`), enables
   edge-to-edge (`ThemedSystemBars`, whose icon colours follow the app's own
   theme setting via `ChipboxAppUiViewModel.themeMode`), provides `LocalMetroViewModelFactory` / `LocalLogger`, installs the string
   and renderer locals via `ProvideChipboxText`, mounts `ChipboxAppUi`, binds the `MediaController` to
@@ -77,8 +78,9 @@ produces the installable app.
   offer the intent's URI through `ChipboxDeepLink` to the shell's
   `MutableShellDeepLinkSource`; a link only navigates, and a plain launcher or other
   intent leaves the shell alone). Its
-  manifest declares `android:configChanges="allKnown"` so configuration changes are
-  handled in place without recreating the Activity.
+  manifest declares `android:theme="@style/Theme.Sage.Starting"` and
+  `android:configChanges="allKnown"` so the launch window matches the theme and
+  configuration changes are handled in place without recreating the Activity.
 
 ## The graph it assembles
 
@@ -117,7 +119,7 @@ that. See `PRIVACY.md`.
 | `di/AndroidAppModule.kt` | `@ContributesTo(AppScope)` `@BindingContainer` with Android-specific bindings. |
 | `di/AndroidTelemetryBindings.kt` | What Telemetry and crash reporting need from Android: engine, device facts, and files in `noBackupFilesDir`. |
 | `src/main/AndroidManifest.xml` | Permissions (storage, foreground-service media playback), the single-top launcher activity with the `chipbox://` deep-link filter, Android Auto descriptor. |
-| `src/main/res/`, `src/debug/res/` | Launcher icons, themes, colors, splash theme, strings. |
+| `src/main/res/`, `src/debug/res/` | Launcher icons, strings, and the launch window's background colours and `sage_launch_icon` alias. |
 
 ## Module facts
 
@@ -131,7 +133,8 @@ that. See `PRIVACY.md`.
   the shared `cbox/common/*` and `cbox/android/*` `:di`/`:api` modules (database,
   repository, scanner, player chain, history, favorites, playlists, settings,
   telemetry, strings, services, artwork provider, debug), plus `sage.common.*` /
-  `sage.android.*` (di, list, appcomm, analytics, logging, coroutines, ui themes,
-  appinfo) and AndroidX Compose / Activity / Lifecycle / splash and `metrox.viewmodel`.
+  `sage.android.*` (di, list, appcomm, analytics, logging, coroutines, ui themes —
+  including SAGE's shared launch theme and splash-screen artifact — appinfo) and
+  AndroidX Compose / Activity / Lifecycle and `metrox.viewmodel`.
   Also `:testing:bench-results`, for the fixed device-benchmark layout the benchmark-only
   seed rebases onto.

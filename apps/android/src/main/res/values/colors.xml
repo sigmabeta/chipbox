@@ -1,6 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Mirrors ChipboxLight.background so the launch splash matches the app's
-         light theme and the cold-start frame doesn't flash a mismatched color. -->
-    <color name="splash_background">#FFF8F1</color>
+    <!-- The launch window's light background: ChipboxLight.background. Pinned by LaunchBackgroundTest. -->
+    <color name="sage_launch_background">#FFF8F1</color>
 </resources>
