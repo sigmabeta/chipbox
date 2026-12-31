@@ -14,10 +14,10 @@ import dev.zacsweers.metro.ContributesTo
 import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.IntoSet
 import dev.zacsweers.metro.Provides
-import net.sigmabeta.chipbox.features.folderpicker.AndroidStorageVolumeProvider
-import net.sigmabeta.chipbox.features.folderpicker.StorageVolumeInfo
-import net.sigmabeta.chipbox.features.folderpicker.StorageVolumeProvider
+import net.sigmabeta.chipbox.features.folderpicker.AndroidStorageVolumeBindings
 import net.sigmabeta.sage.di.AppScope
+import net.sigmabeta.sage.library.screens.StorageVolumeInfo
+import net.sigmabeta.sage.library.screens.StorageVolumeProvider
 
 /**
  * Grants the test APK the storage access Android's folder picker checks before it shows the picker
@@ -39,7 +39,7 @@ object DeviceStorageAccess {
  * that folder rather than on the volume chooser.
  */
 @Inject
-@ContributesBinding(AppScope::class, replaces = [AndroidStorageVolumeProvider::class])
+@ContributesBinding(AppScope::class, replaces = [AndroidStorageVolumeBindings::class])
 class FakeStorageVolumeProvider : StorageVolumeProvider {
     override fun volumes(): List<StorageVolumeInfo> =
         listOf(StorageVolumeInfo(label = "Internal storage", path = externalStoragePath()))

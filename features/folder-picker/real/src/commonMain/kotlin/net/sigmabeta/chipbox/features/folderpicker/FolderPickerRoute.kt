@@ -2,16 +2,24 @@ package net.sigmabeta.chipbox.features.folderpicker
 
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import dev.zacsweers.metrox.viewmodel.metroViewModel
+import net.sigmabeta.chipbox.common.ui.list.api.ChipboxListEntry
+import net.sigmabeta.chipbox.strings.api.ChipboxStringId
 import net.sigmabeta.sage.appcomm.SageEvent
+import net.sigmabeta.sage.ui.library.StorageAccessGate
 
 /**
- * `expect`/`actual` because the picker's initial directory differs per OS: Android lands the
- * user in `Environment.getExternalStorageDirectory()`, JVM in `System.getProperty("user.home")`.
- * JS is enforcement-only and has no real implementation. The actuals all forward [onEvent]
- * untouched — this screen has no platform-specific events to intercept (cf. ManageLibrary).
+ * The folder picker, once Chipbox may read the user's files. Until then Android shows the request for that access; a
+ * browser has no folders to pick and shows nothing.
  */
 @Composable
-expect fun FolderPickerRoute(
+fun FolderPickerRoute(
     onEvent: (SageEvent) -> Unit,
     modifier: Modifier = Modifier,
-)
+) {
+    StorageAccessGate(rationale = ChipboxStringId.FOLDER_PICKER_PERMISSION_RATIONALE, modifier = modifier) {
+        // Created inside the gate: it lists its first folder at once.
+        val viewModel: FolderPickerViewModel = metroViewModel()
+        ChipboxListEntry(viewModel, onEvent, modifier)
+    }
+}

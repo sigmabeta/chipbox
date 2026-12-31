@@ -273,9 +273,9 @@ kotlin {
 
                 implementation(libs.kotlinx.coroutines.core)
                 implementation(libs.kotlinx.serialization.json)
-                // FolderPicker's OkioFolderLister injects okio.FileSystem; the browser doesn't have
-                // a real filesystem, so a FakeFileSystem keeps the graph closed. The JS folder
-                // picker Route is a stub anyway.
+                // FolderPickerViewModel injects okio.FileSystem; the browser doesn't have a real
+                // filesystem, so a FakeFileSystem keeps the graph closed. The picker shows nothing in
+                // a browser anyway.
                 implementation(libs.okio)
                 implementation(libs.okio.fakefilesystem)
                 // okio's JS bundle calls `require('os').tmpdir()` from `Path.SYSTEM_TEMPORARY_DIRECTORY`'s
