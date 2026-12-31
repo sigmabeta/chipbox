@@ -2,13 +2,13 @@ package net.sigmabeta.chipbox.features.folderpicker.preview
 
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.Composable
-import net.sigmabeta.chipbox.features.folderpicker.FolderPickerEntry
-import net.sigmabeta.chipbox.features.folderpicker.FolderPickerState
-import net.sigmabeta.chipbox.features.folderpicker.StorageVolumeInfo
-import net.sigmabeta.sage.testing.screenshot.DevicePreviews
 import net.sigmabeta.chipbox.ui.previews.ListScreenPreview
 import net.sigmabeta.chipbox.ui.previews.previewWidthClass
+import net.sigmabeta.sage.library.screens.FolderPickerEntry
+import net.sigmabeta.sage.library.screens.FolderPickerState
+import net.sigmabeta.sage.library.screens.StorageVolumeInfo
 import net.sigmabeta.sage.list.WidthClass
+import net.sigmabeta.sage.testing.screenshot.DevicePreviews
 
 @DevicePreviews
 @Composable

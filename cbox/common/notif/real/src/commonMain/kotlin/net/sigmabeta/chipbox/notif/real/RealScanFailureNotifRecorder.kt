@@ -16,6 +16,7 @@ import net.sigmabeta.chipbox.scanner.state.ScanFailureKind
 import net.sigmabeta.chipbox.scanner.state.ScannerState
 import net.sigmabeta.chipbox.strings.api.ChipboxStringId
 import net.sigmabeta.sage.logging.Hatchet
+import net.sigmabeta.sage.ui.SageLibraryStringId
 import net.sigmabeta.sage.ui.StringProvider
 
 /**
@@ -55,7 +56,7 @@ class RealScanFailureNotifRecorder(
                                 )
                             } else {
                                 stringProvider.getStringOneArg(
-                                    ChipboxStringId.HOME_SCAN_STATUS_ERROR,
+                                    SageLibraryStringId.SCAN_CARD_ERROR,
                                     failed.path,
                                 )
                             },

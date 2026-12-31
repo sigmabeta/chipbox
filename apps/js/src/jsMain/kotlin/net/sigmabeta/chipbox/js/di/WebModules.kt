@@ -33,7 +33,6 @@ import net.sigmabeta.chipbox.debug.real.migratedDebugSettingsManager
 import net.sigmabeta.chipbox.debuginfo.DebugInfoManager
 import net.sigmabeta.chipbox.debuginfo.real.RealDebugInfoManager
 import net.sigmabeta.chipbox.favorites.FavoritesRepository
-import net.sigmabeta.chipbox.features.folderpicker.StorageVolumeProvider
 import net.sigmabeta.chipbox.features.home.module.ScanRefreshInterval
 import net.sigmabeta.chipbox.history.PlaybackHistoryRecorder
 import net.sigmabeta.chipbox.history.PlaybackHistoryRepository
@@ -95,6 +94,7 @@ import net.sigmabeta.sage.crash.CrashReport
 import net.sigmabeta.sage.crash.CrashReportStore
 import net.sigmabeta.sage.debug.ListItemOverlayProvider
 import net.sigmabeta.sage.di.AppScope
+import net.sigmabeta.sage.library.screens.StorageVolumeProvider
 import net.sigmabeta.sage.logging.Hatchet
 import net.sigmabeta.sage.settings.DebugSettingsManager as SageDebugSettingsManager
 import net.sigmabeta.sage.settings.GeneralSettingsManager
@@ -440,11 +440,9 @@ object WebBrowserStateModule {
 @BindingContainer
 @ContributesTo(AppScope::class)
 object WebFolderPickerModule {
-    // FolderPicker's JS Route is a no-op stub, but its assisted ViewModel factory (contributed via
-    // appui's dependency on features/folder-picker/real) still needs this graph edge. The browser
-    // has no mounted storage volumes to enumerate; desktop's JvmStorageVolumeProvider is JVM-only.
+    // The folder picker shows nothing in a browser, but its ViewModel is in the graph through appui and needs this edge.
     @Provides @SingleIn(AppScope::class)
-    fun provideStorageVolumeProvider(): StorageVolumeProvider = StorageVolumeProvider { emptyList() }
+    fun provideStorageVolumeProvider(): StorageVolumeProvider = StorageVolumeProvider.None
 }
 
 @BindingContainer
@@ -685,7 +683,7 @@ object WebNotifModule {
 @BindingContainer
 @ContributesTo(AppScope::class)
 object WebFileSystemModule {
-    // FolderPicker's OkioFolderLister, the emulator constructors and the player chain's
+    // The folder picker, the emulator constructors and the player chain's
     // PathRoutingFileSystem (outside the PCM cache) inject FileSystem. There's no real filesystem
     // in the browser — FakeFileSystem serves as an in-memory shim so the okio-based code works
     // unchanged. Single singleton so every page-side user hits the same FS instance; cache misses

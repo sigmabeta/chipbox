@@ -17,8 +17,6 @@ import kotlinx.coroutines.test.setMain
 import kotlinx.serialization.encodeToString
 import net.sigmabeta.chipbox.appcomm.ChipboxEvent
 import net.sigmabeta.chipbox.capabilities.AppCapabilities
-import net.sigmabeta.chipbox.contentsource.LibraryFolderInfo
-import net.sigmabeta.chipbox.contentsource.LibraryLocationInfo
 import net.sigmabeta.chipbox.contentsource.LibrarySource
 import net.sigmabeta.chipbox.contentsource.fake.FakeLibrarySource
 import net.sigmabeta.chipbox.debug.fake.FakeDebugSettingsManager
@@ -46,6 +44,8 @@ import net.sigmabeta.sage.components.EditTextListModel
 import net.sigmabeta.sage.components.LabelValueListModel
 import net.sigmabeta.sage.components.NameCaptionListModel
 import net.sigmabeta.sage.coroutines.SageDispatchers
+import net.sigmabeta.sage.library.LibraryFolderInfo
+import net.sigmabeta.sage.library.LibraryLocationInfo
 import net.sigmabeta.sage.logging.BluntHatchet
 import net.sigmabeta.sage.settings.DebugSettingsManager as SageDebugSettingsManager
 import net.sigmabeta.sage.settings.GeneralSettingsManager

@@ -6,9 +6,6 @@ import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.toImmutableList
 import net.sigmabeta.chipbox.common.ui.components.api.NowPlayingHomeCardListModel
-import net.sigmabeta.chipbox.common.ui.components.api.ScanCardStatus
-import net.sigmabeta.chipbox.common.ui.components.api.ScanStatusCardListModel
-import net.sigmabeta.chipbox.common.ui.components.api.ScanStatusDetail
 import net.sigmabeta.chipbox.features.home.HomeAction
 import net.sigmabeta.chipbox.features.home.HomeState
 import net.sigmabeta.sage.home.HomeModuleSection
@@ -27,6 +24,10 @@ import net.sigmabeta.sage.components.ImageNameCaptionListModel
 import net.sigmabeta.sage.components.LabelValueListModel
 import net.sigmabeta.sage.components.ListModel
 import net.sigmabeta.sage.images.SourceInfo
+import net.sigmabeta.sage.library.screens.ScanCardStatus
+import net.sigmabeta.sage.library.screens.ScanStatusAction
+import net.sigmabeta.sage.library.screens.ScanStatusCardListModel
+import net.sigmabeta.sage.library.screens.ScanStatusDetail
 import net.sigmabeta.sage.list.WidthClass
 import net.sigmabeta.sage.ui.Icon
 
@@ -184,7 +185,7 @@ private fun scanStatusState(status: ScanCardStatus): HomeState {
         currentFolder = "Sonic the Hedgehog".takeIf { status == ScanCardStatus.SCANNING },
         currentFile = "robotnik_theme.spc".takeIf { status == ScanCardStatus.SCANNING },
         detail = detail,
-        dismissAction = HomeAction.ScanStatusDismissed.takeIf { status != ScanCardStatus.SCANNING },
+        dismissAction = ScanStatusAction.CardDismissed.takeIf { status != ScanCardStatus.SCANNING },
     )
     return HomeState(
         sections = persistentListOf(

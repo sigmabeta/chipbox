@@ -2,20 +2,12 @@ plugins {
     alias(chipbox.plugins.feature.api)
 }
 
-// State/action types live in :api; declare the public surface they expose.
+// The route key, and how a scan looks, which the screen and the Home card share.
 kotlin {
     sourceSets {
         named("commonMain") {
             dependencies {
-                api(projects.cbox.common.strings.api)
-                api(projects.cbox.common.appcomm.api)
-                api(projects.cbox.common.scanner.api)
-                api(libs.sage.common.appcomm)
-                api(libs.sage.common.ui.components)
-                api(libs.sage.common.images)
-                api(libs.sage.common.list)
-                api(libs.sage.common.ui.iconsApi)
-                api(libs.sage.common.ui.strings)
+                api(libs.sage.common.library.screens)
             }
         }
     }

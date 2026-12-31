@@ -19,6 +19,9 @@ kotlin {
                 // CrossfadeText/CrossfadeImage, ...).
                 api(libs.sage.common.ui.composables)
 
+                // The scan card, whose model the Home previews and the component gallery build too.
+                api(libs.sage.common.ui.libraryComposables)
+
                 // `Icon.vector()` (NowPlayingHomeCard's art placeholder + controls); the Icon type
                 // itself arrives transitively through composables -> common.ui.components.
                 implementation(libs.sage.common.ui.iconsReal)

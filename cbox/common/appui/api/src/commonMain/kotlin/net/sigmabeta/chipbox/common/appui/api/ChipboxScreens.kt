@@ -64,6 +64,7 @@ import net.sigmabeta.chipbox.common.ui.chrome.api.LocalScreenTitleReporter
 import net.sigmabeta.chipbox.common.ui.chrome.api.ScreenTitleReporter
 import net.sigmabeta.sage.appcomm.SageEvent
 import net.sigmabeta.sage.components.TitleBarModel
+import net.sigmabeta.sage.library.screens.LibraryScreenEvent
 import net.sigmabeta.sage.ui.navscaffold.ShellChrome
 import net.sigmabeta.sage.ui.tabshell.LocalShellNavigator
 import net.sigmabeta.sage.ui.tabshell.ReportShellTitle
@@ -145,8 +146,8 @@ internal interface DestinationScreen : Screen {
 }
 
 /**
- * Builds a screen's event sink: [ChipboxEvent.NavigateTo] and [SageEvent.NavigateBack] drive the
- * shell through [navigator], a mini-player request applies to this screen alone
+ * Builds a screen's event sink: [ChipboxEvent.NavigateTo], [LibraryScreenEvent] and
+ * [SageEvent.NavigateBack] drive the shell through [navigator], a mini-player request applies to this screen alone
  * ([onMiniPlayerVisibility]), and everything else bubbles to the app ([ChipboxShellHost.outerSink]).
  */
 internal fun buildScreenSink(
@@ -158,6 +159,9 @@ internal fun buildScreenSink(
         is ChipboxEvent.NavigateTo ->
             navigator.open(event.destination, host.capabilities, host.navigationObserver)
 
+        is LibraryScreenEvent ->
+            navigator.open(event.destination(), host.capabilities, host.navigationObserver)
+
         // The shell's one Back policy: pop the tab, else a non-home tab root returns Home; on the
         // web the browser's history owns Back first.
         is SageEvent.NavigateBack -> navigator.back()
@@ -166,6 +170,13 @@ internal fun buildScreenSink(
 
         else -> host.outerSink(event)
     }
+}
+
+/** Where one of SAGE's library screens wants to go, as a route key. The entries a scan changes are games. */
+private fun LibraryScreenEvent.destination(): Any = when (this) {
+    LibraryScreenEvent.OpenFolderPicker -> FolderPicker
+    LibraryScreenEvent.OpenScanStatus -> RescanStatus
+    is LibraryScreenEvent.OpenEntry -> GameDetail(entryId)
 }
 
 /**
@@ -260,7 +271,7 @@ internal object SettingsDeepScreen : DestinationScreen, TablessScreen {
 /**
  * Library-folder management, pushed from the Settings "Manage Library" row (which replaces the
  * "Add folder to library" row once at least one folder exists). Lists the user's folders and
- * removes one on tap; its own "Add folder to library" CTA reuses the SAF/Swing picker.
+ * removes one on tap; its own "Add folder to library" CTA opens [FolderPickerScreen].
  */
 private object ManageLibraryScreen : DestinationScreen {
     override val destination: Any get() = ManageLibrary
@@ -271,9 +282,8 @@ private object ManageLibraryScreen : DestinationScreen {
 }
 
 /**
- * In-app folder picker for platforms without (or opting out of) an OS-delegated picker — JVM and
- * pre-SAF Android. Self-contained: on "Add this folder" it commits the picked path to
- * [LibrarySource] and routes to [RescanStatusScreen] like ManageLibrary's `FolderPicked` flow.
+ * In-app folder picker, on Android and the desktop alike. Self-contained: on "Add this folder" it
+ * commits the picked path to the library, starts a scan and routes to [RescanStatusScreen].
  */
 private object FolderPickerScreen : DestinationScreen {
     override val destination: Any get() = FolderPicker

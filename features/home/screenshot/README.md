@@ -24,7 +24,7 @@ exposes SAGE's home-module contract, including `HomeSectionState` and
 `HomeModuleSection`), plus `sage.common.ui.components`, `cbox.common.appcomm.api`,
 and `cbox.common.ui.components.api` because the previews construct sage and
 chipbox `ListModel`s (e.g. `GridImageListModel`, `NowPlayingHomeCardListModel`,
-`ScanStatusCardListModel`) inline rather than going through a module's
+SAGE's `ScanStatusCardListModel`) inline rather than going through a module's
 item-building.
 
 ## Using it

@@ -2,13 +2,13 @@ package net.sigmabeta.chipbox.features.componentlibrary.real
 
 import kotlinx.collections.immutable.persistentListOf
 import net.sigmabeta.chipbox.common.ui.components.api.NowPlayingHomeCardListModel
-import net.sigmabeta.chipbox.common.ui.components.api.ScanCardStatus
-import net.sigmabeta.chipbox.common.ui.components.api.ScanStatusCardListModel
-import net.sigmabeta.chipbox.common.ui.components.api.ScanStatusDetail
 import net.sigmabeta.sage.appcomm.SageAction
 import net.sigmabeta.sage.components.ListModel
 import net.sigmabeta.sage.components.NameCaptionListModel
 import net.sigmabeta.sage.images.SourceInfo
+import net.sigmabeta.sage.library.screens.ScanCardStatus
+import net.sigmabeta.sage.library.screens.ScanStatusCardListModel
+import net.sigmabeta.sage.library.screens.ScanStatusDetail
 import net.sigmabeta.sage.ui.componentlibrary.componentLibraryExtraId
 
 /**

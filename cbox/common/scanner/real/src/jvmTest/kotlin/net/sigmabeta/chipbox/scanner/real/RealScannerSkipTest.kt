@@ -11,14 +11,14 @@ import kotlinx.coroutines.withTimeout
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
-import net.sigmabeta.chipbox.contentsource.LibraryFileInfo
-import net.sigmabeta.chipbox.contentsource.LibraryFolderInfo
-import net.sigmabeta.chipbox.contentsource.LibraryLocationInfo
 import net.sigmabeta.chipbox.contentsource.LibrarySource
 import net.sigmabeta.chipbox.readers.Readers
 import net.sigmabeta.chipbox.repository.Repository
 import net.sigmabeta.chipbox.repository.fake.FakeRepository
 import net.sigmabeta.chipbox.scanner.state.ScannerState
+import net.sigmabeta.sage.library.LibraryFileInfo
+import net.sigmabeta.sage.library.LibraryFolderInfo
+import net.sigmabeta.sage.library.LibraryLocationInfo
 import net.sigmabeta.sage.logging.BluntHatchet
 import net.sigmabeta.sage.logging.Hatchet
 

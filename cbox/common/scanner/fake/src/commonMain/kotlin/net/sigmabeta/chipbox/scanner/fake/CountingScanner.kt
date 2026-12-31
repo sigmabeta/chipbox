@@ -20,6 +20,10 @@ import net.sigmabeta.chipbox.scanner.state.ScannerState
  * drive `scanner.state()` / `scanner.scanEvents()` collectors directly — needed by VMs that
  * react to scan progress (e.g. SettingsViewModel's rescanStatus, RescanStatusViewModel).
  *
+ * A pushed [ScannerState.Scanning] begins a new scan, with an id of its own, when the state before it
+ * was that of a scan that had ended. After a [ScannerState.Failed] the same scan goes on, as the
+ * production scanner's does past a file it can't read.
+ *
  * [stateSubscribers] / [eventSubscribers] likewise re-expose the subscriber counts, so a UI-test
  * harness can wait until a consumer is actually collecting before driving events (the streams lose
  * pre-subscription emissions — see [Scanner.stateSubscriptionCount]).
@@ -34,7 +38,14 @@ class CountingScanner(
         startCount++
     }
 
-    suspend fun pushState(state: ScannerState) = emitState(state)
+    private var scanGoesOn = false
+
+    suspend fun pushState(state: ScannerState) {
+        if (state is ScannerState.Scanning && !scanGoesOn) beginScan()
+        scanGoesOn = state is ScannerState.Scanning || state is ScannerState.Failed
+        emitState(state)
+    }
+
     suspend fun pushEvent(event: ScannerEvent) = emitEvent(event)
 
     val stateSubscribers get() = stateSubscriptionCount

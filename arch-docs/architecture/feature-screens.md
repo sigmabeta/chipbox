@@ -122,9 +122,14 @@ fun LibraryRoute(onEvent: (SageEvent) -> Unit, modifier: Modifier = Modifier) {
 A Route may be `expect`/`actual` when it needs platform-specific behaviour.
 `SettingsRoute` is the canonical example: it's `expect` in commonMain with
 actuals per target that intercept `ChipboxEvent.PickFolder` locally — androidMain
-uses SAF (`rememberLauncherForActivityResult(OpenDocumentTree)`), jvmMain pushes
-the in-app `FolderPicker` screen, jsMain is an enforcement-only stub — and
-forward every other event to the host sink.
+and jvmMain push the in-app `FolderPicker` screen, jsMain is an enforcement-only
+stub — and forward every other event to the host sink.
+
+Three screens are SAGE's own (`sage/common/library-screens`): the folder picker,
+Manage Library and the scan status screen. Their `:real` modules hold a ViewModel
+that subclasses SAGE's and a Route, and their `:api` modules the route key. They
+navigate with SAGE's `LibraryScreenEvent`, which `buildScreenSink` turns into
+Chipbox's routes. A change to how they look or behave belongs in SAGE.
 
 Rendering/action flow: `ListModel.Content(...)` calls `actionSink.sendAction(action)`
 → VM `sendAction` logs + dispatches to `handleAction` → `updateState`/`emit`.

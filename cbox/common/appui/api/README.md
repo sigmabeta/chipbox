@@ -52,7 +52,7 @@ Grouped by role (commonMain unless noted):
 - **Navigation / screen registration** — `ChipboxScreens.kt`: `screenFor(destination)`
   (the route-key → `Screen` table, `error()`s on unknown), `tabKeyFor` (the tab-root
   route keys select their tab rather than push a copy), `ShellNavigator.open`, the
-  per-screen `ScreenScaffold` and its sink (`buildScreenSink`: `NavigateTo` opens,
+  per-screen `ScreenScaffold` and its sink (`buildScreenSink`: `NavigateTo` and SAGE's `LibraryScreenEvent` open,
   `NavigateBack` runs the shell's Back, a mini-player request hides the overlay for that
   screen only, everything else goes to the app), the tab roots and pushed screens.
   Pushed screens are `DestinationScreen`s that can name their route key; parameterized

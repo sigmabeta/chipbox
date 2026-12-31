@@ -61,8 +61,7 @@ dependencies {
     implementation(libs.sage.common.telemetry)
     implementation(projects.cbox.common.repository.api)
     implementation(projects.cbox.common.contentsource.api)
-    // LocalFileContentSource (JVM file walker) now lives in the shared contentsource:file:real
-    // module's jvmMain alongside the Android SAF impl in androidMain.
+    // LocalFileContentSource, the file walker that every platform shares.
     implementation(projects.cbox.common.contentsource.file.real)
     implementation(projects.cbox.common.readers.api)
     implementation(projects.cbox.common.models.api)

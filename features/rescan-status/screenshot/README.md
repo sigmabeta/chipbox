@@ -3,7 +3,7 @@
 > Paparazzi visual-regression goldens for the rescan-status screen.
 
 The Android-only screenshot companion for the rescan-status feature: device
-previews that render `RescanStatusState` through `ListScreenPreview`, plus a
+previews that render SAGE's `ScanStatusState` through `ListScreenPreview`, plus a
 parameterized Paparazzi test that snapshots them across the standard device
 matrix. It produces no production code — only golden images checked under
 `src/test/snapshots/`.
@@ -18,7 +18,7 @@ matrix. It produces no production code — only golden images checked under
 ## Why depend on this module
 
 Nothing depends on this module — it's a verification leaf. It depends on
-`:api` to render the actual screen state and guards it against unintended
+`:api` for the scan's icons and captions, and through it on SAGE's screen state, and guards it against unintended
 visual change. Per project convention, run goldens via `scripts/dev/paparazzi-diff.sh`
 (`verifyPaparazziDebug` *checks*; `testDebugUnitTest` *records*/overwrites the
 git-LFS goldens).

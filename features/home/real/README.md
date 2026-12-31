@@ -47,7 +47,7 @@ This is a large module; files are grouped by role.
   `NowPlayingHomeModule` (0, headerless hero card; takes every playback tick only
   while the card is on screen, from its appear/disappear actions, and otherwise
   rebuilds only on a track or play-state change),
-  `ScanStatusHomeModule` (50, live scan-progress card off the `Scanner` flows,
+  `ScanStatusHomeModule` (50, SAGE's live scan card over `Scanner.asLibraryScanner()`,
   throttled to the injected `module/ScanRefreshInterval` — app graphs pass the
   production cadence, the UI-test graph passes `0` to disable the `sample` throttle
   and keep the card in lockstep with the driven scan verbs),
@@ -145,5 +145,5 @@ fun HomeRoute(onEvent: (SageEvent) -> Unit, modifier: Modifier = Modifier) {
   `scanner.api`,
   `contentsource.api`, `player.common.api`, `player.director.api`; and the
   `:api`s of the `artist-detail`, `folder-picker`, `game-detail`, `now-playing`,
-  and `rescan-status` features (navigation targets). Tests use the
+  and `rescan-status` features (navigation targets, and from the last the scan's icons and captions). Tests use the
   repository/history/contentsource/scanner/director `:fake`s.

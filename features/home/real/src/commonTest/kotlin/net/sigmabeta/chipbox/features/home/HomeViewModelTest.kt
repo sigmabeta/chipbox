@@ -18,7 +18,6 @@ import kotlinx.coroutines.test.setMain
 import net.sigmabeta.chipbox.appcomm.ChipboxEvent
 import net.sigmabeta.chipbox.capabilities.AppCapabilities
 import net.sigmabeta.chipbox.common.ui.components.api.NowPlayingHomeCardListModel
-import net.sigmabeta.chipbox.contentsource.LibraryLocationInfo
 import net.sigmabeta.chipbox.contentsource.LibrarySource
 import net.sigmabeta.chipbox.contentsource.fake.FakeLibrarySource
 import net.sigmabeta.chipbox.features.artistdetail.ArtistDetail
@@ -26,7 +25,9 @@ import net.sigmabeta.chipbox.features.folderpicker.FolderPicker
 import net.sigmabeta.chipbox.features.gamedetail.GameDetail
 import net.sigmabeta.sage.home.HomeModule
 import net.sigmabeta.sage.home.HomeModuleSection
+import net.sigmabeta.chipbox.features.home.module.ScanRefreshInterval
 import net.sigmabeta.chipbox.features.home.modules.NowPlayingHomeModule
+import net.sigmabeta.chipbox.features.home.modules.ScanStatusHomeModule
 import net.sigmabeta.chipbox.features.nowplaying.NowPlaying
 import net.sigmabeta.chipbox.features.rescanstatus.RescanStatus
 import net.sigmabeta.chipbox.models.Artist
@@ -56,6 +57,8 @@ import net.sigmabeta.sage.appcomm.SageEvent
 import net.sigmabeta.sage.components.CtaListModel
 import net.sigmabeta.sage.components.EmptyStateListModel
 import net.sigmabeta.sage.components.SectionListModel
+import net.sigmabeta.sage.library.LibraryLocationInfo
+import net.sigmabeta.sage.library.screens.ScanStatusAction
 import net.sigmabeta.sage.logging.BluntHatchet
 import net.sigmabeta.sage.testing.FakeStringProvider
 import kotlin.test.AfterTest
@@ -268,11 +271,12 @@ class HomeViewModelTest {
     }
 
     @Test
-    fun `ScanStatusDismissed clears the scan back to idle`() = runTest {
+    fun `dismissing the scan card clears the scan back to idle`() = runTest {
         val scanner = CountingScanner()
         scanner.pushState(ScannerState.Scanning(timeInSeconds = 1))
-        val vm = newVm(scanner = scanner)
-        vm.sendAction(HomeAction.ScanStatusDismissed)
+        val card = ScanStatusHomeModule(scanner, FakeStringProvider.ids(), ScanRefreshInterval(0L))
+        val vm = newVm(modules = setOf(card), scanner = scanner)
+        vm.sendAction(ScanStatusAction.CardDismissed)
         assertEquals(ScannerState.Idle, scanner.state().first())
     }
 

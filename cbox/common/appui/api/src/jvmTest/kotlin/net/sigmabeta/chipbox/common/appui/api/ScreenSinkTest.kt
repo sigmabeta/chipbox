@@ -3,11 +3,14 @@ package net.sigmabeta.chipbox.common.appui.api
 import cafe.adriel.voyager.core.screen.Screen
 import net.sigmabeta.chipbox.appcomm.ChipboxEvent
 import net.sigmabeta.chipbox.capabilities.AppCapabilities
+import net.sigmabeta.chipbox.features.folderpicker.FolderPicker
 import net.sigmabeta.chipbox.features.gamedetail.GameDetail
 import net.sigmabeta.chipbox.features.library.Library
 import net.sigmabeta.chipbox.features.managelibrary.ManageLibrary
 import net.sigmabeta.chipbox.features.nowplaying.NowPlaying
+import net.sigmabeta.chipbox.features.rescanstatus.RescanStatus
 import net.sigmabeta.sage.appcomm.SageEvent
+import net.sigmabeta.sage.library.screens.LibraryScreenEvent
 import net.sigmabeta.sage.ui.tabshell.ShellNavigator
 import net.sigmabeta.sage.ui.tabshell.ShellTarget
 import kotlin.test.Test
@@ -41,6 +44,19 @@ class ScreenSinkTest {
 
         assertEquals(listOf<Screen>(screenFor(GameDetail(42))), navigator.pushed)
         assertEquals(listOf<Any>(GameDetail(42)), observed)
+        assertEquals(emptyList(), reached)
+    }
+
+    @Test
+    fun `SAGE's library screens open Chipbox's own routes`() {
+        val sink = sink()
+        sink(LibraryScreenEvent.OpenFolderPicker)
+        sink(LibraryScreenEvent.OpenScanStatus)
+        sink(LibraryScreenEvent.OpenEntry(42L))
+
+        val opened = listOf<Any>(FolderPicker, RescanStatus, GameDetail(42))
+        assertEquals<List<Screen>>(opened.map(::screenFor), navigator.pushed)
+        assertEquals(opened, observed)
         assertEquals(emptyList(), reached)
     }
 

@@ -14,7 +14,7 @@ because the page is not a secure context.
 | File | What it is |
 | --- | --- |
 | `ChipboxNotifManager.kt` | `chipboxNotifManager(storage, scope, hatchet)`: SAGE's `StorageNotifManager` under the key `notif.state` (`NOTIF_STORAGE_KEY`, user data, never change) with `ChipboxStringId` / `NotifCategory` serializers. |
-| `RealScanFailureNotifRecorder.kt` | `ScanFailureNotifRecorder`: collects `scanner.state()`, and on `ScannerState.Failed` adds (or replaces) one `NOTIF_SCAN_FAILED_TITLE` error notice. A file failure names the path (`HOME_SCAN_STATUS_ERROR`); a configuration failure uses the dedicated `NOTIF_SCAN_FAILED_CONFIGURATION_DESCRIPTION` (there is no failing file). Reuses one id so failures don't stack; `isOneTime = true` so it doesn't nag after a relaunch. |
+| `RealScanFailureNotifRecorder.kt` | `ScanFailureNotifRecorder`: collects `scanner.state()`, and on `ScannerState.Failed` adds (or replaces) one `NOTIF_SCAN_FAILED_TITLE` error notice. A file failure names the path (SAGE's `SageLibraryStringId.SCAN_CARD_ERROR`); a configuration failure uses the dedicated `NOTIF_SCAN_FAILED_CONFIGURATION_DESCRIPTION` (there is no failing file). Reuses one id so failures don't stack; `isOneTime = true` so it doesn't nag after a relaunch. |
 | `InsecureOriginNotifRecorder.kt` | Posts one `NOTIF_INSECURE_ORIGIN_TITLE` error notice when its injected `isSecureContext` check returns false. The web graph supplies `window.isSecureContext`; other targets leave the default `true`. Reuses one id and is `isOneTime = true`. |
 
 ## Why depend on this module

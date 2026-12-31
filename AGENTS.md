@@ -87,7 +87,7 @@ it when a load-bearing fact stops being true.
 - The app is fully KMP: every `features/*` and shared `cbox/common/*` module
   builds for both targets. The only modules that stay non-KMP are legitimate
   end-state glue — `:di` wiring, `:native` (CMake) + `:screenshot` (Paparazzi)
-  companions, and Android system modules (audio service, SAF/ContentProvider,
+  companions, and Android system modules (audio service,
   `R.*` resources, Android Main dispatcher). Remaining KMP-adjacent work:
   macOS desktop native builds (Linux runs natively; Windows is cross-compiled via
   MinGW-w64 with `-Pchipbox.jvm.nativeTarget=windows-x64` — see `Readme.md`).

@@ -11,7 +11,7 @@ counter, and re-exposes the `protected` emit hooks so tests can drive
 
 | File | What it is |
 | --- | --- |
-| `CountingScanner.kt` | `Scanner` subclass: `scan()` increments `startCount`; `pushState` / `pushEvent` re-expose the base's `protected` `emitState`/`emitEvent`. |
+| `CountingScanner.kt` | `Scanner` subclass: `scan()` increments `startCount`; `pushState` / `pushEvent` re-expose the base's `protected` `emitState`/`emitEvent`. A pushed `Scanning` begins a new scan id unless a scan is under way or has just failed. |
 
 ## Why depend on this module
 
