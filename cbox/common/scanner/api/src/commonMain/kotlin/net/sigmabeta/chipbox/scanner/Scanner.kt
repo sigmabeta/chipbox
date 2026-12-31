@@ -5,16 +5,22 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.channels.BufferOverflow
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import net.sigmabeta.chipbox.scanner.state.ScannerEvent
 import net.sigmabeta.chipbox.scanner.state.ScannerState
 import net.sigmabeta.sage.logging.BluntHatchet
 import net.sigmabeta.sage.logging.Hatchet
+import kotlin.concurrent.atomics.AtomicBoolean
+import kotlin.concurrent.atomics.ExperimentalAtomicApi
 
+@OptIn(ExperimentalAtomicApi::class)
 abstract class Scanner(
     dispatcher: CoroutineDispatcher,
     private val hatchet: Hatchet = BluntHatchet(),
@@ -29,21 +35,39 @@ abstract class Scanner(
 
     abstract suspend fun CoroutineScope.scan()
 
+    /**
+     * Asks for a scan of the whole library, and returns at once. Only one scan runs at a time: a
+     * request during one runs another afterwards, since the running scan may not know of a folder
+     * just added. That one reads the library when it starts, so any further request before then is
+     * met by it too.
+     */
     fun startScan() {
+        if (!scanIsWaiting.compareAndSet(expectedValue = false, newValue = true)) return
         scannerScope.launch {
-            try {
-                scan()
-            } catch (cancellation: CancellationException) {
-                throw cancellation
-            } catch (error: Throwable) {
-                // A scan must always end in a terminal state: consumers block on
-                // state().first { it is Complete || Failed }, so a failure that escapes scan()
-                // without one hangs every consumer forever. Catch Throwable (not just Exception) so
-                // an Error from a reader or the dispatcher surfaces as Failed instead of wedging
-                // the UI/CLI.
-                hatchet.e("Scan error. ${error.stackTraceToString()}")
-                emitState(ScannerState.Failed(error.message ?: error::class.simpleName ?: "unknown error"))
+            oneScan.withLock {
+                // Before the scan reads the library: a request from here on may be about something
+                // it misses.
+                scanIsWaiting.store(false)
+                runScan()
             }
+        }
+    }
+
+    private suspend fun runScan() {
+        try {
+            // The scope ends only once everything the scan launched has, so nothing is left to mix
+            // with the next scan.
+            coroutineScope { scan() }
+        } catch (cancellation: CancellationException) {
+            throw cancellation
+        } catch (error: Throwable) {
+            // A scan must always end in a terminal state: consumers block on
+            // state().first { it is Complete || Failed }, so a failure that escapes scan()
+            // without one hangs every consumer forever. Catch Throwable (not just Exception) so
+            // an Error from a reader or the dispatcher surfaces as Failed instead of wedging
+            // the UI/CLI.
+            hatchet.e("Scan error. ${error.stackTraceToString()}")
+            emitState(ScannerState.Failed(error.message ?: error::class.simpleName ?: "unknown error"))
         }
     }
 
@@ -68,6 +92,11 @@ abstract class Scanner(
     private var lastEvent: ScannerEvent = ScannerEvent.Unknown
 
     private val scannerScope = CoroutineScope(dispatcher)
+
+    private val oneScan = Mutex()
+
+    /** Whether a scan has been asked for that hasn't started yet. */
+    private val scanIsWaiting = AtomicBoolean(false)
 
     private val eventChannel = MutableSharedFlow<ScannerEvent>(
         replay = 1,
