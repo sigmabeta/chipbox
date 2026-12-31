@@ -64,6 +64,7 @@ import net.sigmabeta.chipbox.common.ui.chrome.api.LocalScreenTitleReporter
 import net.sigmabeta.chipbox.common.ui.chrome.api.ScreenTitleReporter
 import net.sigmabeta.sage.appcomm.SageEvent
 import net.sigmabeta.sage.components.TitleBarModel
+import net.sigmabeta.sage.library.screens.LibraryScreenEvent
 import net.sigmabeta.sage.ui.navscaffold.ShellChrome
 import net.sigmabeta.sage.ui.tabshell.LocalShellNavigator
 import net.sigmabeta.sage.ui.tabshell.ReportShellTitle
@@ -145,8 +146,8 @@ internal interface DestinationScreen : Screen {
 }
 
 /**
- * Builds a screen's event sink: [ChipboxEvent.NavigateTo] and [SageEvent.NavigateBack] drive the
- * shell through [navigator], a mini-player request applies to this screen alone
+ * Builds a screen's event sink: [ChipboxEvent.NavigateTo], [LibraryScreenEvent] and
+ * [SageEvent.NavigateBack] drive the shell through [navigator], a mini-player request applies to this screen alone
  * ([onMiniPlayerVisibility]), and everything else bubbles to the app ([ChipboxShellHost.outerSink]).
  */
 internal fun buildScreenSink(
@@ -158,6 +159,9 @@ internal fun buildScreenSink(
         is ChipboxEvent.NavigateTo ->
             navigator.open(event.destination, host.capabilities, host.navigationObserver)
 
+        is LibraryScreenEvent ->
+            navigator.open(event.destination(), host.capabilities, host.navigationObserver)
+
         // The shell's one Back policy: pop the tab, else a non-home tab root returns Home; on the
         // web the browser's history owns Back first.
         is SageEvent.NavigateBack -> navigator.back()
@@ -166,6 +170,13 @@ internal fun buildScreenSink(
 
         else -> host.outerSink(event)
     }
+}
+
+/** Where one of SAGE's library screens wants to go, as a route key. The entries a scan changes are games. */
+private fun LibraryScreenEvent.destination(): Any = when (this) {
+    LibraryScreenEvent.OpenFolderPicker -> FolderPicker
+    LibraryScreenEvent.OpenScanStatus -> RescanStatus
+    is LibraryScreenEvent.OpenEntry -> GameDetail(entryId)
 }
 
 /**

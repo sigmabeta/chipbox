@@ -122,9 +122,6 @@ class HomeViewModel(
                 emit(NavigateTo(RescanStatus))
             }
 
-            // Drop the scanner back to idle so the ScanStatusModule's section hides itself.
-            HomeAction.ScanStatusDismissed -> scanner.clearScan()
-
             HomeAction.NowPlayingCardClicked -> emit(NavigateTo(NowPlaying))
 
             HomeAction.NowPlayingPlayPauseClicked -> togglePlayPause()
@@ -140,7 +137,8 @@ class HomeViewModel(
 
             else -> Unit
         }
-        // Modules hear every action too, so a module can tell when its own items are on screen.
+        // Modules hear every action too: one can tell when its own items are on screen, and the scan
+        // card's module puts the card away.
         modules.forEach { it.onAction(action) }
     }
 

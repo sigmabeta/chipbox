@@ -6,9 +6,9 @@ import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
 import net.sigmabeta.chipbox.common.ui.components.api.NowPlayingHomeCardListModel
-import net.sigmabeta.chipbox.common.ui.components.api.ScanCardStatus
-import net.sigmabeta.chipbox.common.ui.components.api.ScanStatusCardListModel
 import net.sigmabeta.sage.appcomm.SageAction
+import net.sigmabeta.sage.library.screens.ScanCardStatus
+import net.sigmabeta.sage.library.screens.ScanStatusCardListModel
 import net.sigmabeta.sage.list.ColumnType
 import net.sigmabeta.sage.logging.BluntHatchet
 import net.sigmabeta.sage.testing.FakeStringProvider

@@ -1,21 +1,19 @@
 # `:cbox:common:ui:components:api`
 
-> Chipbox's plug-in into SAGE's shared renderer suite, plus the Chipbox-owned `ListModel` rows.
+> Chipbox's plug-in into SAGE's shared renderer suite, plus the Chipbox-owned `ListModel` row.
 
 The built-in `ListModel` renderer suite now lives in SAGE
 ([`:common:ui:composables`](../../../../../sage/common/ui/composables/README.md), package
 `net.sigmabeta.sage.ui.composables`). This module no longer holds a copy of it; it keeps only the
-Chipbox-specific rows and the glue that plugs them into SAGE's `ListModel.Content` entry point.
+Chipbox-specific row and the glue that plugs it into SAGE's `ListModel.Content` entry point.
 
 ## Contents
 
-- **Chipbox-owned rows** — `NowPlayingHomeCardListModel` / `NowPlayingHomeCard` (the Home-row
-  variant of the mini-player) and `ScanStatusCardListModel` / `ScanStatusCard` (`ScanCardStatus`,
-  `ScanStatusDetail` — the Home card mirroring the Rescan Status screen). These `ListModel`
-  subclasses live here rather than in SAGE because they're Chipbox-domain.
+- **Chipbox-owned row** — `NowPlayingHomeCardListModel` / `NowPlayingHomeCard` (the Home-row
+  variant of the mini-player). It lives here rather than in SAGE because it's Chipbox-domain.
 - **`chipboxRenderers(showListItemDebugOverlay)`** — builds a `SageRenderers` whose `contentFor`
-  maps the two Chipbox rows to their cards (and tags them with their model `simpleName`, the way the
-  old `ComposableMapping` did), whose `previewImage` plugs Chipbox's Android `BitmapGenerator` art
+  maps the Chipbox row to its card and asks SAGE's `libraryContentFor` for the scan card (tagged with
+  their model `simpleName`, the way the old `ComposableMapping` did), whose `previewImage` plugs Chipbox's Android `BitmapGenerator` art
   back into SAGE's inspection-mode stand-in, and whose `showListItemDebugOverlay` enables SAGE's
   built-in list-item debug overlay. SAGE's `ListModel.Content` consults it before its built-in
   renderers; every other model falls through to SAGE.
@@ -33,10 +31,10 @@ Chipbox-specific rows and the glue that plugs them into SAGE's `ListModel.Conten
 
 ## Why depend on this module
 
-Depend on `:cbox:common:ui:components:api` from any module that needs the Chipbox `ListModel` rows
-(`NowPlayingHomeCardListModel`, `ScanStatusCardListModel`) or the shared
+Depend on `:cbox:common:ui:components:api` from any module that needs the Chipbox `ListModel` row
+(`NowPlayingHomeCardListModel`) or the shared
 `ProvideChipboxText`/`chipboxRenderers` wiring. It re-exports `libs.sage.common.ui.composables`
-(`api(...)`), so consumers get SAGE's `ListModel` vocabulary, the shared renderer entry points
+and `libs.sage.common.ui.libraryComposables` (`api(...)`), so consumers get SAGE's `ListModel` vocabulary, the shared renderer entry points
 (`ListModel.Content`, `SageRenderers`, `CrossfadeText`, `CrossfadeImage`, …), and this module's
 Chipbox-only surface from one dependency.
 
@@ -46,7 +44,8 @@ Chipbox-only surface from one dependency.
 - **Targets:** Android + JVM; JS (Node) when built with `-Psage.js`
 - **Source sets:** `commonMain` (rows + renderers + provider helper), `androidMain`/`jvmMain`/`jsMain`
   (the `chipboxPreviewImage` actuals)
-- **SAGE/module dependencies:** `libs.sage.common.ui.composables` (`api`),
+- **SAGE/module dependencies:** `libs.sage.common.ui.composables` and
+  `libs.sage.common.ui.libraryComposables` (`api`),
   `libs.sage.common.ui.iconsReal`; project dep `:cbox:common:strings:api` (for `ChipboxStringId` in
   `playPauseContentDescription`);
   `androidMain` adds `:cbox:android:images:api` (`BitmapGenerator`).
