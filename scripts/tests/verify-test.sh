@@ -27,6 +27,7 @@ app_test_stub scripts/ci/verify-no-config-git.sh STUB_NOCFG_RC
 app_test_stub scripts/ci/verify-silent-benchmark.sh STUB_SILENT_RC
 app_test_stub scripts/ci/verify-no-android-sdk.sh STUB_NOSDK_RC
 app_test_stub scripts/ci/verify-docker-release.sh STUB_DOCKER_RC
+app_test_stub scripts/ci/gen-download-page.sh STUB_DOWNLOAD_RC
 app_test_stub scripts/ci/web.sh STUB_WEB_RC
 app_test_stub scripts/benchmark/device-audio.sh STUB_DEVICE_RC
 app_test_stub scripts/benchmark/device-ui.sh STUB_DEVICE_RC
@@ -78,6 +79,11 @@ app_test_run -- device-test-compile
 assert_rc "device-test-compile rc" 0 "$RC"
 assert_contains "device-test-compile gradle" "$CALLS" \
   "gradlew deviceTestCompile --continue -Pchipbox.skipNative --build-cache --configuration-cache --console=plain --max-workers=6 -Pchipbox.native.maxParallel=8"
+
+# ---- download-page: validates the page config through SAGE's shared generator
+app_test_run -- download-page
+assert_rc "download-page rc" 0 "$RC"
+assert_contains "download-page check" "$CALLS" "gen-download-page.sh --check"
 
 # ---- static-analysis: five script steps + gradle, first failure wins
 app_test_run -- static-analysis
