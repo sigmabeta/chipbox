@@ -53,6 +53,9 @@ class NotifHomeModule(
                                 actionLabel = "",
                                 action = null,
                                 isError = notif.category == NotifCategory.ERROR,
+                                dismissDescription = stringProvider.getString(
+                                    ChipboxStringId.ACCY_CDESC_DISMISS_NOTIFICATION,
+                                ),
                             )
                         }.toImmutableList(),
                     ),

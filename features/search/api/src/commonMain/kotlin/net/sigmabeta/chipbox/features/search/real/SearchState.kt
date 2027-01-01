@@ -41,7 +41,7 @@ data class SearchState(
 
     override fun toListItems(stringProvider: StringProvider): List<ListModel> = if (submittedQuery.isBlank()) {
             // No query submitted yet → recent searches, plus a prompt when sparse.
-            val historyItems = historyItems()
+            val historyItems = historyItems(stringProvider)
             if (historyItems.size < HISTORY_CTA_THRESHOLD) {
                 historyItems + EmptyStateListModel(
                     icon = Icon.Search,
@@ -68,7 +68,7 @@ data class SearchState(
             }
         }
 
-    private fun historyItems(): List<ListModel> = history.withStandardErrorAndLoading(
+    private fun historyItems(stringProvider: StringProvider): List<ListModel> = history.withStandardErrorAndLoading(
         loadingType = LoadingType.SINGLE_TEXT,
         loadingItemCount = HISTORY_LOADING_COUNT,
         loadingWithHeader = false,
@@ -79,6 +79,10 @@ data class SearchState(
                 name = entry.query,
                 clickAction = SearchAction.HistoryClicked(entry.query),
                 removeAction = SearchAction.HistoryRemoved(entry.id),
+                removeDescription = stringProvider.getStringOneArg(
+                    ChipboxStringId.ACCY_CDESC_REMOVE_RECENT_SEARCH,
+                    entry.query,
+                ),
             )
         }
     }

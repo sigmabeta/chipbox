@@ -21,6 +21,7 @@ import net.sigmabeta.sage.components.ImageNameCaptionListModel
 import net.sigmabeta.sage.components.LabelValueListModel
 import net.sigmabeta.sage.home.HomeModuleSection
 import net.sigmabeta.sage.library.screens.ScanCardStatus
+import net.sigmabeta.sage.library.screens.ScanStatusAction
 import net.sigmabeta.sage.library.screens.ScanStatusCardListModel
 import net.sigmabeta.sage.library.screens.ScanStatusDetail
 import net.sigmabeta.sage.testing.FakeStringProvider
@@ -59,6 +60,16 @@ class ScanStatusHomeModuleTest {
                 ),
                 cards.last().rows().filterIsInstance<LabelValueListModel>().map { it.label to it.value },
             )
+        }
+    }
+
+    @Test
+    fun `the running card opens the scan status screen`() {
+        val scanner = CountingScanner(UnconfinedTestDispatcher())
+        moduleTest(scanner) { cards ->
+            scanner.pushState(ScannerState.Scanning())
+
+            assertEquals(ScanStatusAction.CardOpened, cards.last().openAction)
         }
     }
 
