@@ -18,11 +18,11 @@
     <string name="home_empty_add_folder_cta">Add a library folder</string>
     <string name="home_empty_rescan_cta">Rescan library folders</string>
     <string name="home_error">Something went wrong loading your home screen.</string>
-    <string name="scan_card_title">Library Scan %1$s</string>
-    <string name="scan_card_scanning">Scanning</string>
-    <string name="scan_card_complete">Complete</string>
-    <string name="scan_card_failed">Failed</string>
-    <string name="scan_card_error">The scan failed while reading %1$s.</string>
-    <string name="scan_card_error_generic">The scan failed.</string>
+    <string name="scan_card_scanning">Scanning library</string>
+    <string name="scan_card_complete">Scan complete</string>
+    <string name="scan_card_nothing_new">Scan found nothing new</string>
+    <string name="scan_card_failed">Scan failed</string>
+    <string name="scan_card_error">Couldn't read %1$s.</string>
+    <string name="scan_card_error_generic">The scan stopped early.</string>
     <string name="scan_card_dismiss">Dismiss</string>
 </resources>

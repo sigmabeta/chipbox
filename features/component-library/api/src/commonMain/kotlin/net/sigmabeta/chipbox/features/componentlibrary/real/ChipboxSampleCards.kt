@@ -4,11 +4,14 @@ import kotlinx.collections.immutable.persistentListOf
 import net.sigmabeta.chipbox.common.ui.components.api.NowPlayingHomeCardListModel
 import net.sigmabeta.sage.appcomm.SageAction
 import net.sigmabeta.sage.components.ListModel
-import net.sigmabeta.sage.components.NameCaptionListModel
 import net.sigmabeta.sage.images.SourceInfo
+import net.sigmabeta.sage.library.scan.LibraryScanChangeKind
+import net.sigmabeta.sage.library.screens.ScanCardCount
+import net.sigmabeta.sage.library.screens.ScanCardLine
 import net.sigmabeta.sage.library.screens.ScanCardStatus
+import net.sigmabeta.sage.library.screens.ScanEntryListModel
 import net.sigmabeta.sage.library.screens.ScanStatusCardListModel
-import net.sigmabeta.sage.library.screens.ScanStatusDetail
+import net.sigmabeta.sage.ui.Icon
 import net.sigmabeta.sage.ui.componentlibrary.componentLibraryExtraId
 
 /**
@@ -51,35 +54,37 @@ private fun nowPlaying(
 private fun scanStatusCards(): List<ListModel> = listOf(
     ScanStatusCardListModel(
         status = ScanCardStatus.SCANNING,
-        statusLabel = "Library Scan Scanning",
-        currentFolder = "Sonic the Hedgehog",
-        currentFile = "robotnik_theme.spc",
-        detail = ScanStatusDetail.Rows(persistentListOf(changeRow(0, "Added green_hill.spc"))),
+        title = "Scanning library",
+        line = ScanCardLine.Reading(folder = "Sonic the Hedgehog", file = "robotnik_theme.spc"),
+        entries = persistentListOf(changedGame(0, "Green Hill Zone", newest = true)),
         dataId = componentLibraryExtraId(SCAN_STATUS_BASE),
     ),
     ScanStatusCardListModel(
         status = ScanCardStatus.COMPLETE,
-        statusLabel = "Library Scan Complete",
-        currentFile = null,
-        detail = ScanStatusDetail.Rows(persistentListOf(changeRow(1, "12 tracks added"))),
+        title = "Scan complete",
+        line = ScanCardLine.Counts(persistentListOf(ScanCardCount("12", "Tracks found"))),
+        entries = persistentListOf(changedGame(1, "Green Hill Zone")),
         dismissAction = SageAction.Noop,
         dataId = componentLibraryExtraId(SCAN_STATUS_BASE + 1),
     ),
     ScanStatusCardListModel(
         status = ScanCardStatus.FAILED,
-        statusLabel = "Library Scan Failed",
-        currentFile = null,
-        detail = ScanStatusDetail.Error("The scan failed while reading bad-folder/track.spc."),
+        title = "Scan failed",
+        line = ScanCardLine.Message("Couldn't read bad-folder/track.spc."),
         dismissAction = SageAction.Noop,
         dataId = componentLibraryExtraId(SCAN_STATUS_BASE + 2),
     ),
 )
 
-private fun changeRow(index: Int, text: String): ListModel = NameCaptionListModel(
+private fun changedGame(index: Int, name: String, newest: Boolean = false) = ScanEntryListModel(
     dataId = componentLibraryExtraId(SCAN_ROW_BASE + index),
-    name = text,
-    caption = "",
-    clickAction = SageAction.Noop,
+    name = name,
+    caption = "Added · 12 tracks",
+    kind = LibraryScanChangeKind.ADDED,
+    kindLabel = "Added",
+    sourceInfo = SourceInfo("component-library/scan-entry/$index"),
+    imagePlaceholder = Icon.Album,
+    newest = newest,
 )
 
 private const val NOW_PLAYING_BASE = 0

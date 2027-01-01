@@ -4,7 +4,7 @@ import kotlin.test.Test
 
 /**
  * The scan-status Home card (ScanStatusModule). It's hidden until a scan is driven, then surfaces
- * the coarse status, the file being read, and the changes/summary/failure detail. Once settled
+ * the coarse status, the file being read, and the changed games, the summary or the failure. Once settled
  * (complete/failed) a tap dismisses it.
  *
  * The card reacts to the fake [net.sigmabeta.chipbox.scanner.fake.CountingScanner] the harness
@@ -17,9 +17,9 @@ class ScanStatusModuleTest {
     @Test
     fun hiddenWhenIdle() = runChipboxUiTest {
         // No scan driven — the default idle scanner keeps the card off Home.
-        assertTextNotInRow("Library Scan Scanning")
-        assertTextNotInRow("Library Scan Complete")
-        assertTextNotInRow("Library Scan Failed")
+        assertTextNotInRow("Scanning library")
+        assertTextNotInRow("Scan complete")
+        assertTextNotInRow("Scan failed")
     }
 
     @Test
@@ -27,9 +27,9 @@ class ScanStatusModuleTest {
         beginScan()
         scanReadingFile("robotnik_theme.spc")
 
-        waitForContent("Library Scan Scanning")
+        waitForContent("Scanning library")
         revealScanCard()
-        assertDisplayed("Library Scan Scanning")
+        assertDisplayed("Scanning library")
         assertTextInRow("robotnik_theme.spc")
     }
 
@@ -39,7 +39,7 @@ class ScanStatusModuleTest {
         scanReadingFolder("Sonic the Hedgehog")
         scanReadingFile("robotnik_theme.spc")
 
-        waitForContent("Library Scan Scanning")
+        waitForContent("Scanning library")
         revealScanCard()
         assertTextInRow("Sonic the Hedgehog")
         assertTextInRow("robotnik_theme.spc")
@@ -47,33 +47,48 @@ class ScanStatusModuleTest {
 
     @Test
     fun completeShowsSummary() = runChipboxUiTest {
+        beginScan()
+        scanFoundGame("Chrono Trigger", trackCount = 60, gameId = 9L)
         completeScan(games = 10, tracks = 200)
 
-        waitForContent("Library Scan Complete")
+        waitForContent("Scan complete")
         revealScanCard()
-        assertDisplayed("Library Scan Complete")
+        assertDisplayed("Scan complete")
         // The summary mirrors the Rescan Status screen's progress labels.
         assertTextInRow("Games found")
+        assertTextInRow("Chrono Trigger")
+    }
+
+    @Test
+    fun completeWithoutChangesSaysSo() = runChipboxUiTest {
+        beginScan()
+        completeScan(games = 10, tracks = 200)
+
+        waitForContent("Scan found nothing new")
+        revealScanCard()
+        assertDisplayed("Scan found nothing new")
     }
 
     @Test
     fun failedShowsErrorMessage() = runChipboxUiTest {
         failScan("/sdcard/Music/bad.spc")
 
-        waitForContent("Library Scan Failed")
+        waitForContent("Scan failed")
         revealScanCard()
-        assertDisplayed("Library Scan Failed")
-        assertTextInRow("The scan failed while reading /sdcard/Music/bad.spc.")
+        assertDisplayed("Scan failed")
+        assertTextInRow("Couldn't read /sdcard/Music/bad.spc.")
     }
 
     @Test
     fun tappingSettledCardDismissesIt() = runChipboxUiTest {
-        completeScan(games = 1, tracks = 1)
-        waitForContent("Library Scan Complete")
+        beginScan()
+        scanFoundGame("Chrono Trigger", trackCount = 60, gameId = 9L)
+        completeScan(games = 1, tracks = 60)
+        waitForContent("Scan complete")
         revealScanCard()
 
-        // A tap anywhere on the settled card clears the scan, hiding the card again.
-        click("Library Scan Complete")
-        waitForContentGone("Library Scan Complete")
+        // A tap on the settled card, outside its games, clears the scan, hiding the card again.
+        click("Scan complete")
+        waitForContentGone("Scan complete")
     }
 }
