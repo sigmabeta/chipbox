@@ -97,7 +97,7 @@ turn an `LCE` into list rows with standard loading skeletons + error rows.
   `Staggered` → grid).
 
 `toListItems` builds rows from SAGE/chipbox `ListModel` types:
-`SectionHeaderListModel`, `NameCaptionListModel`, `IconNameListModel`,
+`SectionHeaderListModel`, `NameCaptionListModel`, `IconNameValueListModel`,
 `DropdownSettingListModel`, `LabelValueListModel`, `CtaListModel`,
 `HeroImageListModel`, `HorizontalScrollerListModel`, `LoadingItemListModel`,
 `ErrorStateListModel`, `EmptyStateListModel`, `NoopListModel` (filtered out).

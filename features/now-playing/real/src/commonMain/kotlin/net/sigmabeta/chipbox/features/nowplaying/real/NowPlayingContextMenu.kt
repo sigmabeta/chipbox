@@ -15,11 +15,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
-import net.sigmabeta.sage.ui.composables.IconNameListItem
 import net.sigmabeta.chipbox.player.common.RepeatMode
 import net.sigmabeta.sage.appcomm.ActionSink
 import net.sigmabeta.sage.appcomm.SageAction
+import net.sigmabeta.sage.components.IconNameValueListModel
+import net.sigmabeta.sage.components.RowGlyph
 import net.sigmabeta.sage.ui.Icon
+import net.sigmabeta.sage.ui.composables.IconNameValueListItem
 import androidx.compose.material3.Icon as Material3Icon
 import net.sigmabeta.sage.ui.vector
 
@@ -146,14 +148,12 @@ private fun MetadataRow(kind: NowPlayingTagKind, value: String, tag: String, act
     if (value.isEmpty()) return
     val clickAction: SageAction =
         if (isExpandableTag(value)) NowPlayingAction.ContextMenuTagClicked(kind) else SageAction.Noop
-    IconNameListItem(
+    NowPlayingIconNameRow(
         name = value,
         icon = iconFor(kind),
         clickAction = clickAction,
-        active = false,
         actionSink = actionSink,
-        modifier = Modifier.testTag(tag),
-        padding = NowPlayingRowPadding,
+        tag = tag,
     )
 }
 
@@ -177,7 +177,7 @@ private fun TagContent(tag: NowPlayingTag) {
             imageVector = iconFor(tag.kind).vector(),
             contentDescription = null,
             tint = MaterialTheme.colorScheme.onBackground,
-            // The same insets as IconNameListItem's icon, so it lines up with the back row above.
+            // The same insets as IconNameValueListItem's icon, so it lines up with the back row above.
             modifier = Modifier.padding(start = 4.dp, end = 12.dp),
         )
         Text(
@@ -212,6 +212,33 @@ private const val TAG_INLINE_MAX_CHARS = 20
 /** Max height of the scrollable TAG body before it scrolls instead of growing the panel. */
 private val TagMaxHeight = 400.dp
 
+// The row is drawn outside a list, so its id is never used as a key.
+private const val UNLISTED_ROW_DATA_ID = 0L
+
+/** One Now Playing row: an icon + name row with the module's shared test tag and row padding. */
+@Composable
+internal fun NowPlayingIconNameRow(
+    name: String,
+    icon: Icon,
+    clickAction: SageAction,
+    actionSink: ActionSink,
+    tag: String,
+    active: Boolean = false,
+) {
+    IconNameValueListItem(
+        model = IconNameValueListModel(
+            dataId = UNLISTED_ROW_DATA_ID,
+            name = name,
+            leading = RowGlyph.Registry(icon),
+            clickAction = clickAction,
+            active = active,
+        ),
+        actionSink = actionSink,
+        modifier = Modifier.testTag(tag),
+        padding = NowPlayingRowPadding,
+    )
+}
+
 @Composable
 private fun ContextMenuRow(
     name: String,
@@ -221,13 +248,12 @@ private fun ContextMenuRow(
     tag: String,
     active: Boolean = false,
 ) {
-    IconNameListItem(
+    NowPlayingIconNameRow(
         name = name,
         icon = icon,
         clickAction = clickAction,
-        active = active,
         actionSink = actionSink,
-        modifier = Modifier.testTag(tag),
-        padding = NowPlayingRowPadding,
+        tag = tag,
+        active = active,
     )
 }

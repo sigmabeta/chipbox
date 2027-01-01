@@ -148,6 +148,7 @@ class NowPlayingTest {
 
         clickTag(TRACK_INFO_TAG) // open LINKS
         assertTextInRow(GAME_TITLE) // the LINKS game row is up
+        assertTagClickable(CTX_COMMENT_TAG, clickable = true)
         clickTag(CTX_COMMENT_TAG) // the long comment is expandable
 
         assertTextInRow(longComment) // TAG view shows the full comment
@@ -156,12 +157,12 @@ class NowPlayingTest {
 
     @Test
     fun linksShortMetadataTagIsInertAndStaysInLinks() = runChipboxUiTest {
-        // A short dumper fits the inline row, so its tap does nothing — the LINKS menu stays put
-        // rather than opening an empty TAG view.
+        // A short dumper fits the inline row, so the row is inert (no click action) — the LINKS menu
+        // stays put rather than opening an empty TAG view.
         startNowPlaying(track = tagTrack(dumper = "Datschge"), session = allTracksSession())
 
         clickTag(TRACK_INFO_TAG) // open LINKS
-        clickTag(CTX_DUMPER_TAG) // short → inert
+        assertTagClickable(CTX_DUMPER_TAG, clickable = false)
 
         assertTextInRow(GAME_TITLE) // still in LINKS (its game row is present)
     }

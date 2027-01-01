@@ -802,6 +802,15 @@ class ChipboxUiTest internal constructor(
     /** Whether a node tagged [tag] is composed, for a control that only one layout (wide or phone) has. */
     fun hasTag(tag: String): Boolean = compose.onAllNodes(hasTestTag(tag)).fetchSemanticsNodes().isNotEmpty()
 
+    /** Asserts whether the node tagged [tag] exposes a click action (is tappable). */
+    fun assertTagClickable(tag: String, clickable: Boolean) {
+        val node = compose.onNode(hasTestTag(tag)).fetchSemanticsNode()
+        val hasClickAction = SemanticsActions.OnClick in node.config
+        check(hasClickAction == clickable) {
+            "Row '$tag' expected clickable=$clickable but hasClickAction=$hasClickAction"
+        }
+    }
+
     /**
      * Whether Now Playing is in its wide two-panel layout (setlist pinned), decided by the layout
      * width rather than by probing for a control. Mirrors `WideLayoutBreakpoint` in `:features:now-playing:real`.

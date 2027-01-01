@@ -11,7 +11,7 @@ the Library tab without depending on its implementation.
 | File | What it is |
 | --- | --- |
 | `Library.kt` | `@Serializable data object Library` — the Voyager route key for the Library tab. |
-| `LibraryState.kt` | `data object LibraryState : ListState` — single-column state that renders the six static `IconNameListModel` menu rows (title + icon + click action) and the "Library" title bar. |
+| `LibraryState.kt` | `data object LibraryState : ListState` — single-column state that renders the six static `IconNameValueListModel` menu rows (title + icon + click action) and the "Library" title bar. |
 | `LibraryAction.kt` | `sealed class LibraryAction : ChipboxAction` — the six menu click actions (`FavoritesClicked`, `PlaylistsClicked`, `BrowseByGameClicked`, `BrowseByPlatformClicked`, `BrowseByArtistClicked`, `BrowseAllTracksClicked`). |
 
 ## Why depend on this module
