@@ -53,7 +53,7 @@ chipbox commit that depends on them must also stage the updated submodule pointe
   (Loading/Content/Error/Uninitialized).
 - `list` — `ListState` (abstract), `ListStateActual`, `ColumnType`, `WidthClass`.
 - `ui/components` — `ListModel` sealed hierarchy + `TitleBarModel`,
-  `LoadingItemListModel`, `ErrorStateListModel`, `IconNameListModel`, etc.
+  `LoadingItemListModel`, `ErrorStateListModel`, `IconNameValueListModel`, etc.
 - `ui/composables` — the shared `ListModel` renderer suite (`ListModel.Content`
   dispatch, `SageRenderers`/`ProvideSageRenderers`, `CrossfadeText`/`CrossfadeImage`
   and the row composables). Chipbox plugs its own rows in via `contentFor`.
@@ -141,7 +141,7 @@ JVM classpath.
   (`:cbox:common:strings:real`); composables resolve text through SAGE's
   `LocalSageStringProvider` / `.text()` helpers. The CLI reads the same strings
   from the classpath (`CliStringLoader`).
-- **Icons**: feature rows pass `Icon.*` (sage `icons-api`) into `IconNameListModel`.
+- **Icons**: feature rows pass `Icon.*` (sage `icons-api`) into `IconNameValueListModel` via `RowGlyph.Registry`.
 - **DI scope**: everything is scoped to sage's `AppScope`.
 
 ## DI — Metro (not Hilt)

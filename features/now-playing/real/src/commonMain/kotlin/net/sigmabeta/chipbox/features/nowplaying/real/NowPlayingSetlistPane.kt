@@ -17,13 +17,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
 import kotlinx.coroutines.flow.collect
 import net.sigmabeta.sage.ui.composables.DraggableListItem
-import net.sigmabeta.sage.ui.composables.IconNameListItem
 import net.sigmabeta.sage.ui.composables.NameCaptionValueListItem
 import net.sigmabeta.sage.ui.composables.SwipeToRemoveBox
 import net.sigmabeta.sage.ui.list.ReorderableColumn
@@ -122,14 +120,12 @@ internal fun NowPlayingSetlist(
         leadingContent = {
             if (model.canAddSetlistToPlaylist) {
                 item(key = "setlist-add-to-playlist", contentType = "setlist-add-to-playlist") {
-                    IconNameListItem(
+                    NowPlayingIconNameRow(
                         name = model.setlistAddToPlaylistLabel,
                         icon = Icon.QueueMusic,
                         clickAction = NowPlayingAction.AddSetlistToPlaylistClicked,
-                        active = false,
                         actionSink = actionSink,
-                        modifier = Modifier.testTag(NOW_PLAYING_SETLIST_ADD_PLAYLIST_TAG),
-                        padding = NowPlayingRowPadding,
+                        tag = NOW_PLAYING_SETLIST_ADD_PLAYLIST_TAG,
                     )
                 }
             }

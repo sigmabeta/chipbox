@@ -4,7 +4,8 @@ import net.sigmabeta.chipbox.models.Platform
 import net.sigmabeta.chipbox.strings.api.ChipboxStringId
 import net.sigmabeta.sage.appcomm.LCE
 import net.sigmabeta.sage.components.EmptyStateListModel
-import net.sigmabeta.sage.components.IconNameListModel
+import net.sigmabeta.sage.components.IconNameValueListModel
+import net.sigmabeta.sage.components.RowGlyph
 import net.sigmabeta.sage.components.ListModel
 import net.sigmabeta.sage.components.LoadingType
 import net.sigmabeta.sage.components.TitleBarModel
@@ -40,10 +41,10 @@ data class BrowseByPlatformState(
             platforms
                 .sortedBy { it.ordinal }
                 .map { platform ->
-                    IconNameListModel(
+                    IconNameValueListModel(
                         dataId = platform.ordinal.toLong(),
                         name = stringProvider.getString(platform.stringId),
-                        icon = platform.icon(),
+                        leading = RowGlyph.Registry(platform.icon()),
                         clickAction = BrowseByPlatformAction.PlatformClicked(platform),
                     )
                 }

@@ -1,7 +1,8 @@
 package net.sigmabeta.chipbox.features.library
 
 import net.sigmabeta.chipbox.strings.api.ChipboxStringId
-import net.sigmabeta.sage.components.IconNameListModel
+import net.sigmabeta.sage.components.IconNameValueListModel
+import net.sigmabeta.sage.components.RowGlyph
 import net.sigmabeta.sage.components.ListModel
 import net.sigmabeta.sage.components.TitleBarModel
 import net.sigmabeta.sage.list.ColumnType
@@ -61,10 +62,10 @@ data object LibraryState : ListState() {
         labelId: ChipboxStringId,
         icon: Icon,
         action: LibraryAction,
-    ) = IconNameListModel(
+    ) = IconNameValueListModel(
         dataId = labelId.hashCode().toLong(),
         name = stringProvider.getString(labelId),
-        icon = icon,
+        leading = RowGlyph.Registry(icon),
         clickAction = action,
     )
 }

@@ -24,4 +24,5 @@
     <string name="scan_card_failed">Failed</string>
     <string name="scan_card_error">The scan failed while reading %1$s.</string>
     <string name="scan_card_error_generic">The scan failed.</string>
+    <string name="scan_card_dismiss">Dismiss</string>
 </resources>
