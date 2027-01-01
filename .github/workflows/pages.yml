@@ -5,8 +5,9 @@ name: Deploy GitHub Pages
 # so the download page renders the new assets. Requires repo Settings > Pages > Source = "GitHub
 # Actions" (one-time). See arch-docs/release-process.md.
 #
-# docs/download.md is generated here from the published GitHub Releases, so the download links follow
-# each release and each night without a commit.
+# docs/download.md is generated here from the published GitHub Releases by SAGE's shared generator,
+# with the app's settings in .sage/download-page.conf, so the download links follow each release and
+# each night without a commit. It is a build artifact, never committed.
 
 on:
   push:
@@ -16,6 +17,8 @@ on:
       - 'mkdocs.yml'
       - 'requirements.txt'
       - 'scripts/ci/gen-download-page.sh'
+      - '.sage/download-page.conf'
+      - 'sage'
       - '.github/workflows/pages.yml'
   workflow_dispatch:
 
@@ -39,6 +42,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+        with:
+          submodules: true
 
       - uses: actions/setup-python@v7
         with:
@@ -46,9 +51,10 @@ jobs:
           cache: pip
 
       # Regenerate the download page from the published GitHub Releases before the build, so its links
-      # always name the current stable release and the current nightly. Nothing is committed: the page
-      # exists only in the site artifact. With no Releases (or no nightly) yet,
-      # scripts/ci/gen-download-page.sh prints the page with that section saying so, and exits 0.
+      # always name the current stable release and the current nightly. The entry point runs SAGE's
+      # shared generator with the app's .sage/download-page.conf. Nothing is committed: the page
+      # exists only in the site artifact. With no Releases (or no nightly) yet, the generator prints
+      # the page with that section saying so, and exits 0.
       - name: Generate the download page
         env:
           GH_TOKEN: ${{ github.token }}

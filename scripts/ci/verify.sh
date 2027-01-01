@@ -14,9 +14,9 @@
 # daemon is left on (faster local reruns; CI uses --no-daemon in throwaway containers). Gradle's
 # workers and the desktop native compile are capped (see VERIFY_GRADLE_FLAGS) because one worker
 # runs a test JVM each and the natives otherwise compile with one job per core, which pushes a full
-# run's memory use past what a 32 GB machine comfortably has. The script tests (download-page,
-# desktop-resources-test, permission-specs-test, abrender-serial-test, web-image-smoke-test and
-# verify-test) have no CI job and are local-only.
+# run's memory use past what a 32 GB machine comfortably has. The download-page config check and
+# the script tests (desktop-resources-test, permission-specs-test, abrender-serial-test,
+# web-image-smoke-test and verify-test) have no CI job and are local-only.
 #
 # The `device-*` tasks are the ones CI does NOT mirror: each runs ONE on-device benchmark axis
 # (scripts/benchmark/device-<axis>.sh) and measures it. They are opt-in, each takes the host corpus to push
@@ -131,8 +131,8 @@ VERIFY_TASKS=(
   # ktlintCheck/detekt task above never enables.
   "js-lint|gradle|:apps:js:ktlintCheck :apps:js:detekt :apps:js-worker:ktlintCheck :apps:js-worker:detekt :cbox:web:emulators:ktlintCheck :cbox:web:emulators:detekt -Psage.js=true -Dorg.gradle.isolated-projects=false -Dorg.gradle.configureondemand=false --no-parallel --continue -Pchipbox.skipNative"
   "docker-release|shell|scripts/ci/verify-docker-release.sh"
-  # The download page generator against stub `gh` fixtures: no network, no build, no token.
-  "download-page|shell|scripts/tests/gen-download-page-test.sh"
+  # The download page's config, checked by SAGE's shared generator: no network, no build, no token.
+  "download-page|shell|scripts/ci/gen-download-page.sh --check"
   # The desktop image's resources check against a made-up build folder: no build.
   "desktop-resources-test|shell|scripts/tests/check-desktop-resources-test.sh"
   # The device permission-spec runner against stub adb + gradlew: no phone, no build.

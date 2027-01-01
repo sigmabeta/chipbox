@@ -87,3 +87,7 @@ scripts/local/
 
 # MkDocs build output (landing site)
 /site/
+
+# The download page is generated from the GitHub releases when the site is built
+# (scripts/ci/gen-download-page.sh); it is never committed.
+docs/download.md
