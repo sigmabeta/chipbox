@@ -49,5 +49,12 @@ kotlin {
                 implementation(projects.cbox.common.favorites.fake)
             }
         }
+
+        // Not commonTest: Compose UI tests need Skiko, which the Node test runner cannot load.
+        named("jvmTest") {
+            dependencies {
+                implementation(libs.jetbrains.compose.ui.test)
+            }
+        }
     }
 }

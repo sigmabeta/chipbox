@@ -3,6 +3,7 @@ package net.sigmabeta.chipbox.features.nowplaying.real
 import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.DragInteraction
 import androidx.compose.foundation.interaction.PressInteraction
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyListState
@@ -24,6 +25,7 @@ import kotlinx.coroutines.flow.collect
 import net.sigmabeta.sage.ui.composables.DraggableListItem
 import net.sigmabeta.sage.ui.composables.NameCaptionValueListItem
 import net.sigmabeta.sage.ui.composables.SwipeToRemoveBox
+import net.sigmabeta.sage.ui.composables.staysWhenPressed
 import net.sigmabeta.sage.ui.list.ReorderableColumn
 import net.sigmabeta.sage.ui.list.rememberReorderableListState
 import net.sigmabeta.sage.appcomm.ActionSink
@@ -120,13 +122,15 @@ internal fun NowPlayingSetlist(
         leadingContent = {
             if (model.canAddSetlistToPlaylist) {
                 item(key = "setlist-add-to-playlist", contentType = "setlist-add-to-playlist") {
-                    NowPlayingIconNameRow(
-                        name = model.setlistAddToPlaylistLabel,
-                        icon = Icon.QueueMusic,
-                        clickAction = NowPlayingAction.AddSetlistToPlaylistClicked,
-                        actionSink = actionSink,
-                        tag = NOW_PLAYING_SETLIST_ADD_PLAYLIST_TAG,
-                    )
+                    Box(Modifier.staysWhenPressed()) {
+                        NowPlayingIconNameRow(
+                            name = model.setlistAddToPlaylistLabel,
+                            icon = Icon.QueueMusic,
+                            clickAction = NowPlayingAction.AddSetlistToPlaylistClicked,
+                            actionSink = actionSink,
+                            tag = NOW_PLAYING_SETLIST_ADD_PLAYLIST_TAG,
+                        )
+                    }
                 }
             }
         },
