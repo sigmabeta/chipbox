@@ -27,9 +27,11 @@ import androidx.compose.ui.unit.dp
 import kotlinx.collections.immutable.toImmutableList
 import net.sigmabeta.chipbox.strings.api.ChipboxStringId
 import net.sigmabeta.sage.ui.composables.CrossfadeText
+import net.sigmabeta.sage.ui.composables.staysWhenPressed
 import net.sigmabeta.sage.ui.composables.utils.FocusAreaShape
 import net.sigmabeta.sage.appcomm.ActionSink
 import net.sigmabeta.sage.ui.composables.text
+import net.sigmabeta.sage.ui.composables.watchPresses
 import net.sigmabeta.sage.ui.Icon as SageIcon
 import net.sigmabeta.sage.ui.vector
 
@@ -57,7 +59,8 @@ internal fun ColumnScope.ErrorSection(
         modifier = Modifier
             .animateContentSize()
             .fillMaxWidth()
-            .heightIn(max = ErrorSectionMaxHeight),
+            .heightIn(max = ErrorSectionMaxHeight)
+            .watchPresses(),
     ) {
         // Newest first so the most recent failure is at the top of the log.
         items(
@@ -89,6 +92,7 @@ private fun ErrorRow(
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = modifier
+            .staysWhenPressed()
             .fillMaxWidth()
             .wrapContentHeight()
             .clip(FocusAreaShape)

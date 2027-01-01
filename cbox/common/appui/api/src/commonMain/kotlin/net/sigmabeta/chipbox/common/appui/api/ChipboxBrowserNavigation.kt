@@ -28,7 +28,7 @@ internal const val API_OVERRIDE_PARAMETER = "api"
  *   startup). [ChipboxAppUi] keeps [activeTabKey] current from the shell's route reports.
  * - `?api=` is not a route argument, [RouteUrl.decode] ignores it, and it is kept on every URL the
  *   bridge writes, so a refresh keeps pointing at the same API origin.
- * - Entries are tagged `{chipbox: true, depth: n}`, as earlier versions wrote them.
+ * - Entries are tagged `{chipbox: true, depth: n, behind: ...}`; `behind` is the address behind the entry.
  */
 class ChipboxBrowserNavigation internal constructor(
     history: BrowserHistory,
