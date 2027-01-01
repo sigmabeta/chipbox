@@ -95,7 +95,10 @@ class ChipboxBrowserNavigationTest {
 
         bridge.onRouteChanged(ShellTarget(LIBRARY_TAB_KEY), push = true)
 
-        assertEquals(mapOf<String, Any?>("chipbox" to true, "depth" to 1), history.entries.last().state)
+        assertEquals(
+            mapOf<String, Any?>("chipbox" to true, "depth" to 1, "behind" to "/"),
+            history.entries.last().state,
+        )
     }
 
     @Test
