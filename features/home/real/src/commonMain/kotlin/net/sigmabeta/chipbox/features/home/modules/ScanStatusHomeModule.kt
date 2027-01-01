@@ -6,6 +6,7 @@ import net.sigmabeta.chipbox.features.home.module.ScanRefreshInterval
 import net.sigmabeta.chipbox.features.rescanstatus.chipboxScanPresentation
 import net.sigmabeta.chipbox.scanner.Scanner
 import net.sigmabeta.chipbox.scanner.asLibraryScanner
+import net.sigmabeta.sage.library.screens.ScanStatusAction
 import net.sigmabeta.sage.ui.StringProvider
 import net.sigmabeta.sage.library.screens.ScanStatusHomeModule as SageScanStatusHomeModule
 
@@ -24,4 +25,5 @@ class ScanStatusHomeModule(
     presentation = chipboxScanPresentation,
     refreshMillis = refreshInterval.millis,
     entryAction = HomeAction::GameClicked,
+    openAction = ScanStatusAction.CardOpened,
 )

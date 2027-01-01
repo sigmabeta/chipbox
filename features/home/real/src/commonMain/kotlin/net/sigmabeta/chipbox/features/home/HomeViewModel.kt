@@ -33,6 +33,8 @@ import net.sigmabeta.sage.di.AppScope
 import net.sigmabeta.sage.home.HomeModule
 import net.sigmabeta.sage.home.toSections
 import net.sigmabeta.sage.home.withReport
+import net.sigmabeta.sage.library.screens.LibraryScreenEvent
+import net.sigmabeta.sage.library.screens.ScanStatusAction
 import net.sigmabeta.sage.logging.Hatchet
 import net.sigmabeta.sage.ui.StringProvider
 
@@ -121,6 +123,8 @@ class HomeViewModel(
                 scanner.startScan()
                 emit(NavigateTo(RescanStatus))
             }
+
+            ScanStatusAction.CardOpened -> emit(LibraryScreenEvent.OpenScanStatus)
 
             HomeAction.NowPlayingCardClicked -> emit(NavigateTo(NowPlaying))
 

@@ -11,6 +11,8 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
@@ -58,6 +60,7 @@ import net.sigmabeta.sage.components.CtaListModel
 import net.sigmabeta.sage.components.EmptyStateListModel
 import net.sigmabeta.sage.components.SectionListModel
 import net.sigmabeta.sage.library.LibraryLocationInfo
+import net.sigmabeta.sage.library.screens.LibraryScreenEvent
 import net.sigmabeta.sage.library.screens.ScanStatusAction
 import net.sigmabeta.sage.logging.BluntHatchet
 import net.sigmabeta.sage.testing.FakeStringProvider
@@ -278,6 +281,17 @@ class HomeViewModelTest {
         val vm = newVm(modules = setOf(card), scanner = scanner)
         vm.sendAction(ScanStatusAction.CardDismissed)
         assertEquals(ScannerState.Idle, scanner.state().first())
+    }
+
+    @Test
+    fun `CardOpened from the scan card opens the scan status screen`() = runTest {
+        val events = mutableListOf<SageEvent>()
+        val vm = newVm()
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.events.toList(events) }
+
+        vm.sendAction(ScanStatusAction.CardOpened)
+
+        assertEquals(listOf<SageEvent>(LibraryScreenEvent.OpenScanStatus), events)
     }
 
     @Test

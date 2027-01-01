@@ -25,7 +25,7 @@ This is a large module; files are grouped by role.
   (`@ContributesIntoMap(AppScope)` + `@ViewModelKey`, injects `Set<HomeModule>` +
   `Repository`/`Director`/`LibrarySource`/`Scanner`; collects every module's flow,
   drives the first-run empty state off `repository.getAllTracks(limit = 1)`, and
-  routes clicks/random picks/playback toggles in `handleAction`), `HomeState.kt` (in `:api`)
+  routes clicks/random picks/playback toggles/scan-card opens in `handleAction`), `HomeState.kt` (in `:api`)
   (`HomeState : ListState` holding SAGE's `HomeSectionState` slots; renders each
   slot through the shared `toListItems()`, which supplies the header, single-item
   and scroller rules, and renders the empty-state CTAs). Host policy:
@@ -51,7 +51,8 @@ This is a large module; files are grouped by role.
   `ScanStatusHomeModule` (50, SAGE's live scan card over `Scanner.asLibraryScanner()`,
   throttled to the injected `module/ScanRefreshInterval` — app graphs pass the
   production cadence, the UI-test graph passes `0` to disable the `sample` throttle
-  and keep the card in lockstep with the driven scan verbs),
+  and keep the card in lockstep with the driven scan verbs; tapping the card of a
+  running scan opens the scan status screen),
   `GameOfTheDayHomeModule` (100), `RecentlyAddedGamesHomeModule` (150, a random
   sample of games added in the last week via `Repository.getRecentlyAddedGames`),
   `RecentlyPlayedGamesHomeModule` (200),
