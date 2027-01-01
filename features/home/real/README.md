@@ -43,7 +43,8 @@ This is a large module; files are grouped by role.
   action it handles) and the `HomeModuleSection` row type (title + pre-built `ListModel`s).
 - **Card modules** — `modules/*HomeModule.kt`, one `HomeModule` per Home row,
   ordered by `priority`: `NotifHomeModule` (-100, the in-app notification /
-  error-message row backed by `NotifManager`; hidden when empty),
+  error-message row backed by `NotifManager`; hidden when empty, and each
+  notification card names its dismiss button for screen readers),
   `NowPlayingHomeModule` (0, headerless hero card; takes every playback tick only
   while the card is on screen, from its appear/disappear actions, and otherwise
   rebuilds only on a track or play-state change),

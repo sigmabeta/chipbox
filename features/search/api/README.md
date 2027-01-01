@@ -13,7 +13,7 @@ live here; the ViewModel and Compose UI stay in `:real`.
 | File | What it is |
 | --- | --- |
 | `Search.kt` | `@Serializable data object Search` — the Voyager route key for the search screen. It's a `data object` because the screen takes no arguments. |
-| `SearchState.kt` | `SearchState : ListState`. Holds the live `query`, the debounced `submittedQuery`, and per-category `LCE` results (`gameResults`/`songResults`/`artistResults`) plus `history`. `toListItems` shows recent searches (with an empty-state prompt when sparse) when no query is submitted, otherwise game/song/artist sections built via `withStandardErrorAndLoading`; `title()` returns an empty `TitleBarModel` since the top bar is hidden. |
+| `SearchState.kt` | `SearchState : ListState`. Holds the live `query`, the debounced `submittedQuery`, and per-category `LCE` results (`gameResults`/`songResults`/`artistResults`) plus `history`. `toListItems` shows recent searches (with an empty-state prompt when sparse, and a spoken name on each row's remove button) when no query is submitted, otherwise game/song/artist sections built via `withStandardErrorAndLoading`; `title()` returns an empty `TitleBarModel` since the top bar is hidden. |
 | `SearchAction.kt` | `sealed class SearchAction : ChipboxAction()` — `QueryChanged`, `HistoryClicked`, `HistoryRemoved`, `GameClicked`, `SongClicked`, `ArtistClicked`, `BackClicked`. |
 
 ## Why depend on this module

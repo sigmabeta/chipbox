@@ -18,4 +18,6 @@
     <string name="accy_cdesc_hide_setlist">Hide setlist</string>
     <string name="accy_cdesc_more_options">More options</string>
     <string name="accy_cdesc_dismiss_error">Dismiss error</string>
+    <string name="accy_cdesc_dismiss_notification">Dismiss</string>
+    <string name="accy_cdesc_remove_recent_search">Remove from recent searches</string>
 </resources>
