@@ -46,13 +46,15 @@ the played and cache fractions animate with `Animatable`s — a 1000 ms linear t
 for ordinary progress and growing cache, 300 ms for jumps/seeks/track changes and a
 shrinking cache — following a drag directly and holding the release point until the
 model catches up; the cache fill is read in the layout phase and elapsed stays
-unanimated; the play/pause control carries `NOW_PLAYING_PLAY_PAUSE_BUTTON_TAG` and a
-"Play"/"Pause" content description naming its action),
+unanimated; the play/pause control carries `NOW_PLAYING_PLAY_PAUSE_BUTTON_TAG`; the
+icon-only transport controls announce their actions — Back, Previous track, Next track,
+Show/Hide setlist, More options, and Add to/Remove from Favorites — all from the app
+string table; the hidden disabled overflow button is cleared from accessibility),
 `SeekDrag.kt` (a drag of the seek bar, which keeps the length it began with when the track's changes),
 `NowPlayingContextMenu.kt` (the in-place LINKS/ARTISTS/CONTROLS/TAG menus),
 `NowPlayingSetlistPane.kt` (the reorderable, swipe-to-remove inline queue),
-`ErrorSection.kt` (the rolling error log), `NowPlayingDimens.kt` (shared
-panel sizing + test tags).
+`ErrorSection.kt` (the rolling error log; each error's dismiss control announces
+"Dismiss error"), `NowPlayingDimens.kt` (shared panel sizing + test tags).
 
 ## Why depend on this module
 

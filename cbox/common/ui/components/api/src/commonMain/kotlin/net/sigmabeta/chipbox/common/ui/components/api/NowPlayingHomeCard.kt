@@ -39,6 +39,9 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -56,6 +59,9 @@ private const val SCRIM_ALPHA = 0.45f
 private const val TEXT_SHADOW_ALPHA = 1f
 private val TEXT_SHADOW_OFFSET_Y = 2.dp
 private val TEXT_SHADOW_BLUR = 4.dp
+
+/** Test tag for the card's play/pause control, so UI tests can target it by tag. */
+const val NOW_PLAYING_HOME_CARD_PLAY_PAUSE_TAG: String = "NowPlayingHomeCardPlayPause"
 
 // Card-local narrow-width breakpoint: below this the card has roughly screen-width to render.
 // (The shell's navigation layout is separate: SAGE's width class shows a bottom bar below 600dp
@@ -276,9 +282,13 @@ private fun CardForeground(
                     .padding(horizontal = PROGRESS_BAR_HORIZONTAL_PADDING),
             )
         }
+        val playPauseDescription = playPauseContentDescription(model.isPlaying)
         IconButton(
             onClick = { actionSink.sendAction(model.playPauseAction) },
-            modifier = Modifier.size(PLAY_BUTTON_SIZE),
+            modifier = Modifier
+                .size(PLAY_BUTTON_SIZE)
+                .testTag(NOW_PLAYING_HOME_CARD_PLAY_PAUSE_TAG)
+                .semantics { contentDescription = playPauseDescription },
         ) {
             val buttonModifier = Modifier
                 .size(PLAY_BUTTON_SIZE)

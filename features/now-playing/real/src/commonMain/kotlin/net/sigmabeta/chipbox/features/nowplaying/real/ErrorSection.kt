@@ -20,12 +20,16 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import kotlinx.collections.immutable.toImmutableList
+import net.sigmabeta.chipbox.strings.api.ChipboxStringId
 import net.sigmabeta.sage.ui.composables.CrossfadeText
 import net.sigmabeta.sage.ui.composables.utils.FocusAreaShape
 import net.sigmabeta.sage.appcomm.ActionSink
+import net.sigmabeta.sage.ui.composables.text
 import net.sigmabeta.sage.ui.Icon as SageIcon
 import net.sigmabeta.sage.ui.vector
 
@@ -101,8 +105,10 @@ private fun ErrorRow(
                 .weight(1f)
                 .padding(vertical = ErrorRowTextVerticalPadding),
         )
+        val dismissDescription = ChipboxStringId.ACCY_CDESC_DISMISS_ERROR.text()
         IconButton(
             onClick = { actionSink.sendAction(NowPlayingAction.DismissErrorClicked(error.id)) },
+            modifier = Modifier.semantics { contentDescription = dismissDescription },
         ) {
             Icon(
                 imageVector = SageIcon.Clear.vector(),

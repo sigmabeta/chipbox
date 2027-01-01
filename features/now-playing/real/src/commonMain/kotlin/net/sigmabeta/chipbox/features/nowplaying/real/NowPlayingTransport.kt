@@ -40,6 +40,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
@@ -47,11 +48,13 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import net.sigmabeta.chipbox.common.ui.components.api.playPauseContentDescription
+import net.sigmabeta.chipbox.strings.api.ChipboxStringId
 import net.sigmabeta.sage.appcomm.ActionSink
 import net.sigmabeta.sage.time.ClockHours
 import net.sigmabeta.sage.time.formatClock
 import net.sigmabeta.sage.ui.Icon
 import net.sigmabeta.sage.ui.composables.CrossfadeText
+import net.sigmabeta.sage.ui.composables.text
 import net.sigmabeta.sage.ui.vector
 import kotlin.math.roundToInt
 import kotlin.time.Duration.Companion.milliseconds
@@ -80,8 +83,10 @@ internal fun ColumnScope.TopBar(model: NowPlayingModel, actionSink: ActionSink) 
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        val backDescription = ChipboxStringId.ACCY_CDESC_TOPBAR_BACK.text()
         IconButton(
             onClick = { actionSink.sendAction(NowPlayingAction.BackClicked) },
+            modifier = Modifier.semantics { contentDescription = backDescription },
         ) {
             Icon(
                 imageVector = Icon.Caret.vector(),
@@ -120,7 +125,7 @@ internal fun ColumnScope.TopBar(model: NowPlayingModel, actionSink: ActionSink) 
         // slot and the title column stays centered. Restore visibility when the overflow returns.
         IconButton(
             onClick = { actionSink.sendAction(NowPlayingAction.PlayerSettingsClicked) },
-            modifier = Modifier.alpha(0f),
+            modifier = Modifier.alpha(0f).clearAndSetSemantics {},
             enabled = false,
         ) {
             Icon(
@@ -431,17 +436,24 @@ internal fun ColumnScope.TransportRow(
                 action = NowPlayingAction.AddToFavoritesClicked,
                 actionSink = actionSink,
                 size = TransportToggleSize,
+                contentDescription = model.favoriteLabel,
                 // Accent the button while the track is favorited, muted otherwise — same on/off
                 // colouring the CONTROLS rows use for their active state.
                 tint = if (model.isTrackFavorite) accentTint else mutedTint,
                 modifier = Modifier.testTag(NOW_PLAYING_FAVORITES_BUTTON_TAG),
             )
         } else {
+            val setlistDescription = if (model.setlistVisible) {
+                ChipboxStringId.ACCY_CDESC_HIDE_SETLIST.text()
+            } else {
+                ChipboxStringId.ACCY_CDESC_SHOW_SETLIST.text()
+            }
             TransportIconButton(
                 icon = Icon.QueueMusic,
                 action = NowPlayingAction.SetlistClicked,
                 actionSink = actionSink,
                 size = TransportToggleSize,
+                contentDescription = setlistDescription,
                 tint = mutedTint,
                 modifier = Modifier.testTag(NOW_PLAYING_SETLIST_BUTTON_TAG),
             )
@@ -454,6 +466,7 @@ internal fun ColumnScope.TransportRow(
             action = NowPlayingAction.SkipBackClicked,
             actionSink = actionSink,
             size = TransportSkipSize,
+            contentDescription = ChipboxStringId.ACCY_CDESC_PREVIOUS_TRACK.text(),
         )
 
         Spacer(modifier = Modifier.size(16.dp))
@@ -502,6 +515,7 @@ internal fun ColumnScope.TransportRow(
             action = NowPlayingAction.SkipForwardClicked,
             actionSink = actionSink,
             size = TransportSkipSize,
+            contentDescription = ChipboxStringId.ACCY_CDESC_NEXT_TRACK.text(),
             enabled = model.canSkipForward,
         )
 
@@ -514,6 +528,7 @@ internal fun ColumnScope.TransportRow(
             action = NowPlayingAction.MenuClicked,
             actionSink = actionSink,
             size = TransportToggleSize,
+            contentDescription = ChipboxStringId.ACCY_CDESC_MORE_OPTIONS.text(),
             tint = mutedTint,
             modifier = Modifier.testTag(NOW_PLAYING_MENU_BUTTON_TAG),
         )
@@ -527,6 +542,7 @@ private fun TransportIconButton(
     action: NowPlayingAction,
     actionSink: ActionSink,
     size: Dp,
+    contentDescription: String,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     tint: Color = LocalContentColor.current,
@@ -534,7 +550,9 @@ private fun TransportIconButton(
     IconButton(
         onClick = { actionSink.sendAction(action) },
         enabled = enabled,
-        modifier = modifier.size(size),
+        modifier = modifier
+            .size(size)
+            .semantics { this.contentDescription = contentDescription },
     ) {
         Icon(
             imageVector = icon.vector(),
