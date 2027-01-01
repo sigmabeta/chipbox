@@ -29,8 +29,8 @@ class ChipboxStringsTest {
             provider.getString(ChipboxStringId.ACCY_CDESC_DISMISS_NOTIFICATION),
         )
         assertEquals(
-            "Remove from recent searches",
-            provider.getString(ChipboxStringId.ACCY_CDESC_REMOVE_RECENT_SEARCH),
+            "Remove “chrono” from recent searches",
+            provider.getStringOneArg(ChipboxStringId.ACCY_CDESC_REMOVE_RECENT_SEARCH, "chrono"),
         )
     }
 }

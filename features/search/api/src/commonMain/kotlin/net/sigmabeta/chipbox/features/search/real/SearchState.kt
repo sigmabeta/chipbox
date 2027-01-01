@@ -79,7 +79,10 @@ data class SearchState(
                 name = entry.query,
                 clickAction = SearchAction.HistoryClicked(entry.query),
                 removeAction = SearchAction.HistoryRemoved(entry.id),
-                removeDescription = stringProvider.getString(ChipboxStringId.ACCY_CDESC_REMOVE_RECENT_SEARCH),
+                removeDescription = stringProvider.getStringOneArg(
+                    ChipboxStringId.ACCY_CDESC_REMOVE_RECENT_SEARCH,
+                    entry.query,
+                ),
             )
         }
     }
