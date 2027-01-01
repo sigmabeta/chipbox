@@ -12,4 +12,10 @@
 
     <string name="accy_cdesc_play">Play</string>
     <string name="accy_cdesc_pause">Pause</string>
+    <string name="accy_cdesc_previous_track">Previous track</string>
+    <string name="accy_cdesc_next_track">Next track</string>
+    <string name="accy_cdesc_show_setlist">Show setlist</string>
+    <string name="accy_cdesc_hide_setlist">Hide setlist</string>
+    <string name="accy_cdesc_more_options">More options</string>
+    <string name="accy_cdesc_dismiss_error">Dismiss error</string>
 </resources>

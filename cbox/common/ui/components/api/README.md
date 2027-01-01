@@ -23,8 +23,10 @@ Chipbox-specific row and the glue that plugs it into SAGE's `ListModel.Content` 
   `LocalSageStringProvider` + `LocalSageRenderers`. Every composition root (Android, desktop, web,
   the Paparazzi `ScreenPreview`s, the UI-test harnesses) collects the effective
   `ListItemOverlayProvider.showListItemOverlayFlow` and passes it here. The same file holds
-  `playPauseContentDescription(isPlaying)`, the one play/pause description both transport surfaces
-  use (it names the action, not the icon), built on SAGE's `.text()` helper.
+  `playPauseContentDescription(isPlaying)`, the one play/pause description the mini-player, Now
+  Playing transport and Home card all use (it names the action, not the icon), built on SAGE's
+  `.text()` helper. `NowPlayingHomeCard`'s play/pause button carries
+  `NOW_PLAYING_HOME_CARD_PLAY_PAUSE_TAG` and that description.
 - **`chipboxPreviewImage`** — an `expect val` of type `(@Composable (SourceInfo, Modifier) -> Unit)?`
   with an Android `actual` that reuses `BitmapGenerator` (keeps the recorded Paparazzi goldens
   byte-identical) and JVM/JS `actual`s that are `null` (SAGE's default gradient).
