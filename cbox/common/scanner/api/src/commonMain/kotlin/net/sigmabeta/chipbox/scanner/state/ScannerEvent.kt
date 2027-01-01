@@ -40,3 +40,9 @@ sealed class ScannerEvent {
         val name: String
     ) : ScannerEvent()
 }
+
+/** Whether the event is about a game that the scan added, updated or removed, rather than how far it has got. */
+internal fun ScannerEvent.isChange(): Boolean = when (this) {
+    is ScannerEvent.GameFoundEvent, is ScannerEvent.GameUpdated, is ScannerEvent.GameRemoved -> true
+    ScannerEvent.Unknown, is ScannerEvent.FolderScanned, is ScannerEvent.FileScanned -> false
+}

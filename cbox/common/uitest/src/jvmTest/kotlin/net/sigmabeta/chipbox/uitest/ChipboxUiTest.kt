@@ -557,7 +557,7 @@ class ChipboxUiTest internal constructor(
     }
 
     /** Drive the fake scanner into the "scanning" state — the scan-status Home card reacts to it. */
-    fun beginScan() = driveScan { pushState(ScannerState.Scanning()) }
+    fun beginScan() = driveScan { pushState(ScannerState.Scanning(timeInSeconds = 1)) }
 
     /** Emit a per-folder scan heartbeat — surfaces as the card's "current folder" line. */
     fun scanReadingFolder(name: String) = driveScan { pushEvent(ScannerEvent.FolderScanned(name)) }
@@ -565,12 +565,12 @@ class ChipboxUiTest internal constructor(
     /** Emit a per-file scan heartbeat — surfaces as the card's "currently reading" line. */
     fun scanReadingFile(name: String) = driveScan { pushEvent(ScannerEvent.FileScanned(name)) }
 
-    /** Emit a "game added" scan change — surfaces as a row in the card's change list. */
+    /** Emit a "game added" scan change — surfaces as an entry on the card's shelf. */
     fun scanFoundGame(title: String, trackCount: Int, gameId: Long) =
         driveScan { pushEvent(ScannerEvent.GameFoundEvent(gameId, title, trackCount, null)) }
 
     /** Drive the scanner to a successful completion with the given totals. */
-    fun completeScan(games: Int, tracks: Int) = driveScan { pushState(ScannerState.Complete(0, games, tracks, 0)) }
+    fun completeScan(games: Int, tracks: Int) = driveScan { pushState(ScannerState.Complete(1, games, tracks, 0)) }
 
     /** Drive the scanner to a failure at [path]. */
     fun failScan(path: String) = driveScan { pushState(ScannerState.Failed(path)) }

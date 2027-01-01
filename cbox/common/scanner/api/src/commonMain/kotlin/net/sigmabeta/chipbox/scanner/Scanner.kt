@@ -1,5 +1,7 @@
 package net.sigmabeta.chipbox.scanner
 
+import kotlinx.collections.immutable.PersistentList
+import kotlinx.collections.immutable.persistentListOf
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -7,15 +9,19 @@ import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onStart
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import net.sigmabeta.chipbox.scanner.state.ScannerEvent
 import net.sigmabeta.chipbox.scanner.state.ScannerState
+import net.sigmabeta.chipbox.scanner.state.isChange
 import net.sigmabeta.sage.logging.BluntHatchet
 import net.sigmabeta.sage.logging.Hatchet
 import kotlin.concurrent.Volatile
@@ -102,12 +108,20 @@ abstract class Scanner(
      */
     fun eventsByScan(): Flow<InScan<ScannerEvent>> = eventChannel.asSharedFlow()
 
+    /**
+     * Every game the latest scan has added, updated or removed so far, oldest first. Unlike [eventsByScan] it loses
+     * nothing: a collector that starts late, or can't keep up, still gets them all.
+     */
+    fun changesByScan(): StateFlow<InScan<PersistentList<ScannerEvent>>> = changes.asStateFlow()
+
     // Written only under [oneScan], or by a test fake; read by whatever emits.
     @Volatile
     private var scanId = 0L
 
     private var currentState: ScannerState = ScannerState.Unknown
     private var lastEvent: ScannerEvent = ScannerEvent.Unknown
+
+    private val changes = MutableStateFlow(InScan(scanId, persistentListOf<ScannerEvent>()))
 
     private val scannerScope = CoroutineScope(dispatcher)
 
@@ -139,6 +153,7 @@ abstract class Scanner(
     /** Moves on to the next scan's id. [startScan] does this itself; only a fake that plays a scan's part calls it. */
     protected fun beginScan() {
         scanId++
+        changes.value = InScan(scanId, persistentListOf())
     }
 
     protected suspend fun emitState(state: ScannerState) {
@@ -148,6 +163,7 @@ abstract class Scanner(
 
     protected suspend fun emitEvent(event: ScannerEvent) {
         lastEvent = event
+        if (event.isChange()) changes.update { it.copy(value = it.value.adding(event)) }
         eventChannel.emit(InScan(scanId, event))
     }
 

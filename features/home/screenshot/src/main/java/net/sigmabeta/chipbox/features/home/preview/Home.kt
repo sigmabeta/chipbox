@@ -20,14 +20,15 @@ import net.sigmabeta.sage.appcomm.LCE
 import net.sigmabeta.sage.home.HomeSectionState
 import net.sigmabeta.sage.appcomm.SageAction
 import net.sigmabeta.sage.components.GridImageListModel
-import net.sigmabeta.sage.components.ImageNameCaptionListModel
-import net.sigmabeta.sage.components.LabelValueListModel
 import net.sigmabeta.sage.components.ListModel
 import net.sigmabeta.sage.images.SourceInfo
+import net.sigmabeta.sage.library.scan.LibraryScanChangeKind
+import net.sigmabeta.sage.library.screens.ScanCardCount
+import net.sigmabeta.sage.library.screens.ScanCardLine
 import net.sigmabeta.sage.library.screens.ScanCardStatus
+import net.sigmabeta.sage.library.screens.ScanEntryListModel
 import net.sigmabeta.sage.library.screens.ScanStatusAction
 import net.sigmabeta.sage.library.screens.ScanStatusCardListModel
-import net.sigmabeta.sage.library.screens.ScanStatusDetail
 import net.sigmabeta.sage.list.WidthClass
 import net.sigmabeta.sage.ui.Icon
 
@@ -152,40 +153,38 @@ internal fun HomeScanStatusFailed(
 }
 
 private fun scanStatusState(status: ScanCardStatus): HomeState {
-    val detail: ScanStatusDetail = when (status) {
-        ScanCardStatus.SCANNING -> ScanStatusDetail.Rows(
-            persistentListOf(
-                scanChangeRow(1L, "Chrono Trigger", "Added · 60 tracks"),
-                scanChangeRow(2L, "Mega Man 2", "Updated · 11 tracks"),
-                scanChangeRow(3L, "Final Fantasy VI", "Added · 62 tracks"),
-                scanChangeRow(4L, "Castlevania", "Added · 18 tracks"),
-            ),
-        )
-
-        ScanCardStatus.COMPLETE -> ScanStatusDetail.Rows(
-            persistentListOf(
-                scanSummaryRow("Elapsed (seconds)", "42"),
-                scanSummaryRow("Games found", "37"),
-                scanSummaryRow("Tracks found", "1024"),
-                scanSummaryRow("Tracks failed", "3"),
-            ),
-        )
-
-        ScanCardStatus.FAILED -> ScanStatusDetail.Error(
-            "The scan failed while reading bad-folder/track.spc.",
-        )
-    }
+    val running = status == ScanCardStatus.SCANNING
     val card = ScanStatusCardListModel(
         status = status,
-        statusLabel = when (status) {
-            ScanCardStatus.SCANNING -> "Library Scan Scanning"
-            ScanCardStatus.COMPLETE -> "Library Scan Complete"
-            ScanCardStatus.FAILED -> "Library Scan Failed"
+        title = when (status) {
+            ScanCardStatus.SCANNING -> "Scanning library"
+            ScanCardStatus.COMPLETE -> "Scan complete"
+            ScanCardStatus.FAILED -> "Scan failed"
         },
-        currentFolder = "Sonic the Hedgehog".takeIf { status == ScanCardStatus.SCANNING },
-        currentFile = "robotnik_theme.spc".takeIf { status == ScanCardStatus.SCANNING },
-        detail = detail,
-        dismissAction = ScanStatusAction.CardDismissed.takeIf { status != ScanCardStatus.SCANNING },
+        line = when (status) {
+            ScanCardStatus.SCANNING -> ScanCardLine.Reading("Sonic the Hedgehog", "robotnik_theme.spc")
+
+            ScanCardStatus.COMPLETE -> ScanCardLine.Counts(
+                persistentListOf(
+                    ScanCardCount("37", "Games found"),
+                    ScanCardCount("1024", "Tracks found"),
+                    ScanCardCount("3", "Tracks failed"),
+                ),
+            )
+
+            ScanCardStatus.FAILED -> ScanCardLine.Message("Couldn't read bad-folder/track.spc.")
+        },
+        entries = if (status == ScanCardStatus.FAILED) {
+            persistentListOf()
+        } else {
+            persistentListOf(
+                changedGame(4L, "Chrono Trigger", LibraryScanChangeKind.ADDED, trackCount = 60, newest = running),
+                changedGame(3L, "Mega Man 2", LibraryScanChangeKind.UPDATED, trackCount = 11),
+                changedGame(2L, "Final Fantasy VI", LibraryScanChangeKind.ADDED, trackCount = 62),
+                changedGame(1L, "Castlevania", LibraryScanChangeKind.ADDED, trackCount = 18),
+            )
+        },
+        dismissAction = ScanStatusAction.CardDismissed.takeUnless { running },
     )
     return HomeState(
         sections = persistentListOf(
@@ -200,20 +199,26 @@ private fun scanStatusState(status: ScanCardStatus): HomeState {
     )
 }
 
-private fun scanChangeRow(dataId: Long, name: String, caption: String) = ImageNameCaptionListModel(
-    dataId = dataId,
-    name = name,
-    caption = caption,
-    sourceInfo = SourceInfo(info = null),
-    imagePlaceholder = Icon.Album,
-    clickAction = HomeAction.GameClicked(dataId),
-)
-
-private fun scanSummaryRow(label: String, value: String) = LabelValueListModel(
-    label = label,
-    value = value,
-    clickAction = SageAction.Noop,
-)
+private fun changedGame(
+    dataId: Long,
+    name: String,
+    kind: LibraryScanChangeKind,
+    trackCount: Int,
+    newest: Boolean = false,
+): ScanEntryListModel {
+    val kindLabel = if (kind == LibraryScanChangeKind.ADDED) "Added" else "Updated"
+    return ScanEntryListModel(
+        dataId = dataId,
+        name = name,
+        caption = "$kindLabel · $trackCount tracks",
+        kind = kind,
+        kindLabel = kindLabel,
+        sourceInfo = SourceInfo(info = null),
+        imagePlaceholder = Icon.Album,
+        newest = newest,
+        clickAction = HomeAction.GameClicked(dataId),
+    )
+}
 
 private fun homeState(): HomeState {
     val generator = FakeModelGenerator()

@@ -99,6 +99,28 @@ class ScannerAsLibraryScannerTest {
         )
     }
 
+    /** Without them, a Home screen opened late would say that the scan found nothing new. */
+    @Test
+    fun `a late collector hears every change of the latest scan once`() = adapterTest { scanner, library, _, _ ->
+        scanner.pushState(ScannerState.Scanning())
+        scanner.pushEvent(ScannerEvent.GameRemoved("Actraiser"))
+        scanner.pushState(ScannerState.Complete(timeInSeconds = 1, gamesFound = 0, tracksFound = 0, tracksFailed = 0))
+        scanner.pushState(ScannerState.Scanning())
+        scanner.pushEvent(ScannerEvent.GameRemoved("F-Zero"))
+        scanner.pushEvent(ScannerEvent.GameRemoved("Pilotwings"))
+
+        val late = mutableListOf<LibraryScanEvent>()
+        backgroundScope.launch { library.events.toList(late) }
+        scanner.pushEvent(ScannerEvent.GameRemoved("SimCity"))
+
+        assertEquals<List<LibraryScanEvent>>(
+            listOf("F-Zero", "Pilotwings", "SimCity").map {
+                LibraryScanEvent.Changed(2L, LibraryScanChange(LibraryScanChangeKind.REMOVED, it))
+            },
+            late,
+        )
+    }
+
     @Test
     fun `starting and clearing reach the scanner`() = adapterTest { scanner, library, statuses, _ ->
         library.startScan()

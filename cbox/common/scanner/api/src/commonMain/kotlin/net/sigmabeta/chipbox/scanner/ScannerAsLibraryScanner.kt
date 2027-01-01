@@ -1,11 +1,14 @@
 package net.sigmabeta.chipbox.scanner
 
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.filterNot
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.mapNotNull
+import kotlinx.coroutines.flow.merge
 import net.sigmabeta.chipbox.scanner.state.ScanFailureKind
 import net.sigmabeta.chipbox.scanner.state.ScannerEvent
 import net.sigmabeta.chipbox.scanner.state.ScannerState
+import net.sigmabeta.chipbox.scanner.state.isChange
 import net.sigmabeta.chipbox.strings.api.ChipboxStringId
 import net.sigmabeta.sage.library.scan.LibraryScanChange
 import net.sigmabeta.sage.library.scan.LibraryScanChangeKind
@@ -29,12 +32,25 @@ private class ScannerAsLibraryScanner(private val scanner: Scanner) : LibrarySca
         }
     }
 
-    override val events: Flow<LibraryScanEvent> =
-        scanner.eventsByScan().mapNotNull { (scanId, event) -> event.toLibraryScanEvent(scanId) }
+    // A screen opened late must hear of every change so far, which only changesByScan() remembers.
+    override val events: Flow<LibraryScanEvent> = merge(
+        scanner.eachChange(),
+        scanner.eventsByScan().filterNot { it.value.isChange() },
+    ).mapNotNull { (scanId, event) -> event.toLibraryScanEvent(scanId) }
 
     override fun startScan() = scanner.startScan()
 
     override fun clearScan() = scanner.clearScan()
+}
+
+/** The latest scan's changes one by one: first those so far, then each new one. */
+private fun Scanner.eachChange(): Flow<InScan<ScannerEvent>> = flow {
+    var told = InScan(scanId = 0L, value = 0)
+    changesByScan().collect { (scanId, changes) ->
+        val alreadyTold = if (told.scanId == scanId) told.value else 0
+        for (index in alreadyTold until changes.size) emit(InScan(scanId, changes[index]))
+        told = InScan(scanId, changes.size)
+    }
 }
 
 private fun ScannerState.toStatus(reached: InScan<ScannerState.Scanning>): LibraryScanStatus = when (this) {
