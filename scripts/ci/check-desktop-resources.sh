@@ -4,7 +4,8 @@
 #
 # `createReleaseDistributable` succeeds without them, and the app then opens and plays nothing. The expected cores are the
 # ones the build itself wrote (`chipboxHostNativeLibs`), so there is no list to keep. Every one must be in the image, the
-# same file. Needs both: run it after the image is built.
+# same file. The splash is the app's own, or in a dev build the copy that SAGE's plugin stamped with debug stripes.
+# Needs both: run it after the image is built.
 #
 # Usage: scripts/ci/check-desktop-resources.sh
 #
@@ -25,12 +26,19 @@ if [ "${#images[@]}" -ne 1 ]; then
   exit 1
 fi
 
+# in_image <file>: the image holds this very file.
+in_image() { cmp -s "$1" "${images[0]}/${1##*/}"; }
+
 bad=0
-for file in "${cores[@]}" apps/jvm/src/main/splash/splash.png; do
-  if ! cmp -s "$file" "${images[0]}/${file##*/}"; then
-    echo "check-desktop-resources: FAIL — ${file##*/} is missing from the image, or is not the file the build wrote" >&2
-    bad=1
-  fi
+missing() {
+  echo "check-desktop-resources: FAIL — $1 is missing from the image, or is not the file the build wrote" >&2
+  bad=1
+}
+for file in "${cores[@]}"; do
+  in_image "$file" || missing "${file##*/}"
 done
+in_image apps/jvm/src/main/splash/splash.png ||
+  in_image apps/jvm/build/generated/sage/debugStripes/splash/splash.png ||
+  missing splash.png
 [ "$bad" -eq 0 ] || exit 1
 echo "check-desktop-resources: OK — ${#cores[@]} native cores and splash.png are in the image"

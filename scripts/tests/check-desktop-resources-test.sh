@@ -16,6 +16,7 @@ app_test_init "$REPO"
 ROOT="$APP_TEST_TMP/root"
 CORES="$ROOT/apps/jvm/build/jvm-native/libs"
 SPLASH="$ROOT/apps/jvm/src/main/splash"
+STRIPED="$ROOT/apps/jvm/build/generated/sage/debugStripes/splash"
 IMAGE="$ROOT/apps/jvm/build/compose/binaries/main-release/app/chipbox/lib/app/resources"
 
 # fresh: a build whose image holds two cores and the splash.
@@ -58,6 +59,21 @@ rm "$IMAGE/splash.png"
 check
 assert_rc "missing splash: exit 1" 1 "$RC"
 assert_contains "missing splash: names it" "$ERR" "splash.png"
+
+fresh
+mkdir -p "$STRIPED"
+echo striped >"$STRIPED/splash.png"
+cp "$STRIPED/splash.png" "$IMAGE/"
+check
+assert_rc "dev build's striped splash: exit 0" 0 "$RC"
+
+fresh
+mkdir -p "$STRIPED"
+echo striped >"$STRIPED/splash.png"
+echo old >"$IMAGE/splash.png"
+check
+assert_rc "neither splash: exit 1" 1 "$RC"
+assert_contains "neither splash: names it" "$ERR" "splash.png"
 
 fresh
 rm "$CORES"/*.so
