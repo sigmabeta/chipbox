@@ -64,7 +64,7 @@ fun runDesktop(graph: JvmChipboxGraph, deepLinks: ShellDeepLinkSource? = null) =
         onCloseRequest = ::exitApplication,
         state = windowState,
         title = if (isDebug) "Chipbox Debug" else "Chipbox",
-        icon = rememberWindowIcon("ic_launcher.webp"),
+        icon = rememberWindowIcon("icons/chipbox.png"),
         onKeyEvent = backKeys::onKeyEvent,
     ) {
         CloseSplash()

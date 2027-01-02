@@ -18,10 +18,10 @@ class DesktopIconTest {
     @Test
     fun `the window icon is on the classpath and decodes`() = runComposeUiTest {
         var icon: Painter? = null
-        setContent { icon = rememberWindowIcon("ic_launcher.webp") }
+        setContent { icon = rememberWindowIcon("icons/chipbox.png") }
         waitForIdle()
 
-        val painter = assertNotNull(icon, "ic_launcher.webp must be on the classpath")
+        val painter = assertNotNull(icon, "icons/chipbox.png must be on the classpath")
         assertTrue(painter.intrinsicSize.width > 0f && painter.intrinsicSize.height > 0f)
     }
 }
