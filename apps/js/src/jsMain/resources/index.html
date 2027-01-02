@@ -3,34 +3,33 @@
 <head>
     <meta charset="UTF-8">
     <!-- Deep links (e.g. /game/42) are served this same index.html by the server's SPA fallback.
-         Without an absolute base, the browser resolves the relative favicon/splash/script URLs
-         under the current path (/game/favicon.png), so a refresh on a detail screen loads a blank
-         page. `base` keeps every asset at the site root for both / and nested app routes. -->
+         Without an absolute base, the browser resolves relative asset URLs under the current path
+         (/game/chipbox-icon.svg), so a refresh on a detail screen loads a blank page. -->
     <base href="/">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Chipbox</title>
-    <!-- The web client is a release-shaped build (AppInfo.isDebug = false, WebModules.kt): the
-         favicon and launch splash use the release artwork, matching the in-app palette and the
-         desktop release assets. There is no debug splash on web. -->
-    <link rel="icon" type="image/png" href="favicon.png">
+    <link rel="icon" type="image/svg+xml" href="chipbox-icon.svg">
     <style>
-        /* Launch splash shown until the wasm/Skia bundle loads and JsMain removes #splash. Mirrors
-           Android's androidx splash: centered launcher icon on the Chipbox background. CSS makes it
-           night-aware (the desktop AWT splash can't) using the same backgroundLight/backgroundDark
-           hexes as ChipboxLight/Dark. */
-        html, body { margin: 0; padding: 0; overflow: hidden; height: 100%; background: #FFF8F1; }
+        /* Launch splash: the app icon and name on the theme's background until the bundle loads and
+           JsMain calls removeSplashElement(). Colours match ChipboxLight/Dark's background and onBackground. */
+        :root { color-scheme: light dark; --background: #FFF8F1; --text: #1F1B13; }
+        @media (prefers-color-scheme: dark) {
+            :root { --background: #16130B; --text: #EAE1D4; }
+        }
+        html, body { margin: 0; height: 100%; overflow: hidden; background: var(--background); }
         #splash {
             position: fixed; inset: 0;
-            display: flex; align-items: center; justify-content: center;
-            background: #FFF8F1;
-        }
-        #splash img { width: 144px; height: 144px; image-rendering: pixelated; }
-        @media (prefers-color-scheme: dark) {
-            html, body, #splash { background: #16130B; }
+            display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px;
+            font: 600 20px/1.2 system-ui, sans-serif;
+            color: var(--text); background: var(--background);
         }
     </style>
 </head>
 <body>
-<div id="splash"><img src="splash.png" alt="Chipbox"></div>
+<div id="splash">
+    <img src="chipbox-icon.svg" width="96" height="96" alt="">
+    <div>Chipbox</div>
+</div>
 <script src="build-info.js"></script>
 <script src="telemetry-config.js"></script>
 <script src="chipbox.js"></script>

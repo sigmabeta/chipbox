@@ -64,7 +64,7 @@ interface JvmChipboxGraph :
     /** File-backed key-value store; persists the desktop window size across launches (see `DesktopMain.kt`). */
     val storage: Storage
 
-    /** Build metadata; `isDebug` drives the debug window title/icon in `DesktopMain.kt`. */
+    /** Build metadata; `isDebug` drives the debug window title in `DesktopMain.kt`. */
     val appInfo: AppInfo
 
     val librarySource: LocalFileContentSource

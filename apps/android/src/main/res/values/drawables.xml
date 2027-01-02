@@ -1,6 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- The launch window shows the app's adaptive launcher icon; the debug variant's
-         launcher background overlay applies in debug builds. -->
+    <!-- The launch window shows the app's adaptive launcher icon. -->
     <item name="sage_launch_icon" type="drawable">@mipmap/ic_launcher</item>
 </resources>

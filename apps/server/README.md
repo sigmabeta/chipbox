@@ -69,7 +69,7 @@ the `ServerChipboxGraph` Metro graph and is a leaf — nothing depends on it.
   Unknown paths never fall through to the SPA
   `index.html`. App routes (`/`, `/artists/42`, …) still get the SPA shell from
   the static fallback; the bundled `index.html` pins its relative
-  favicon/splash/bundle URLs with `<base href="/">`, so a refresh on `/game/42`
+  icon and bundle URLs with `<base href="/">`, so a refresh on `/game/42`
   still loads `/chipbox.js` instead of `/game/chipbox.js`. Existing assets are
   served as themselves, never swallowed by the fallback. The browser decodes the
   error body and surfaces its

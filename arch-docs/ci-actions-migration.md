@@ -78,9 +78,10 @@ Inter-job files: `actions/upload-artifact` / `download-artifact` (replaces
 > `application` plugin to `compose.desktop.application` — the two can't coexist
 > (both register a `run` task). Consequences: `:apps:jvm:distZip` no longer exists
 > (replaced by the `.deb`/`.rpm` installers); `run` is now Compose's JavaExec
-> (`--args="gui"` still works); the natives + splash are bundled via
+> (`--args="gui"` still works); the natives are bundled via
 > `appResourcesRootDir` and `java.library.path=$APPDIR/resources` instead of the
-> old start-script injection. jpackage needs a full JDK — CI's Temurin has it;
+> old start-script injection, and SAGE's `sage.desktop.app` adds the splash.
+> jpackage needs a full JDK — CI's Temurin has it;
 > a dev JBR needs `-Pchipbox.jvm.jpackageJdk=…`.
 
 > **Windows .msi approach:** jpackage can't cross-compile, but it only *assembles*
