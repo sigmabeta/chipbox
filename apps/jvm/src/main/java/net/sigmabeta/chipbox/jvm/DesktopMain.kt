@@ -1,7 +1,6 @@
 package net.sigmabeta.chipbox.jvm
 
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -14,21 +13,20 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
-import androidx.compose.ui.graphics.painter.BitmapPainter
-import androidx.compose.ui.graphics.toComposeImageBitmap
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.application
 import dev.zacsweers.metrox.viewmodel.LocalMetroViewModelFactory
-import java.awt.SplashScreen
 import kotlinx.coroutines.flow.MutableSharedFlow
 import net.sigmabeta.chipbox.common.appui.api.ChipboxAppUi
 import net.sigmabeta.chipbox.common.ui.components.api.ProvideChipboxText
 import net.sigmabeta.chipbox.jvm.di.JvmChipboxGraph
 import net.sigmabeta.sage.logging.Hatchet
 import net.sigmabeta.sage.ui.desktopwindow.BackKeyHandler
+import net.sigmabeta.sage.ui.desktopwindow.CloseSplash
 import net.sigmabeta.sage.ui.desktopwindow.OpenUrlResult
 import net.sigmabeta.sage.ui.desktopwindow.openUrl
+import net.sigmabeta.sage.ui.desktopwindow.rememberWindowIcon
 import net.sigmabeta.sage.ui.perf.LocalLogger
 import net.sigmabeta.sage.ui.tabshell.ShellDeepLinkSource
 import java.awt.Toolkit
@@ -57,33 +55,20 @@ fun runDesktop(graph: JvmChipboxGraph, deepLinks: ShellDeepLinkSource? = null) =
     // ChipboxAppUi's backKeyEvents) and routes each signal to its back handler.
     val backKeyEvents = remember { MutableSharedFlow<Unit>(extraBufferCapacity = 1) }
     val backKeys = remember { BackKeyHandler { backKeyEvents.tryEmit(Unit) } }
-    // The desktop target is always a debug build (AppInfo.isDebug == true), but read it through the
-    // graph rather than hardcoding so the title/icon track AppInfo if a release desktop ever ships —
-    // matching the primary/secondary palette swap ChipboxAppUi applies on the same flag.
+    // The desktop title tracks AppInfo.isDebug, matching the primary/secondary palette swap
+    // ChipboxAppUi applies on the same flag.
     val isDebug = graph.appInfo.isDebug
     val windowState = rememberChipboxWindowState(graph.storage)
-    // The launcher icon ships as a classpath resource; decode it directly, since the
-    // painterResource(String) overload is deprecated in favour of the Compose resources library.
-    val windowIcon = remember(isDebug) {
-        val name = if (isDebug) "ic_launcher_debug.webp" else "ic_launcher.webp"
-        val stream = Thread.currentThread().contextClassLoader?.getResourceAsStream(name)
-            ?: ClassLoader.getSystemResourceAsStream(name)
-            ?: return@remember null
-        BitmapPainter(org.jetbrains.skia.Image.makeFromEncoded(stream.use { it.readBytes() }).toComposeImageBitmap())
-    }
 
     Window(
         onCloseRequest = ::exitApplication,
         state = windowState,
         title = if (isDebug) "Chipbox Debug" else "Chipbox",
-        icon = windowIcon,
+        icon = rememberWindowIcon("ic_launcher.webp"),
         onKeyEvent = backKeys::onKeyEvent,
     ) {
+        CloseSplash()
         backKeys.TrackWindowFocus()
-        // Dismiss the launcher splash (-splash:, shown since before main()) once the window's
-        // content first composes — the real UI is up. getSplashScreen() is null when no splash
-        // was launched (IDE run without the flag, headless), so this is a safe, idempotent no-op.
-        LaunchedEffect(Unit) { SplashScreen.getSplashScreen()?.close() }
         val showListItemOverlay by graph.listItemOverlayProvider.showListItemOverlayFlow.collectAsState()
         ProvideChipboxText(
             stringProvider = graph.stringProvider,

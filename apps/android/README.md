@@ -119,7 +119,8 @@ that. See `PRIVACY.md`.
 | `di/AndroidAppModule.kt` | `@ContributesTo(AppScope)` `@BindingContainer` with Android-specific bindings. |
 | `di/AndroidTelemetryBindings.kt` | What Telemetry and crash reporting need from Android: engine, device facts, and files in `noBackupFilesDir`. |
 | `src/main/AndroidManifest.xml` | Permissions (storage, foreground-service media playback), the single-top launcher activity with the `chipbox://` deep-link filter, Android Auto descriptor. |
-| `src/main/res/`, `src/debug/res/` | Launcher icons, strings, and the launch window's background colours and `sage_launch_icon` alias. |
+| `src/main/res/` | Launcher icons and strings, and the launch window's background colours and `sage_launch_icon` alias. The app's icon files are generated; don't edit them by hand. |
+| `src/debug/res/values/strings.xml` | The debug app name, `Chipbox Debug`. |
 
 ## Module facts
 

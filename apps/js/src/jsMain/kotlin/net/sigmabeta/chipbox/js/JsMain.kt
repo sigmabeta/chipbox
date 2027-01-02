@@ -142,8 +142,8 @@ fun main() {
         // initial deep link is applied as soon as the navigators exist; desktop/Android pass null.
         val browserNavigation = chipboxBrowserNavigation(WindowHistory(), graph.appCapabilities)
 
-        // The browser app is a release-shaped client (AppInfo.isDebug = false): the static
-        // index.html title/splash are the release assets, so there is no debug title to set here.
+        // The browser app is a release-shaped client (AppInfo.isDebug = false): index.html carries
+        // the title and splash, so there is no debug title to set here.
         // Build identity is surfaced in Settings > About (WebBuildInfo).
 
         // Hook the browser's media-session API into the player so OS-level transport (media keys,

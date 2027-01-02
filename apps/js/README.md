@@ -118,7 +118,7 @@ removes the `index.html` splash, and mounts `ChipboxAppUi` in a
   and any other build but a nightly is `0.0.0-dev` / 1. The branch, short commit,
   and commit time come from git, `unknown` being the last resort. `WebModules` feeds it to
   `AppInfo` with `isDebug = false`; `JsMain` logs the version/commit at startup.
-  The release `index.html` title/splash are used (no "Debug" title or splash).
+  `index.html` carries the title and splash; there is no debug variant on web.
 - **Data / platform services:** `repository/RemoteRepository.kt` (Ktor JS client
   → chipbox-server JSON API; `getAllTrackIds` reads the compact `/api/tracks/ids`
   array with an optional `minLengthMs`; list reads paint partial data immediately
@@ -229,8 +229,9 @@ removes the `index.html` splash, and mounts `ChipboxAppUi` in a
   rendered it, the page loaded no core module, and the worklet's output carries
   each channel's tone. `--contexts`, which CI runs too, checks playback over a stubbed
   `AudioContext` that is interrupted, suspended or closed.
-- **Resources:** `resources/index.html` (splash + mount point, `<base href="/">`
-  so deep links resolve assets at the site root),
+- **Resources:** `resources/index.html` (the splash + mount point, `<base href="/">`
+  so deep links resolve assets at the site root), `resources/chipbox-icon.svg` (the
+  splash and favicon),
   `resources/wasm/chipbox-audio-worklet.js`; `wasm-emulators.txt` (the nine WASM
   modules shared by the build and the bundle check); `webpack.config.d/okio-node-polyfills.js`.
 

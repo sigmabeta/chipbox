@@ -24,13 +24,9 @@ sageJvm {
 // task. The compose.desktop `run` task + the jpackage app image wire to that directory + task below.
 //
 // Debug vs release: `AppInfo.isDebug` (JvmModules.kt) reads `-Dchipbox.debug` and defaults to release
-// (false), which drives the window title ("Chipbox" vs "Chipbox Debug"), the window icon, and the
-// swapped/plain color scheme. The dev `run` task opts into debug (`-Dchipbox.debug=true`) and uses the
-// purple `splash_debug.png`; the packaged installers stay release and bundle the yellow `splash.png`.
-// (`-splash:` is a launcher arg shown before main() runs, so the splash is picked at build time, not
-// from the runtime flag.)
-val splashDebugFile: File = layout.projectDirectory.dir("src/main/splash").file("splash_debug.png").asFile
-val splashReleaseFile: File = layout.projectDirectory.dir("src/main/splash").file("splash.png").asFile
+// (false), which drives the window title ("Chipbox" vs "Chipbox Debug") and the swapped/plain color
+// scheme. The dev `run` task opts into debug (`-Dchipbox.debug=true`); the packaged installers stay
+// release. The splash is SAGE's (`src/main/splash/splash.png`), the same for debug and release.
 val nativeLibsDirFile: File = layout.buildDirectory.dir("jvm-native/libs").get().asFile
 val nativeLibsTask = tasks.named("chipboxHostNativeLibs")
 
@@ -96,12 +92,6 @@ val stageAppResources = tasks.register<Copy>("stageAppResources") {
         dependsOn(nativeLibsTask)
         from(nativeLibsDirFile) { into(hostOsResourceDir) } // .so/.dll/.dylib → $APPDIR/resources
     }
-    from(splashReleaseFile) {
-        // Release splash → $APPDIR/resources/splash.png (for the -splash launcher arg). Packaged
-        // installers are release, so they get the yellow splash; `run` uses the debug one below.
-        into("common")
-        rename { "splash.png" }
-    }
     into(appResourcesRoot)
 }
 
@@ -116,7 +106,6 @@ compose.desktop {
         // launch. `run` and `runRelease` below override these with absolute paths (no $APPDIR there).
         jvmArgs += listOf(
             "-Djava.library.path=\$APPDIR/resources",
-            "-splash:\$APPDIR/resources/splash.png",
         )
         nativeDistributions {
             // Each format only builds on its compatible OS (Compose disables the rest), so declaring
@@ -161,8 +150,8 @@ compose.desktop {
 }
 
 // Compose's `run`, and `runRelease` for the shrunk app, are JavaExecs, like the old application-plugin
-// run. Wire the in-place native dir + splash with ABSOLUTE paths (the $APPDIR variants in app.jvmArgs
-// are only valid once packaged).
+// run. Wire the in-place native dir with an ABSOLUTE path (the $APPDIR variant in app.jvmArgs is only
+// valid once packaged). SAGE adds the splash argument to these tasks itself.
 // Compose registers them lazily (afterEvaluate), so match them via a live configureEach rather than
 // tasks.named (which would resolve too early).
 //
@@ -174,18 +163,16 @@ compose.desktop {
 tasks.withType<JavaExec>().matching { it.name == "run" || it.name == "runRelease" }.configureEach {
     dependsOn(stageAppResources)
     val nativeDir = nativeLibsDirFile.absolutePath
-    // `run` is debug (window title/icon + swapped colors + purple splash), which -Dchipbox.debug=true
-    // opts it into. `runRelease` stays release like the packaged installers (isDebug defaults false in
-    // JvmModules), so it shows what they ship.
+    // `run` is debug (window title + swapped colors), which -Dchipbox.debug=true opts it into.
+    // `runRelease` stays release like the packaged installers (isDebug defaults false in JvmModules),
+    // so it shows what they ship.
     val isDebugRun = name == "run"
-    val splashPath = (if (isDebugRun) splashDebugFile else splashReleaseFile).absolutePath
     doFirst {
         jvmArgs = jvmArgs.orEmpty()
-            .filterNot { "java.library.path" in it || it.startsWith("-splash:") || "chipbox.debug" in it }
+            .filterNot { "java.library.path" in it || "chipbox.debug" in it }
             .plus(
                 listOfNotNull(
                     "-Djava.library.path=$nativeDir",
-                    "-splash:$splashPath",
                     "-Dchipbox.debug=true".takeIf { isDebugRun },
                 ),
             )

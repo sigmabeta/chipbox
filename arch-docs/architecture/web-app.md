@@ -374,7 +374,8 @@ saved snapshot, and reloading a tab restores that snapshot.
   (outside the debug section) because it is browser/session-local. Playback
   Status, Crash Log, and Component Library are debug-only and therefore hidden.
 - `AppInfo` uses the real build version (generated from git at build time) and
-  reports `isDebug = false`; the browser title and splash use release assets.
+  reports `isDebug = false`; the browser title and splash are fixed, with no debug
+  variant.
 
 ## Build and release
 

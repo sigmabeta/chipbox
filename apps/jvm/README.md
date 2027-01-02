@@ -63,9 +63,12 @@ The library DB + render cache live under `<user.dir>/.chipbox-jvm/`.
 The window plumbing is SAGE's `:common:ui:desktop-window`: `DesktopWindow.kt` fixes Chipbox's
 choices for it (the size is stored under `window.width` / `window.height`, whole dp, which is
 stored data; the default is 800 × 600) and `DesktopMain.kt` wires Escape/Backspace as Back
-(`BackKeyHandler`) and opens links with `openUrl`. Only a floating window's size is saved, so a
-maximized session does not make the next launch screen-sized. `DesktopWindowTest` pins the keys,
-the default, the restore and that rule.
+(`BackKeyHandler`), closes the launcher splash with `CloseSplash()`, sets the window icon with
+`rememberWindowIcon("ic_launcher.webp")` and opens links with `openUrl`. The splash image is
+`src/main/splash/splash.png`, which `sage.desktop.app` shows from process start; debug and release
+share it. Only a floating window's size is saved, so a maximized session does not make the next
+launch screen-sized. `DesktopWindowTest` pins the keys, the default, the restore and that rule, and
+`DesktopIconTest` checks the window icon resource decodes.
 
 ## Packages
 

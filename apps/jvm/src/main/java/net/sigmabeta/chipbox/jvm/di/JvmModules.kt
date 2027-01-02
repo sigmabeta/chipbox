@@ -558,7 +558,7 @@ object JvmCapabilitiesModule {
 
 // The Android target builds this from Gradle-injected BuildConfig fields; on JVM there's no
 // BuildConfig. isDebug defaults to release (false) — packaged installers get the release
-// name/icon/colors/splash — and is flipped on only for the dev `run` task via
+// name and colors — and is flipped on only for the dev `run` task via
 // -Dchipbox.debug=true (apps/jvm/build.gradle.kts). Version, build time (the commit's) and branch
 // come from DesktopBuildInfo, which SAGE's sage.desktop.app generates from git. Callers pass it
 // to JvmChipboxGraph.Factory, as Android passes its AppInfo; tests pass their own.
